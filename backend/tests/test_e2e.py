@@ -184,6 +184,9 @@ def test_state_update(env):
 
 def test_schedule(env):
     now = datetime.now(ZoneInfo("Europe/Prague"))
+    if now.second > 40:  # the entry must still be due when the scheduler ticks (it fires within the same minute)
+        time.sleep(62 - now.second)
+        now = datetime.now(ZoneInfo("Europe/Prague"))
     entry = {"time": now.strftime("%H:%M"), "days": [now.weekday()], "action": {"power": True, "mode": "cool", "target": 24}}
     bad = httpx.put(f"{env['base']}/api/rooms/{env['room']}/schedule", json=[{"time": "25:00", "days": [1], "action": {"power": True}}])
     assert bad.status_code == 400
