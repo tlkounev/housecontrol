@@ -1,0 +1,73 @@
+name: Firmware SLWF-01pro
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'firmware/**'
+      - '.github/workflows/firmware.yml'
+    tags:
+      - 'fw-v*'
+  pull_request:
+    paths:
+      - 'firmware/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: firmware
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            ~/.cache/pip
+          key: pio-${{ runner.os }}-${{ hashFiles('firmware/platformio.ini') }}
+
+      - name: Instalace PlatformIO
+        run: pip install --upgrade platformio
+
+      - name: Verze
+        id: ver
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/fw-v* ]]; then
+            V="${GITHUB_REF#refs/tags/fw-v}"
+          else
+            V="dev-${GITHUB_SHA::7}"
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      - name: Sestavení
+        env:
+          PLATFORMIO_BUILD_FLAGS: '-DFW_VERSION=\"${{ steps.ver.outputs.version }}\"'
+        run: pio run
+
+      - name: Příprava souborů
+        run: |
+          mkdir -p out
+          cp .pio/build/slwf01pro/firmware.bin "out/slwf01pro-${{ steps.ver.outputs.version }}.bin"
+          (cd out && sha256sum *.bin > SHA256SUMS)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slwf01pro-${{ steps.ver.outputs.version }}
+          path: firmware/out/*
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/fw-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Firmware SLWF-01pro ${{ steps.ver.outputs.version }}
+          files: firmware/out/*

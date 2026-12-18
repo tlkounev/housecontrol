@@ -1,0 +1,30 @@
+#pragma once
+#include <Arduino.h>
+
+// Trvalé nastavení uložené v LittleFS (/config.json)
+struct Settings {
+  String displayName;  // zobrazované jméno (UTF-8, s diakritikou)
+  String hostname;     // DHCP hostname, mDNS, AP SSID, MQTT client ID
+  String wifiSsid;
+  String wifiPass;
+  String mqttHost;     // prázdné = MQTT vypnuté
+  uint16_t mqttPort = 1883;
+  String mqttUser;
+  String mqttPass;
+  String mqttTopic;    // prázdné = použije se hostname
+  String webPass;      // prázdné = webové rozhraní bez hesla (uživatel "admin")
+  bool beeper = false;
+  bool followMeEnabled = false;
+  bool followMeInverted = false;
+  uint16_t followMeTimeout = 600;  // s, po této době bez nové teploty se Follow Me přestane posílat
+  bool debugLog = false;
+};
+
+extern Settings cfg;
+
+String defaultHostname();
+bool isValidHostname(const String &h);
+bool loadSettings();
+bool saveSettings();
+void resetSettings();
+String baseTopic();

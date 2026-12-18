@@ -1,0 +1,6 @@
+.pio/
+firmware/.pio/
+firmware/out/
+*.jks
+*.keystore
+.env
