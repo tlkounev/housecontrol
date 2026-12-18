@@ -333,7 +333,8 @@ def test_history_endpoint(env):
     room = httpx.get(base + "/api/rooms").json()[0]["id"]
     h = wait_for(lambda: (lambda j: j if j["points"] else None)(httpx.get(f"{base}/api/rooms/{room}/history?hours=24").json()), timeout=75)
     assert h["points"][-1]["temp"] is not None and h["end"] - h["start"] == 86400
-    assert httpx.get(f"{base}/api/rooms/{room}/history?hours=100000").json()["end"] - httpx.get(f"{base}/api/rooms/{room}/history?hours=100000").json()["start"] == 35 * 86400
+    long = httpx.get(f"{base}/api/rooms/{room}/history?hours=100000").json()
+    assert long["end"] - long["start"] == 35 * 86400
     assert httpx.get(f"{base}/api/rooms/nope/history").status_code == 404
 
 
