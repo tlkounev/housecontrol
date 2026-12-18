@@ -118,7 +118,7 @@ progress{width:100%;height:14px}
  <div class="card"><div class="lbl">Aktualizace z GitHubu</div>
   <div id="ghInfo" style="margin:10px 0"></div>
   <div class="row"><button class="b" id="ghCheck">Zkontrolovat</button><button class="b p" id="ghInstall" style="display:none">Nainstalovat</button></div>
-  <div class="hint">Firmware se stáhne z GitHub Releases a před instalací se ověří jeho kontrolní součet. Pak se modul restartuje (asi 1 minuta).</div>
+  <div class="hint">Kontrola i instalace probíhají po krátkém restartu modulu (na HTTPS je potřeba víc paměti). Firmware se stáhne z GitHub Releases a před aktivací se ověří jeho kontrolní součet. Klimatizace mezitím běží dál.</div>
  </div>
  <div class="card"><div class="lbl">Ruční nahrání souboru</div>
   <input type="file" id="fwFile" accept=".bin,.bin.gz" style="margin:10px 0">
@@ -212,21 +212,24 @@ $("reset").onclick=async()=>{if(!confirm("Opravdu smazat veškeré nastavení? M
 let updWait=false;
 function ago(x){return x<60?"pár sekundami":x<3600?Math.round(x/60)+" min":x<86400?Math.round(x/3600)+" h":Math.round(x/86400)+" d"}
 function renderUpd(){if(!st||!st.update)return;const u=st.update;let t=`Nainstalováno <b>${esc(u.installed)}</b>`;
- if(u.busy)t+=" · probíhá…";else if(u.checked)t+=` · na GitHubu <b>${esc(u.latest)}</b> – `+(u.available?'<span class="tag">je dostupná novější verze</span>':"máš nejnovější")+` <span class="hint">(zkontrolováno před ${ago(u.age)})</span>`;
+ if(u.checked)t+=` · na GitHubu <b>${esc(u.latest)}</b> – `+(u.available?'<span class="tag">je dostupná novější verze</span>':"máš nejnovější");
  else t+=' · <span class="hint">zatím nezkontrolováno</span>';
+ if(u.age!=null)t+=` <span class="hint">(před ${ago(u.age)})</span>`;
  if(u.error)t+=`<div class="hint" style="color:var(--err)">${esc(u.error)}</div>`;
- $("ghInfo").innerHTML=t;const ib=$("ghInstall");ib.style.display=u.available&&!u.busy?"":"none";ib.textContent="Nainstalovat "+(u.latest||"");$("ghCheck").disabled=!!u.busy}
+ $("ghInfo").innerHTML=t;const ib=$("ghInstall");ib.style.display=u.available?"":"none";ib.textContent="Nainstalovat "+(u.latest||"")}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-$("ghCheck").onclick=async()=>{$("ghCheck").disabled=true;updWait=true;try{await api("/api/update/check",{});$("ghInfo").innerHTML="Kontroluji…";
- for(let i=0;i<20;i++){await sleep(1000);await load();const u=st&&st.update;if(u&&!u.busy&&(u.error||(u.checked&&u.age<25)))break}}catch(e){msg("Chyba: "+e.message)}
- updWait=false;renderUpd();renderInfo()};
-$("ghInstall").onclick=async()=>{const u=st.update,v=u.latest;if(!confirm(`Nainstalovat firmware ${v}? Modul se po stažení restartuje.`))return;
- updWait=true;$("ghInstall").disabled=$("ghCheck").disabled=true;try{await api("/api/update/install",{})}catch(e){updWait=false;$("ghInstall").disabled=false;$("ghCheck").disabled=false;return msg("Chyba: "+e.message,6000)}
- $("ghInfo").innerHTML=`Stahuji a instaluji ${esc(v)}… Nezavírej stránku, modul se restartuje (asi 1 minuta).`;
- for(let i=0;i<60;i++){await sleep(3000);try{st=await api("/api/status")}catch(e){continue}
-  if(st.fw===v){updWait=false;msg(`Hotovo, běží firmware ${v}`,6000);render();renderInfo();renderUpd();$("ghInstall").disabled=false;return}
-  if(st.update&&!st.update.busy&&st.update.error){break}}
- updWait=false;$("ghInstall").disabled=false;render();renderInfo();renderUpd();msg("Aktualizace se nepodařila – podrobnosti v záložce Firmware a v Logu",8000)};
+// Kontrola i instalace probíhají po restartu modulu v aktualizačním režimu – čekáme, až se vrátí s novým výsledkem
+async function updAction(path,text,done){const prev=st&&st.update?st.update.ts||0:0;updWait=true;$("ghCheck").disabled=$("ghInstall").disabled=true;
+ try{await api(path,{})}catch(e){updWait=false;$("ghCheck").disabled=$("ghInstall").disabled=false;return msg("Chyba: "+e.message,6000)}
+ $("ghInfo").innerHTML=text;let ok=false;
+ for(let i=0;i<60;i++){await sleep(3000);let s;try{s=await api("/api/status")}catch(e){continue}
+  st=s;if((s.update&&(s.update.ts||0)!==prev)||done(s)){ok=true;break}}
+ updWait=false;$("ghCheck").disabled=$("ghInstall").disabled=false;render();renderInfo();renderUpd();return ok}
+$("ghCheck").onclick=async()=>{const ok=await updAction("/api/update/check","Kontroluji… Modul se na chvíli restartuje (asi 20 s), klimatizace běží dál.",()=>false);
+ if(!ok)msg("Modul se po kontrole neozval – zkus obnovit stránku",8000)};
+$("ghInstall").onclick=async()=>{const v=st.update.latest;if(!confirm(`Nainstalovat firmware ${v}? Modul se restartuje (asi 1 minuta), klimatizace běží dál.`))return;
+ await updAction("/api/update/install",`Stahuji a instaluji ${esc(v)}… Nezavírej stránku (asi 1 minuta).`,s=>s.fw===v);
+ if(st&&st.fw===v)msg(`Hotovo, běží firmware ${v}`,6000);else msg("Aktualizace se nepodařila – důvod je v kartě Aktualizace z GitHubu",8000)};
 async function loadLog(){try{const r=await api("/api/logs?since="+logSeq);const box=$("logBox"),atEnd=box.scrollTop+box.clientHeight>=box.scrollHeight-5;
  r.lines.forEach(l=>{const d=document.createElement("div");d.className="l"+l.l;d.textContent=`${l.t} [${l.l}][${l.tag}] ${l.msg}`;box.appendChild(d)});
  while(box.childElementCount>300)box.firstChild.remove();logSeq=r.last;if(atEnd)box.scrollTop=box.scrollHeight}catch(e){}}

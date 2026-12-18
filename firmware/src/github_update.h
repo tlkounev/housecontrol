@@ -3,30 +3,34 @@
 #include <ArduinoJson.h>
 
 // Aktualizace firmwaru z GitHubu.
-// Manifest (JSON: version, url, size, md5) se stáhne přes HTTPS s ověřením certifikátu.
-// Samotný .bin se stáhne z GitHub Releases a před aktivací se ověří MD5 z manifestu.
+//
+// HTTPS na ESP8266 potřebuje ~30 kB RAM, což při běžném provozu (web, MQTT, klimatizace) není volné.
+// Kontrola i instalace proto běží v samostatném "aktualizačním režimu": modul si zapíše požadavek,
+// restartuje se, spustí jen Wi-Fi, provede akci, výsledek uloží do LittleFS a restartuje se zpět
+// (po úspěšné instalaci rovnou do nového firmwaru). Trvá to ~15–60 s, klimatizace běží dál sama.
+//
+// Manifest (JSON: version, url, size, md5) se stahuje přes HTTPS s ověřením certifikátu,
+// .bin z GitHub Releases se před aktivací ověří MD5 z manifestu.
 struct UpdateInfo {
-  bool checked = false;     // proběhla úspěšná kontrola
+  bool checked = false;     // existuje výsledek úspěšné kontroly
   bool available = false;   // na GitHubu je novější verze
   String latest;            // verze z manifestu
   String url;
   String md5;
   uint32_t size = 0;
-  String error;             // poslední chyba (prázdné = bez chyby)
-  uint32_t checkedAt = 0;   // millis() poslední kontroly
-  bool busy = false;        // probíhá kontrola nebo instalace
-  bool installing = false;
+  String error;             // chyba poslední akce (prázdné = bez chyby)
+  uint32_t ts = 0;          // čas (epoch) poslední akce, 0 = neznámý
 };
 
 extern UpdateInfo upd;
 
-// Volá se před navázáním HTTPS (uvolnění paměti, např. odpojení MQTT)
-extern void (*updBeforeTls)();
-
 int compareVersions(const String &a, const String &b);
-bool updCheck();                  // blokuje ~1–3 s
-bool updInstall();                // blokuje; při úspěchu restartuje modul
-void updRequestCheck();           // odložená kontrola (provede se v updLoop)
-void updRequestInstall();         // odložená instalace (provede se v updLoop)
-void updLoop();                   // volat z loop(): odložené akce + denní automatická kontrola
+
+// Volat v setup() hned po loadSettings(). Pokud čeká požadavek, provede ho a modul restartuje (nevrací se).
+// Jinak jen načte výsledek poslední akce.
+void updBootHook();
+// Zapíše požadavek ("check" nebo "install"); volající pak modul restartuje
+bool updRequest(const char *action);
+// Denní automatická kontrola (kolem 3:00, jen když je zapnutá); sama restartuje modul
+void updLoop();
 void updToJson(JsonObject o);

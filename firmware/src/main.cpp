@@ -952,24 +952,25 @@ static void handleFactoryReset() {
   rebootAt = millis() + 800;
 }
 
+// Kontrola i instalace běží po restartu v aktualizačním režimu (viz github_update.h)
 static void handleUpdateCheck() {
   if (!checkAuth())
     return;
-  if (upd.busy)
-    return sendError(409, "aktualizace právě probíhá");
-  updRequestCheck();
+  if (!updRequest("check"))
+    return sendError(500, "nelze zapsat požadavek");
   sendOk();
+  rebootAt = millis() + 500;
 }
 
 static void handleUpdateInstall() {
   if (!checkAuth())
     return;
-  if (upd.busy)
-    return sendError(409, "aktualizace právě probíhá");
   if (!upd.checked || !upd.available)
     return sendError(400, "není k dispozici novější verze – nejdřív zkontroluj aktualizace");
-  updRequestInstall();
+  if (!updRequest("install"))
+    return sendError(500, "nelze zapsat požadavek");
   sendOk();
+  rebootAt = millis() + 500;
 }
 
 static void handleNotFound() {
@@ -1027,6 +1028,8 @@ void setup() {
   LittleFS.begin();
   loadSettings();
   LOGI(TAG, "Start, firmware %s, hostname %s", FW_VERSION, cfg.hostname.c_str());
+  // Čeká-li požadavek na aktualizaci, provede se teď v aktualizačním režimu a modul se restartuje
+  updBootHook();
 
   irInit(PIN_IR, cfg.followMeInverted);
 
@@ -1042,13 +1045,6 @@ void setup() {
   aircon.setup();
 
   mqttNet.setTimeout(2000);
-  // HTTPS při aktualizaci potřebuje hodně RAM: MQTT spojení se na tu dobu uvolní (samo se obnoví)
-  updBeforeTls = []() {
-    if (mqtt.connected())
-      mqtt.disconnect();
-    mqttNet.stop();
-    mqttLastTry = millis();
-  };
   mqtt.setBufferSize(1024);
   mqtt.setSocketTimeout(3);
   mqtt.setKeepAlive(30);

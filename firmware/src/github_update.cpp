@@ -2,6 +2,7 @@
 
 #include <ESP8266HTTPClient.h>
 #include <ESP8266WiFi.h>
+#include <LittleFS.h>
 #include <Updater.h>
 #include <WiFiClientSecureBearSSL.h>
 #include <time.h>
@@ -15,19 +16,14 @@
 #endif
 
 UpdateInfo upd;
-void (*updBeforeTls)() = nullptr;
 
 namespace {
 
 const char *TAG = "update";
-constexpr uint32_t AUTO_FIRST_MS = 2UL * 60UL * 1000UL;          // první kontrola 2 min po startu
-constexpr uint32_t AUTO_PERIOD_MS = 24UL * 60UL * 60UL * 1000UL;  // pak jednou denně
-constexpr uint32_t AUTO_RETRY_MS = 60UL * 60UL * 1000UL;          // po chybě za hodinu
+const char *REQ_PATH = "/upd_req.txt";
+const char *RES_PATH = "/upd_res.json";
+constexpr time_t VALID_TIME = 1700000000;
 constexpr uint32_t MIN_BLOCK = 17500;  // TLS potřebuje souvislý 16 kB RX buffer
-
-bool reqCheck = false;
-bool reqInstall = false;
-uint32_t nextAuto = AUTO_FIRST_MS;
 
 // "0.1.12" -> {0,1,12}; cokoliv jiného (např. "dev-abc") -> {0,0,0}
 void parseVer(const String &v, long out[3]) {
@@ -56,8 +52,6 @@ String heapStr() {
 }
 
 bool heapOk() {
-  if (updBeforeTls)
-    updBeforeTls();
   if (ESP.getMaxFreeBlockSize() >= MIN_BLOCK)
     return true;
   upd.error = String(F("málo paměti pro HTTPS (")) + heapStr() + F(")");
@@ -78,46 +72,61 @@ String netError(const __FlashStringHelper *what, int code, BearSSL::WiFiClientSe
   return e;
 }
 
-}  // namespace
-
-int compareVersions(const String &a, const String &b) {
-  long x[3], y[3];
-  parseVer(a, x);
-  parseVer(b, y);
-  for (int i = 0; i < 3; i++) {
-    if (x[i] != y[i])
-      return x[i] < y[i] ? -1 : 1;
-  }
-  return 0;
+time_t nowOrZero() {
+  const time_t t = time(nullptr);
+  return t >= VALID_TIME ? t : 0;
 }
 
-bool updCheck() {
+void saveResult() {
+  JsonDocument d;
+  d["checked"] = upd.checked;
+  d["latest"] = upd.latest;
+  d["url"] = upd.url;
+  d["md5"] = upd.md5;
+  d["size"] = upd.size;
+  d["error"] = upd.error;
+  d["ts"] = upd.ts;
+  File f = LittleFS.open(RES_PATH, "w");
+  if (!f)
+    return;
+  serializeJson(d, f);
+  f.close();
+}
+
+void loadResult() {
+  File f = LittleFS.open(RES_PATH, "r");
+  if (!f)
+    return;
+  JsonDocument d;
+  const bool ok = !deserializeJson(d, f);
+  f.close();
+  if (!ok)
+    return;
+  upd.checked = d["checked"] | false;
+  upd.latest = d["latest"] | "";
+  upd.url = d["url"] | "";
+  upd.md5 = d["md5"] | "";
+  upd.size = d["size"] | 0;
+  upd.error = d["error"] | "";
+  upd.ts = d["ts"] | 0;
+  upd.available = upd.checked && compareVersions(upd.latest, FW_VERSION) > 0;
+}
+
+bool doCheck() {
   upd.error = "";
-  if (WiFi.status() != WL_CONNECTED) {
-    upd.error = F("Wi-Fi není připojená");
-    return false;
-  }
-  const time_t now = time(nullptr);
-  if (now < 1700000000) {
-    upd.error = F("čas ještě není synchronizovaný (NTP), zkus to za chvíli");
-    return false;
-  }
   if (!heapOk())
     return false;
-
-  upd.busy = true;
   bool ok = false;
   {
     BearSSL::X509List roots(UPDATE_ROOTS_PEM);
     BearSSL::WiFiClientSecure client;
     client.setTrustAnchors(&roots);
-    client.setX509Time(now);
+    client.setX509Time(time(nullptr));
     HTTPClient http;
     http.setTimeout(10000);
     http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
     http.setUserAgent(F("housecontrol-slwf01pro/" FW_VERSION));
-    const String url = updateUrl();
-    if (!http.begin(client, url)) {
+    if (!http.begin(client, updateUrl())) {
       upd.error = F("neplatná adresa manifestu");
     } else {
       const int code = http.GET();
@@ -133,27 +142,22 @@ bool updCheck() {
           upd.url = d["url"].as<const char *>();
           upd.md5 = d["md5"] | "";
           upd.size = d["size"] | 0;
-          upd.available = compareVersions(upd.latest, FW_VERSION) > 0;
           upd.checked = true;
-          upd.checkedAt = millis();
           ok = true;
         }
       }
       http.end();
     }
   }
-  upd.busy = false;
+  upd.available = upd.checked && compareVersions(upd.latest, FW_VERSION) > 0;
   if (ok)
-    LOGI(TAG, "Nejnovější verze %s, nainstalovaná %s%s", upd.latest.c_str(), FW_VERSION,
-         upd.available ? " – je dostupná aktualizace" : "");
+    LOGI(TAG, "Nejnovější verze %s, nainstalovaná %s", upd.latest.c_str(), FW_VERSION);
   else
-    LOGW(TAG, "Kontrola aktualizací selhala: %s", upd.error.c_str());
+    LOGW(TAG, "Kontrola selhala: %s", upd.error.c_str());
   return ok;
 }
 
-bool updInstall() {
-  if (!upd.checked && !updCheck())
-    return false;
+bool doInstall() {
   upd.error = "";
   if (!upd.available) {
     upd.error = F("žádná novější verze");
@@ -165,13 +169,11 @@ bool updInstall() {
   }
   if (!heapOk())
     return false;
-
   LOGI(TAG, "Stahuji firmware %s", upd.latest.c_str());
-  upd.busy = upd.installing = true;
   bool ok = false;
   {
     // Spojení pro .bin se neověřuje certifikátem (GitHub přesměrovává na CDN s měnícími se certifikáty).
-    // Integritu zaručuje MD5 z manifestu, který byl stažen přes ověřené HTTPS. Bez shody se nic neaktivuje.
+    // Integritu zaručuje MD5 z manifestu staženého přes ověřené HTTPS. Bez shody se nic neaktivuje.
     BearSSL::WiFiClientSecure client;
     client.setInsecure();
     HTTPClient http;
@@ -196,7 +198,7 @@ bool updInstall() {
         const size_t written = Update.writeStream(*http.getStreamPtr());
         if (written != (size_t)len) {
           upd.error = String(F("staženo jen ")) + written + F(" z ") + len + F(" B");
-          Update.end(true);  // zahodí rozepsanou aktualizaci
+          Update.end(true);
         } else if (!Update.end()) {
           upd.error = String(F("ověření selhalo: ")) + Update.getErrorString();
           Update.end(true);
@@ -207,33 +209,103 @@ bool updInstall() {
       http.end();
     }
   }
-  upd.busy = upd.installing = false;
-  if (!ok) {
-    LOGE(TAG, "Aktualizace selhala: %s", upd.error.c_str());
-    return false;
+  if (ok)
+    LOGI(TAG, "Firmware %s nainstalován", upd.latest.c_str());
+  else
+    LOGE(TAG, "Instalace selhala: %s", upd.error.c_str());
+  return ok;
+}
+
+// Aktualizační režim: jen Wi-Fi + NTP + akce, nic dalšího neběží (maximum volné RAM)
+[[noreturn]] void runUpdateMode(const String &action) {
+  LOGI(TAG, "Aktualizační režim: %s (%s)", action.c_str(), heapStr().c_str());
+  upd.error = "";
+  WiFi.persistent(false);
+  WiFi.mode(WIFI_STA);
+  WiFi.hostname(cfg.hostname);
+  if (cfg.wifiSsid.length())
+    WiFi.begin(cfg.wifiSsid.c_str(), cfg.wifiPass.c_str());
+  else
+    WiFi.begin();
+  uint32_t t0 = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - t0 < 25000)
+    delay(100);
+  if (WiFi.status() != WL_CONNECTED) {
+    upd.error = F("Wi-Fi se nepřipojila");
+  } else {
+    configTime(0, 0, "pool.ntp.org", "time.cloudflare.com");
+    t0 = millis();
+    while (!nowOrZero() && millis() - t0 < 15000)
+      delay(100);
+    if (!nowOrZero())
+      upd.error = F("nepodařilo se získat čas (NTP)");
+    else if (doCheck() && action == "install")
+      doInstall();  // při úspěchu se níž restartuje rovnou do nového firmwaru
   }
-  LOGI(TAG, "Firmware %s nainstalován, restartuji", upd.latest.c_str());
-  delay(300);
+  upd.ts = nowOrZero();
+  saveResult();
+  delay(200);
   ESP.restart();
+  for (;;)
+    delay(1000);
+}
+
+}  // namespace
+
+int compareVersions(const String &a, const String &b) {
+  long x[3], y[3];
+  parseVer(a, x);
+  parseVer(b, y);
+  for (int i = 0; i < 3; i++) {
+    if (x[i] != y[i])
+      return x[i] < y[i] ? -1 : 1;
+  }
+  return 0;
+}
+
+void updBootHook() {
+  loadResult();
+  File f = LittleFS.open(REQ_PATH, "r");
+  if (!f)
+    return;
+  String action = f.readString();
+  f.close();
+  action.trim();
+  // Požadavek se smaže dřív, než se cokoliv zkusí – nikdy nevznikne smyčka restartů
+  LittleFS.remove(REQ_PATH);
+  if (action == "check" || action == "install")
+    runUpdateMode(action);
+}
+
+bool updRequest(const char *action) {
+  File f = LittleFS.open(REQ_PATH, "w");
+  if (!f)
+    return false;
+  f.print(action);
+  f.close();
+  LOGI(TAG, "Požadavek '%s' – restart do aktualizačního režimu", action);
   return true;
 }
 
-void updRequestCheck() { reqCheck = true; }
-void updRequestInstall() { reqInstall = true; }
-
 void updLoop() {
-  if (reqInstall) {
-    reqInstall = reqCheck = false;
-    updInstall();
+  static uint32_t lastTry = 0;
+  if (!cfg.updateCheck || millis() < 10UL * 60UL * 1000UL)
     return;
-  }
-  if (reqCheck) {
-    reqCheck = false;
-    updCheck();
+  if (lastTry && millis() - lastTry < 60UL * 60UL * 1000UL)
     return;
-  }
-  if (cfg.updateCheck && WiFi.status() == WL_CONNECTED && (int32_t)(millis() - nextAuto) >= 0) {
-    nextAuto = millis() + (updCheck() ? AUTO_PERIOD_MS : AUTO_RETRY_MS);
+  const time_t now = nowOrZero();
+  if (!now)
+    return;
+  struct tm lt;
+  localtime_r(&now, &lt);
+  if (lt.tm_hour != 3)
+    return;
+  lastTry = millis();
+  if (upd.ts && now - (time_t)upd.ts < 20 * 3600)
+    return;
+  if (updRequest("check")) {
+    delay(200);
+    ESP.restart();
   }
 }
 
@@ -243,9 +315,12 @@ void updToJson(JsonObject o) {
   if (upd.checked) {
     o["latest"] = upd.latest;
     o["available"] = upd.available;
-    o["age"] = (millis() - upd.checkedAt) / 1000;
   }
-  o["busy"] = upd.busy;
+  if (upd.ts)
+    o["ts"] = upd.ts;
+  const time_t now = nowOrZero();
+  if (upd.ts && now >= (time_t)upd.ts)
+    o["age"] = (uint32_t)(now - upd.ts);
   if (upd.error.length())
     o["error"] = upd.error;
   o["auto"] = cfg.updateCheck;
