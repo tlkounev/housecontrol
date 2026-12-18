@@ -90,9 +90,11 @@ Mosquitto (MQTT broker), Zigbee2MQTT and the backend. Everything is configured t
 5. In the backend (`http://<host>:8000`) open **Zařízení → Najít moduly**: it scans the LAN, finds the SLWF modules and sets their MQTT broker to the Docker host's IP (learned from the modules themselves, firmware 0.1.6+). With automatic mode on, new modules are configured every 10 minutes. You can also enter the broker manually in each module's settings.
 6. Pair sensors in Zigbee2MQTT (`http://<host>:8080`, *Permit join*), give them friendly names.
 
-### Automatic updates
+### Updates
 
-[`deploy/update.sh`](deploy/update.sh) pulls new images and restarts what changed. Run it from cron, e.g. nightly:
+**One click from the web UI (recommended).** CI publishes [`backend/manifest.json`](backend/manifest.json) after every new backend image. The backend checks it every 6 hours and shows a banner when a newer version exists; **Aktualizovat** pulls the image the container runs from (normally `:latest`) and starts a short-lived helper container from the new image (`python -m app.updater`). The helper stops the backend, creates an identical container on the new image (same name, ports, volumes, networks, restart policy, environment and compose labels), and restores the old one if the new one does not stay running. The result is stored in `/data/update.json` and shown under **Nastavení → Backend**. This needs the Docker socket mounted into the backend (`/var/run/docker.sock:/var/run/docker.sock`, already in the compose file). Note that this gives the backend full control of Docker on the host, so keep the UI behind authentication (Cloudflare Access and/or `API_TOKEN`). Without the socket the banner shows the command to run instead.
+
+**Unattended.** [`deploy/update.sh`](deploy/update.sh) pulls new images and restarts what changed. Run it from cron, e.g. nightly:
 
 ```
 0 4 * * * /root/housecontrol/update.sh >> /root/housecontrol/update.log 2>&1
@@ -102,7 +104,7 @@ Mosquitto (MQTT broker), Zigbee2MQTT and the backend. Everything is configured t
 
 Web UI and REST API on port 8000 (Czech UI). Image: `ghcr.io/tlkounev/housecontrol-backend` (tags `latest`, `0.1.x`).
 
-- **Rooms:** each room ties an AC to a Zigbee temperature sensor. The dashboard shows one tile per room: room temperature, humidity, and – coloured by mode when the AC is running – the mode and target temperature. Tapping a tile opens a control window with power, a target-temperature slider (16–30 °C), mode and fan speed.
+- **Rooms:** each room ties an AC to a Zigbee temperature sensor; per room you choose whether the displayed room temperature comes from the sensor or from the AC's own indoor sensor (rooms without a sensor always use the AC). The dashboard shows one tile per room: room temperature, humidity, and – coloured by mode when the AC is running – the mode and target temperature. Tapping a tile opens a control window with power, a target-temperature slider (16–30 °C), mode and fan speed.
 - **Follow Me:** the room sensor's temperature is sent to the AC (`<module>/followme`) on every change and every 60 s, so the AC regulates by the real room temperature. *Follow Me* must also be enabled in the module's settings.
 - **Weekly schedules** per room (time, days, power/mode/target/fan).
 - **Settings:** room management (add / edit / delete, sensor and Follow Me assignment), module discovery and broker setup, discovered ACs (with firmware version and link to the module UI) and Zigbee devices.
@@ -121,9 +123,12 @@ Web UI and REST API on port 8000 (Czech UI). Image: `ghcr.io/tlkounev/housecontr
 | `SENSOR_MAX_AGE` | `1800` | older sensor readings are not sent to the AC |
 | `FIRMWARE_MANIFEST_URL` | this repo's `firmware/manifest.json` | firmware source |
 | `DISCOVERY_INTERVAL` | `600` | seconds between automatic module scans |
+| `BACKEND_MANIFEST_URL` | GitHub `backend/manifest.json` | where the newest backend version is published |
+| `DOCKER_SOCKET` | `/var/run/docker.sock` | Docker API socket used for one-click updates (optional) |
+| `UPDATE_CHECK_INTERVAL` | `21600` | seconds between checks for a new backend version |
 | `MODULE_HTTP_PORT` | `80` | HTTP port of the modules |
 
-REST API (JSON): `GET /api/overview`, `GET /api/acs`, `POST /api/acs/{id}/control` (`{"power":true,"mode":"heat","target":22}`), `GET /api/sensors`, `GET|POST /api/rooms`, `PUT|DELETE /api/rooms/{id}`, `PUT /api/rooms/{id}/schedule`, `GET /api/firmware`, `GET|PUT /api/discovery`, `POST /api/discovery/scan`, `POST /api/discovery/configure`, `GET /api/info`. Interactive docs at `/docs`.
+REST API (JSON): `GET /api/overview`, `GET /api/acs`, `POST /api/acs/{id}/control` (`{"power":true,"mode":"heat","target":22}`), `GET /api/sensors`, `GET|POST /api/rooms`, `PUT|DELETE /api/rooms/{id}`, `PUT /api/rooms/{id}/schedule`, `GET /api/firmware`, `GET|PUT /api/discovery`, `POST /api/discovery/scan`, `POST /api/discovery/configure`, `GET /api/backend`, `POST /api/backend/update`, `GET /api/info`. Interactive docs at `/docs`.
 
 ## Remote access (Cloudflare Tunnel)
 

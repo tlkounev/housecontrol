@@ -29,3 +29,5 @@ services:
       # API_TOKEN: change-me        # optional shared token for the REST API and web UI
     volumes:
       - ./backend:/data
+      # optional: lets the web UI update the backend with one click (gives the container control over Docker)
+      - /var/run/docker.sock:/var/run/docker.sock

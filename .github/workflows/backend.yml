@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write   # backend/manifest.json
   packages: write
 
 env:
@@ -71,3 +71,19 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Manifest (oznámí běžícím backendům novou verzi)
+        run: |
+          V="${{ steps.ver.outputs.version }}"
+          printf '{"version":"%s","image":"%s:%s","revision":"%s"}\n' "$V" "$IMAGE" "$V" "$GITHUB_SHA" > /tmp/manifest.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for i in 1 2 3; do
+            git fetch --depth=1 origin main && git checkout -B main origin/main
+            if cmp -s /tmp/manifest.json backend/manifest.json; then echo "beze změny"; exit 0; fi
+            cp /tmp/manifest.json backend/manifest.json
+            git add backend/manifest.json
+            git commit -m "Backend manifest $V [skip ci]"
+            git push origin main && exit 0
+            sleep 5
+          done
+          exit 1

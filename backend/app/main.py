@@ -17,6 +17,7 @@ from .discovery import Discovery
 from .firmware import Firmware
 from .mqtt_service import MqttService
 from .registry import Registry
+from .selfupdate import SelfUpdate
 from .store import Store, new_id
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -34,12 +35,13 @@ followme = FollowMe(cfg, registry, store, mqtt)
 scheduler = Scheduler(cfg, store, mqtt)
 firmware = Firmware(cfg)
 discovery = Discovery(store, cfg.module_http_port)
+selfupdate = SelfUpdate(cfg)
 mqtt.on_sensor = followme.on_sensor
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    tasks = [asyncio.create_task(t) for t in (mqtt.run(), followme.loop(), scheduler.loop(), discovery.loop(cfg.discovery_interval))]
+    tasks = [asyncio.create_task(t) for t in (mqtt.run(), followme.loop(), scheduler.loop(), discovery.loop(cfg.discovery_interval), selfupdate.loop(cfg.update_check_interval))]
     log.info("housecontrol backend %s, MQTT %s:%s, data %s", cfg.version, cfg.mqtt_host, cfg.mqtt_port, cfg.data_dir)
     yield
     for t in tasks:
@@ -80,6 +82,7 @@ def validate_room(body: dict[str, Any]) -> dict[str, Any]:
         "ac": (body.get("ac") or None),
         "sensor": (body.get("sensor") or None),
         "followme": bool(body.get("followme", False)),
+        "temp_source": "ac" if body.get("temp_source") == "ac" else "sensor",
     }
 
 
@@ -220,6 +223,21 @@ async def firmware_file(name: str) -> FileResponse:
     if not path:
         raise HTTPException(404, "Firmware nenalezen")
     return FileResponse(path, media_type="application/octet-stream", filename=name)
+
+
+# --- backend self-update -------------------------------------------------------------
+@app.get("/api/backend", dependencies=[Depends(auth)])
+async def backend_info(refresh: bool = False) -> dict[str, Any]:
+    return await selfupdate.info(refresh)
+
+
+@app.post("/api/backend/update", dependencies=[Depends(auth)])
+async def backend_update() -> dict[str, Any]:
+    try:
+        selfupdate.start()
+    except RuntimeError as e:
+        raise HTTPException(409, str(e))
+    return await selfupdate.info()
 
 
 # --- discovery of SLWF modules -------------------------------------------------------

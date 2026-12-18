@@ -31,6 +31,13 @@ class Config:
             "FIRMWARE_MANIFEST_URL",
             "https://raw.githubusercontent.com/tlkounev/housecontrol/main/firmware/manifest.json",
         )
+        # Self-update: newest version (written by CI) and the Docker socket (optional, enables one-click update)
+        self.backend_manifest_url = _env(
+            "BACKEND_MANIFEST_URL",
+            "https://raw.githubusercontent.com/tlkounev/housecontrol/main/backend/manifest.json",
+        )
+        self.docker_socket = _env("DOCKER_SOCKET", "/var/run/docker.sock")
+        self.update_check_interval = int(_env("UPDATE_CHECK_INTERVAL", "21600"))
         # Follow Me: how often the last room temperature is re-sent, and how old it may be
         self.followme_interval = int(_env("FOLLOWME_INTERVAL", "60"))
         self.sensor_max_age = int(_env("SENSOR_MAX_AGE", "1800"))

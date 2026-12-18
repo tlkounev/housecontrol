@@ -31,6 +31,8 @@ input[type=text],input[type=password],input[type=number],input[type=time],select
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--mut);margin-right:5px}.dot.ok{background:var(--on)}.dot.bad{background:var(--err)}
 table{width:100%;border-collapse:collapse}th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}th{color:var(--mut);font-weight:500;font-size:13px}
 .days{display:flex;gap:3px}.days button{width:30px;padding:4px 0;font-size:12px}
+.banner{max-width:960px;margin:10px auto 0;padding:0 16px;display:none}.banner .card{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0;border-color:var(--acc)}
+code.cmd{display:block;padding:6px 8px;background:var(--bg);border-radius:6px;margin-top:6px;overflow-x:auto;white-space:nowrap}
 #msg{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:9px 14px;border-radius:8px;display:none;max-width:90%;z-index:20}
 dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);padding:18px;width:min(440px,94vw)}
 dialog::backdrop{background:rgba(0,0,0,.45)}
@@ -53,12 +55,16 @@ input[type=range]{width:100%;accent-color:var(--mc,var(--acc));height:28px}
 .tbig{font-size:40px;font-weight:600;text-align:center;margin:4px 0}
 </style></head><body>
 <header><h1>housecontrol</h1><span class="sub" id="status">…</span></header>
+<div class="banner" id="updBanner"><div class="card"><span class="sp" id="updText"></span><button class="b p sm" id="updGo">Aktualizovat</button></div></div>
 <nav><button data-t="rooms" class="a">Místnosti</button><button data-t="plans">Plány</button><button data-t="settings">Nastavení</button><button data-t="fw">Firmware</button></nav>
 <main>
 <section id="rooms" class="a"><div class="tiles" id="tiles"></div></section>
 <section id="plans"><div id="planList"></div></section>
 <section id="settings">
  <div class="card"><div class="row"><div class="lbl sp">Místnosti</div><button class="b sm p" id="addRoom">+ Přidat místnost</button></div><div class="wide"><table id="roomTable"></table></div></div>
+ <div class="card"><div class="lbl">Backend</div><div id="beInfo" style="margin:10px 0">…</div>
+  <div class="row"><button class="b" id="beCheck">Zkontrolovat GitHub</button><button class="b p" id="beUpdate" style="display:none">Aktualizovat</button></div>
+  <div id="beNote" class="hint" style="margin-top:8px"></div></div>
  <div class="card" id="discCard"><div class="lbl">Najít a nastavit moduly SLWF</div>
   <div class="row" style="align-items:flex-end">
    <div style="flex:2;min-width:150px"><label>Rozsah sítě</label><input type="text" id="d_subnet" placeholder="10.0.0.0/24"></div>
@@ -99,6 +105,7 @@ input[type=range]{width:100%;accent-color:var(--mc,var(--acc));height:28px}
  <label>Název</label><input type="text" id="r_name" maxlength="40" required>
  <label>Klimatizace</label><select id="r_ac"></select>
  <label>Teplotní čidlo</label><select id="r_sensor"></select>
+ <div id="r_srcBox"><label>Teplota místnosti na dlaždici</label><select id="r_src"><option value="sensor">z čidla</option><option value="ac">z klimatizace (čidlo jednotky)</option></select></div>
  <div class="ck"><input type="checkbox" id="r_followme"><span>Follow Me – klimatizace reguluje podle tohoto čidla</span></div>
  <div class="hint">Follow Me musí být zapnuté i v nastavení modulu klimatizace.</div>
  <div class="row" style="margin-top:16px"><button class="b p" value="save" id="r_save">Uložit</button><button class="b" value="cancel" formnovalidate>Zrušit</button><span class="sp"></span><button class="b d" type="button" id="r_delete">Smazat</button></div>
@@ -125,7 +132,8 @@ function render(){if(!ov)return;
 function acState(id){const a=ov&&ov.acs.find(x=>x.id===id);if(!a)return null;const l=local[id];
  if(l&&l.until>Date.now())return {...a,state:{...a.state,...l.cmd}};return a}
 function roomTemp(r){const s=r.sensor_state&&r.sensor_state.values||{};const a=r.ac&&acState(r.ac);
- return {t:s.temperature!=null?s.temperature:(a&&a.state.indoor),h:s.humidity,src:s.temperature!=null?"čidlo":(a?"jednotka":"")}}
+ const useSensor=s.temperature!=null&&!(r.temp_source==="ac"&&a&&a.state.indoor!=null);
+ return {t:useSensor?s.temperature:(a&&a.state.indoor),h:s.humidity,src:useSensor?"čidlo":(a?"jednotka":"")}}
 // ---------- dlaždice ----------
 function renderTiles(){const g=$("tiles");
  if(!ov.rooms.length){g.innerHTML='<div class="card" style="grid-column:1/-1">Zatím žádná místnost. Přidej ji v <b>Nastavení</b>.</div>';return}
@@ -164,19 +172,21 @@ $("c_slider").addEventListener("change",e=>{const v=+e.target.value;clearTimeout
 // ---------- nastavení: místnosti ----------
 function opts(list,cur,empty){return `<option value="">${empty}</option>`+list.map(x=>`<option value="${esc(x.v)}" ${x.v===cur?"selected":""}>${esc(x.t)}</option>`).join("")}
 function openRoom(id){editId=id||null;const r=id?ov.rooms.find(x=>x.id===id):{};$("dlgTitle").textContent=id?"Upravit místnost":"Nová místnost";
- $("r_name").value=r.name||"";$("r_followme").checked=!!r.followme;$("r_delete").style.display=id?"":"none";
+ $("r_name").value=r.name||"";$("r_followme").checked=!!r.followme;$("r_src").value=r.temp_source==="ac"?"ac":"sensor";$("r_delete").style.display=id?"":"none";
  $("r_ac").innerHTML=opts(ov.acs.map(a=>({v:a.id,t:a.name+" ("+a.id+")"})),r.ac,"— bez klimatizace —");
  $("r_sensor").innerHTML=opts(ov.sensors.filter(s=>s.values.temperature!=null||s.name===r.sensor).map(s=>({v:s.name,t:s.name+(s.values.temperature!=null?" · "+fmtT(s.values.temperature):"")})),r.sensor,"— bez čidla —");
- $("dlg").showModal()}
+ srcVis();$("dlg").showModal()}
+function srcVis(){$("r_srcBox").style.display=$("r_sensor").value&&$("r_ac").value?"":"none"}
+$("r_sensor").onchange=srcVis;$("r_ac").onchange=srcVis;
 $("addRoom").onclick=()=>openRoom(null);
 $("roomForm").addEventListener("submit",async e=>{if(e.submitter&&e.submitter.value!=="save")return;e.preventDefault();
- const body={name:$("r_name").value,ac:$("r_ac").value||null,sensor:$("r_sensor").value||null,followme:$("r_followme").checked};
+ const body={name:$("r_name").value,ac:$("r_ac").value||null,sensor:$("r_sensor").value||null,followme:$("r_followme").checked,temp_source:$("r_src").value};
  try{await api(editId?`/api/rooms/${editId}`:"/api/rooms",editId?"PUT":"POST",body);$("dlg").close();msg("Uloženo");load()}catch(err){msg("Chyba: "+err.message,5000)}});
 $("r_delete").onclick=async()=>{if(!confirm("Smazat místnost včetně jejího plánu?"))return;try{await api(`/api/rooms/${editId}`,"DELETE");$("dlg").close();load()}catch(e){msg("Chyba: "+e.message)}};
 $("roomTable").addEventListener("click",e=>{const b=e.target.closest("button[data-edit]");if(b)openRoom(b.dataset.edit)});
 function renderSettings(){
- $("roomTable").innerHTML=ov.rooms.length?'<tr><th>Místnost</th><th>Klimatizace</th><th>Čidlo</th><th>Follow Me</th><th></th></tr>'+ov.rooms.map(r=>{const a=r.ac&&ov.acs.find(x=>x.id===r.ac);
-  return `<tr><td>${esc(r.name)}</td><td>${r.ac?esc(a?a.name:r.ac):"–"}</td><td>${esc(r.sensor||"–")}</td><td>${r.followme?"ano":"ne"}</td><td><button class="b sm" data-edit="${r.id}">Upravit</button></td></tr>`}).join(""):'<tr><td class="hint">Zatím žádná místnost.</td></tr>';
+ $("roomTable").innerHTML=ov.rooms.length?'<tr><th>Místnost</th><th>Klimatizace</th><th>Čidlo</th><th>Teplota z</th><th>Follow Me</th><th></th></tr>'+ov.rooms.map(r=>{const a=r.ac&&ov.acs.find(x=>x.id===r.ac);
+  return `<tr><td>${esc(r.name)}</td><td>${r.ac?esc(a?a.name:r.ac):"–"}</td><td>${esc(r.sensor||"–")}</td><td>${r.sensor&&r.temp_source!=="ac"?"čidla":r.ac?"klimatizace":"–"}</td><td>${r.followme?"ano":"ne"}</td><td><button class="b sm" data-edit="${r.id}">Upravit</button></td></tr>`}).join(""):'<tr><td class="hint">Zatím žádná místnost.</td></tr>';
  $("acTable").innerHTML='<tr><th>Název</th><th>MQTT topic</th><th>Stav</th><th>Uvnitř</th><th>Firmware</th><th></th></tr>'+(ov.acs.length?ov.acs.map(a=>{const s=a.state||{},ip=(s.wifi||{}).ip;
   return `<tr><td>${esc(a.name)}</td><td><code>${esc(a.id)}</code></td><td><span class="dot ${a.online?"ok":"bad"}"></span>${a.online?(s.power?MODES[s.mode]||s.mode:"vypnuto"):"offline"}</td><td>${fmtT(s.indoor)}</td><td>${esc(s.fw||"–")}</td><td>${ip?`<a href="http://${esc(ip)}" target="_blank" rel="noopener">web modulu</a>`:""}</td></tr>`}).join(""):'<tr><td colspan="6" class="hint">Žádná klimatizace zatím neposlala stav. Použij hledání modulů výše.</td></tr>');
  $("sensorTable").innerHTML='<tr><th>Název</th><th>Model</th><th>Teplota</th><th>Vlhkost</th><th>Baterie</th><th>Naposledy</th></tr>'+(ov.sensors.length?ov.sensors.map(s=>{const v=s.values;
@@ -239,9 +249,36 @@ async function loadFw(refresh){$("fwInfo").textContent="Načítám…";try{const
   return `<tr><td>${esc(m.name)} <span class="hint">${esc(m.id)}</span></td><td>${esc(m.fw||"–")}</td><td>${!f.latest||!m.fw?"–":cur?'<span class="ok">aktuální</span>':'<span class="warn">k dispozici '+esc(f.latest)+"</span>"}</td><td>${m.ip?`<a href="http://${esc(m.ip)}" target="_blank" rel="noopener">web modulu</a>`:""}</td></tr>`}).join(""):'<tr><td colspan="4" class="hint">Žádný modul zatím neposlal stav přes MQTT.</td></tr>')}
  catch(e){$("fwInfo").innerHTML=`<span class="err">${esc(e.message)}</span>`}}
 $("fwRefresh").onclick=()=>loadFw(true);
+// ---------- aktualizace backendu ----------
+let be=null,beBusy=false;
+async function loadBe(refresh){try{be=await api("/api/backend"+(refresh?"?refresh=1":""));renderBe()}catch(e){$("beInfo").innerHTML=`<span class="err">${esc(e.message)}</span>`}}
+function renderBe(){if(!be)return;const d=be.docker||{},busy=beBusy||be.state==="pulling"||be.state==="restarting";
+ const st=be.latest?(be.available?`<span class="warn">k dispozici ${esc(be.latest)}</span>`:'<span class="ok">aktuální</span>'):`<span class="err">nepodařilo se zjistit${be.error?": "+esc(be.error):""}</span>`;
+ $("beInfo").innerHTML=`Běží verze <b>${esc(be.current)}</b> · ${st}`;
+ $("beUpdate").style.display=be.available&&d.ok?"":"none";$("beUpdate").disabled=busy;$("updGo").disabled=busy;
+ let note="";if(busy)note=esc(be.message||"Aktualizuji…");else if(be.state==="error")note=`<span class="err">Aktualizace selhala: ${esc(be.message)}</span>`;
+ else if(be.last&&be.last.error)note=`<span class="err">Poslední aktualizace selhala: ${esc(be.last.error)}</span>`;
+ else if(be.last&&be.last.ok&&be.last.to)note=`Poslední aktualizace: ${esc(be.last.from||"?")} → ${esc(be.last.to)} (${new Date(be.last.ts*1000).toLocaleString("cs-CZ")})`;
+ if(!d.ok)note+=(note?"<br>":"")+`Aktualizace tlačítkem není dostupná: ${esc(d.error||"")}. Připoj do kontejneru <code>/var/run/docker.sock</code>, nebo aktualizuj na Docker hostu:<code class="cmd">${esc(be.command)}</code>`;
+ $("beNote").innerHTML=note;
+ const show=be.available||busy;$("updBanner").style.display=show?"block":"none";
+ if(show)$("updText").innerHTML=busy?esc(be.message||"Aktualizuji backend…"):d.ok?`Je k dispozici nová verze backendu <b>${esc(be.latest)}</b> (běží ${esc(be.current)}).`:`Je k dispozici nová verze backendu <b>${esc(be.latest)}</b> (běží ${esc(be.current)}). Aktualizuj na Docker hostu: <code>${esc(be.command)}</code>`;
+ $("updGo").style.display=d.ok&&!busy?"":"none"}
+async function beUpdate(){if(!be||!confirm(`Aktualizovat backend na ${be.latest}? Backend se na chvíli restartuje.`))return;
+ const from=be.current;beBusy=true;try{be=await api("/api/backend/update","POST");renderBe()}catch(e){beBusy=false;msg("Chyba: "+e.message,6000);loadBe();return}
+ const t0=Date.now();
+ const poll=async()=>{try{const i=await api("/api/backend");be=i;
+   if(i.current!==from){msg("Backend aktualizován na "+i.current);setTimeout(()=>location.reload(),1200);return}
+   if(i.state==="error"||(i.state==="idle"&&i.last&&i.last.error&&i.last.ts*1000>t0)){beBusy=false;renderBe();msg("Aktualizace selhala",6000);return}
+   renderBe()}catch(e){/* backend se právě restartuje */}
+  if(Date.now()-t0>240000){beBusy=false;msg("Aktualizace trvá příliš dlouho – zkontroluj kontejner na Docker hostu",8000);loadBe();return}
+  setTimeout(poll,2500)};
+ setTimeout(poll,2500)}
+$("beCheck").onclick=()=>loadBe(true);$("beUpdate").onclick=beUpdate;$("updGo").onclick=beUpdate;
 // ---------- záložky ----------
 document.querySelector("nav").onclick=e=>{const t=e.target.dataset.t;if(!t)return;tab=t;document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("a",b===e.target));
- document.querySelectorAll("section").forEach(s=>s.classList.toggle("a",s.id===t));if(t==="fw")loadFw(false);else render();if(t==="settings")loadDisc()};
+ document.querySelectorAll("section").forEach(s=>s.classList.toggle("a",s.id===t));if(t==="fw")loadFw(false);else render();if(t==="settings"){loadDisc();loadBe()}};
 setInterval(()=>{if(!document.hidden&&!$("dlg").open&&!sliding)load()},5000);
-load();
+setInterval(()=>{if(!document.hidden&&!beBusy)loadBe()},600000);
+load();loadBe();
 </script></body></html>
