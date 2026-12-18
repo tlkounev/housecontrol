@@ -189,6 +189,16 @@ $("w_save").onclick=async()=>{const ssid=$("w_ssid").value.trim(),pass=$("w_pass
  else if(!(settings&&settings.wifi_pass_set&&ssid===settings.wifi_ssid))return msg("Zadej heslo");
  $("w_save").disabled=true;try{await api("/api/settings",b);const h=settings?settings.hostname:"";
   msg(`Uloženo. Modul se restartuje a připojí k „${ssid}“. Pak bude na http://${h}.local`,15000)}catch(e){msg("Chyba: "+e.message,5000)}$("w_save").disabled=false};
+function renderInfo(){if(!st)return;const u=st.uptime,rows=[["Firmware",st.fw],["Hostname",st.hostname+".local"],["IP",st.wifi.ip],["Wi-Fi",st.wifi.ssid+" ("+st.wifi.rssi+" dBm)"],
+ ["MQTT",{disabled:"vypnuto",connected:"připojeno",disconnected:"nepřipojeno"}[st.mqtt]],["Schopnosti jednotky",st.caps.ok?"načteny":"nenačteny (výchozí)"],["Rozsah teplot",st.caps.min+"–"+st.caps.max+" °C"],
+ ["Uptime",Math.floor(u/86400)+" d "+String(Math.floor(u%86400/3600)).padStart(2,"0")+":"+String(Math.floor(u%3600/60)).padStart(2,"0")]];
+ $("info").innerHTML=rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join("")}
+$("fwUp").onclick=()=>{const f=$("fwFile").files[0];if(!f)return msg("Vyber soubor firmware.bin");const fd=new FormData();fd.append("firmware",f,f.name);
+ const x=new XMLHttpRequest(),p=$("fwProg");p.style.display="";p.value=0;$("fwUp").disabled=true;x.upload.onprogress=e=>{if(e.lengthComputable)p.value=e.loaded/e.total*100};
+ x.onload=()=>{if(x.status===200&&/Success/.test(x.responseText)){msg("Nahráno, modul se restartuje…",10000);setTimeout(()=>location.reload(),12000)}else{msg("Aktualizace selhala: "+x.responseText.replace(/<[^>]+>/g," ").trim(),8000);$("fwUp").disabled=false}};
+ x.onerror=()=>{msg("Spojení přerušeno");$("fwUp").disabled=false};x.open("POST","/update");x.send(fd)};
+$("reboot").onclick=async()=>{if(!confirm("Restartovat modul?"))return;try{await api("/api/reboot",{});msg("Restartuji…",8000);setTimeout(()=>location.reload(),9000)}catch(e){msg("Chyba: "+e.message)}};
+$("reset").onclick=async()=>{if(!confirm("Opravdu smazat veškeré nastavení? Modul se spustí jako AP."))return;try{await api("/api/factory-reset",{});msg("Nastavení smazáno, restartuji…",8000)}catch(e){msg("Chyba: "+e.message)}};
 async function loadLog(){try{const r=await api("/api/logs?since="+logSeq);const box=$("logBox"),atEnd=box.scrollTop+box.clientHeight>=box.scrollHeight-5;
  r.lines.forEach(l=>{const d=document.createElement("div");d.className="l"+l.l;d.textContent=`${l.t} [${l.l}][${l.tag}] ${l.msg}`;box.appendChild(d)});
  while(box.childElementCount>300)box.firstChild.remove();logSeq=r.last;if(atEnd)box.scrollTop=box.scrollHeight}catch(e){}}
