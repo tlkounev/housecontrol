@@ -1,0 +1,68 @@
+import time
+
+from app.history import History
+from app.registry import Registry
+from app.store import Store
+
+
+def make(tmp_path):
+    reg = Registry()
+    store = Store(tmp_path / "config.json")
+    room = store.upsert_room({"name": "Obývák", "ac": "klima", "sensor": "teplomer", "followme": False})
+    return History(tmp_path / "h.db", reg, store), reg, room["id"]
+
+
+def row(temp, power=None, mode=None, target=None):
+    return {"temp": temp, "t_sensor": temp, "t_ac": None, "hum": 45.0, "power": power, "mode": mode, "target": target, "outdoor": None}
+
+
+def test_runs_and_points(tmp_path):
+    h, _, rid = make(tmp_path)
+    t0 = int(time.time()) - 3 * 3600
+    for i in range(0, 120):  # 2 h of minute samples: off, heat 30 min, off, cool 20 min, off
+        ts = t0 + i * 60
+        if 30 <= i < 60:
+            h.record(rid, row(21 + i / 100, 1, "heat", 23), ts)
+        elif 80 <= i < 100:
+            h.record(rid, row(22, 1, "cool", 21), ts)
+        else:
+            h.record(rid, row(21.0, 0), ts)
+    q = h.query(rid, t0, t0 + 3 * 3600)
+    assert [(r["mode"], r["start"] - t0, r["end"] - t0) for r in q["runs"]] == [("heat", 1800, 3600), ("cool", 4800, 6000)]
+    assert q["on_seconds"] == {"heat": 1800, "cool": 1200}
+    assert len(q["points"]) == 120 and q["points"][0]["temp"] == 21.0
+    assert q["points"][40]["target"] == 23 and q["points"][0]["target"] is None
+
+
+def test_gap_breaks_line_and_run(tmp_path):
+    h, _, rid = make(tmp_path)
+    t0 = int(time.time()) - 7200
+    for i in range(10):
+        h.record(rid, row(20.0, 1, "heat", 22), t0 + i * 60)
+    for i in range(10):  # backend was down for ~40 min
+        h.record(rid, row(20.5, 1, "heat", 22), t0 + 3000 + i * 60)
+    q = h.query(rid, t0, t0 + 7200, max_points=720)
+    assert len(q["runs"]) == 2 and q["runs"][0]["end"] == t0 + 600
+    assert any(p["temp"] is None for p in q["points"])
+
+
+def test_downsampling(tmp_path):
+    h, _, rid = make(tmp_path)
+    now = int(time.time())
+    for i in range(3000):
+        h.record(rid, row(20 + (i % 10) / 10), now - 3000 * 60 + i * 60)
+    q = h.query(rid, now - 3000 * 60, now, max_points=100)
+    assert len(q["points"]) <= 102 and q["bucket"] == 1800
+
+
+def test_snapshot_uses_selected_source(tmp_path):
+    h, reg, rid = make(tmp_path)
+    s = reg.sensor("teplomer")
+    s.data, s.last_seen = {"temperature": 21.5, "humidity": 40}, time.time()
+    ac = reg.ac("klima")
+    ac.state, ac.online, ac.last_seen = {"power": True, "mode": "heat", "target": 23, "indoor": 24.0, "outdoor": 2.0}, True, time.time()
+    room = h.store.room(rid)
+    assert h.snapshot(room)["temp"] == 21.5
+    room["temp_source"] = "ac"
+    snap = h.snapshot(room)
+    assert snap["temp"] == 24.0 and snap["mode"] == "heat" and snap["power"] == 1

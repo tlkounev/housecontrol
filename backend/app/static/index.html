@@ -11,6 +11,13 @@ main{max-width:960px;margin:auto;padding:16px 16px 40px}
 #errBar{max-width:960px;margin:10px auto 0;padding:0 16px;display:none}#errBar div{background:color-mix(in srgb,var(--err) 15%,var(--card));color:var(--err);border-radius:10px;padding:9px 12px}
 .ticon{width:34px;height:34px;margin-top:8px;color:var(--acc)}.tsub{color:var(--mut);font-size:12px;margin-top:4px}
 .ord{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}.ord:last-child{border:0}
+#histDlg{width:min(820px,96vw)}
+.hchart{position:relative;margin-top:10px;touch-action:pan-y}.hchart svg{display:block;width:100%;overflow:visible}
+.hchart .ax{font-size:11px;fill:var(--mut)}.hchart .grid{stroke:var(--line);stroke-width:1}
+.htip{position:absolute;top:0;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.12);white-space:nowrap;display:none}
+.htip b{font-size:14px}.lk{display:inline-block;width:16px;height:0;border-top:2px solid var(--fg);vertical-align:middle;margin-right:5px}.lk.dash{border-top:2px dashed var(--mut)}
+.lb{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:5px;background:var(--mc);opacity:.45}
+.hleg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--mut);margin-top:8px}
 .src{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);margin:0;color:var(--fg);font-size:15px}.src input{width:18px;height:18px}section{display:none}section.a{display:block}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.sp{flex:1}
@@ -87,7 +94,7 @@ input[type=range]{width:100%;accent-color:var(--mc,var(--acc));height:28px}
 </section>
 </main>
 <dialog id="ctl">
- <div class="row"><h2 class="sp" id="c_name"></h2><button class="b sm" id="c_close" aria-label="Zavřít">✕</button></div>
+ <div class="row"><h2 class="sp" id="c_name"></h2><button class="b sm" id="c_hist">Graf</button><button class="b sm" id="c_close" aria-label="Zavřít">✕</button></div>
  <div class="row" style="margin-top:10px"><div><div class="big" id="c_room">–</div><div class="hint" id="c_sub"></div></div><span class="sp"></span><button class="pw" id="c_pw" aria-label="Zapnout/vypnout"></button></div>
  <div id="c_ac">
   <div class="lbl" style="margin-top:16px">Cílová teplota</div>
@@ -108,8 +115,17 @@ input[type=range]{width:100%;accent-color:var(--mc,var(--acc));height:28px}
  <div id="r_srcBox"><label>Teplota místnosti na dlaždici</label><select id="r_src"><option value="sensor">z čidla</option><option value="ac">z klimatizace (čidlo jednotky)</option></select></div>
  <div class="ck"><input type="checkbox" id="r_followme"><span>Follow Me – klimatizace reguluje podle tohoto čidla</span></div>
  <div class="hint">Follow Me musí být zapnuté i v nastavení modulu klimatizace.</div>
- <div class="row" style="margin-top:16px"><button class="b p" value="save" id="r_save">Uložit</button><button class="b" value="cancel" formnovalidate>Zrušit</button><span class="sp"></span><button class="b d" type="button" id="r_delete">Smazat</button></div>
+ <div class="row" style="margin-top:16px"><button class="b p" value="save" id="r_save">Uložit</button><button class="b" value="cancel" formnovalidate>Zrušit</button><span class="sp"></span><button class="b" type="button" id="r_hist">Graf</button><button class="b d" type="button" id="r_delete">Smazat</button></div>
 </form></dialog>
+<dialog id="histDlg">
+ <div class="row"><h2 class="sp" id="h_title">Historie</h2><button class="b sm" onclick="$('histDlg').close()" aria-label="Zavřít">✕</button></div>
+ <div class="seg" id="h_range" style="margin:10px 0 6px"><button class="b sm" data-h="24">24 h</button><button class="b sm" data-h="168">7 dní</button><button class="b sm" data-h="720">30 dní</button></div>
+ <div class="row" style="flex-wrap:nowrap"><button class="b sm" id="h_prev" aria-label="Dřív">‹ Dřív</button><span class="hint sp" id="h_when" style="text-align:center"></span><button class="b sm" id="h_next" aria-label="Později">Později ›</button></div>
+ <div class="hchart" id="h_chart"></div>
+ <div class="hleg" id="h_leg"></div>
+ <div id="h_sum" style="margin-top:10px"></div>
+ <details style="margin-top:8px"><summary class="hint" style="cursor:pointer">Kdy klimatizace běžela</summary><div class="wide"><table id="h_runs"></table></div></details>
+</dialog>
 <dialog id="outDlg">
  <div class="row"><h2 class="sp">Venkovní teplota</h2><button class="b sm" onclick="$('outDlg').close()" aria-label="Zavřít">✕</button></div>
  <div class="tbig" id="outVal" style="margin:10px 0 2px">–</div><div class="hint" id="outSub" style="text-align:center;margin-bottom:10px"></div>
@@ -194,6 +210,56 @@ function renderTiles(){const g=$("tiles");
    <div class="thum">${rt.h!=null?"vlhkost "+Math.round(rt.h)+" %":""}</div>${chip}</button>`}).join("")}
 $("tiles").addEventListener("click",e=>{const t=e.target.closest(".tile");if(!t)return;if(t.dataset.room)return openCtl(t.dataset.room);
  const k=t.dataset.k;if(k==="outdoor")openOut();else if(k){fromHome=true;location.hash=k}});
+// ---------- graf historie místnosti ----------
+const MCOL={heat:"#f97316",cool:"#3b82f6",dry:"#14b8a6",fan_only:"#64748b",auto:"#8b5cf6"};
+let hist={room:null,hours:24,end:null,data:null};
+function openHist(roomId){hist={room:roomId,hours:24,end:null,data:null};const r=ov.rooms.find(x=>x.id===roomId);$("h_title").textContent=r?r.name:"Historie";$("histDlg").showModal();loadHist()}
+$("c_hist").onclick=()=>openHist(ctlRoom);$("r_hist").onclick=()=>{if(editId){$("dlg").close();openHist(editId)}};
+$("h_range").onclick=e=>{const b=e.target.closest("button[data-h]");if(!b)return;hist.hours=+b.dataset.h;hist.end=null;loadHist()};
+$("h_prev").onclick=()=>{const now=Date.now()/1000;hist.end=Math.max((hist.end||now)-hist.hours*3600,now-35*86400+hist.hours*3600);loadHist()};
+$("h_next").onclick=()=>{const now=Date.now()/1000;const e=(hist.end||now)+hist.hours*3600;hist.end=e>=now-60?null:e;loadHist()};
+async function loadHist(){document.querySelectorAll("#h_range button").forEach(b=>b.classList.toggle("sel",+b.dataset.h===hist.hours));
+ $("h_chart").innerHTML='<div class="hint" style="padding:40px 0;text-align:center">Načítám…</div>';
+ try{hist.data=await api(`/api/rooms/${encodeURIComponent(hist.room)}/history?hours=${hist.hours}${hist.end?"&end="+Math.round(hist.end):""}`);drawHist()}catch(e){$("h_chart").innerHTML=`<div class="err">${esc(e.message)}</div>`}}
+function dur(s){const h=Math.floor(s/3600),m=Math.round(s%3600/60);return h?`${h} h ${m} min`:`${m} min`}
+function fdt(ts,withDate){const d=new Date(ts*1000);const t=d.toLocaleTimeString("cs-CZ",{hour:"2-digit",minute:"2-digit"});return withDate?`${d.getDate()}. ${d.getMonth()+1}. ${t}`:t}
+function drawHist(){const d=hist.data,box=$("h_chart"),now=Date.now()/1000;
+ $("h_next").disabled=!hist.end;$("h_prev").disabled=d.start<=now-35*86400+60;
+ $("h_when").textContent=hist.end?`${fdt(d.start,true)} – ${fdt(d.end,true)}`:(hist.hours===24?"posledních 24 h":hist.hours===168?"posledních 7 dní":"posledních 30 dní");
+ const pts=d.points,vals=pts.flatMap(p=>[p.temp,p.target]).filter(v=>v!=null);
+ if(!vals.length){box.innerHTML='<div class="hint" style="padding:40px 0;text-align:center">V tomto období nejsou žádná data. Historie se zaznamenává od backendu 0.1.6.</div>';$("h_leg").innerHTML="";$("h_sum").innerHTML="";$("h_runs").innerHTML="";return}
+ const W=Math.max(300,box.clientWidth||600),H=250,L=34,R=8,T=8,B=24,pw=W-L-R,ph=H-T-B;
+ let lo=Math.floor(Math.min(...vals)-0.5),hi=Math.ceil(Math.max(...vals)+0.5);if(hi-lo<4){const c=(hi+lo)/2;lo=Math.floor(c-2);hi=lo+4}
+ const step=hi-lo>12?4:hi-lo>6?2:1,x=t=>L+(t-d.start)/(d.end-d.start)*pw,y=v=>T+(hi-v)/(hi-lo)*ph;
+ let g="";for(let v=Math.ceil(lo/step)*step;v<=hi;v+=step)g+=`<line class="grid" x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}"/><text class="ax" x="${L-6}" y="${y(v)+4}" text-anchor="end">${v}°</text>`;
+ // časové značky
+ const span=d.end-d.start,tick=span<=86400?3*3600:span<=8*86400?86400:5*86400,tz=new Date().getTimezoneOffset()*60;
+ for(let t=Math.ceil((d.start-tz)/tick)*tick+tz;t<=d.end;t+=tick){const dt=new Date(t*1000),lab=tick<86400?fdt(t):`${dt.getDate()}. ${dt.getMonth()+1}.`;
+  g+=`<line class="grid" x1="${x(t)}" x2="${x(t)}" y1="${T}" y2="${T+ph}" stroke-dasharray="2 3"/><text class="ax" x="${x(t)}" y="${H-6}" text-anchor="middle">${lab}</text>`}
+ // pásy běhu klimatizace (barva podle režimu)
+ const bands=d.runs.map(r=>`<rect x="${x(r.start)}" y="${T}" width="${Math.max(1.5,x(r.end)-x(r.start))}" height="${ph}" fill="${MCOL[r.mode]||"#8b5cf6"}" opacity=".2"/>`).join("");
+ const path=k=>{let s="",pen=false;for(const p of pts){if(p[k]==null){pen=false;continue}s+=(pen?"L":"M")+x(p.ts).toFixed(1)+","+y(p[k]).toFixed(1);pen=true}return s};
+ box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" height="${H}">${g}${bands}<path d="${path("target")}" fill="none" stroke="var(--mut)" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <path d="${path("temp")}" fill="none" stroke="var(--fg)" stroke-width="2" stroke-linejoin="round"/><line id="h_x" y1="${T}" y2="${T+ph}" stroke="var(--mut)" stroke-width="1" style="display:none"/>
+  <circle id="h_dot" r="4" fill="var(--fg)" stroke="var(--card)" stroke-width="2" style="display:none"/><rect x="${L}" y="0" width="${pw}" height="${H}" fill="transparent" id="h_hit"/></svg><div class="htip" id="h_tip"></div>`;
+ const modes=[...new Set(d.runs.map(r=>r.mode))];
+ $("h_leg").innerHTML=`<span><span class="lk"></span>Teplota v místnosti</span><span><span class="lk dash"></span>Cílová teplota</span>`+modes.map(m=>`<span><span class="lb" style="--mc:${MCOL[m]||"#8b5cf6"}"></span>${esc(MODES[m]||m)}</span>`).join("");
+ const tot=Object.entries(d.on_seconds);
+ $("h_sum").innerHTML=tot.length?"Klimatizace běžela: "+tot.map(([m,s])=>`<b>${esc(MODES[m]||m)}</b> ${dur(s)}`).join(" · ")+` <span class="hint">(${d.runs.length}× zapnuto)</span>`:'<span class="hint">Klimatizace v tomto období neběžela.</span>';
+ $("h_runs").innerHTML=d.runs.length?'<tr><th>Od</th><th>Do</th><th>Režim</th><th>Doba</th></tr>'+d.runs.slice().reverse().map(r=>`<tr><td>${fdt(r.start,true)}</td><td>${fdt(r.end,true)}</td><td><span class="lb" style="--mc:${MCOL[r.mode]||"#8b5cf6"}"></span>${esc(MODES[r.mode]||r.mode)}</td><td>${dur(r.end-r.start)}</td></tr>`).join(""):"";
+ // nitkový kříž + popisek
+ const hit=$("h_hit"),tip=$("h_tip"),xl=$("h_x"),dot=$("h_dot"),svg=box.querySelector("svg");
+ const move=e=>{const rc=svg.getBoundingClientRect(),px=(e.clientX-rc.left)*W/rc.width;const t=d.start+(px-L)/pw*(d.end-d.start);
+  let best=null;for(const p of pts)if(p.temp!=null&&(!best||Math.abs(p.ts-t)<Math.abs(best.ts-t)))best=p;if(!best)return;
+  const run=d.runs.find(r=>r.start<=best.ts&&best.ts<=r.end),bx=x(best.ts);
+  xl.setAttribute("x1",bx);xl.setAttribute("x2",bx);xl.style.display="";dot.setAttribute("cx",bx);dot.setAttribute("cy",y(best.temp));dot.style.display="";
+  tip.textContent="";const b=document.createElement("b");b.textContent=fmtT(best.temp);tip.append(b,document.createElement("br"));
+  const lines=[fdt(best.ts,span>86400)+(best.hum!=null?` · ${Math.round(best.hum)} %`:""),run?`${MODES[run.mode]||run.mode}${best.target!=null?" na "+fmtT(best.target):""}`:"klimatizace vypnutá"];
+  lines.forEach((l,i)=>{tip.append(document.createTextNode(l));if(i<lines.length-1)tip.append(document.createElement("br"))});
+  tip.style.display="block";const tx=bx*rc.width/W;tip.style.left=Math.min(Math.max(0,tx-tip.offsetWidth/2),rc.width-tip.offsetWidth)+"px"};
+ hit.addEventListener("pointermove",move);hit.addEventListener("pointerdown",move);
+ hit.addEventListener("pointerleave",()=>{tip.style.display="none";xl.style.display="none";dot.style.display="none"})}
+window.addEventListener("resize",()=>{if($("histDlg").open&&hist.data)drawHist()});
 // ---------- venkovní teplota ----------
 let outSel=[];
 function openOut(){outSel=[...outdoorSelected()];renderOut();$("outDlg").showModal()}

@@ -17,6 +17,7 @@ from .automation import FollowMe, Scheduler, clean_control
 from .config import cfg
 from .discovery import Discovery
 from .firmware import Firmware
+from .history import RETENTION_DAYS, History
 from .mqtt_service import MqttService
 from .registry import Registry
 from .selfupdate import SelfUpdate
@@ -40,6 +41,8 @@ discovery = Discovery(store, cfg.module_http_port)
 selfupdate = SelfUpdate(cfg)
 authm = Auth(cfg.data_dir, cfg.auth_enabled)
 registry.load_sensors(cfg.data_dir / "sensors.json")
+history = History(cfg.data_dir / "history.db", registry, store, cfg.sensor_max_age)
+mqtt.on_ac = history.on_ac
 mqtt.on_sensor = followme.on_sensor
 
 
@@ -69,7 +72,7 @@ mqtt.on_sensor_renamed = sensor_renamed
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    tasks = [asyncio.create_task(t) for t in (mqtt.run(), followme.loop(), scheduler.loop(), discovery.loop(cfg.discovery_interval), selfupdate.loop(cfg.update_check_interval))]
+    tasks = [asyncio.create_task(t) for t in (mqtt.run(), followme.loop(), scheduler.loop(), discovery.loop(cfg.discovery_interval), selfupdate.loop(cfg.update_check_interval), history.loop())]
     log.info("housecontrol backend %s, MQTT %s:%s, data %s", cfg.version, cfg.mqtt_host, cfg.mqtt_port, cfg.data_dir)
     yield
     for t in tasks:
@@ -279,6 +282,17 @@ async def firmware_file(name: str) -> FileResponse:
     if not path:
         raise HTTPException(404, "Firmware nenalezen")
     return FileResponse(path, media_type="application/octet-stream", filename=name)
+
+
+@app.get("/api/rooms/{room_id}/history", dependencies=[Depends(auth)])
+async def room_history(room_id: str, hours: int = 24, end: int | None = None) -> dict[str, Any]:
+    if not store.room(room_id):
+        raise HTTPException(404, "Místnost nenalezena")
+    hours = max(1, min(hours, RETENTION_DAYS * 24))
+    now = int(time.time())
+    end = min(now, end or now)
+    end = max(end, now - RETENTION_DAYS * 86400 + hours * 3600)
+    return await asyncio.to_thread(history.query, room_id, end - hours * 3600, end)
 
 
 # --- UI settings (tile order, outdoor temperature sources) ------------------------------

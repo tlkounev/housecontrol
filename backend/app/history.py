@@ -1,0 +1,155 @@
+"""Temperature and AC history per room (SQLite in DATA_DIR/history.db, kept for 35 days).
+
+A sample per room every minute plus an extra one whenever the AC's power, mode or target changes,
+so the switching times are exact. Queries return a downsampled temperature series and the
+intervals during which the AC was switched on (with its mode).
+"""
+import asyncio
+import logging
+import sqlite3
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+from .registry import Registry
+from .store import Store
+
+log = logging.getLogger("history")
+RETENTION_DAYS = 35
+SAMPLE_INTERVAL = 60
+GAP = 600  # longer pause between samples (backend stopped) breaks lines and intervals
+
+
+class History:
+    def __init__(self, path: Path, reg: Registry, store: Store, sensor_max_age: int = 1800) -> None:
+        self.reg, self.store, self.sensor_max_age = reg, store, sensor_max_age
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.db = sqlite3.connect(str(path), check_same_thread=False)
+        self.lock = threading.Lock()
+        with self.lock:
+            self.db.execute("""CREATE TABLE IF NOT EXISTS samples (
+                room TEXT NOT NULL, ts INTEGER NOT NULL, temp REAL, t_sensor REAL, t_ac REAL, hum REAL,
+                power INTEGER, mode TEXT, target REAL, outdoor REAL)""")
+            self.db.execute("CREATE INDEX IF NOT EXISTS samples_room_ts ON samples(room, ts)")
+            self.db.commit()
+        self.last: dict[str, tuple] = {}  # room -> (power, mode, target) last recorded
+
+    # --- recording ---------------------------------------------------------------------
+    def snapshot(self, room: dict[str, Any]) -> dict[str, Any]:
+        s = self.reg.sensors.get(room.get("sensor") or "")
+        ac = self.reg.acs.get(room.get("ac") or "")
+        st = ac.state if ac else {}
+        online = bool(ac and (ac.online if ac.online is not None else ac.last_seen))
+        t_sensor = s.temperature if s and s.temperature is not None and (s.age() or 1e9) <= self.sensor_max_age else None
+        hum = s.data.get("humidity") if s and t_sensor is not None else None
+        t_ac = st.get("indoor") if online and isinstance(st.get("indoor"), (int, float)) else None
+        temp = t_ac if room.get("temp_source") == "ac" and t_ac is not None else (t_sensor if t_sensor is not None else t_ac)
+        power = bool(st.get("power")) if online else None
+        return {
+            "temp": temp, "t_sensor": t_sensor, "t_ac": t_ac, "hum": hum if isinstance(hum, (int, float)) else None,
+            "power": None if power is None else int(power), "mode": st.get("mode") if power else None,
+            "target": st.get("target") if online and isinstance(st.get("target"), (int, float)) else None,
+            "outdoor": st.get("outdoor") if online and isinstance(st.get("outdoor"), (int, float)) else None,
+        }
+
+    def record(self, room_id: str, row: dict[str, Any], ts: float | None = None) -> None:
+        with self.lock:
+            self.db.execute(
+                "INSERT INTO samples VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (room_id, int(ts or time.time()), row["temp"], row["t_sensor"], row["t_ac"], row["hum"],
+                 row["power"], row["mode"], row["target"], row["outdoor"]),
+            )
+            self.db.commit()
+        self.last[room_id] = (row["power"], row["mode"], row["target"])
+
+    def sample_all(self) -> None:
+        for room in self.store.rooms:
+            row = self.snapshot(room)
+            if row["temp"] is not None or row["power"] is not None:
+                self.record(room["id"], row)
+
+    async def on_ac(self, ac_id: str) -> None:
+        """Extra sample right when an AC changes power, mode or target."""
+        for room in self.store.rooms:
+            if room.get("ac") != ac_id:
+                continue
+            row = self.snapshot(room)
+            key = (row["power"], row["mode"], row["target"])
+            if self.last.get(room["id"]) != key:
+                self.record(room["id"], row)
+
+    async def loop(self) -> None:
+        last_cleanup = 0.0
+        while True:
+            try:
+                await asyncio.to_thread(self.sample_all)
+                if time.time() - last_cleanup > 86400:
+                    with self.lock:
+                        self.db.execute("DELETE FROM samples WHERE ts < ?", (int(time.time()) - RETENTION_DAYS * 86400,))
+                        self.db.commit()
+                    last_cleanup = time.time()
+            except Exception:
+                log.exception("history sample")
+            await asyncio.sleep(SAMPLE_INTERVAL - time.time() % SAMPLE_INTERVAL)
+
+    # --- queries -----------------------------------------------------------------------
+    def query(self, room_id: str, start: int, end: int, max_points: int = 720) -> dict[str, Any]:
+        with self.lock:
+            rows = self.db.execute(
+                "SELECT ts, temp, hum, power, mode, target FROM samples WHERE room=? AND ts>=? AND ts<=? ORDER BY ts",
+                (room_id, start - GAP, end),
+            ).fetchall()
+            first = self.db.execute("SELECT MIN(ts) FROM samples WHERE room=?", (room_id,)).fetchone()[0]
+
+        # intervals with the AC switched on (from raw samples, so switching times stay exact)
+        runs: list[dict[str, Any]] = []
+        cur = None
+        prev_ts = None
+        for ts, _t, _h, power, mode, _tg in rows:
+            if cur and prev_ts is not None and ts - prev_ts > GAP:  # backend was down
+                cur["end"] = prev_ts + SAMPLE_INTERVAL
+                runs.append(cur)
+                cur = None
+            on = bool(power) and mode not in (None, "off")
+            if cur and (not on or mode != cur["mode"]):
+                cur["end"] = ts
+                runs.append(cur)
+                cur = None
+            if on and not cur:
+                cur = {"start": ts, "mode": mode}
+            prev_ts = ts
+        if cur:
+            cur["end"] = min(int(time.time()), (prev_ts or cur["start"]) + SAMPLE_INTERVAL)
+            runs.append(cur)
+        runs = [{**r, "start": max(r["start"], start), "end": min(r["end"], end)} for r in runs if r["end"] > start]
+        on_seconds: dict[str, int] = {}
+        for r in runs:
+            on_seconds[r["mode"]] = on_seconds.get(r["mode"], 0) + r["end"] - r["start"]
+
+        # temperature / target series, averaged into buckets; None marks a gap
+        data = [r for r in rows if r[0] >= start]
+        bucket = max(SAMPLE_INTERVAL, (end - start) // max_points)
+        points: list[dict[str, Any]] = []
+        acc: dict[int, list] = {}
+        for ts, temp, hum, power, mode, target in data:
+            acc.setdefault(ts // bucket, []).append((ts, temp, hum, power, mode, target))
+        last_b = None
+        for b in sorted(acc):
+            if last_b is not None and (b - last_b) * bucket > max(GAP, 2 * bucket):
+                points.append({"ts": (last_b + 1) * bucket, "temp": None, "target": None, "hum": None, "power": None, "mode": None})
+            items = acc[b]
+            temps = [x[1] for x in items if x[1] is not None]
+            hums = [x[2] for x in items if x[2] is not None]
+            on = [x for x in items if x[3] and x[4] not in (None, "off")]
+            targets = [x[5] for x in on if x[5] is not None]
+            points.append({
+                "ts": b * bucket + bucket // 2,
+                "temp": round(sum(temps) / len(temps), 2) if temps else None,
+                "hum": round(sum(hums) / len(hums), 1) if hums else None,
+                "target": round(sum(targets) / len(targets), 1) if targets else None,
+                "power": bool(on) if items else None,
+                "mode": on[-1][4] if on else None,
+            })
+            last_b = b
+        return {"start": start, "end": end, "first": first, "bucket": bucket, "points": points, "runs": runs, "on_seconds": on_seconds}
