@@ -102,10 +102,10 @@ Mosquitto (MQTT broker), Zigbee2MQTT and the backend. Everything is configured t
 
 Web UI and REST API on port 8000 (Czech UI). Image: `ghcr.io/tlkounev/housecontrol-backend` (tags `latest`, `0.1.x`).
 
-- **Rooms:** each room ties an AC to a Zigbee temperature sensor. Dashboard with room temperature, humidity, battery, the AC's own indoor/outdoor temperatures and controls (power, mode, target, fan).
+- **Rooms:** each room ties an AC to a Zigbee temperature sensor. The dashboard shows one tile per room: room temperature, humidity, and – coloured by mode when the AC is running – the mode and target temperature. Tapping a tile opens a control window with power, a target-temperature slider (16–30 °C), mode and fan speed.
 - **Follow Me:** the room sensor's temperature is sent to the AC (`<module>/followme`) on every change and every 60 s, so the AC regulates by the real room temperature. *Follow Me* must also be enabled in the module's settings.
 - **Weekly schedules** per room (time, days, power/mode/target/fan).
-- **Devices:** discovered ACs (with firmware version and link to the module UI) and Zigbee devices.
+- **Settings:** room management (add / edit / delete, sensor and Follow Me assignment), module discovery and broker setup, discovered ACs (with firmware version and link to the module UI) and Zigbee devices.
 - **Module discovery:** HTTP scan of a LAN range for SLWF modules and one-click (or automatic) MQTT broker setup. Works from a normal Docker bridge network, no host networking or multicast needed.
 - **Firmware:** latest SLWF-01pro firmware from GitHub, downloadable from the backend, with an overview of which module runs which version.
 - Configuration is stored in `/data/config.json`.
@@ -133,7 +133,7 @@ The site is behind CG-NAT, so nothing can connect in. `cloudflared` on the Docke
 2. **Networking → Tunnels → Create tunnel** and install the connector on the host with the command shown.
 3. **Zero Trust → Access controls → Applications**: create a self-hosted application for each hostname with an *Allow* policy for your e-mail (One-time PIN). Do this **before** adding routes, Zigbee2MQTT has no login of its own.
 4. In the tunnel, **Routes → Add route → Published application**:
-   - `klima.<domain>` → `http://localhost:8000` (backend)
+   - `<domain>` (apex, empty subdomain) → `http://localhost:8000` (backend; use the host port you mapped, e.g. 8100 if 8000 is taken)
    - `z2m.<domain>` → `http://localhost:8080`
    - `ssh.<domain>` → `ssh://localhost:22`
 
