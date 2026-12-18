@@ -58,6 +58,7 @@ jobs:
         run: |
           mkdir -p out
           cp .pio/build/slwf01pro/firmware.bin "out/slwf01pro-${{ steps.ver.outputs.version }}.bin"
+          cp .pio/build/slwf01pro/firmware.bin out/slwf01pro.bin
           (cd out && sha256sum *.bin > SHA256SUMS)
 
       - uses: actions/upload-artifact@v4

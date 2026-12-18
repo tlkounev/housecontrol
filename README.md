@@ -10,9 +10,15 @@ Vlastní řízení klimatizací Midea a domácích čidel.
 
 ## Firmware
 
+**[⬇ Stáhnout aktuální firmware (slwf01pro.bin)](https://github.com/tlkounev/housecontrol/releases/latest/download/slwf01pro.bin)** · [všechny verze](https://github.com/tlkounev/housecontrol/releases)
+
+Nahrává se přes webové rozhraní modulu (tovární ESPHome: *OTA Update*, náš firmware: záložka *Firmware*).
+
 Sestavuje se automaticky přes GitHub Actions:
 
-- každý push do `main` – sestavení `dev-<commit>` (Actions → artefakty),
-- tag `fw-vX.Y.Z` – vydání v **Releases** se souborem `slwf01pro-X.Y.Z.bin`.
+- každý push do `main` – testovací sestavení `dev-<commit>` (Actions → artefakty),
+- tag `fw-v0.1.x` – vydání v **Releases** (`slwf01pro.bin` a `slwf01pro-0.1.x.bin`).
+
+Verze se číslují `0.1.x`.
 
 Podrobnosti v [firmware/README.md](firmware/README.md).

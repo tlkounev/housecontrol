@@ -19,7 +19,7 @@ cd slwf-midea-fw
 pio run
 ```
 
-Výsledek najdeš v `.pio/build/slwf01pro/firmware.bin`. Hotové soubory jsou také v GitHub Releases (tag `fw-vX.Y.Z`).
+Výsledek najdeš v `.pio/build/slwf01pro/firmware.bin`. Hotové soubory jsou také v GitHub Releases (tag `fw-v0.1.x`).
 
 Knihovny se stáhnou automaticky:
 
@@ -98,7 +98,7 @@ Když jednotka ještě zpracovává předchozí příkaz, nový se nezahodí. Po
 ### Stav (`/api/status`, MQTT `…/state`)
 
 ```json
-{"name":"Obývák","hostname":"klima-obyvak","fw":"1.0.0","link":true,
+{"name":"Obývák","hostname":"klima-obyvak","fw":"0.1.0","link":true,
  "power":true,"mode":"heat","target":22.5,"indoor":21.0,"outdoor":4.0,
  "fan":"auto","swing":"off","preset":"none","beeper":false,
  "followme":{"enabled":true,"active":true,"temp":21.4,"age":35},
