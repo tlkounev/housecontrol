@@ -2,7 +2,7 @@
 
 Self-hosted control of Midea air conditioners and home sensors — no cloud, no Home Assistant, no ESPHome.
 
-**[⬇ Download firmware 0.1.7 (slwf01pro-0.1.7.bin)](https://github.com/tlkounev/housecontrol/releases/download/fw-v0.1.7/slwf01pro-0.1.7.bin)** · [all releases](https://github.com/tlkounev/housecontrol/releases)
+**[⬇ Download firmware 0.1.7 (slwf01pro-0.1.7.bin)](https://github.com/tlkounev/housecontrol/releases/download/fw-v0.1.7/slwf01pro-0.1.7.bin)** · **[⬇ Android app 0.1.0 (housecontrol-0.1.0.apk)](https://github.com/tlkounev/housecontrol/releases/download/app-v0.1.0/housecontrol-0.1.0.apk)** · [all releases](https://github.com/tlkounev/housecontrol/releases)
 
 ## Overview
 
@@ -104,7 +104,9 @@ Mosquitto (MQTT broker), Zigbee2MQTT and the backend. Everything is configured t
 
 Web UI and REST API on port 8000 (Czech UI). Image: `ghcr.io/tlkounev/housecontrol-backend` (tags `latest`, `0.1.x`).
 
-- **Rooms:** each room ties an AC to a Zigbee temperature sensor; per room you choose whether the displayed room temperature comes from the sensor or from the AC's own indoor sensor (rooms without a sensor always use the AC). The dashboard shows one tile per room: room temperature, humidity, and – coloured by mode when the AC is running – the mode and target temperature. Tapping a tile opens a control window with power, a target-temperature slider (16–30 °C), mode and fan speed.
+- **Home screen** is just tiles, in an order you choose (Settings → Pořadí dlaždic): one tile per room, an outdoor temperature tile, and tiles that open Plans and Settings.
+  - **Room tile:** room temperature, humidity in small print, and – coloured by mode when the AC is running – the mode and target temperature. Tapping it opens a control window with power, a target-temperature slider (16–30 °C), mode and fan speed. Per room you choose whether the room temperature comes from the Zigbee sensor or from the AC's own indoor sensor (rooms without a sensor always use the AC).
+  - **Outdoor tile:** tapping it lets you pick the source – the outdoor unit of any AC or any Zigbee sensor – or several of them, which shows their average.
 - **Follow Me:** the room sensor's temperature is sent to the AC (`<module>/followme`) on every change and every 60 s, so the AC regulates by the real room temperature. *Follow Me* must also be enabled in the module's settings.
 - **Weekly schedules** per room (time, days, power/mode/target/fan).
 - **Login:** on first start the web UI asks you to create the (single) account; afterwards every API call needs a login session (cookie, or `Authorization: Bearer <token>` returned by `/api/auth/login` for apps). Passwords are stored as scrypt hashes, 5 failed attempts lock the client address for 5 minutes. Forgotten password: delete `/data/auth.json` and `/data/sessions.json` and create the account again. `AUTH=off` disables the login (trusted LAN only).
@@ -147,6 +149,14 @@ The site is behind CG-NAT, so nothing can connect in. `cloudflared` on the Docke
 
 SSH clients connect through `cloudflared access ssh`: OpenSSH with `ProxyCommand`, or SecureCRT with *Global Options → Firewall → Proxy Command*.
 
+## Android app
+
+[`android/`](android/) is a small native app (Kotlin, no third-party libraries, Android 8+) that shows the backend's web UI in a WebView, so it always matches the backend version. On first start it asks for the server address (default `https://housecontrol.eu`; a LAN address such as `http://10.0.0.205:8100` works too). Cloudflare Access and the backend login keep their cookies, so you sign in once per session lifetime – the Access session duration is set on the Access application. Links to other sites open in the browser. Inside the app, Settings shows an extra card with the app version, a manual update check and the server address.
+
+**Updates:** CI builds a signed APK on every change in `android/`; a new number in `android/VERSION` creates the release `app-v<version>` and updates [`android/manifest.json`](android/manifest.json). The app checks that manifest on start (at most every 6 hours), offers the new version, downloads it from the GitHub release, verifies its SHA-256 and installs it over the current one. The first time, Android asks you to allow the app to install updates; on Android 12+ later updates usually install without another confirmation.
+
+**Signing:** the release key is a PKCS#12 keystore stored only in the repository's Actions secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`. Every version must be signed with the same key, otherwise Android refuses to install it as an update. In a fork, create your own key and secrets (local builds without them are signed with the debug key).
+
 ## Versioning and builds
 
-Everything is versioned `0.1.x`. GitHub Actions tests the backend and builds its multi-arch image on every push to `main` (`latest` + version from `backend/VERSION`). The firmware is built on every push too; a new version number in `firmware/VERSION` creates a release with `slwf01pro-<version>.bin` and updates `firmware/manifest.json`, which the modules use to find new versions. To use your own fork as the update source, set the manifest URL in the module's settings.
+Everything is versioned `0.1.x`. GitHub Actions tests the backend and builds its multi-arch image on every push to `main` (`latest` + version from `backend/VERSION`). The firmware is built on every push too; a new version number in `firmware/VERSION` creates a release with `slwf01pro-<version>.bin` and updates `firmware/manifest.json`, which the modules use to find new versions. The Android app works the same way with `android/VERSION`, the `app-v<version>` release and `android/manifest.json`; the backend announces itself through `backend/manifest.json`. To use your own fork as the update source, set the manifest URL in the module's settings.
