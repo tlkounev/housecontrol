@@ -18,7 +18,12 @@ struct Settings {
   bool followMeInverted = false;
   uint16_t followMeTimeout = 600;  // s, po této době bez nové teploty se Follow Me přestane posílat
   bool debugLog = false;
+  String updateUrl;          // manifest aktualizací (JSON), prázdné = výchozí GitHub
+  bool updateCheck = true;   // jednou denně zkontrolovat novou verzi (jen oznámí, neinstaluje)
 };
+
+// Výchozí zdroj aktualizací: manifest v repozitáři projektu
+#define DEFAULT_UPDATE_URL "https://raw.githubusercontent.com/tlkounev/housecontrol/main/firmware/manifest.json"
 
 extern Settings cfg;
 
@@ -28,3 +33,4 @@ bool loadSettings();
 bool saveSettings();
 void resetSettings();
 String baseTopic();
+String updateUrl();

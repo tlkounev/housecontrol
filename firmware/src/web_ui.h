@@ -104,13 +104,23 @@ progress{width:100%;height:14px}
   <div class="ck"><input type="checkbox" id="s_debug_log"><span>Podrobný log (debug)</span></div>
   <div class="hint" id="macInfo"></div>
  </div>
+ <div class="card"><div class="lbl">Aktualizace</div>
+  <div class="ck"><input type="checkbox" id="s_update_check"><span>Jednou denně zkontrolovat novou verzi (jen oznámí, neinstaluje)</span></div>
+  <label>Zdroj aktualizací (manifest)</label><input type="text" id="s_update_url">
+  <div class="hint">Prázdné = výchozí repozitář projektu na GitHubu.</div>
+ </div>
  <button class="b p" type="submit">Uložit</button>
  </form>
 </section>
 
 <section id="fw">
  <div class="card"><table><tbody id="info"></tbody></table></div>
- <div class="card"><div class="lbl">Aktualizace firmwaru</div>
+ <div class="card"><div class="lbl">Aktualizace z GitHubu</div>
+  <div id="ghInfo" style="margin:10px 0"></div>
+  <div class="row"><button class="b" id="ghCheck">Zkontrolovat</button><button class="b p" id="ghInstall" style="display:none">Nainstalovat</button></div>
+  <div class="hint">Firmware se stáhne z GitHub Releases a před instalací se ověří jeho kontrolní součet. Pak se modul restartuje (asi 1 minuta).</div>
+ </div>
+ <div class="card"><div class="lbl">Ruční nahrání souboru</div>
   <input type="file" id="fwFile" accept=".bin,.bin.gz" style="margin:10px 0">
   <progress id="fwProg" max="100" value="0" style="display:none"></progress>
   <div><button class="b p" id="fwUp">Nahrát</button></div>
@@ -153,13 +163,13 @@ function stepT(d){if(!st)return;const c=st.caps;let v=(pendT!=null?pendT:+st.tar
 $("tMinus").onclick=()=>stepT(-0.5);$("tPlus").onclick=()=>stepT(0.5);
 $("fan").onchange=e=>cmd({fan:e.target.value});$("swing").onchange=e=>cmd({swing:e.target.value});$("preset").onchange=e=>cmd({preset:e.target.value});
 $("disp").onclick=()=>cmd({display_toggle:true});
-const F=["display_name","hostname","mqtt_host","mqtt_port","mqtt_user","mqtt_topic","followme_timeout"],C=["beeper","followme_enabled","followme_inverted","debug_log"];
+const F=["display_name","hostname","mqtt_host","mqtt_port","mqtt_user","mqtt_topic","followme_timeout","update_url"],C=["beeper","followme_enabled","followme_inverted","debug_log","update_check"];
 async function loadSettings(){try{const s=settings=await api("/api/settings");F.forEach(k=>$("s_"+k).value=s[k]);C.forEach(k=>$("s_"+k).checked=!!s[k]);
  $("s_mqtt_pass").value="";$("s_web_pass").value="";$("c_mqtt_pass").checked=false;$("c_web_pass").checked=false;
  $("s_mqtt_pass").placeholder=s.mqtt_pass_set?"(uloženo – prázdné = beze změny)":"";
  $("s_web_pass").placeholder=s.web_pass_set?"(nastaveno – prázdné = beze změny)":"(bez hesla)";$("s_mqtt_topic").placeholder=s.hostname;$("apName").textContent=s.hostname;
  $("topicHint").innerHTML=`Stav: <code>${s.mqtt_topic_effective}/state</code>, příkazy: <code>${s.mqtt_topic_effective}/set</code>, Follow Me: <code>${s.mqtt_topic_effective}/followme</code>`;
- $("macInfo").textContent="MAC "+s.mac;renderInfo()}catch(e){msg("Chyba: "+e.message)}}
+ $("s_update_url").placeholder=s.update_url_default;$("macInfo").textContent="MAC "+s.mac;renderInfo()}catch(e){msg("Chyba: "+e.message)}}
 $("fSet").onsubmit=async e=>{e.preventDefault();const b={};F.forEach(k=>b[k]=$("s_"+k).value);b.mqtt_port=+b.mqtt_port;b.followme_timeout=+b.followme_timeout;C.forEach(k=>b[k]=$("s_"+k).checked);
  if($("c_mqtt_pass").checked)b.mqtt_pass="";else if($("s_mqtt_pass").value)b.mqtt_pass=$("s_mqtt_pass").value;
  if($("c_web_pass").checked)b.web_pass="";else if($("s_web_pass").value)b.web_pass=$("s_web_pass").value;
@@ -199,11 +209,29 @@ $("fwUp").onclick=()=>{const f=$("fwFile").files[0];if(!f)return msg("Vyber soub
  x.onerror=()=>{msg("Spojení přerušeno");$("fwUp").disabled=false};x.open("POST","/update");x.send(fd)};
 $("reboot").onclick=async()=>{if(!confirm("Restartovat modul?"))return;try{await api("/api/reboot",{});msg("Restartuji…",8000);setTimeout(()=>location.reload(),9000)}catch(e){msg("Chyba: "+e.message)}};
 $("reset").onclick=async()=>{if(!confirm("Opravdu smazat veškeré nastavení? Modul se spustí jako AP."))return;try{await api("/api/factory-reset",{});msg("Nastavení smazáno, restartuji…",8000)}catch(e){msg("Chyba: "+e.message)}};
+let updWait=false;
+function ago(x){return x<60?"pár sekundami":x<3600?Math.round(x/60)+" min":x<86400?Math.round(x/3600)+" h":Math.round(x/86400)+" d"}
+function renderUpd(){if(!st||!st.update)return;const u=st.update;let t=`Nainstalováno <b>${esc(u.installed)}</b>`;
+ if(u.busy)t+=" · probíhá…";else if(u.checked)t+=` · na GitHubu <b>${esc(u.latest)}</b> – `+(u.available?'<span class="tag">je dostupná novější verze</span>':"máš nejnovější")+` <span class="hint">(zkontrolováno před ${ago(u.age)})</span>`;
+ else t+=' · <span class="hint">zatím nezkontrolováno</span>';
+ if(u.error)t+=`<div class="hint" style="color:var(--err)">${esc(u.error)}</div>`;
+ $("ghInfo").innerHTML=t;const ib=$("ghInstall");ib.style.display=u.available&&!u.busy?"":"none";ib.textContent="Nainstalovat "+(u.latest||"");$("ghCheck").disabled=!!u.busy}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+$("ghCheck").onclick=async()=>{$("ghCheck").disabled=true;updWait=true;try{await api("/api/update/check",{});$("ghInfo").innerHTML="Kontroluji…";
+ for(let i=0;i<20;i++){await sleep(1000);await load();const u=st&&st.update;if(u&&!u.busy&&(u.error||(u.checked&&u.age<25)))break}}catch(e){msg("Chyba: "+e.message)}
+ updWait=false;renderUpd();renderInfo()};
+$("ghInstall").onclick=async()=>{const u=st.update,v=u.latest;if(!confirm(`Nainstalovat firmware ${v}? Modul se po stažení restartuje.`))return;
+ updWait=true;$("ghInstall").disabled=$("ghCheck").disabled=true;try{await api("/api/update/install",{})}catch(e){updWait=false;$("ghInstall").disabled=false;$("ghCheck").disabled=false;return msg("Chyba: "+e.message,6000)}
+ $("ghInfo").innerHTML=`Stahuji a instaluji ${esc(v)}… Nezavírej stránku, modul se restartuje (asi 1 minuta).`;
+ for(let i=0;i<60;i++){await sleep(3000);try{st=await api("/api/status")}catch(e){continue}
+  if(st.fw===v){updWait=false;msg(`Hotovo, běží firmware ${v}`,6000);render();renderInfo();renderUpd();$("ghInstall").disabled=false;return}
+  if(st.update&&!st.update.busy&&st.update.error){break}}
+ updWait=false;$("ghInstall").disabled=false;render();renderInfo();renderUpd();msg("Aktualizace se nepodařila – podrobnosti v záložce Firmware a v Logu",8000)};
 async function loadLog(){try{const r=await api("/api/logs?since="+logSeq);const box=$("logBox"),atEnd=box.scrollTop+box.clientHeight>=box.scrollHeight-5;
  r.lines.forEach(l=>{const d=document.createElement("div");d.className="l"+l.l;d.textContent=`${l.t} [${l.l}][${l.tag}] ${l.msg}`;box.appendChild(d)});
  while(box.childElementCount>300)box.firstChild.remove();logSeq=r.last;if(atEnd)box.scrollTop=box.scrollHeight}catch(e){}}
 document.querySelector("nav").onclick=e=>{const t=e.target.dataset.t;if(!t)return;tab=t;document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("a",b===e.target));
- document.querySelectorAll("section").forEach(s=>s.classList.toggle("a",s.id===t));if(t==="set"){loadSettings();renderWifiCur();scan()}if(t==="fw")renderInfo();if(t==="log")loadLog()};
-setInterval(()=>{if(document.hidden)return;if(tab==="ctl"||tab==="fw")load().then(()=>{if(tab==="fw")renderInfo()});if(tab==="log")loadLog()},3000);
+ document.querySelectorAll("section").forEach(s=>s.classList.toggle("a",s.id===t));if(t==="set"){loadSettings();renderWifiCur();scan()}if(t==="fw"){renderInfo();renderUpd()}if(t==="log")loadLog()};
+setInterval(()=>{if(document.hidden||updWait)return;if(tab==="ctl"||tab==="fw")load().then(()=>{if(tab==="fw"){renderInfo();renderUpd()}});if(tab==="log")loadLog()},3000);
 load();
 </script></body></html>)HTML";

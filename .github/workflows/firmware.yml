@@ -87,3 +87,22 @@ jobs:
           name: Firmware SLWF-01pro ${{ steps.ver.outputs.version }}
           make_latest: true
           files: firmware/out/*
+
+      # Manifest pro aktualizaci z GitHubu přímo v modulu (firmware/manifest.json na větvi main).
+      # Zapisuje se až po vytvoření vydání, aby moduly neviděly verzi, kterou ještě nejde stáhnout.
+      - name: Manifest
+        if: steps.ver.outputs.release == 'true'
+        run: |
+          V="${{ steps.ver.outputs.version }}"
+          F="out/slwf01pro-$V.bin"
+          printf '{"version":"%s","url":"https://github.com/%s/releases/download/fw-v%s/slwf01pro-%s.bin","size":%s,"md5":"%s","sha256":"%s"}\n' \
+            "$V" "$GITHUB_REPOSITORY" "$V" "$V" "$(stat -c%s "$F")" "$(md5sum "$F" | cut -d' ' -f1)" "$(sha256sum "$F" | cut -d' ' -f1)" > /tmp/manifest.json
+          cat /tmp/manifest.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch --depth=1 origin main
+          git checkout -B main origin/main
+          cp /tmp/manifest.json manifest.json
+          git add manifest.json
+          git commit -m "Firmware manifest $V [skip ci]"
+          git push origin main

@@ -39,7 +39,12 @@ Platforma je `espressif8266` (Arduino core 3.1.x). Překládá se s C++20, kter�
    - V záložce **Nastavení** vyplň Wi-Fi a zvol hostname, například `klima-obyvak` nebo `klima-loznice`. Zobrazované jméno může být „Obývák“. Ulož, modul se restartuje.
 4. Modul je pak dostupný na `http://klima-obyvak.local`. Dostupný zůstává i na IP adrese z DHCP, takže rezervace 10.0.0.202/203 na routeru dál platí, protože MAC se nemění.
 
-Další aktualizace nahráváš už v tomto firmwaru, v záložce **Firmware**.
+Další aktualizace řešíš v záložce **Firmware**:
+
+- **Aktualizace z GitHubu:** „Zkontrolovat“ načte `firmware/manifest.json` z repozitáře (HTTPS s ověřením certifikátu). Je-li tam novější verze, „Nainstalovat“ ji stáhne z GitHub Releases, ověří MD5 z manifestu a teprve pak ji aktivuje a restartuje modul. Volitelně jednou denně kontroluje sám, ale jen oznámí (v rozhraní a v MQTT stavu `update`), neinstaluje.
+- **Ruční nahrání** souboru `.bin`, případně záložní stránka `http://<modul>/update`.
+
+Zdroj aktualizací (adresa manifestu) jde v Nastavení změnit, např. na vlastní fork.
 
 Když modul ztratí Wi-Fi na déle než 60 s, spustí se záložní AP. Při startu se spustí už po 30 s. Připojování k Wi-Fi mezitím běží dál. Jakmile se připojení obnoví, AP se sám vypne, pokud k němu není nikdo připojený.
 

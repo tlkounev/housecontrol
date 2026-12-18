@@ -31,6 +31,8 @@ bool isValidHostname(const String &h) {
 
 String baseTopic() { return cfg.mqttTopic.length() ? cfg.mqttTopic : cfg.hostname; }
 
+String updateUrl() { return cfg.updateUrl.length() ? cfg.updateUrl : String(F(DEFAULT_UPDATE_URL)); }
+
 static void applyDefaults() {
   cfg = Settings();
   cfg.displayName = "Klimatizace";
@@ -73,6 +75,8 @@ bool loadSettings() {
   cfg.followMeInverted = getNum<bool>(d["followme_inverted"], false);
   cfg.followMeTimeout = getNum<uint16_t>(d["followme_timeout"], 600);
   cfg.debugLog = getNum<bool>(d["debug_log"], false);
+  cfg.updateUrl = getStr(d["update_url"], "");
+  cfg.updateCheck = getNum<bool>(d["update_check"], true);
   return true;
 }
 
@@ -93,6 +97,8 @@ bool saveSettings() {
   d["followme_inverted"] = cfg.followMeInverted;
   d["followme_timeout"] = cfg.followMeTimeout;
   d["debug_log"] = cfg.debugLog;
+  d["update_url"] = cfg.updateUrl;
+  d["update_check"] = cfg.updateCheck;
   File f = LittleFS.open(CFG_TMP, "w");
   if (!f)
     return false;

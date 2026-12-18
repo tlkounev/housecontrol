@@ -19,6 +19,7 @@
 #include <Appliance/AirConditioner/AirConditioner.h>
 
 #include "followme_ir.h"
+#include "github_update.h"
 #include "logbuf.h"
 #include "settings.h"
 #include "web_ui.h"
@@ -332,6 +333,7 @@ static void buildState(JsonDocument &d) {
   else
     o["mqtt"] = mqtt.connected() ? "connected" : "disconnected";
   o["uptime"] = millis() / 1000;
+  updToJson(o["update"].to<JsonObject>());
   addCaps(o["caps"].to<JsonObject>());
 }
 
@@ -713,6 +715,9 @@ static void handleGetSettings() {
   d["followme_inverted"] = cfg.followMeInverted;
   d["followme_timeout"] = cfg.followMeTimeout;
   d["debug_log"] = cfg.debugLog;
+  d["update_url"] = cfg.updateUrl;
+  d["update_url_default"] = DEFAULT_UPDATE_URL;
+  d["update_check"] = cfg.updateCheck;
   d["mac"] = WiFi.macAddress();
   d["fw"] = FW_VERSION;
   sendJson(200, d);
@@ -805,6 +810,14 @@ static void handleSetSettings() {
     n.followMeTimeout = (uint16_t)t;
   }
   if (d["debug_log"].is<bool>()) n.debugLog = d["debug_log"].as<bool>();
+  if (d["update_check"].is<bool>()) n.updateCheck = d["update_check"].as<bool>();
+  if (hasStr(d["update_url"])) {
+    String v = d["update_url"].as<const char *>();
+    v.trim();
+    if (v.length() && !v.startsWith("https://"))
+      return sendError(400, "adresa aktualizací musí začínat https://");
+    n.updateUrl = v;
+  }
 
   const bool irChanged = n.followMeInverted != cfg.followMeInverted;
   const bool beeperChanged = n.beeper != cfg.beeper;
@@ -891,6 +904,26 @@ static void handleFactoryReset() {
   rebootAt = millis() + 800;
 }
 
+static void handleUpdateCheck() {
+  if (!checkAuth())
+    return;
+  if (upd.busy)
+    return sendError(409, "aktualizace právě probíhá");
+  updRequestCheck();
+  sendOk();
+}
+
+static void handleUpdateInstall() {
+  if (!checkAuth())
+    return;
+  if (upd.busy)
+    return sendError(409, "aktualizace právě probíhá");
+  if (!upd.checked || !upd.available)
+    return sendError(400, "není k dispozici novější verze – nejdřív zkontroluj aktualizace");
+  updRequestInstall();
+  sendOk();
+}
+
 static void handleNotFound() {
   if (captiveRedirect())
     return;
@@ -908,6 +941,8 @@ static void setupWeb() {
   server.on("/api/logs", HTTP_GET, handleLogs);
   server.on("/api/reboot", HTTP_POST, handleReboot);
   server.on("/api/factory-reset", HTTP_POST, handleFactoryReset);
+  server.on("/api/update/check", HTTP_POST, handleUpdateCheck);
+  server.on("/api/update/install", HTTP_POST, handleUpdateInstall);
   // Detekce captive portálu (Android/iOS/Windows)
   server.on("/generate_204", HTTP_GET, handleRoot);
   server.on("/hotspot-detect.html", HTTP_GET, handleRoot);
@@ -977,6 +1012,7 @@ void loop() {
   applyPending();
   followMeLoop();
   mqttLoop();
+  updLoop();
   buttonLoop();
   if (rebootAt != 0 && (int32_t)(millis() - rebootAt) >= 0) {
     if (mqtt.connected()) {

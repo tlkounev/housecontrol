@@ -2,7 +2,7 @@
 
 Self-hosted control of Midea air conditioners and home sensors — no cloud, no Home Assistant, no ESPHome.
 
-**[⬇ Download firmware 0.1.2 (slwf01pro-0.1.2.bin)](https://github.com/tlkounev/housecontrol/releases/download/fw-v0.1.2/slwf01pro-0.1.2.bin)** · [all releases](https://github.com/tlkounev/housecontrol/releases)
+**[⬇ Download firmware 0.1.3 (slwf01pro-0.1.3.bin)](https://github.com/tlkounev/housecontrol/releases/download/fw-v0.1.3/slwf01pro-0.1.3.bin)** · [all releases](https://github.com/tlkounev/housecontrol/releases)
 
 ## Overview
 
@@ -48,7 +48,7 @@ Zigbee sensors -- SLZB-06Mg26U --TCP 6638--> Zigbee2MQTT --> Mosquitto <-- backe
 3. The module usually does **not** rejoin your Wi-Fi, because ESPHome does not store the credentials where this firmware can read them. About 30 s after boot it opens an access point **`klima-xxxxxx`** (last 3 bytes of the MAC), password **`slwf01pro`**.
 4. Connect to it. The captive portal opens, otherwise go to `http://192.168.4.1`. In **Settings** enter your Wi-Fi, a hostname (e.g. `klima-living`) and a display name, then save. The module reboots and joins your network.
 
-Later updates go through the **Firmware** tab of the new web UI. Holding the module's button for 10 s resets all settings. REST API, MQTT topics and recovery over USB-C are described in [`firmware/README.md`](firmware/README.md) (Czech).
+Later updates: the **Firmware** tab can check GitHub and install a newer release with one click (the image is verified against the MD5 from [`firmware/manifest.json`](firmware/manifest.json) before it is activated). It optionally checks once a day and only notifies. Manual upload of a `.bin` is available in the same tab, or at `http://<module>/update`. Holding the module's button for 10 s resets all settings. REST API, MQTT topics and recovery over USB-C are described in [`firmware/README.md`](firmware/README.md) (Czech).
 
 ## Docker stack
 
@@ -124,4 +124,4 @@ SSH clients connect through `cloudflared access ssh`: OpenSSH with `ProxyCommand
 
 ## Versioning and builds
 
-Everything is versioned `0.1.x`. GitHub Actions builds the firmware on every push; a new version number in `firmware/VERSION` creates a release with `slwf01pro-<version>.bin`.
+Everything is versioned `0.1.x`. GitHub Actions builds the firmware on every push; a new version number in `firmware/VERSION` creates a release with `slwf01pro-<version>.bin` and updates `firmware/manifest.json`, which the modules use to find new versions. To use your own fork as the update source, set the manifest URL in the module's settings.
