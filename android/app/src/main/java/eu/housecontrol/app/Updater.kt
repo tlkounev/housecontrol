@@ -1,0 +1,202 @@
+package eu.housecontrol.app
+
+import android.app.AlertDialog
+import android.app.PendingIntent
+import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+import kotlin.concurrent.thread
+
+/**
+ * Self-update from GitHub: CI publishes android/manifest.json (version, versionCode, url, size, sha256)
+ * after every release. The app checks it on start (at most every 6 hours, or on demand from the web UI),
+ * offers the update, downloads the APK, verifies SHA-256 and installs it with PackageInstaller.
+ * The APK is signed with the same key, so it installs over the current version. On Android 12+ updates
+ * after the first one usually install without a confirmation, because the app is then their installer.
+ */
+class Updater(private val act: MainActivity) {
+    private val prefs = act.getSharedPreferences(MainActivity.PREFS, android.content.Context.MODE_PRIVATE)
+    private var checking = false
+    private var waitingForPermission: JSONObject? = null
+    private var progress: AlertDialog? = null
+
+    @Suppress("DEPRECATION")
+    private fun info() = act.packageManager.getPackageInfo(act.packageName, 0)
+
+    fun currentVersion(): String = info().versionName ?: "?"
+
+    @Suppress("DEPRECATION")
+    fun currentCode(): Long = if (Build.VERSION.SDK_INT >= 28) info().longVersionCode else info().versionCode.toLong()
+
+    fun checkIfDue(manual: Boolean) {
+        if (checking) return
+        val now = System.currentTimeMillis()
+        if (!manual && now - prefs.getLong(KEY_LAST_CHECK, 0) < CHECK_INTERVAL) return
+        checking = true
+        thread {
+            try {
+                val m = JSONObject(httpText("$MANIFEST_URL?t=$now"))
+                prefs.edit().putLong(KEY_LAST_CHECK, now).apply()
+                act.runOnUiThread {
+                    checking = false
+                    if (m.getLong("versionCode") > currentCode()) offer(m)
+                    else if (manual) act.toast("Aplikace je aktuální (${currentVersion()})")
+                }
+            } catch (e: Exception) {
+                act.runOnUiThread {
+                    checking = false
+                    if (manual) act.toast("Kontrola aktualizace selhala: ${e.message}")
+                }
+            }
+        }
+    }
+
+    fun onResume() {
+        val m = waitingForPermission
+        if (m != null && act.packageManager.canRequestPackageInstalls()) {
+            waitingForPermission = null
+            download(m)
+        } else {
+            checkIfDue(manual = false)
+        }
+    }
+
+    private fun offer(m: JSONObject) {
+        if (act.isFinishing) return
+        AlertDialog.Builder(act)
+            .setTitle("Nová verze ${m.getString("version")}")
+            .setMessage("Máš verzi ${currentVersion()}. Aplikace stáhne novou verzi z GitHubu a nainstaluje ji.")
+            .setPositiveButton("Aktualizovat") { _, _ -> start(m) }
+            .setNegativeButton("Později", null)
+            .show()
+    }
+
+    private fun start(m: JSONObject) {
+        if (act.packageManager.canRequestPackageInstalls()) {
+            download(m)
+            return
+        }
+        AlertDialog.Builder(act)
+            .setTitle("Povolit instalaci aktualizací")
+            .setMessage("Android potřebuje jednorázově povolit, aby tato aplikace mohla instalovat svoje aktualizace. V dalším okně zapni „Povolit z tohoto zdroje“ a vrať se zpět.")
+            .setPositiveButton("Otevřít nastavení") { _, _ ->
+                waitingForPermission = m
+                act.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + act.packageName)))
+            }
+            .setNegativeButton("Zrušit", null)
+            .show()
+    }
+
+    private fun download(m: JSONObject) {
+        val version = m.getString("version")
+        val dlg = AlertDialog.Builder(act).setTitle("Aktualizace $version").setMessage("Stahuji…").setCancelable(false).create()
+        dlg.show()
+        progress = dlg
+        thread {
+            try {
+                val file = File(act.cacheDir, "update.apk")
+                val size = m.optLong("size", -1)
+                val digest = MessageDigest.getInstance("SHA-256")
+                val conn = URL(m.getString("url")).openConnection() as HttpURLConnection
+                conn.connectTimeout = 15000
+                conn.readTimeout = 30000
+                if (conn.responseCode != 200) throw Exception("HTTP ${conn.responseCode}")
+                var done = 0L
+                var lastPct = -1
+                conn.inputStream.use { input ->
+                    file.outputStream().use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                            digest.update(buf, 0, n)
+                            done += n
+                            val pct = if (size > 0) (done * 100 / size).toInt() else -1
+                            if (pct != lastPct) {
+                                lastPct = pct
+                                act.runOnUiThread { dlg.setMessage(if (pct >= 0) "Stahuji… $pct %" else "Stahuji… ${done / 1024} kB") }
+                            }
+                        }
+                    }
+                }
+                val sha = digest.digest().joinToString("") { "%02x".format(it) }
+                if (size > 0 && done != size) throw Exception("nesouhlasí velikost souboru")
+                if (m.has("sha256") && !sha.equals(m.getString("sha256"), ignoreCase = true)) throw Exception("nesouhlasí kontrolní součet SHA-256")
+                act.runOnUiThread { dlg.setMessage("Instaluji…") }
+                install(file)
+            } catch (e: Exception) {
+                act.runOnUiThread {
+                    dlg.dismiss()
+                    act.toast("Aktualizace selhala: ${e.message}")
+                }
+            }
+        }
+    }
+
+    private fun install(file: File) {
+        val installer = act.packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+        params.setAppPackageName(act.packageName)
+        if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+        val id = installer.createSession(params)
+        installer.openSession(id).use { session ->
+            session.openWrite("housecontrol.apk", 0, file.length()).use { out ->
+                file.inputStream().use { it.copyTo(out) }
+                session.fsync(out)
+            }
+            val intent = Intent(act, MainActivity::class.java).setAction(ACTION_INSTALL_STATUS)
+            var flags = PendingIntent.FLAG_UPDATE_CURRENT
+            if (Build.VERSION.SDK_INT >= 31) flags = flags or PendingIntent.FLAG_MUTABLE
+            val pending = PendingIntent.getActivity(act, id, intent, flags)
+            session.commit(pending.intentSender)
+        }
+    }
+
+    /** Result of the PackageInstaller session, delivered to MainActivity.onNewIntent. */
+    fun handleIntent(intent: Intent?) {
+        if (intent?.action != ACTION_INSTALL_STATUS) return
+        when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                val confirm: Intent? = if (Build.VERSION.SDK_INT >= 33) {
+                    intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra(Intent.EXTRA_INTENT)
+                }
+                if (confirm != null) act.startActivity(confirm)
+            }
+            PackageInstaller.STATUS_SUCCESS -> {
+                progress?.dismiss()
+            }
+            else -> {
+                progress?.dismiss()
+                val text = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "kód $status"
+                act.toast("Instalace se nezdařila: $text")
+            }
+        }
+    }
+
+    private fun httpText(url: String): String {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = 10000
+        conn.readTimeout = 15000
+        conn.setRequestProperty("Cache-Control", "no-cache")
+        if (conn.responseCode != 200) throw Exception("HTTP ${conn.responseCode}")
+        return conn.inputStream.bufferedReader().use { it.readText() }
+    }
+
+    companion object {
+        const val MANIFEST_URL = "https://raw.githubusercontent.com/tlkounev/housecontrol/main/android/manifest.json"
+        const val ACTION_INSTALL_STATUS = "eu.housecontrol.app.INSTALL_STATUS"
+        private const val KEY_LAST_CHECK = "lastUpdateCheck"
+        private const val CHECK_INTERVAL = 6 * 3600 * 1000L
+    }
+}

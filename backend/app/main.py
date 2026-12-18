@@ -43,8 +43,19 @@ registry.load_sensors(cfg.data_dir / "sensors.json")
 mqtt.on_sensor = followme.on_sensor
 
 
+def ui_settings() -> dict[str, Any]:
+    ui = store.data.setdefault("ui", {})
+    ui.setdefault("tile_order", [])
+    ui.setdefault("outdoor_sources", None)  # None = all AC outdoor sensors
+    return ui
+
+
 async def sensor_renamed(old: str, new: str) -> None:
     changed = False
+    src = ui_settings()["outdoor_sources"]
+    if src and f"sensor:{old}" in src:
+        ui_settings()["outdoor_sources"] = [f"sensor:{new}" if x == f"sensor:{old}" else x for x in src]
+        changed = True
     for room in store.rooms:
         if room.get("sensor") == old:
             room["sensor"] = new
@@ -175,6 +186,7 @@ async def overview() -> dict[str, Any]:
         "mqtt": mqtt.connected,
         "zigbee2mqtt": mqtt.z2m_seen,
         "schedule_log": scheduler.last_runs,
+        "ui": ui_settings(),
     }
 
 
@@ -267,6 +279,25 @@ async def firmware_file(name: str) -> FileResponse:
     if not path:
         raise HTTPException(404, "Firmware nenalezen")
     return FileResponse(path, media_type="application/octet-stream", filename=name)
+
+
+# --- UI settings (tile order, outdoor temperature sources) ------------------------------
+@app.put("/api/ui", dependencies=[Depends(auth)])
+async def ui_put(body: dict[str, Any]) -> dict[str, Any]:
+    ui = ui_settings()
+    if "tile_order" in body:
+        order = body["tile_order"]
+        if not isinstance(order, list) or len(order) > 200 or not all(isinstance(x, str) and len(x) < 100 for x in order):
+            raise HTTPException(400, "Neplatné pořadí dlaždic")
+        ui["tile_order"] = list(dict.fromkeys(order))
+    if "outdoor_sources" in body:
+        src = body["outdoor_sources"]
+        if src is not None and (not isinstance(src, list) or len(src) > 50
+                                or not all(isinstance(x, str) and x.split(":", 1)[0] in ("ac", "sensor") for x in src)):
+            raise HTTPException(400, "Neplatné zdroje venkovní teploty")
+        ui["outdoor_sources"] = src
+    store.save()
+    return ui
 
 
 # --- login -------------------------------------------------------------------------

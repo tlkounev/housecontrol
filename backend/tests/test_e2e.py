@@ -300,3 +300,20 @@ def test_temp_source(env):
 
 def test_module_firmware_update_unknown_ip(env):
     assert httpx.post(env["base"] + "/api/modules/192.0.2.99/firmware-update").status_code == 404
+
+
+def test_ui_settings(env):
+    base = env["base"]
+    ov = httpx.get(base + "/api/overview").json()
+    assert ov["ui"] == {"tile_order": [], "outdoor_sources": None}
+    room = ov["rooms"][0]["id"]
+    r = httpx.put(base + "/api/ui", json={"tile_order": ["outdoor", f"room:{room}", "settings", "plans", "outdoor"],
+                                          "outdoor_sources": ["ac:klima-obyvak", "sensor:obyvak/teplota"]})
+    assert r.status_code == 200
+    assert r.json()["tile_order"] == ["outdoor", f"room:{room}", "settings", "plans"]
+    assert httpx.put(base + "/api/ui", json={"outdoor_sources": ["foo:bar"]}).status_code == 400
+    assert httpx.put(base + "/api/ui", json={"tile_order": "x"}).status_code == 400
+    # renaming a sensor keeps it among the outdoor sources
+    assert httpx.post(base + "/api/sensors/obyvak%2Fteplota/rename", json={"name": "venku"}).status_code == 200
+    assert httpx.get(base + "/api/overview").json()["ui"]["outdoor_sources"] == ["ac:klima-obyvak", "sensor:venku"]
+    assert httpx.post(base + "/api/sensors/venku/rename", json={"name": "obyvak/teplota"}).status_code == 200
