@@ -43,14 +43,23 @@ def wait_for(cond, timeout=15.0, step=0.2):
 
 @pytest.fixture(scope="module")
 def env():
-    if not shutil.which("mosquitto"):
+    if not shutil.which("mosquitto") and not os.environ.get("TEST_MQTT_PORT"):
         pytest.skip("mosquitto not installed")
     tmp = Path(tempfile.mkdtemp())
-    mport, hport = free_port(), free_port()
-    conf = tmp / "mosquitto.conf"
-    conf.write_text(f"listener {mport} 127.0.0.1\nallow_anonymous true\n")
-    broker = subprocess.Popen(["mosquitto", "-c", str(conf)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    time.sleep(0.5)
+    hport = free_port()
+    broker = None
+    if os.environ.get("TEST_MQTT_PORT"):  # e.g. the system Mosquitto service in CI
+        mport = int(os.environ["TEST_MQTT_PORT"])
+    else:
+        mport = free_port()
+        conf = tmp / "mosquitto.conf"
+        conf.write_text(f"listener {mport} 127.0.0.1\nallow_anonymous true\n")
+        broker = subprocess.Popen(["mosquitto", "-c", str(conf)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def broker_up():
+        with socket.create_connection(("127.0.0.1", mport), timeout=1):
+            return True
+    wait_for(broker_up, timeout=10)
 
     # simulated devices: SLWF module + Zigbee2MQTT
     received: list[tuple[str, str]] = []
@@ -85,7 +94,8 @@ def env():
     yield {"base": base, "dev": dev, "received": received, "state": state, "tmp": tmp}
     api.terminate()
     dev.loop_stop()
-    broker.terminate()
+    if broker:
+        broker.terminate()
     print((tmp / "backend.log").read_text()[-3000:])
 
 

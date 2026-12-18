@@ -34,7 +34,11 @@ jobs:
       - name: Závislosti
         run: pip install -r requirements.txt pytest paho-mqtt
       - name: Testy
-        run: python -m pytest -q tests
+        env:
+          TEST_MQTT_PORT: '1883'  # systémová služba Mosquitto (poslouchá na localhost)
+        run: |
+          sudo systemctl start mosquitto
+          python -m pytest -q tests
 
   image:
     needs: test
