@@ -378,6 +378,7 @@ static void buildState(JsonDocument &d) {
   else
     o["mqtt"] = mqtt.connected() ? "connected" : "disconnected";
   o["uptime"] = millis() / 1000;
+  o["reset_reason"] = ESP.getResetReason();
   updToJson(o["update"].to<JsonObject>());
   JsonObject heap = o["heap"].to<JsonObject>();
   heap["free"] = ESP.getFreeHeap();
@@ -997,6 +998,12 @@ static void setupWeb() {
   server.on("/api/factory-reset", HTTP_POST, handleFactoryReset);
   server.on("/api/update/check", HTTP_POST, handleUpdateCheck);
   server.on("/api/update/install", HTTP_POST, handleUpdateInstall);
+  server.on("/api/update/log", HTTP_GET, []() {
+    if (!checkAuth())
+      return;
+    server.sendHeader("Cache-Control", "no-store");
+    server.send(200, "text/plain; charset=utf-8", updLastLog());
+  });
   // Detekce captive portálu (Android/iOS/Windows)
   server.on("/generate_204", HTTP_GET, handleRoot);
   server.on("/hotspot-detect.html", HTTP_GET, handleRoot);

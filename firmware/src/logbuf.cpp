@@ -1,5 +1,6 @@
 #include "logbuf.h"
 #include "settings.h"
+#include <LittleFS.h>
 #include <time.h>
 
 namespace {
@@ -16,6 +17,7 @@ struct LogLine {
 };
 
 LogLine lines_[LOG_LINES];
+const char *mirror_ = nullptr;
 uint32_t nextSeq_ = 1;
 
 char levelChar(int level) {
@@ -54,7 +56,16 @@ void logvP(int level, const char *tag, PGM_P fmt, va_list args) {
   l.tag[sizeof(l.tag) - 1] = 0;
   vsnprintf_P(l.msg, sizeof(l.msg), fmt, args);
   Serial.printf("%s [%c][%s] %s\n", l.time, l.level, l.tag, l.msg);
+  if (mirror_) {
+    File f = LittleFS.open(mirror_, "a");
+    if (f) {
+      f.printf("%s [%c][%s] %s\n", l.time, l.level, l.tag, l.msg);
+      f.close();
+    }
+  }
 }
+
+void logMirrorToFile(const char *path) { mirror_ = path; }
 
 void logMsg(int level, const char *tag, const char *fmt, ...) {
   va_list args;

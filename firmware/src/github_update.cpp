@@ -22,6 +22,8 @@ namespace {
 const char *TAG = "update";
 const char *REQ_PATH = "/upd_req.txt";
 const char *RES_PATH = "/upd_res.json";
+const char *LOG_PATH = "/upd_log.txt";        // log posledního aktualizačního režimu
+const char *DONE_MARK = "-- konec --";
 constexpr time_t VALID_TIME = 1700000000;
 constexpr uint32_t MIN_BLOCK = 17500;  // TLS potřebuje souvislý 16 kB RX buffer
 
@@ -114,6 +116,7 @@ void loadResult() {
 
 bool doCheck() {
   upd.error = "";
+  LOGI(TAG, "Stahuji manifest %s (%s)", updateUrl().c_str(), heapStr().c_str());
   if (!heapOk())
     return false;
   bool ok = false;
@@ -216,9 +219,12 @@ bool doInstall() {
   return ok;
 }
 
-// Aktualizační režim: jen Wi-Fi + NTP + akce, nic dalšího neběží (maximum volné RAM)
+// Aktualizační režim: jen Wi-Fi + NTP + akce, nic dalšího neběží (maximum volné RAM).
+// Celý průběh se zapisuje do LOG_PATH, aby byl vidět i po pádu nebo restartu.
 [[noreturn]] void runUpdateMode(const String &action) {
-  LOGI(TAG, "Aktualizační režim: %s (%s)", action.c_str(), heapStr().c_str());
+  LittleFS.remove(LOG_PATH);
+  logMirrorToFile(LOG_PATH);
+  LOGI(TAG, "Aktualizační režim: %s, firmware %s (%s)", action.c_str(), FW_VERSION, heapStr().c_str());
   upd.error = "";
   WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
@@ -230,6 +236,8 @@ bool doInstall() {
   uint32_t t0 = millis();
   while (WiFi.status() != WL_CONNECTED && millis() - t0 < 25000)
     delay(100);
+  LOGI(TAG, "Wi-Fi: %s (%s)", WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString().c_str() : "nepřipojeno",
+       heapStr().c_str());
   if (WiFi.status() != WL_CONNECTED) {
     upd.error = F("Wi-Fi se nepřipojila");
   } else {
@@ -237,6 +245,7 @@ bool doInstall() {
     t0 = millis();
     while (!nowOrZero() && millis() - t0 < 15000)
       delay(100);
+    LOGI(TAG, "Čas: %s", nowOrZero() ? "OK" : "nesynchronizován");
     if (!nowOrZero())
       upd.error = F("nepodařilo se získat čas (NTP)");
     else if (doCheck() && action == "install")
@@ -244,6 +253,8 @@ bool doInstall() {
   }
   upd.ts = nowOrZero();
   saveResult();
+  LOGI(TAG, "%s", DONE_MARK);
+  logMirrorToFile(nullptr);
   delay(200);
   ESP.restart();
   for (;;)
@@ -265,6 +276,22 @@ int compareVersions(const String &a, const String &b) {
 
 void updBootHook() {
   loadResult();
+  // Aktualizační režim, který nedoběhl do konce (pád, výpadek): ukázat to místo tichého "nic"
+  File lf = LittleFS.open(LOG_PATH, "r");
+  if (lf) {
+    const String text = lf.readString();
+    lf.close();
+    if (text.length() && text.indexOf(DONE_MARK) < 0 && !LittleFS.exists(REQ_PATH)) {
+      upd.error = String(F("aktualizační režim se nedokončil (restart: ")) + ESP.getResetReason() + F(") – viz log aktualizace");
+      String done = String(DONE_MARK) + F(" (přerušeno)\n");
+      File a = LittleFS.open(LOG_PATH, "a");
+      if (a) {
+        a.print(done);
+        a.close();
+      }
+      saveResult();
+    }
+  }
   File f = LittleFS.open(REQ_PATH, "r");
   if (!f)
     return;
@@ -324,4 +351,13 @@ void updToJson(JsonObject o) {
   if (upd.error.length())
     o["error"] = upd.error;
   o["auto"] = cfg.updateCheck;
+}
+
+String updLastLog() {
+  File f = LittleFS.open(LOG_PATH, "r");
+  if (!f)
+    return String();
+  String t = f.readString();
+  f.close();
+  return t;
 }

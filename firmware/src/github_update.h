@@ -34,3 +34,5 @@ bool updRequest(const char *action);
 // Denní automatická kontrola (kolem 3:00, jen když je zapnutá); sama restartuje modul
 void updLoop();
 void updToJson(JsonObject o);
+// Text logu posledního aktualizačního režimu (prázdný, pokud ještě neproběhl)
+String updLastLog();

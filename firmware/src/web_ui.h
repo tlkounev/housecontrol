@@ -117,7 +117,8 @@ progress{width:100%;height:14px}
  <div class="card"><table><tbody id="info"></tbody></table></div>
  <div class="card"><div class="lbl">Aktualizace z GitHubu</div>
   <div id="ghInfo" style="margin:10px 0"></div>
-  <div class="row"><button class="b" id="ghCheck">Zkontrolovat</button><button class="b p" id="ghInstall" style="display:none">Nainstalovat</button></div>
+  <div class="row"><button class="b" id="ghCheck">Zkontrolovat</button><button class="b p" id="ghInstall" style="display:none">Nainstalovat</button><span class="sp"></span><button class="b" id="ghLog">Log aktualizace</button></div>
+  <div class="log" id="ghLogBox" style="display:none;margin-top:10px;max-height:40vh"></div>
   <div class="hint">Kontrola i instalace probíhají po krátkém restartu modulu (na HTTPS je potřeba víc paměti). Firmware se stáhne z GitHub Releases a před aktivací se ověří jeho kontrolní součet. Klimatizace mezitím běží dál.</div>
  </div>
  <div class="card"><div class="lbl">Ruční nahrání souboru</div>
@@ -201,7 +202,7 @@ $("w_save").onclick=async()=>{const ssid=$("w_ssid").value.trim(),pass=$("w_pass
   msg(`Uloženo. Modul se restartuje a připojí k „${ssid}“. Pak bude na http://${h}.local`,15000)}catch(e){msg("Chyba: "+e.message,5000)}$("w_save").disabled=false};
 function renderInfo(){if(!st)return;const u=st.uptime,h=st.heap||{},rows=[["Zařízení",esc(st.device||"SLWF-01pro")],["Firmware",esc(st.fw)],["Klimatizace","Midea (UART)"+(st.ac_sn?", SN "+esc(st.ac_sn):"")],["Hostname",st.hostname+".local"],["IP",st.wifi.ip],["Wi-Fi",st.wifi.ssid+" ("+st.wifi.rssi+" dBm)"],
  ["MQTT",{disabled:"vypnuto",connected:"připojeno",disconnected:"nepřipojeno"}[st.mqtt]],["Schopnosti jednotky",st.caps.ok?"načteny":"nenačteny (výchozí)"],["Rozsah teplot",st.caps.min+"–"+st.caps.max+" °C"],
- ["Volná RAM",h.free!=null?`${(h.free/1024).toFixed(1)} kB (největší blok ${(h.max_block/1024).toFixed(1)} kB)`:"–"],["Uptime",Math.floor(u/86400)+" d "+String(Math.floor(u%86400/3600)).padStart(2,"0")+":"+String(Math.floor(u%3600/60)).padStart(2,"0")]];
+ ["Poslední restart",esc(st.reset_reason||"–")],["Volná RAM",h.free!=null?`${(h.free/1024).toFixed(1)} kB (největší blok ${(h.max_block/1024).toFixed(1)} kB)`:"–"],["Uptime",Math.floor(u/86400)+" d "+String(Math.floor(u%86400/3600)).padStart(2,"0")+":"+String(Math.floor(u%3600/60)).padStart(2,"0")]];
  $("info").innerHTML=rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join("")}
 $("fwUp").onclick=()=>{const f=$("fwFile").files[0];if(!f)return msg("Vyber soubor firmware.bin");const fd=new FormData();fd.append("firmware",f,f.name);
  const x=new XMLHttpRequest(),p=$("fwProg");p.style.display="";p.value=0;$("fwUp").disabled=true;x.upload.onprogress=e=>{if(e.lengthComputable)p.value=e.loaded/e.total*100};
@@ -226,7 +227,9 @@ async function updAction(path,text,done){const prev=st&&st.update?st.update.ts||
   st=s;if((s.update&&(s.update.ts||0)!==prev)||done(s)){ok=true;break}}
  updWait=false;$("ghCheck").disabled=$("ghInstall").disabled=false;render();renderInfo();renderUpd();return ok}
 $("ghCheck").onclick=async()=>{const ok=await updAction("/api/update/check","Kontroluji… Modul se na chvíli restartuje (asi 20 s), klimatizace běží dál.",()=>false);
- if(!ok)msg("Modul se po kontrole neozval – zkus obnovit stránku",8000)};
+ if(!ok){$("ghInfo").insertAdjacentHTML("beforeend",'<div class="hint" style="color:var(--err)">Výsledek kontroly nepřišel. Podívej se do „Log aktualizace“.</div>');showUpdLog()}};
+async function showUpdLog(){const box=$("ghLogBox");try{const r=await fetch("/api/update/log",{cache:"no-store"});const t=await r.text();box.textContent=t||"Aktualizační režim zatím neproběhl.";box.style.display=""}catch(e){box.textContent="Chyba: "+e.message;box.style.display=""}}
+$("ghLog").onclick=()=>{const box=$("ghLogBox");if(box.style.display==="")box.style.display="none";else showUpdLog()};
 $("ghInstall").onclick=async()=>{const v=st.update.latest;if(!confirm(`Nainstalovat firmware ${v}? Modul se restartuje (asi 1 minuta), klimatizace běží dál.`))return;
  await updAction("/api/update/install",`Stahuji a instaluji ${esc(v)}… Nezavírej stránku (asi 1 minuta).`,s=>s.fw===v);
  if(st&&st.fw===v)msg(`Hotovo, běží firmware ${v}`,6000);else msg("Aktualizace se nepodařila – důvod je v kartě Aktualizace z GitHubu",8000)};
