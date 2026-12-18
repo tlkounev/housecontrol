@@ -17,7 +17,7 @@ Nahrává se přes webové rozhraní modulu (tovární ESPHome: *OTA Update*, n�
 Sestavuje se automaticky přes GitHub Actions:
 
 - každý push do `main` – testovací sestavení `dev-<commit>` (Actions → artefakty),
-- tag `fw-v0.1.x` – vydání v **Releases** (`slwf01pro.bin` a `slwf01pro-0.1.x.bin`).
+- změna verze v `firmware/VERSION` – vydání v **Releases** (tag `fw-v0.1.x`, soubory `slwf01pro.bin` a `slwf01pro-0.1.x.bin`).
 
 Verze se číslují `0.1.x`.
 

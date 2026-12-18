@@ -19,7 +19,7 @@ cd slwf-midea-fw
 pio run
 ```
 
-Výsledek najdeš v `.pio/build/slwf01pro/firmware.bin`. Hotové soubory jsou také v GitHub Releases (tag `fw-v0.1.x`).
+Výsledek najdeš v `.pio/build/slwf01pro/firmware.bin`. Hotové soubory jsou také v GitHub Releases (nové vydání vznikne změnou verze v `firmware/VERSION`).
 
 Knihovny se stáhnou automaticky:
 
