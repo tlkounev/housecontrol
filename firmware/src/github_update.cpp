@@ -15,6 +15,7 @@
 #endif
 
 UpdateInfo upd;
+void (*updBeforeTls)() = nullptr;
 
 namespace {
 
@@ -22,7 +23,7 @@ const char *TAG = "update";
 constexpr uint32_t AUTO_FIRST_MS = 2UL * 60UL * 1000UL;          // první kontrola 2 min po startu
 constexpr uint32_t AUTO_PERIOD_MS = 24UL * 60UL * 60UL * 1000UL;  // pak jednou denně
 constexpr uint32_t AUTO_RETRY_MS = 60UL * 60UL * 1000UL;          // po chybě za hodinu
-constexpr uint32_t MIN_HEAP = 22000;                              // TLS potřebuje ~16 kB RX buffer + kontext
+constexpr uint32_t MIN_BLOCK = 17500;  // TLS potřebuje souvislý 16 kB RX buffer
 
 bool reqCheck = false;
 bool reqInstall = false;
@@ -50,11 +51,31 @@ void parseVer(const String &v, long out[3]) {
     out[part] = cur;
 }
 
+String heapStr() {
+  return String(F("volná RAM ")) + ESP.getFreeHeap() + F(" B, největší blok ") + ESP.getMaxFreeBlockSize() + F(" B");
+}
+
 bool heapOk() {
-  if (ESP.getMaxFreeBlockSize() >= MIN_HEAP)
+  if (updBeforeTls)
+    updBeforeTls();
+  if (ESP.getMaxFreeBlockSize() >= MIN_BLOCK)
     return true;
-  upd.error = String(F("málo volné paměti pro HTTPS (")) + ESP.getMaxFreeBlockSize() + F(" B)");
+  upd.error = String(F("málo paměti pro HTTPS (")) + heapStr() + F(")");
   return false;
+}
+
+// Text chyby HTTP klienta doplněný o chybu TLS (BearSSL) a stav paměti
+String netError(const __FlashStringHelper *what, int code, BearSSL::WiFiClientSecure &client) {
+  String e = String(what) + F(": ");
+  if (code > 0)
+    return e + F("HTTP ") + code;
+  e += HTTPClient::errorToString(code);
+  char buf[96];
+  const int ssl = client.getLastSSLError(buf, sizeof(buf));
+  if (ssl)
+    e += String(F(" – TLS ")) + ssl + F(": ") + buf;
+  e += String(F(" (")) + heapStr() + F(")");
+  return e;
 }
 
 }  // namespace
@@ -101,7 +122,7 @@ bool updCheck() {
     } else {
       const int code = http.GET();
       if (code != HTTP_CODE_OK) {
-        upd.error = String(F("manifest: ")) + (code > 0 ? String(F("HTTP ")) + code : HTTPClient::errorToString(code));
+        upd.error = netError(F("manifest"), code, client);
       } else {
         JsonDocument d;
         const DeserializationError err = deserializeJson(d, http.getString());
@@ -163,7 +184,7 @@ bool updInstall() {
       const int code = http.GET();
       const int len = http.getSize();
       if (code != HTTP_CODE_OK) {
-        upd.error = String(F("stažení: ")) + (code > 0 ? String(F("HTTP ")) + code : HTTPClient::errorToString(code));
+        upd.error = netError(F("stažení"), code, client);
       } else if (len <= 0) {
         upd.error = F("server neposlal velikost souboru");
       } else if (upd.size && (uint32_t)len != upd.size) {

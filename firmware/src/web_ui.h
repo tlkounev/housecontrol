@@ -43,7 +43,7 @@ progress{width:100%;height:14px}
 .net:last-child{border-bottom:0}.net:hover,.net.pick{background:var(--bg)}.net.pick{box-shadow:inset 3px 0 0 var(--acc)}.net .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sig{display:inline-flex;align-items:flex-end;gap:2px;height:14px;flex:none}.sig i{width:3px;background:var(--line);border-radius:1px}.sig i.on{background:var(--fg)}
 .sig i:nth-child(1){height:4px}.sig i:nth-child(2){height:7px}.sig i:nth-child(3){height:10px}.sig i:nth-child(4){height:14px}
-.tag{font-size:12px;color:var(--on)}table{width:100%;border-collapse:collapse}td{padding:4px 0;border-bottom:1px solid var(--line)}td:first-child{color:var(--mut);width:45%}
+.tag{font-size:12px;color:var(--on)}table{width:100%;border-collapse:collapse}td{padding:4px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}td:first-child{color:var(--mut);width:45%}
 </style></head><body>
 <header><h1 id="hName">Klimatizace</h1><div class="sub"><span id="hLink"><span class="dot"></span>…</span> · <span id="hHost"></span></div></header>
 <nav><button data-t="ctl" class="a">Ovládání</button><button data-t="set">Nastavení</button><button data-t="fw">Firmware</button><button data-t="log">Log</button></nav>
@@ -145,7 +145,7 @@ async function api(p,body){const o=body===undefined?{}:{method:"POST",headers:{"
 async function cmd(c){busyUntil=Date.now()+2500;try{await api("/api/control",c)}catch(e){msg("Chyba: "+e.message)}setTimeout(load,1500)}
 function fmt(v){return v==null?"–":(+v).toFixed(1).replace(".",",")+" °C"}
 function fillSel(el,list,names,cur){const k=list.join();if(el._k!==k){el.innerHTML=list.map(v=>`<option value="${v}">${names[v]||v}</option>`).join("");el._k=k}if(document.activeElement!==el)el.value=cur}
-function render(){if(!st)return;document.title=st.name;$("hName").textContent=st.name;$("hHost").textContent=st.hostname+" · "+(st.wifi.connected?st.wifi.ip:"AP 192.168.4.1");
+function render(){if(!st)return;document.title=st.name;$("hName").textContent=st.name;$("hHost").textContent=(st.device?st.device.replace("SMLIGHT ","")+" · ":"")+st.hostname+" · "+(st.wifi.connected?st.wifi.ip:"AP 192.168.4.1");
  $("hLink").innerHTML=`<span class="dot ${st.link?"ok":"bad"}"></span>${st.link?"jednotka komunikuje":"jednotka neodpovídá"}`;
  $("tIn").textContent=fmt(st.indoor);$("tOut").textContent=fmt(st.outdoor);
  if(st.humidity!=null){$("humBox").style.display="";$("tHum").textContent=Math.round(st.humidity)+" %"}else $("humBox").style.display="none";
@@ -199,9 +199,9 @@ $("w_save").onclick=async()=>{const ssid=$("w_ssid").value.trim(),pass=$("w_pass
  else if(!(settings&&settings.wifi_pass_set&&ssid===settings.wifi_ssid))return msg("Zadej heslo");
  $("w_save").disabled=true;try{await api("/api/settings",b);const h=settings?settings.hostname:"";
   msg(`Uloženo. Modul se restartuje a připojí k „${ssid}“. Pak bude na http://${h}.local`,15000)}catch(e){msg("Chyba: "+e.message,5000)}$("w_save").disabled=false};
-function renderInfo(){if(!st)return;const u=st.uptime,rows=[["Firmware",st.fw],["Hostname",st.hostname+".local"],["IP",st.wifi.ip],["Wi-Fi",st.wifi.ssid+" ("+st.wifi.rssi+" dBm)"],
+function renderInfo(){if(!st)return;const u=st.uptime,h=st.heap||{},rows=[["Zařízení",esc(st.device||"SLWF-01pro")],["Firmware",esc(st.fw)],["Klimatizace","Midea (UART)"+(st.ac_sn?", SN "+esc(st.ac_sn):"")],["Hostname",st.hostname+".local"],["IP",st.wifi.ip],["Wi-Fi",st.wifi.ssid+" ("+st.wifi.rssi+" dBm)"],
  ["MQTT",{disabled:"vypnuto",connected:"připojeno",disconnected:"nepřipojeno"}[st.mqtt]],["Schopnosti jednotky",st.caps.ok?"načteny":"nenačteny (výchozí)"],["Rozsah teplot",st.caps.min+"–"+st.caps.max+" °C"],
- ["Uptime",Math.floor(u/86400)+" d "+String(Math.floor(u%86400/3600)).padStart(2,"0")+":"+String(Math.floor(u%3600/60)).padStart(2,"0")]];
+ ["Volná RAM",h.free!=null?`${(h.free/1024).toFixed(1)} kB (největší blok ${(h.max_block/1024).toFixed(1)} kB)`:"–"],["Uptime",Math.floor(u/86400)+" d "+String(Math.floor(u%86400/3600)).padStart(2,"0")+":"+String(Math.floor(u%3600/60)).padStart(2,"0")]];
  $("info").innerHTML=rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join("")}
 $("fwUp").onclick=()=>{const f=$("fwFile").files[0];if(!f)return msg("Vyber soubor firmware.bin");const fd=new FormData();fd.append("firmware",f,f.name);
  const x=new XMLHttpRequest(),p=$("fwProg");p.style.display="";p.value=0;$("fwUp").disabled=true;x.upload.onprogress=e=>{if(e.lengthComputable)p.value=e.loaded/e.total*100};

@@ -72,6 +72,48 @@ class MideaAC : public AirConditioner {
  public:
   bool isBusy() const { return this->m_sendControl; }
   Mode lastMode() const { return this->m_status.getRawMode(); }
+
+  // Experimentální dotaz na sériové číslo jednotky (zpráva 0x07 GET_ELECTRONIC_ID, kterou používá
+  // originální Midea dongle). Formát odpovědi není zdokumentovaný: celou odpověď zalogujeme
+  // a jako SN vezmeme nejdelší úsek tisknutelných ASCII znaků (aspoň 8).
+  bool snRequested = false;
+  String sn;
+  void requestSerial() {
+    snRequested = true;
+    static const uint8_t payload[] = {0x00};
+    FrameData data(payload, sizeof(payload));
+    data.appendCRC();
+    this->m_queueRequest(
+        FrameType::GET_ELECTRONIC_ID, std::move(data),
+        [this](FrameData d) -> ResponseStatus {
+          String hex;
+          String best, cur;
+          for (uint8_t i = 0; i < d.size(); i++) {
+            char b[4];
+            snprintf(b, sizeof(b), "%02X ", d.data()[i]);
+            hex += b;
+            const char c = (char)d.data()[i];
+            if (c >= 0x21 && c <= 0x7E) {
+              cur += c;
+            } else {
+              if (cur.length() > best.length())
+                best = cur;
+              cur = "";
+            }
+          }
+          if (cur.length() > best.length())
+            best = cur;
+          LOGI("ac", "Odpověď 0x07 (%u B): %s", d.size(), hex.c_str());
+          if (best.length() >= 8) {
+            sn = best;
+            LOGI("ac", "Sériové číslo jednotky: %s", sn.c_str());
+          } else {
+            LOGI("ac", "Sériové číslo v odpovědi nenalezeno");
+          }
+          return RESPONSE_OK;
+        },
+        nullptr, []() { LOGI("ac", "Jednotka na dotaz na sériové číslo (0x07) neodpověděla"); });
+  }
 };
 
 static SoftwareSerial acSerial(PIN_UART_RX, PIN_UART_TX);
@@ -301,6 +343,9 @@ static void addFloat(JsonObject o, const char *key, float v) { o[key] = serializ
 static void buildState(JsonDocument &d) {
   JsonObject o = d.to<JsonObject>();
   o["name"] = cfg.displayName;
+  o["device"] = "SMLIGHT SLWF-01pro v2.1";
+  if (aircon.sn.length())
+    o["ac_sn"] = aircon.sn;
   o["hostname"] = cfg.hostname;
   o["fw"] = FW_VERSION;
   o["link"] = acStream.lastRx != 0 && (millis() - acStream.lastRx) < 15000UL;
@@ -334,6 +379,9 @@ static void buildState(JsonDocument &d) {
     o["mqtt"] = mqtt.connected() ? "connected" : "disconnected";
   o["uptime"] = millis() / 1000;
   updToJson(o["update"].to<JsonObject>());
+  JsonObject heap = o["heap"].to<JsonObject>();
+  heap["free"] = ESP.getFreeHeap();
+  heap["max_block"] = ESP.getMaxFreeBlockSize();
   addCaps(o["caps"].to<JsonObject>());
 }
 
@@ -994,6 +1042,13 @@ void setup() {
   aircon.setup();
 
   mqttNet.setTimeout(2000);
+  // HTTPS při aktualizaci potřebuje hodně RAM: MQTT spojení se na tu dobu uvolní (samo se obnoví)
+  updBeforeTls = []() {
+    if (mqtt.connected())
+      mqtt.disconnect();
+    mqttNet.stop();
+    mqttLastTry = millis();
+  };
   mqtt.setBufferSize(1024);
   mqtt.setSocketTimeout(3);
   mqtt.setKeepAlive(30);
@@ -1013,6 +1068,8 @@ void loop() {
   followMeLoop();
   mqttLoop();
   updLoop();
+  if (!aircon.snRequested && capsOk() && !aircon.isBusy())
+    aircon.requestSerial();
   buttonLoop();
   if (rebootAt != 0 && (int32_t)(millis() - rebootAt) >= 0) {
     if (mqtt.connected()) {

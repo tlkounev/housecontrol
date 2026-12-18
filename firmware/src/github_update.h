@@ -20,6 +20,9 @@ struct UpdateInfo {
 
 extern UpdateInfo upd;
 
+// Volá se před navázáním HTTPS (uvolnění paměti, např. odpojení MQTT)
+extern void (*updBeforeTls)();
+
 int compareVersions(const String &a, const String &b);
 bool updCheck();                  // blokuje ~1–3 s
 bool updInstall();                // blokuje; při úspěchu restartuje modul
