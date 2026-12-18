@@ -289,13 +289,22 @@ def test_zigbee_pairing_rename_and_persistence(env):
     assert httpx.post(base + "/api/sensors/Ob%C3%BDv%C3%A1k%20teplom%C4%9Br/rename", json={"name": "obyvak/teplota"}).status_code == 200
 
 
-def test_temp_source(env):
+def test_regulation_and_room_control(env):
     base = env["base"]
     room = httpx.get(base + "/api/rooms").json()[0]
-    r = httpx.put(f"{base}/api/rooms/{room['id']}", json={**room, "temp_source": "ac"})
-    assert r.json()["temp_source"] == "ac"
-    r = httpx.put(f"{base}/api/rooms/{room['id']}", json={**room, "temp_source": "bogus"})
-    assert r.json()["temp_source"] == "sensor"
+    for reg, src in (("ac", "ac"), ("ir", "sensor"), ("offset", "sensor")):
+        r = httpx.put(f"{base}/api/rooms/{room['id']}", json={**room, "regulation": reg}).json()
+        assert r["regulation"] == reg and r["temp_source"] == src and r["followme"] == (reg == "ir")
+    assert httpx.put(f"{base}/api/rooms/{room['id']}", json={**room, "regulation": "x", "sensor": None}).json()["regulation"] == "ac"
+    httpx.put(f"{base}/api/rooms/{room['id']}", json={**room, "regulation": "offset"})
+    # desired room temperature is stored; with "offset" it is not sent to the AC as is
+    env["received"].clear()
+    r = httpx.post(f"{base}/api/rooms/{room['id']}/control", json={"target": 22.3, "power": True, "mode": "heat"})
+    assert r.status_code == 200, r.text
+    assert r.json()["target"] == 22.5 and r.json()["ac"] == {"power": True, "mode": "heat"}
+    wait_for(lambda: any(t == "klima-obyvak/set" and json.loads(p) == {"power": True, "mode": "heat"} for t, p in env["received"]))
+    assert httpx.get(base + "/api/rooms").json()[0]["target"] == 22.5
+    assert httpx.post(f"{base}/api/rooms/{room['id']}/control", json={"mode": "bogus"}).status_code == 400
 
 
 def test_module_firmware_update_unknown_ip(env):
@@ -326,3 +335,22 @@ def test_history_endpoint(env):
     assert h["points"][-1]["temp"] is not None and h["end"] - h["start"] == 86400
     assert httpx.get(f"{base}/api/rooms/{room}/history?hours=100000").json()["end"] - httpx.get(f"{base}/api/rooms/{room}/history?hours=100000").json()["start"] == 35 * 86400
     assert httpx.get(f"{base}/api/rooms/nope/history").status_code == 404
+
+
+def test_location_and_outdoor_history(env):
+    base = env["base"]
+    assert httpx.put(base + "/api/location", json={"lat": 200, "lon": 14}).status_code == 400
+    r = httpx.put(base + "/api/location", json={"lat": 50.0755, "lon": 14.4378}, timeout=30).json()
+    assert r["location"] == {"lat": 50.0755, "lon": 14.4378}
+    assert httpx.put(base + "/api/location", json={"lat": None, "lon": None}, timeout=30).json()["location"] is None
+    h = wait_for(lambda: (lambda j: j if j["series"] else None)(httpx.get(base + "/api/outdoor/history?hours=24").json()), timeout=75)
+    keys = {s["key"] for s in h["series"]}
+    assert "ac:klima-obyvak" in keys and "sensor:obyvak/teplota" in keys
+
+
+def test_tapo_settings(env):
+    base = env["base"]
+    r = httpx.put(base + "/api/tapo", json={"username": "a@b.cz", "password": "x"}).json()
+    assert r == {"username": "a@b.cz", "password_set": True}
+    assert "password" not in httpx.get(base + "/api/tapo").json()
+    assert httpx.post(base + "/api/tapo/test", json={"host": "127.0.0.1"}, timeout=30).status_code == 502

@@ -5,6 +5,6 @@
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowBackground">@color/page_bg</item>
-        <item name="android:colorAccent">@color/ic_bg</item>
+        <item name="android:colorAccent">@color/accent</item>
     </style>
 </resources>

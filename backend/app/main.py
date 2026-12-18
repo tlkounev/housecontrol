@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .auth import SESSION_COOKIE, Auth
 from .automation import FollowMe, Scheduler, clean_control
+from .control import REGULATIONS, RoomControl, regulation_of
 from .config import cfg
 from .discovery import Discovery
 from .firmware import Firmware
@@ -22,6 +23,8 @@ from .mqtt_service import MqttService
 from .registry import Registry
 from .selfupdate import SelfUpdate
 from .store import Store, new_id
+from .tapo import TapoPlugs
+from .weather import Weather
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("housecontrol")
@@ -35,14 +38,28 @@ registry = Registry()
 store = Store(cfg.data_dir / "config.json")
 mqtt = MqttService(cfg, registry)
 followme = FollowMe(cfg, registry, store, mqtt)
-scheduler = Scheduler(cfg, store, mqtt)
 firmware = Firmware(cfg)
 discovery = Discovery(store, cfg.module_http_port)
 selfupdate = SelfUpdate(cfg)
 authm = Auth(cfg.data_dir, cfg.auth_enabled)
 registry.load_sensors(cfg.data_dir / "sensors.json")
-history = History(cfg.data_dir / "history.db", registry, store, cfg.sensor_max_age)
-mqtt.on_ac = history.on_ac
+weather = Weather(store)
+history = History(cfg.data_dir / "history.db", registry, store, cfg.sensor_max_age, weather)
+plugs = TapoPlugs(store)
+control = RoomControl(cfg, registry, store, mqtt, plugs, discovery)
+scheduler = Scheduler(cfg, store, mqtt, apply=control.apply)
+history.heater_state = lambda rid: control.heater.get(rid, {}).get("on")
+
+
+async def on_ac(ac_id: str) -> None:
+    await control.on_ac(ac_id)
+    await history.on_ac(ac_id)
+
+mqtt.on_ac = on_ac
+for _room in store.rooms:  # rooms from versions before 0.1.7
+    if _room.get("regulation") not in REGULATIONS:
+        _room["regulation"] = regulation_of(_room)
+store.save()
 mqtt.on_sensor = followme.on_sensor
 
 
@@ -72,7 +89,7 @@ mqtt.on_sensor_renamed = sensor_renamed
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    tasks = [asyncio.create_task(t) for t in (mqtt.run(), followme.loop(), scheduler.loop(), discovery.loop(cfg.discovery_interval), selfupdate.loop(cfg.update_check_interval), history.loop())]
+    tasks = [asyncio.create_task(t) for t in (mqtt.run(), followme.loop(), scheduler.loop(), discovery.loop(cfg.discovery_interval), selfupdate.loop(cfg.update_check_interval), history.loop(), control.loop(), weather.loop())]
     log.info("housecontrol backend %s, MQTT %s:%s, data %s", cfg.version, cfg.mqtt_host, cfg.mqtt_port, cfg.data_dir)
     yield
     for t in tasks:
@@ -128,6 +145,7 @@ def room_view(room: dict[str, Any]) -> dict[str, Any]:
         "ac_state": ac.to_dict() if ac else None,
         "sensor_state": sensor.to_dict() if sensor else None,
         "followme_status": followme.status(room["id"]),
+        "control": control.status(room),
     }
 
 
@@ -135,13 +153,29 @@ def validate_room(body: dict[str, Any]) -> dict[str, Any]:
     name = str(body.get("name", "")).strip()
     if not name or len(name) > 40:
         raise HTTPException(400, "Název místnosti musí mít 1–40 znaků")
-    return {
+    sensor = body.get("sensor") or None
+    regulation = body.get("regulation")
+    if regulation not in REGULATIONS:  # older clients
+        regulation = "ac" if body.get("temp_source") == "ac" else ("ir" if body.get("followme") else "offset")
+    if not sensor:
+        regulation = "ac"
+    out = {
         "name": name,
         "ac": (body.get("ac") or None),
-        "sensor": (body.get("sensor") or None),
-        "followme": bool(body.get("followme", False)),
-        "temp_source": "ac" if body.get("temp_source") == "ac" else "sensor",
+        "sensor": sensor,
+        "regulation": regulation,
+        "followme": regulation == "ir",
+        "temp_source": "ac" if regulation == "ac" else "sensor",
     }
+    heater = body.get("heater")
+    if isinstance(heater, dict) and str(heater.get("host", "")).strip():
+        host = str(heater["host"]).strip()
+        if len(host) > 100 or "/" in host or " " in host:
+            raise HTTPException(400, "Neplatná adresa zásuvky")
+        out["heater"] = {"host": host, "enabled": bool(heater.get("enabled", True))}
+    else:
+        out["heater"] = None
+    return out
 
 
 def validate_schedule(entries: Any) -> list[dict[str, Any]]:
@@ -190,6 +224,7 @@ async def overview() -> dict[str, Any]:
         "zigbee2mqtt": mqtt.z2m_seen,
         "schedule_log": scheduler.last_runs,
         "ui": ui_settings(),
+        "weather": weather.public(),
     }
 
 
@@ -293,6 +328,82 @@ async def room_history(room_id: str, hours: int = 24, end: int | None = None) ->
     end = min(now, end or now)
     end = max(end, now - RETENTION_DAYS * 86400 + hours * 3600)
     return await asyncio.to_thread(history.query, room_id, end - hours * 3600, end)
+
+
+@app.post("/api/rooms/{room_id}/control", dependencies=[Depends(auth)])
+async def room_control(room_id: str, body: dict[str, Any]) -> dict[str, Any]:
+    room = store.room(room_id)
+    if not room:
+        raise HTTPException(404, "Místnost nenalezena")
+    if body.get("mode") is not None and body["mode"] not in MODES:
+        raise HTTPException(400, "Neplatný režim")
+    if body.get("fan") is not None and body["fan"] not in FANS:
+        raise HTTPException(400, "Neplatný ventilátor")
+    try:
+        sent = await control.apply(room, body)
+    except RuntimeError as e:
+        raise HTTPException(503, str(e))
+    return {"ok": True, **sent, "room": room_view(room)}
+
+
+@app.get("/api/outdoor/history", dependencies=[Depends(auth)])
+async def outdoor_history(hours: int = 24, end: int | None = None) -> dict[str, Any]:
+    hours = max(1, min(hours, RETENTION_DAYS * 24))
+    now = int(time.time())
+    end = min(now, end or now)
+    end = max(end, now - RETENTION_DAYS * 86400 + hours * 3600)
+    start = end - hours * 3600
+    keys = [f"src:ac:{a}" for a in sorted(registry.acs)] + [f"src:sensor:{n}" for n in sorted(registry.sensors)]
+    if weather.location:
+        keys.append("src:weather")
+
+    def run():
+        out = []
+        for k in keys:
+            q = history.query(k, start, end, max_points=480)
+            if any(p["temp"] is not None for p in q["points"]):
+                out.append({"key": k[4:], "points": [{"ts": p["ts"], "temp": p["temp"]} for p in q["points"]]})
+        return out
+    return {"start": start, "end": end, "series": await asyncio.to_thread(run)}
+
+
+@app.get("/api/location", dependencies=[Depends(auth)])
+async def location_get() -> dict[str, Any]:
+    return {"location": weather.location, "weather": weather.public(), "error": weather.error}
+
+
+@app.put("/api/location", dependencies=[Depends(auth)])
+async def location_put(body: dict[str, Any]) -> dict[str, Any]:
+    try:
+        lat, lon = body.get("lat"), body.get("lon")
+        weather.set_location(None if lat in (None, "") else float(lat), None if lon in (None, "") else float(lon))
+    except (TypeError, ValueError) as e:
+        raise HTTPException(400, str(e) or "Neplatné souřadnice")
+    await weather.fetch()
+    return await location_get()
+
+
+# --- Tapo plugs --------------------------------------------------------------------------
+@app.get("/api/tapo", dependencies=[Depends(auth)])
+async def tapo_get() -> dict[str, Any]:
+    return plugs.public_settings()
+
+
+@app.put("/api/tapo", dependencies=[Depends(auth)])
+async def tapo_put(body: dict[str, Any]) -> dict[str, Any]:
+    plugs.update_settings(body)
+    return plugs.public_settings()
+
+
+@app.post("/api/tapo/test", dependencies=[Depends(auth)])
+async def tapo_test(body: dict[str, Any]) -> dict[str, Any]:
+    host = str(body.get("host", "")).strip()
+    if not host:
+        raise HTTPException(400, "Zadej IP adresu zásuvky")
+    try:
+        return {"ok": True, **(await plugs.state(host))}
+    except RuntimeError as e:
+        raise HTTPException(502, str(e))
 
 
 # --- UI settings (tile order, outdoor temperature sources) ------------------------------

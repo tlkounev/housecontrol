@@ -133,7 +133,8 @@ class MainActivity : Activity() {
     fun askServer(first: Boolean) {
         val input = EditText(this)
         input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-        input.setText(server().ifEmpty { DEFAULT_SERVER })
+        input.setText(server())
+        input.hint = "https://…"
         input.setSelection(input.text.length)
         val pad = dp(20)
         val box = FrameLayout(this)
@@ -141,7 +142,7 @@ class MainActivity : Activity() {
         box.addView(input)
         val dlg = AlertDialog.Builder(this)
             .setTitle("Adresa serveru")
-            .setMessage("Adresa backendu housecontrol, např. $DEFAULT_SERVER nebo http://10.0.0.205:8100")
+            .setMessage("Adresa tvého backendu housecontrol, např. https://example.com nebo http://192.168.1.10:8000")
             .setView(box)
             .setPositiveButton("Uložit", null)
             .setCancelable(!first)
@@ -254,6 +255,5 @@ class MainActivity : Activity() {
     companion object {
         const val PREFS = "housecontrol"
         const val KEY_SERVER = "server"
-        const val DEFAULT_SERVER = "https://housecontrol.eu"
     }
 }

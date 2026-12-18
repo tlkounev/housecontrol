@@ -22,8 +22,9 @@ GAP = 600  # longer pause between samples (backend stopped) breaks lines and int
 
 
 class History:
-    def __init__(self, path: Path, reg: Registry, store: Store, sensor_max_age: int = 1800) -> None:
-        self.reg, self.store, self.sensor_max_age = reg, store, sensor_max_age
+    def __init__(self, path: Path, reg: Registry, store: Store, sensor_max_age: int = 1800, weather=None) -> None:
+        self.reg, self.store, self.sensor_max_age, self.weather = reg, store, sensor_max_age, weather
+        self.heater_state = None  # callable(room_id) -> bool | None
         path.parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(str(path), check_same_thread=False)
         self.lock = threading.Lock()
@@ -46,9 +47,13 @@ class History:
         t_ac = st.get("indoor") if online and isinstance(st.get("indoor"), (int, float)) else None
         temp = t_ac if room.get("temp_source") == "ac" and t_ac is not None else (t_sensor if t_sensor is not None else t_ac)
         power = bool(st.get("power")) if online else None
+        mode = st.get("mode") if power else None
+        if not ac and room.get("heater") and self.heater_state:  # room heated only by a plug
+            on = self.heater_state(room["id"])
+            power, mode = (None, None) if on is None else (on, "heat" if on else None)
         return {
             "temp": temp, "t_sensor": t_sensor, "t_ac": t_ac, "hum": hum if isinstance(hum, (int, float)) else None,
-            "power": None if power is None else int(power), "mode": st.get("mode") if power else None,
+            "power": None if power is None else int(power), "mode": mode,
             "target": st.get("target") if online and isinstance(st.get("target"), (int, float)) else None,
             "outdoor": st.get("outdoor") if online and isinstance(st.get("outdoor"), (int, float)) else None,
         }
@@ -68,6 +73,26 @@ class History:
             row = self.snapshot(room)
             if row["temp"] is not None or row["power"] is not None:
                 self.record(room["id"], row)
+        # temperature sources (outdoor chart): AC outdoor units, Zigbee sensors, weather
+        for key, t, h in self.sources():
+            self.record(key, {"temp": t, "t_sensor": None, "t_ac": None, "hum": h, "power": None, "mode": None,
+                              "target": None, "outdoor": None})
+
+    def sources(self) -> list[tuple[str, float, float | None]]:
+        out = []
+        for ac in self.reg.acs.values():
+            online = ac.online if ac.online is not None else bool(ac.last_seen)
+            v = ac.state.get("outdoor")
+            if online and isinstance(v, (int, float)):
+                out.append((f"src:ac:{ac.id}", float(v), None))
+        for s in self.reg.sensors.values():
+            if s.temperature is not None and (s.age() or 1e9) <= self.sensor_max_age:
+                h = s.data.get("humidity")
+                out.append((f"src:sensor:{s.name}", s.temperature, h if isinstance(h, (int, float)) else None))
+        w = self.weather.public() if self.weather else None
+        if w and isinstance(w.get("temp"), (int, float)):
+            out.append(("src:weather", float(w["temp"]), w.get("hum")))
+        return out
 
     async def on_ac(self, ac_id: str) -> None:
         """Extra sample right when an AC changes power, mode or target."""

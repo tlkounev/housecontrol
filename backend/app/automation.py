@@ -33,7 +33,9 @@ class FollowMe:
             await self.send(room)
 
     async def send(self, room: dict[str, Any]) -> bool:
-        if not (room.get("followme") and room.get("ac") and room.get("sensor")):
+        from .control import regulation_of  # local import: control imports this module
+
+        if not (regulation_of(room) == "ir" and room.get("ac") and room.get("sensor")):
             return False
         s = self.reg.sensors.get(room["sensor"])
         if not s or s.temperature is None or (s.age() or 1e9) > self.cfg.sensor_max_age:
@@ -63,8 +65,9 @@ class FollowMe:
 class Scheduler:
     """Weekly programs: room["schedule"] = [{id, enabled, days:[0..6], time:"HH:MM", action:{...}}]."""
 
-    def __init__(self, cfg: Config, store: Store, mqtt: MqttService) -> None:
+    def __init__(self, cfg: Config, store: Store, mqtt: MqttService, apply=None) -> None:
         self.cfg, self.store, self.mqtt = cfg, store, mqtt
+        self.apply = apply  # async (room, cmd) -> Any; target = desired room temperature
         self.tz = ZoneInfo(cfg.timezone)
         self.fired: set[str] = set()
         self.last_runs: list[dict[str, Any]] = []
@@ -78,7 +81,7 @@ class Scheduler:
         stamp = now.strftime("%Y-%m-%d ") + hhmm
         done = []
         for room in self.store.rooms:
-            if not room.get("ac"):
+            if not room.get("ac") and not room.get("heater"):
                 continue
             for entry in room.get("schedule", []):
                 if not entry.get("enabled", True) or entry.get("time") != hhmm:
@@ -89,11 +92,17 @@ class Scheduler:
                 if key in self.fired:
                     continue
                 self.fired.add(key)
-                cmd = clean_control(entry.get("action", {}))
+                action = entry.get("action", {})
+                cmd = clean_control(action)
+                if "heater" in action:
+                    cmd["heater"] = bool(action["heater"])
                 if not cmd:
                     continue
                 try:
-                    await self.mqtt.publish(f"{room['ac']}/set", cmd)
+                    if self.apply:
+                        await self.apply(room, cmd)
+                    else:
+                        await self.mqtt.publish(f"{room['ac']}/set", cmd)
                     result = "ok"
                 except RuntimeError as e:
                     result = str(e)

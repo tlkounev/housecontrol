@@ -1,0 +1,215 @@
+"""Room control: desired room temperature, regulation by the room sensor, heater plug thermostat.
+
+Room fields used here:
+  target      desired room temperature (°C)
+  regulation  "offset" – regulate by the room sensor without any hardware change: the AC's target is shifted by
+                         the difference between the AC's own sensor and the room sensor (plus a proportional term),
+                         so the AC stops heating/cooling only when the ROOM reaches the desired temperature
+              "ir"     – Follow Me over IR (needs the soldered FOLLOW ME pad); the AC gets the desired target as is
+              "ac"     – the AC regulates by its own sensor; desired target is sent as is
+  heater      {"host": "<plug IP>", "enabled": bool} – Tapo plug switching a heater by the room sensor
+"""
+import asyncio
+import logging
+import time
+from typing import Any
+
+from .automation import clean_control
+from .config import Config
+from .mqtt_service import MqttService
+from .registry import Registry
+from .store import Store
+
+log = logging.getLogger("control")
+
+REGULATIONS = ("offset", "ir", "ac")
+OFFSET_MODES = ("heat", "cool", "auto")
+TARGET_MIN, TARGET_MAX = 16.0, 30.0
+GAIN = 0.5            # extra target shift per °C the room is away from the desired temperature
+EMA = 0.3             # smoothing of the AC-vs-room sensor difference
+MIN_RESEND = 120      # s between automatic target changes
+HEATER_HYST = 0.2     # °C below/above the desired temperature to switch the heater on/off
+HEATER_MIN_SWITCH = 120
+HEATER_REASSERT = 600
+
+
+def regulation_of(room: dict[str, Any]) -> str:
+    r = room.get("regulation")
+    if r in REGULATIONS:
+        return r
+    if not room.get("sensor") or room.get("temp_source") == "ac":
+        return "ac"
+    return "offset"
+
+
+def half(v: float) -> float:
+    return round(v * 2) / 2
+
+
+class RoomControl:
+    def __init__(self, cfg: Config, reg: Registry, store: Store, mqtt: MqttService, plugs=None, modules=None) -> None:
+        self.cfg, self.reg, self.store, self.mqtt = cfg, reg, store, mqtt
+        self.plugs = plugs          # TapoPlugs
+        self.modules = modules      # Discovery (module HTTP API)
+        self.offset: dict[str, float] = {}
+        self.sent: dict[str, dict[str, Any]] = {}       # room -> {"target", "ts"} last automatic AC target
+        self.heater: dict[str, dict[str, Any]] = {}     # room -> {"on", "ts", "error"}
+        self.fm_sync: dict[str, float] = {}             # ac -> last attempt
+
+    # --- helpers -------------------------------------------------------------------------
+    def room_temp(self, room: dict[str, Any]) -> float | None:
+        s = self.reg.sensors.get(room.get("sensor") or "")
+        if s and s.temperature is not None and (s.age() or 1e9) <= self.cfg.sensor_max_age:
+            return s.temperature
+        return None
+
+    def ac_of(self, room: dict[str, Any]):
+        ac = self.reg.acs.get(room.get("ac") or "")
+        if not ac:
+            return None
+        online = ac.online if ac.online is not None else bool(ac.last_seen)
+        return ac if online else None
+
+    def status(self, room: dict[str, Any]) -> dict[str, Any]:
+        out: dict[str, Any] = {"regulation": regulation_of(room)}
+        if room["id"] in self.sent:
+            out["ac_target"] = self.sent[room["id"]]["target"]
+        if room["id"] in self.offset:
+            out["offset"] = round(self.offset[room["id"]], 1)
+        if room.get("heater"):
+            out["heater"] = self.heater.get(room["id"], {})
+        return out
+
+    # --- commands from the UI and schedules ---------------------------------------------
+    async def apply(self, room: dict[str, Any], cmd: dict[str, Any]) -> dict[str, Any]:
+        """power/mode/fan/... go to the AC, target is the desired ROOM temperature, heater switches the thermostat."""
+        changed = False
+        if "target" in cmd and cmd["target"] is not None:
+            t = max(TARGET_MIN, min(TARGET_MAX, half(float(cmd["target"]))))
+            if room.get("target") != t:
+                room["target"], changed = t, True
+        if "heater" in cmd and room.get("heater"):
+            room["heater"]["enabled"] = bool(cmd["heater"])
+            changed = True
+        elif not room.get("ac") and room.get("heater") and cmd.get("power") is not None:
+            room["heater"]["enabled"] = bool(cmd["power"])  # schedules of rooms with only a heater
+            changed = True
+        if changed:
+            self.store.save()
+        ac_cmd = clean_control({k: v for k, v in cmd.items() if k != "target"})
+        if room.get("ac"):
+            if "target" in cmd and regulation_of(room) != "offset":
+                ac_cmd["target"] = room["target"]
+            if ac_cmd:
+                await self.mqtt.publish(f"{room['ac']}/set", ac_cmd)
+        if regulation_of(room) == "offset":
+            self.sent.pop(room["id"], None)  # recompute right away (also after a mode/power change)
+            asyncio.get_running_loop().call_later(3, lambda: asyncio.ensure_future(self.tick_room(room)))
+        if room.get("heater"):
+            await self.tick_heater(room, force=True)
+        return {"target": room.get("target"), "ac": ac_cmd}
+
+    async def on_ac(self, ac_id: str) -> None:
+        """Keep the desired target in step with the AC when it regulates by itself (remote control, module UI)."""
+        for room in self.store.rooms:
+            if room.get("ac") != ac_id or regulation_of(room) == "offset":
+                continue
+            t = (self.reg.acs[ac_id].state or {}).get("target")
+            if isinstance(t, (int, float)) and room.get("target") != float(t):
+                room["target"] = float(t)
+                self.store.save()
+
+    # --- regulation by the room sensor ---------------------------------------------------
+    async def tick_room(self, room: dict[str, Any]) -> None:
+        if regulation_of(room) != "offset":
+            return
+        ac = self.ac_of(room)
+        if not ac:
+            return
+        st = ac.state
+        if room.get("target") is None and isinstance(st.get("target"), (int, float)):
+            room["target"] = float(st["target"])  # first start: take over the AC's current target
+            self.store.save()
+        r, d = self.room_temp(room), room.get("target")
+        if r is None or d is None:
+            return
+        u = st.get("indoor")
+        if not st.get("power") or st.get("mode") not in OFFSET_MODES or not isinstance(u, (int, float)):
+            return
+        diff = float(u) - r
+        prev = self.offset.get(room["id"])
+        off = diff if prev is None else prev + EMA * (diff - prev)
+        self.offset[room["id"]] = off
+        target = max(TARGET_MIN, min(TARGET_MAX, half(d + off + GAIN * (d - r))))
+        last = self.sent.get(room["id"])
+        cur = st.get("target")
+        if isinstance(cur, (int, float)) and abs(float(cur) - target) < 0.5:
+            self.sent[room["id"]] = {"target": target, "ts": last["ts"] if last else time.time()}
+            return
+        if last and time.time() - last["ts"] < MIN_RESEND:
+            return
+        await self.mqtt.publish(f"{room['ac']}/set", {"target": target})
+        self.sent[room["id"]] = {"target": target, "ts": time.time()}
+        log.info("%s: místnost %.1f °C, chci %.1f °C, jednotka %.1f °C -> cílová na klimatizaci %.1f °C",
+                 room["name"], r, d, u, target)
+
+    async def sync_followme(self, room: dict[str, Any]) -> None:
+        """Turn the module's Follow Me setting on exactly for rooms regulated by IR Follow Me."""
+        ac = self.ac_of(room)
+        if not ac or not self.modules:
+            return
+        fm = ac.state.get("followme")
+        ip = (ac.state.get("wifi") or {}).get("ip")
+        if not isinstance(fm, dict) or not ip:
+            return
+        want = regulation_of(room) == "ir"
+        if bool(fm.get("enabled")) == want or time.time() - self.fm_sync.get(ac.id, 0) < 600:
+            return
+        self.fm_sync[ac.id] = time.time()
+        try:
+            await self.modules.module_request(ip, "POST", "/api/settings", json={"followme_enabled": want})
+            log.info("%s: Follow Me na modulu %s", ac.id, "zapnuto" if want else "vypnuto")
+        except Exception as e:
+            log.warning("%s: nastavení Follow Me selhalo: %s", ac.id, e)
+
+    # --- heater plug thermostat ---------------------------------------------------------
+    async def tick_heater(self, room: dict[str, Any], force: bool = False) -> None:
+        h = room.get("heater")
+        if not h or not h.get("host") or not self.plugs:
+            return
+        st = self.heater.setdefault(room["id"], {"on": None, "ts": 0.0, "error": None})
+        r, d = self.room_temp(room), room.get("target")
+        if not h.get("enabled") or d is None:
+            want = False
+        elif r is None:
+            want = False  # no fresh room temperature -> safe state
+        elif r < d - HEATER_HYST:
+            want = True
+        elif r >= d + HEATER_HYST:
+            want = False
+        else:
+            want = bool(st["on"])  # inside the hysteresis band: keep
+        now = time.time()
+        if st["on"] == want and not force and now - st["ts"] < HEATER_REASSERT:
+            return
+        if st["on"] is not None and st["on"] != want and not force and now - st["ts"] < HEATER_MIN_SWITCH:
+            return
+        try:
+            await self.plugs.set(h["host"], want)
+            if st["on"] != want:
+                log.info("%s: topení %s (místnost %s °C, chci %s °C)", room["name"], "ZAP" if want else "VYP", r, d)
+            st.update(on=want, ts=now, error=None)
+        except Exception as e:
+            st.update(error=str(e) or type(e).__name__, ts=now)
+            log.warning("%s: zásuvka %s: %s", room["name"], h["host"], e)
+
+    async def loop(self) -> None:
+        while True:
+            for room in list(self.store.rooms):
+                try:
+                    await self.tick_room(room)
+                    await self.sync_followme(room)
+                    await self.tick_heater(room)
+                except Exception:
+                    log.exception("control %s", room.get("id"))
+            await asyncio.sleep(30)
