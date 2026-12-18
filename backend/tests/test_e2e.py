@@ -104,17 +104,47 @@ def env():
     dev.connect("127.0.0.1", mport)
     dev.subscribe("klima-obyvak/set")
     dev.subscribe("klima-obyvak/followme")
+    dev.subscribe("zigbee2mqtt/bridge/request/#")
+    z2m_devices = [
+        {"type": "Coordinator", "friendly_name": "Coordinator", "ieee_address": "0x0"},
+        {"type": "EndDevice", "friendly_name": "obyvak/teplota", "ieee_address": "0xa4c138",
+         "definition": {"model": "MHO-C401N", "vendor": "Custom devices (DiY)", "description": "E-Ink thermometer"}},
+    ]
+
+    def on_message(c, u, m):
+        received.append((m.topic, m.payload.decode()))
+        if not m.topic.startswith("zigbee2mqtt/bridge/request/"):
+            return
+        req, path = json.loads(m.payload), m.topic[len("zigbee2mqtt/bridge/request/"):]
+        resp = {"status": "ok", "data": {}, "transaction": req.get("transaction")}
+        if path == "permit_join":
+            end = int((time.time() + req["time"]) * 1000) if req["time"] else None
+            c.publish("zigbee2mqtt/bridge/info", json.dumps({"version": "2.7.0", "permit_join": req["time"] > 0, "permit_join_end": end}), retain=True)
+            if req["time"]:
+                ev = {"friendly_name": "0x00124b00aabbccdd", "ieee_address": "0x00124b00aabbccdd"}
+                c.publish("zigbee2mqtt/bridge/event", json.dumps({"type": "device_joined", "data": ev}))
+                c.publish("zigbee2mqtt/bridge/event", json.dumps({"type": "device_interview", "data": {**ev, "status": "successful", "supported": True,
+                          "definition": {"model": "SNZB-02D", "vendor": "SONOFF", "description": "Temperature sensor"}}}))
+        elif path == "device/rename":
+            d = next((d for d in z2m_devices if d["friendly_name"] == req["from"]), None)
+            if not d:
+                resp = {"status": "error", "error": f"Device '{req['from']}' does not exist", "transaction": req.get("transaction")}
+            else:
+                d["friendly_name"] = req["to"]
+                c.publish("zigbee2mqtt/bridge/devices", json.dumps(z2m_devices), retain=True)
+        elif path == "device/remove":
+            z2m_devices[:] = [d for d in z2m_devices if d["friendly_name"] != req["id"]]
+            c.publish("zigbee2mqtt/bridge/devices", json.dumps(z2m_devices), retain=True)
+        c.publish("zigbee2mqtt/bridge/response/" + path, json.dumps(resp))
+
+    dev.on_message = on_message
     dev.loop_start()
     state = {"name": "Obývák", "hostname": "klima-obyvak", "fw": "0.1.4", "device": "SMLIGHT SLWF-01pro v2.1", "link": True,
              "power": False, "mode": "off", "target": 22.0, "indoor": 21.0, "outdoor": 3.0, "fan": "auto", "swing": "off",
              "preset": "none", "wifi": {"ip": "10.0.0.202"}}
     dev.publish("klima-obyvak/state", json.dumps(state), retain=True)
     dev.publish("klima-obyvak/availability", "online", retain=True)
-    dev.publish("zigbee2mqtt/bridge/devices", json.dumps([
-        {"type": "Coordinator", "friendly_name": "Coordinator", "ieee_address": "0x0"},
-        {"type": "EndDevice", "friendly_name": "obyvak/teplota", "ieee_address": "0xa4c138",
-         "definition": {"model": "MHO-C401N", "vendor": "Custom devices (DiY)", "description": "E-Ink thermometer"}},
-    ]), retain=True)
+    dev.publish("zigbee2mqtt/bridge/devices", json.dumps(z2m_devices), retain=True)
     dev.publish("zigbee2mqtt/obyvak/teplota", json.dumps({"temperature": 20.37, "humidity": 45.2, "battery": 97, "linkquality": 120}), retain=True)
     time.sleep(0.3)
 
@@ -122,7 +152,7 @@ def env():
     threading.Thread(target=fake.serve_forever, daemon=True).start()
 
     envv = {**os.environ, "MODULE_HTTP_PORT": str(fake.server_address[1]), "MQTT_HOST": "127.0.0.1", "MQTT_PORT": str(mport), "DATA_DIR": str(tmp / "data"),
-            "FOLLOWME_INTERVAL": "2", "TZ": "Europe/Prague"}
+            "FOLLOWME_INTERVAL": "2", "TZ": "Europe/Prague", "AUTH": "off", "BACKEND_MANIFEST_URL": "http://127.0.0.1:1/none"}
     proxy_ca = "/root/.ccr/ca-bundle.crt"  # only in the development sandbox (TLS-intercepting proxy)
     if "SSL_CERT_FILE" not in envv and os.access(proxy_ca, os.R_OK):
         envv["SSL_CERT_FILE"] = proxy_ca
@@ -130,7 +160,7 @@ def env():
                            cwd=ROOT, env=envv, stdout=open(tmp / "backend.log", "w"), stderr=subprocess.STDOUT)
     base = f"http://127.0.0.1:{hport}"
     wait_for(lambda: httpx.get(base + "/api/info").json()["mqtt"]["connected"])
-    yield {"base": base, "dev": dev, "received": received, "state": state, "tmp": tmp}
+    yield {"base": base, "dev": dev, "received": received, "state": state, "tmp": tmp, "z2m_devices": z2m_devices}
     api.terminate()
     dev.loop_stop()
     if broker:
@@ -231,3 +261,42 @@ def test_discovery_and_configure(env):
     d = httpx.post(base + "/api/discovery/scan", timeout=30).json()
     assert d["results"][0]["needs_broker"] is False and d["results"][0]["mqtt"] == "connected"
     assert "password" not in d["settings"] and d["settings"]["password_set"] is False
+
+
+def test_zigbee_pairing_rename_and_persistence(env):
+    base = env["base"]
+    z = httpx.post(base + "/api/zigbee/permit_join", json={"time": 120}).json()
+    assert 100 < z["permit_join"] <= 120
+    ev = wait_for(lambda: [e for e in httpx.get(base + "/api/zigbee").json()["events"] if e["type"] == "device_interview"])
+    assert ev[0]["status"] == "successful" and ev[0]["model"] == "SNZB-02D"
+    assert httpx.post(base + "/api/zigbee/permit_join", json={"time": 0}).json()["permit_join"] == 0
+    # rename the room's sensor: Zigbee2MQTT gets the request, values and the room link follow
+    before = {x["name"]: x for x in httpx.get(base + "/api/sensors").json()}["obyvak/teplota"]["values"]
+    r = httpx.post(base + "/api/sensors/obyvak%2Fteplota/rename", json={"name": "Obývák teploměr"})
+    assert r.status_code == 200, r.text
+    assert any(t == "zigbee2mqtt/bridge/request/device/rename" for t, _ in env["received"])
+    ov = httpx.get(base + "/api/overview").json()
+    s = {x["name"]: x for x in ov["sensors"]}
+    assert "obyvak/teplota" not in s and s["Obývák teploměr"]["values"] == before
+    room = ov["rooms"][0]
+    assert room["sensor"] == "Obývák teploměr" and room["sensor_state"]["values"] == before
+    # unknown sensor and errors from Zigbee2MQTT
+    assert httpx.post(base + "/api/sensors/nic/rename", json={"name": "x"}).status_code == 404
+    # sensor values are persisted for the next start
+    saved = json.loads((env["tmp"] / "data" / "sensors.json").read_text())
+    assert saved["Obývák teploměr"]["data"]["temperature"] == before["temperature"]
+    # rename back so other tests keep their names
+    assert httpx.post(base + "/api/sensors/Ob%C3%BDv%C3%A1k%20teplom%C4%9Br/rename", json={"name": "obyvak/teplota"}).status_code == 200
+
+
+def test_temp_source(env):
+    base = env["base"]
+    room = httpx.get(base + "/api/rooms").json()[0]
+    r = httpx.put(f"{base}/api/rooms/{room['id']}", json={**room, "temp_source": "ac"})
+    assert r.json()["temp_source"] == "ac"
+    r = httpx.put(f"{base}/api/rooms/{room['id']}", json={**room, "temp_source": "bogus"})
+    assert r.json()["temp_source"] == "sensor"
+
+
+def test_module_firmware_update_unknown_ip(env):
+    assert httpx.post(env["base"] + "/api/modules/192.0.2.99/firmware-update").status_code == 404

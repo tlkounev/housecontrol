@@ -3,6 +3,8 @@ import asyncio
 import json
 import logging
 import time
+import uuid
+from collections import deque
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -27,7 +29,11 @@ class MqttService:
         self.z2m_seen = False
         self.on_sensor: Callable[[str], Awaitable[None]] | None = None
         self.on_ac: Callable[[str], Awaitable[None]] | None = None
+        self.on_sensor_renamed: Callable[[str, str], Awaitable[None]] | None = None
         self.status_topic = "housecontrol/availability"
+        self.z2m_info: dict[str, Any] = {}
+        self.z2m_events: deque[dict[str, Any]] = deque(maxlen=40)
+        self._pending: dict[str, asyncio.Future] = {}
 
     async def run(self) -> None:
         z2m = self.cfg.z2m_topic
@@ -66,6 +72,33 @@ class MqttService:
             payload = json.dumps(payload, ensure_ascii=False)
         await self.client.publish(topic, payload, qos=1, retain=retain)
 
+    async def z2m_request(self, path: str, payload: dict[str, Any], timeout: float = 15) -> dict[str, Any]:
+        """Zigbee2MQTT bridge request (bridge/request/<path>) and its response; raises RuntimeError on error."""
+        tx = uuid.uuid4().hex[:12]
+        fut: asyncio.Future = asyncio.get_running_loop().create_future()
+        self._pending[tx] = fut
+        try:
+            await self.publish(f"{self.cfg.z2m_topic}/bridge/request/{path}", {**payload, "transaction": tx})
+            resp = await asyncio.wait_for(fut, timeout)
+        except asyncio.TimeoutError:
+            raise RuntimeError("Zigbee2MQTT neodpověděl") from None
+        finally:
+            self._pending.pop(tx, None)
+        if resp.get("status") != "ok":
+            raise RuntimeError(f"Zigbee2MQTT: {resp.get('error') or 'chyba'}")
+        return resp.get("data") or {}
+
+    def permit_join_left(self) -> int:
+        """Seconds of pairing left (Zigbee2MQTT 2.x: permit_join_end in ms, 1.x: permit_join_timeout in s)."""
+        i = self.z2m_info
+        if not i.get("permit_join"):
+            return 0
+        if i.get("permit_join_end"):
+            return max(0, round(i["permit_join_end"] / 1000 - time.time()))
+        if i.get("permit_join_timeout"):
+            return max(0, round(i["permit_join_timeout"] - (time.time() - i.get("_received", time.time()))))
+        return 1
+
     # ------------------------------------------------------------------------
     async def _handle(self, topic: str, payload: bytes) -> None:
         z2m = self.cfg.z2m_topic
@@ -95,21 +128,31 @@ class MqttService:
     async def _handle_z2m(self, sub: str, payload: bytes) -> None:
         self.z2m_seen = True
         if sub == "bridge/devices":
-            devices = _json(payload) or []
-            names = set()
-            for d in devices:
-                if d.get("type") == "Coordinator" or not d.get("friendly_name"):
-                    continue
-                s = self.reg.sensor(d["friendly_name"])
-                names.add(s.name)
-                s.ieee = d.get("ieee_address")
+            await self._devices(_json(payload) or [])
+            return
+        if sub == "bridge/info":
+            info = _json(payload)
+            if isinstance(info, dict):
+                self.z2m_info = {k: info.get(k) for k in ("version", "permit_join", "permit_join_end", "permit_join_timeout")}
+                self.z2m_info["_received"] = time.time()
+            return
+        if sub.startswith("bridge/response/"):
+            data = _json(payload)
+            if isinstance(data, dict) and data.get("transaction") in self._pending:
+                fut = self._pending[data["transaction"]]
+                if not fut.done():
+                    fut.set_result(data)
+            return
+        if sub == "bridge/event":
+            ev = _json(payload)
+            if isinstance(ev, dict) and isinstance(ev.get("data"), dict):
+                d = ev["data"]
                 definition = d.get("definition") or {}
-                s.model = definition.get("model") or d.get("model_id")
-                s.vendor = definition.get("vendor") or d.get("manufacturer")
-                s.description = definition.get("description")
-            for name in list(self.reg.sensors):  # renamed or removed devices
-                if name not in names:
-                    del self.reg.sensors[name]
+                self.z2m_events.appendleft({
+                    "ts": time.time(), "type": ev.get("type"), "name": d.get("friendly_name"), "ieee": d.get("ieee_address"),
+                    "status": d.get("status"), "model": definition.get("model"), "vendor": definition.get("vendor"),
+                    "description": definition.get("description"), "supported": d.get("supported"),
+                })
             return
         if sub.startswith("bridge/") or sub.endswith(SKIP_SUFFIXES):
             return
@@ -119,8 +162,36 @@ class MqttService:
         s = self.reg.sensor(sub)
         s.data.update(data)
         s.last_seen = time.time()
+        self.reg.save_sensors()
         if "temperature" in data and self.on_sensor:
             await self.on_sensor(sub)
+
+    async def _devices(self, devices: list[dict[str, Any]]) -> None:
+        names = set()
+        by_ieee = {s.ieee: s.name for s in self.reg.sensors.values() if s.ieee}
+        renamed: list[tuple[str, str]] = []
+        for d in devices:
+            if d.get("type") == "Coordinator" or not d.get("friendly_name"):
+                continue
+            name, ieee = d["friendly_name"], d.get("ieee_address")
+            old = by_ieee.get(ieee)
+            if old and old != name:  # renamed (here or in the Zigbee2MQTT frontend) – keep values and room links
+                self.reg.rename_sensor(old, name)
+                renamed.append((old, name))
+            s = self.reg.sensor(name)
+            names.add(name)
+            s.ieee = ieee
+            definition = d.get("definition") or {}
+            s.model = definition.get("model") or d.get("model_id")
+            s.vendor = definition.get("vendor") or d.get("manufacturer")
+            s.description = definition.get("description")
+        removed = [n for n in self.reg.sensors if n not in names]
+        for name in removed:
+            del self.reg.sensors[name]
+        self.reg.save_sensors()
+        for old, new in renamed:
+            if self.on_sensor_renamed:
+                await self.on_sensor_renamed(old, new)
 
 
 def _json(payload: bytes) -> Any:

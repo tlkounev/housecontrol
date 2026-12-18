@@ -27,6 +27,8 @@ class Config:
         self.http_port = int(_env("HTTP_PORT", "8000"))
         self.timezone = _env("TZ", "Europe/Prague")
         self.api_token = _env("API_TOKEN")
+        # Built-in login (account created in the web UI on first start); AUTH=off disables it (trusted LAN only)
+        self.auth_enabled = (_env("AUTH", "on") or "on").lower() not in ("off", "0", "false", "no")
         self.firmware_manifest_url = _env(
             "FIRMWARE_MANIFEST_URL",
             "https://raw.githubusercontent.com/tlkounev/housecontrol/main/firmware/manifest.json",

@@ -107,9 +107,11 @@ Web UI and REST API on port 8000 (Czech UI). Image: `ghcr.io/tlkounev/housecontr
 - **Rooms:** each room ties an AC to a Zigbee temperature sensor; per room you choose whether the displayed room temperature comes from the sensor or from the AC's own indoor sensor (rooms without a sensor always use the AC). The dashboard shows one tile per room: room temperature, humidity, and – coloured by mode when the AC is running – the mode and target temperature. Tapping a tile opens a control window with power, a target-temperature slider (16–30 °C), mode and fan speed.
 - **Follow Me:** the room sensor's temperature is sent to the AC (`<module>/followme`) on every change and every 60 s, so the AC regulates by the real room temperature. *Follow Me* must also be enabled in the module's settings.
 - **Weekly schedules** per room (time, days, power/mode/target/fan).
-- **Settings:** room management (add / edit / delete, sensor and Follow Me assignment), module discovery and broker setup, discovered ACs (with firmware version and link to the module UI) and Zigbee devices.
-- **Module discovery:** HTTP scan of a LAN range for SLWF modules and one-click (or automatic) MQTT broker setup. Works from a normal Docker bridge network, no host networking or multicast needed.
-- **Firmware:** latest SLWF-01pro firmware from GitHub, downloadable from the backend, with an overview of which module runs which version.
+- **Login:** on first start the web UI asks you to create the (single) account; afterwards every API call needs a login session (cookie, or `Authorization: Bearer <token>` returned by `/api/auth/login` for apps). Passwords are stored as scrypt hashes, 5 failed attempts lock the client address for 5 minutes. Forgotten password: delete `/data/auth.json` and `/data/sessions.json` and create the account again. `AUTH=off` disables the login (trusted LAN only).
+- **Settings:** rooms (add / edit / delete, sensor, temperature source, Follow Me), backend version and one-click update, account (password change, logout).
+- **AC modules:** one table merging the modules known over MQTT with the LAN scan: state, indoor temperature, IP (link to the module UI), firmware version compared with the newest release on GitHub and an **Aktualizovat** button that makes the module install it (the module downloads it from GitHub itself, using its update mode). Module discovery is an HTTP scan of a LAN range with one-click (or automatic) MQTT broker setup; it works from a normal Docker bridge network, no host networking or multicast needed.
+- **Zigbee sensors (no need to open Zigbee2MQTT):** **+ Přidat čidlo** opens pairing (`permit_join`) and shows joining devices and their interview result, so a new sensor can be named right away; sensors can be renamed (the name changes in Zigbee2MQTT and rooms follow) and removed. The last values of every sensor are kept in `/data/sensors.json`, so battery sensors that report only every few minutes show their values right after a backend restart.
+- **Firmware download:** `/firmware/slwf01pro-<version>.bin` serves the newest firmware from GitHub (cached) for the first manual upload.
 - Configuration is stored in `/data/config.json`.
 
 | Variable | Default | Meaning |
@@ -118,7 +120,8 @@ Web UI and REST API on port 8000 (Czech UI). Image: `ghcr.io/tlkounev/housecontr
 | `MQTT_USER` / `MQTT_PASSWORD` | – | broker credentials |
 | `Z2M_BASE_TOPIC` | `zigbee2mqtt` | Zigbee2MQTT base topic |
 | `TZ` | `Europe/Prague` | time zone for schedules |
-| `API_TOKEN` | – | optional shared token (`Authorization: Bearer …` or cookie `hc_token`) |
+| `AUTH` | `on` | `off` disables the built-in login |
+| `API_TOKEN` | – | optional static token for scripts (`Authorization: Bearer …`), accepted in addition to the login |
 | `FOLLOWME_INTERVAL` | `60` | seconds between Follow Me re-sends |
 | `SENSOR_MAX_AGE` | `1800` | older sensor readings are not sent to the AC |
 | `FIRMWARE_MANIFEST_URL` | this repo's `firmware/manifest.json` | firmware source |
@@ -128,7 +131,7 @@ Web UI and REST API on port 8000 (Czech UI). Image: `ghcr.io/tlkounev/housecontr
 | `UPDATE_CHECK_INTERVAL` | `21600` | seconds between checks for a new backend version |
 | `MODULE_HTTP_PORT` | `80` | HTTP port of the modules |
 
-REST API (JSON): `GET /api/overview`, `GET /api/acs`, `POST /api/acs/{id}/control` (`{"power":true,"mode":"heat","target":22}`), `GET /api/sensors`, `GET|POST /api/rooms`, `PUT|DELETE /api/rooms/{id}`, `PUT /api/rooms/{id}/schedule`, `GET /api/firmware`, `GET|PUT /api/discovery`, `POST /api/discovery/scan`, `POST /api/discovery/configure`, `GET /api/backend`, `POST /api/backend/update`, `GET /api/info`. Interactive docs at `/docs`.
+REST API (JSON): `GET /api/overview`, `GET /api/acs`, `POST /api/acs/{id}/control` (`{"power":true,"mode":"heat","target":22}`), `GET /api/sensors`, `GET|POST /api/rooms`, `PUT|DELETE /api/rooms/{id}`, `PUT /api/rooms/{id}/schedule`, `GET /api/firmware`, `GET|PUT /api/discovery`, `POST /api/discovery/scan`, `POST /api/discovery/configure`, `POST /api/modules/{ip}/firmware-update`, `GET /api/modules/{ip}/status`, `GET /api/zigbee`, `POST /api/zigbee/permit_join` (`{"time":254}`), `POST /api/sensors/{name}/rename` (`{"name":"…"}`), `POST /api/sensors/{name}/remove`, `GET /api/auth/status`, `POST /api/auth/setup|login|logout|password`, `GET /api/backend`, `POST /api/backend/update`, `GET /api/info`. Interactive docs at `/docs`.
 
 ## Remote access (Cloudflare Tunnel)
 

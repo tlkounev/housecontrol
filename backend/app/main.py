@@ -2,15 +2,17 @@
 import asyncio
 import logging
 import re
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
 import httpx
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from .auth import SESSION_COOKIE, Auth
 from .automation import FollowMe, Scheduler, clean_control
 from .config import cfg
 from .discovery import Discovery
@@ -36,7 +38,22 @@ scheduler = Scheduler(cfg, store, mqtt)
 firmware = Firmware(cfg)
 discovery = Discovery(store, cfg.module_http_port)
 selfupdate = SelfUpdate(cfg)
+authm = Auth(cfg.data_dir, cfg.auth_enabled)
+registry.load_sensors(cfg.data_dir / "sensors.json")
 mqtt.on_sensor = followme.on_sensor
+
+
+async def sensor_renamed(old: str, new: str) -> None:
+    changed = False
+    for room in store.rooms:
+        if room.get("sensor") == old:
+            room["sensor"] = new
+            changed = True
+    if changed:
+        store.save()
+        log.info("Čidlo %s přejmenováno na %s – místnosti upraveny", old, new)
+
+mqtt.on_sensor_renamed = sensor_renamed
 
 
 @asynccontextmanager
@@ -51,14 +68,41 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="housecontrol", version=cfg.version, lifespan=lifespan)
 
 
-def auth(request: Request) -> None:
-    """Optional shared token (API_TOKEN) – header 'Authorization: Bearer …' or cookie 'hc_token'."""
-    if not cfg.api_token:
-        return
+def bearer(request: Request) -> str | None:
     header = request.headers.get("authorization", "")
-    token = header[7:] if header.lower().startswith("bearer ") else request.cookies.get("hc_token")
-    if token != cfg.api_token:
-        raise HTTPException(401, "Chybí nebo nesouhlasí API token")
+    return header[7:].strip() if header.lower().startswith("bearer ") else None
+
+
+def auth(request: Request) -> None:
+    """Session cookie / session token from the login, or the optional shared API_TOKEN (Bearer or cookie hc_token)."""
+    tok = bearer(request)
+    if cfg.api_token and cfg.api_token in (tok, request.cookies.get("hc_token")):
+        return
+    if not authm.enabled:
+        if cfg.api_token:
+            raise HTTPException(401, "Chybí nebo nesouhlasí API token")
+        return
+    if authm.setup_required():
+        # until the account exists, an already open page of the previous version (no login) may still
+        # poll these two read-only endpoints, so it notices the update and reloads into the login form
+        if request.method == "GET" and request.url.path in ("/api/backend", "/api/overview"):
+            return
+        raise HTTPException(401, "Nejdřív vytvoř účet")
+    if authm.valid_session(tok or request.cookies.get(SESSION_COOKIE)):
+        return
+    raise HTTPException(401, "Nepřihlášeno")
+
+
+def client_addr(request: Request) -> str:
+    return request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "?")
+
+
+def login_response(request: Request, remember: bool) -> JSONResponse:
+    token, ttl = authm.create_session(remember, request.headers.get("user-agent", ""))
+    resp = JSONResponse({"ok": True, "token": token, "username": (authm.account or {}).get("username")})
+    resp.set_cookie(SESSION_COOKIE, token, max_age=ttl if remember else None, httponly=True, samesite="lax",
+                    secure=request.url.scheme == "https", path="/")
+    return resp
 
 
 # --- helpers ------------------------------------------------------------------
@@ -223,6 +267,152 @@ async def firmware_file(name: str) -> FileResponse:
     if not path:
         raise HTTPException(404, "Firmware nenalezen")
     return FileResponse(path, media_type="application/octet-stream", filename=name)
+
+
+# --- login -------------------------------------------------------------------------
+@app.get("/api/auth/status")
+async def auth_status(request: Request) -> dict[str, Any]:
+    logged = False
+    if authm.enabled and not authm.setup_required():
+        logged = authm.valid_session(bearer(request) or request.cookies.get(SESSION_COOKIE))
+    return {"enabled": authm.enabled, "setup_required": authm.setup_required(), "logged_in": logged or not authm.enabled,
+            "username": (authm.account or {}).get("username") if logged else None}
+
+
+@app.post("/api/auth/setup")
+async def auth_setup(request: Request, body: dict[str, Any]) -> JSONResponse:
+    if not authm.setup_required():
+        raise HTTPException(409, "Účet už existuje")
+    try:
+        authm.set_account(str(body.get("username", "")), str(body.get("password", "")))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    log.info("Účet %s vytvořen", body.get("username"))
+    return login_response(request, True)
+
+
+@app.post("/api/auth/login")
+async def auth_login(request: Request, body: dict[str, Any]) -> JSONResponse:
+    client = client_addr(request)
+    wait = authm.locked(client)
+    if wait:
+        raise HTTPException(429, f"Příliš mnoho pokusů – zkus to za {wait} s")
+    await asyncio.sleep(0.5)
+    if not authm.check_password(str(body.get("username", "")), str(body.get("password", ""))):
+        authm.failed(client)
+        log.warning("Neúspěšné přihlášení z %s", client)
+        raise HTTPException(401, "Špatné jméno nebo heslo")
+    return login_response(request, bool(body.get("remember", True)))
+
+
+@app.post("/api/auth/logout")
+async def auth_logout(request: Request) -> JSONResponse:
+    authm.drop_session(bearer(request) or request.cookies.get(SESSION_COOKIE))
+    resp = JSONResponse({"ok": True})
+    resp.delete_cookie(SESSION_COOKIE, path="/")
+    return resp
+
+
+@app.post("/api/auth/password", dependencies=[Depends(auth)])
+async def auth_password(request: Request, body: dict[str, Any]) -> JSONResponse:
+    a = authm.account
+    if not a or not authm.check_password(a["username"], str(body.get("old", ""))):
+        raise HTTPException(400, "Současné heslo nesouhlasí")
+    try:
+        authm.set_account(str(body.get("username") or a["username"]), str(body.get("new", "")))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    authm.drop_all_sessions()  # sign out everywhere else
+    return login_response(request, True)
+
+
+# --- Zigbee (via Zigbee2MQTT) ------------------------------------------------------------
+@app.get("/api/zigbee", dependencies=[Depends(auth)])
+async def zigbee_info() -> dict[str, Any]:
+    return {"connected": mqtt.z2m_seen, "version": mqtt.z2m_info.get("version"), "permit_join": mqtt.permit_join_left(),
+            "events": list(mqtt.z2m_events)}
+
+
+@app.post("/api/zigbee/permit_join", dependencies=[Depends(auth)])
+async def zigbee_permit_join(body: dict[str, Any]) -> dict[str, Any]:
+    t = max(0, min(254, int(body.get("time", 254))))
+    try:
+        await mqtt.z2m_request("permit_join", {"time": t, "value": t > 0})
+    except RuntimeError as e:
+        raise HTTPException(502, str(e))
+    mqtt.z2m_info.update({"permit_join": t > 0, "permit_join_end": (time.time() + t) * 1000 if t else None})
+    return await zigbee_info()
+
+
+@app.post("/api/sensors/{name:path}/rename", dependencies=[Depends(auth)])
+async def sensor_rename(name: str, body: dict[str, Any]) -> dict[str, Any]:
+    new = str(body.get("name", "")).strip().strip("/")
+    if not new or len(new) > 60 or "#" in new or "+" in new:
+        raise HTTPException(400, "Neplatný název (1–60 znaků, bez # a +)")
+    if name not in registry.sensors:
+        raise HTTPException(404, "Čidlo nenalezeno")
+    if new == name:
+        return {"ok": True, "name": new}
+    if new in registry.sensors:
+        raise HTTPException(409, "Čidlo s tímto názvem už existuje")
+    try:
+        await mqtt.z2m_request("device/rename", {"from": name, "to": new, "homeassistant_rename": False})
+    except RuntimeError as e:
+        raise HTTPException(502, str(e))
+    if name in registry.sensors:
+        registry.rename_sensor(name, new)
+        registry.save_sensors()
+    await sensor_renamed(name, new)
+    return {"ok": True, "name": new}
+
+
+@app.post("/api/sensors/{name:path}/remove", dependencies=[Depends(auth)])
+async def sensor_remove(name: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+    if name not in registry.sensors:
+        raise HTTPException(404, "Čidlo nenalezeno")
+    try:
+        await mqtt.z2m_request("device/remove", {"id": name, "force": bool((body or {}).get("force"))}, timeout=30)
+    except RuntimeError as e:
+        raise HTTPException(502, str(e))
+    registry.sensors.pop(name, None)
+    registry.save_sensors()
+    changed = False
+    for room in store.rooms:
+        if room.get("sensor") == name:
+            room["sensor"], room["followme"], changed = None, False, True
+    if changed:
+        store.save()
+    return {"ok": True}
+
+
+# --- SLWF modules ---------------------------------------------------------------------------
+def known_module_ips() -> set[str]:
+    ips = {(a.state.get("wifi") or {}).get("ip") for a in registry.acs.values()}
+    ips |= {m["ip"] for m in discovery.results}
+    return {i for i in ips if i}
+
+
+@app.post("/api/modules/{ip}/firmware-update", dependencies=[Depends(auth)])
+async def module_fw_update(ip: str) -> dict[str, Any]:
+    if ip not in known_module_ips():
+        raise HTTPException(404, "Neznámý modul")
+    try:
+        await discovery.module_request(ip, "POST", "/api/update/install")
+    except (PermissionError, RuntimeError, httpx.HTTPError) as e:
+        raise HTTPException(502, str(e) or type(e).__name__)
+    log.info("Modul %s: spuštěna aktualizace firmwaru z GitHubu", ip)
+    return {"ok": True}
+
+
+@app.get("/api/modules/{ip}/status", dependencies=[Depends(auth)])
+async def module_status(ip: str) -> dict[str, Any]:
+    if ip not in known_module_ips():
+        raise HTTPException(404, "Neznámý modul")
+    try:
+        st = (await discovery.module_request(ip, "GET", "/api/status", timeout=5)).json()
+    except (PermissionError, RuntimeError, httpx.HTTPError, ValueError) as e:
+        raise HTTPException(502, str(e) or type(e).__name__)
+    return {"fw": st.get("fw"), "update": st.get("update"), "reset_reason": st.get("reset_reason")}
 
 
 # --- backend self-update -------------------------------------------------------------

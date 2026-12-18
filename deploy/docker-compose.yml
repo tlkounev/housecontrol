@@ -26,7 +26,7 @@ services:
     environment:
       TZ: Europe/Prague
       MQTT_HOST: mosquitto
-      # API_TOKEN: change-me        # optional shared token for the REST API and web UI
+      # API_TOKEN: change-me        # optional static token for scripts (the web UI has its own login)
     volumes:
       - ./backend:/data
       # optional: lets the web UI update the backend with one click (gives the container control over Docker)

@@ -56,34 +56,30 @@ input[type=range]{width:100%;accent-color:var(--mc,var(--acc));height:28px}
 </style></head><body>
 <header><h1>housecontrol</h1><span class="sub" id="status">…</span></header>
 <div class="banner" id="updBanner"><div class="card"><span class="sp" id="updText"></span><button class="b p sm" id="updGo">Aktualizovat</button></div></div>
-<nav><button data-t="rooms" class="a">Místnosti</button><button data-t="plans">Plány</button><button data-t="settings">Nastavení</button><button data-t="fw">Firmware</button></nav>
+<nav><button data-t="rooms" class="a">Místnosti</button><button data-t="plans">Plány</button><button data-t="settings">Nastavení</button></nav>
 <main>
 <section id="rooms" class="a"><div class="tiles" id="tiles"></div></section>
 <section id="plans"><div id="planList"></div></section>
 <section id="settings">
  <div class="card"><div class="row"><div class="lbl sp">Místnosti</div><button class="b sm p" id="addRoom">+ Přidat místnost</button></div><div class="wide"><table id="roomTable"></table></div></div>
+ <div class="card"><div class="row"><div class="lbl sp">Klimatizace (moduly SLWF-01pro)</div><button class="b sm" id="d_scan">Hledat moduly</button><button class="b sm p" id="d_all" style="display:none">Nastavit broker všem</button></div>
+  <div class="hint" id="d_info" style="margin-top:4px"></div>
+  <div class="wide"><table id="acTable"></table></div>
+  <details id="discCard" style="margin-top:10px"><summary class="hint" style="cursor:pointer">Nastavení hledání modulů</summary>
+   <div class="row" style="align-items:flex-end">
+    <div style="flex:2;min-width:150px"><label>Rozsah sítě</label><input type="text" id="d_subnet" placeholder="10.0.0.0/24"></div>
+    <div style="flex:2;min-width:150px"><label>IP brokeru (tohoto serveru)</label><input type="text" id="d_broker" placeholder="zjistí se samo"></div>
+    <div style="flex:1;min-width:80px"><label>Port</label><input type="number" id="d_port" min="1" max="65535"></div>
+    <div style="flex:2;min-width:150px"><label>Heslo webu modulů</label><input type="password" id="d_pass" autocomplete="off"></div>
+   </div>
+   <div class="ck"><input type="checkbox" id="d_auto"><span>Automaticky každých 10 minut hledat nové moduly a nastavit jim broker (jen modulům, které žádný broker nemají)</span></div>
+   <button class="b sm" id="d_save">Uložit</button>
+  </details></div>
+ <div class="card"><div class="row"><div class="lbl sp">Zigbee čidla</div><button class="b sm p" id="zAdd">+ Přidat čidlo</button></div><div class="wide"><table id="sensorTable"></table></div></div>
  <div class="card"><div class="lbl">Backend</div><div id="beInfo" style="margin:10px 0">…</div>
   <div class="row"><button class="b" id="beCheck">Zkontrolovat GitHub</button><button class="b p" id="beUpdate" style="display:none">Aktualizovat</button></div>
   <div id="beNote" class="hint" style="margin-top:8px"></div></div>
- <div class="card" id="discCard"><div class="lbl">Najít a nastavit moduly SLWF</div>
-  <div class="row" style="align-items:flex-end">
-   <div style="flex:2;min-width:150px"><label>Rozsah sítě</label><input type="text" id="d_subnet" placeholder="10.0.0.0/24"></div>
-   <div style="flex:2;min-width:150px"><label>IP brokeru (tohoto serveru)</label><input type="text" id="d_broker" placeholder="zjistí se samo"></div>
-   <div style="flex:1;min-width:80px"><label>Port</label><input type="number" id="d_port" min="1" max="65535"></div>
-   <div style="flex:2;min-width:150px"><label>Heslo webu modulů</label><input type="password" id="d_pass" autocomplete="off"></div>
-  </div>
-  <div class="ck"><input type="checkbox" id="d_auto"><span>Automaticky každých 10 minut hledat nové moduly a nastavit jim broker (jen modulům, které žádný broker nemají)</span></div>
-  <div class="row"><button class="b p" id="d_scan">Hledat moduly</button><button class="b" id="d_all" style="display:none">Nastavit broker všem</button><span class="hint" id="d_info"></span></div>
-  <div class="wide" style="margin-top:8px"><table id="d_table"></table></div>
- </div>
- <div class="card"><div class="lbl">Klimatizace (SLWF-01pro)</div><div class="wide"><table id="acTable"></table></div></div>
- <div class="card"><div class="lbl">Zigbee zařízení (Zigbee2MQTT)</div><div class="wide"><table id="sensorTable"></table></div></div>
-</section>
-<section id="fw">
- <div class="card"><div class="lbl">Firmware SLWF-01pro</div><div id="fwInfo" style="margin:10px 0">…</div>
-  <div class="row"><a id="fwDl" class="b p" style="text-decoration:none;display:none" download>Stáhnout</a><button class="b" id="fwRefresh">Zkontrolovat GitHub</button></div>
-  <div class="hint" style="margin-top:8px">Soubor nahraješ v rozhraní modulu (záložka Firmware), nebo tam použij tlačítko Aktualizace z GitHubu.</div></div>
- <div class="card"><div class="lbl">Moduly</div><div class="wide"><table id="fwTable"></table></div></div>
+ <div class="card" id="accCard"><div class="lbl">Účet</div><div class="row" style="margin-top:8px"><span class="sp" id="accUser"></span><button class="b sm" id="accPass">Změnit heslo</button><button class="b sm d" id="accOut">Odhlásit</button></div></div>
 </section>
 </main>
 <dialog id="ctl">
@@ -110,6 +106,30 @@ input[type=range]{width:100%;accent-color:var(--mc,var(--acc));height:28px}
  <div class="hint">Follow Me musí být zapnuté i v nastavení modulu klimatizace.</div>
  <div class="row" style="margin-top:16px"><button class="b p" value="save" id="r_save">Uložit</button><button class="b" value="cancel" formnovalidate>Zrušit</button><span class="sp"></span><button class="b d" type="button" id="r_delete">Smazat</button></div>
 </form></dialog>
+<dialog id="zDlg">
+ <div class="row"><h2 class="sp">Přidat Zigbee čidlo</h2><button class="b sm" id="zClose" aria-label="Zavřít">✕</button></div>
+ <div id="zState" style="margin:12px 0"></div>
+ <div class="hint">Uveď čidlo do párovacího režimu podle jeho návodu. Párování je otevřené nejvýš 254 s, pak ho můžeš spustit znovu.</div>
+ <div id="zFound" style="margin-top:12px"></div>
+ <div class="row" style="margin-top:14px"><button class="b p" id="zStart">Hledat znovu</button><button class="b" id="zStop">Ukončit hledání</button></div>
+</dialog>
+<dialog id="login"><form id="loginForm">
+ <h2 id="lgTitle">Přihlášení</h2><div class="hint" id="lgHint"></div>
+ <label>Uživatelské jméno</label><input type="text" id="lg_user" autocomplete="username" required>
+ <label>Heslo</label><input type="password" id="lg_pass" autocomplete="current-password" required>
+ <div id="lg_pass2Box"><label>Heslo znovu</label><input type="password" id="lg_pass2" autocomplete="new-password"></div>
+ <div class="ck" id="lg_remBox"><input type="checkbox" id="lg_rem" checked><span>Zůstat přihlášen 30 dní</span></div>
+ <div class="err" id="lg_err" style="min-height:18px"></div>
+ <button class="b p" id="lg_go" style="width:100%;margin-top:6px">Přihlásit</button>
+</form></dialog>
+<dialog id="pwDlg"><form id="pwForm">
+ <h2>Změnit heslo</h2>
+ <label>Současné heslo</label><input type="password" id="pw_old" autocomplete="current-password" required>
+ <label>Nové heslo (aspoň 8 znaků)</label><input type="password" id="pw_new" autocomplete="new-password" minlength="8" required>
+ <div class="err" id="pw_err" style="min-height:18px"></div>
+ <div class="row"><button class="b p">Uložit</button><button class="b" type="button" onclick="this.closest('dialog').close()">Zrušit</button></div>
+ <div class="hint" style="margin-top:8px">Ostatní přihlášená zařízení se odhlásí.</div>
+</form></dialog>
 <div id="msg"></div>
 <script>
 const $=id=>document.getElementById(id);
@@ -122,7 +142,7 @@ function msg(t,ms){const m=$("msg");m.textContent=t;m.style.display="block";clea
 function fmtT(v){return v==null||v===""?"–":(+v).toFixed(1).replace(".",",")+" °C"}
 function ago(s){return s==null?"":s<60?s+" s":s<3600?Math.round(s/60)+" min":Math.round(s/3600)+" h"}
 async function api(path,method,body){const o={method:method||"GET",headers:{}};if(body!==undefined){o.headers["Content-Type"]="application/json";o.body=JSON.stringify(body)}
- let r=await fetch(path,o);if(r.status===401){const t=prompt("API token:");if(t){document.cookie="hc_token="+encodeURIComponent(t)+";path=/;max-age=31536000;samesite=strict";r=await fetch(path,o)}}
+ const r=await fetch(path,o);if(r.status===401&&!path.startsWith("/api/auth/")){showLogin();throw new Error("Nepřihlášeno")}
  let j=null;try{j=await r.json()}catch(e){}if(!r.ok)throw new Error((j&&j.error)||("HTTP "+r.status));return j}
 async function load(){try{ov=await api("/api/overview");render()}catch(e){$("status").innerHTML='<span class="dot bad"></span>'+esc(e.message)}}
 function render(){if(!ov)return;
@@ -187,10 +207,72 @@ $("roomTable").addEventListener("click",e=>{const b=e.target.closest("button[dat
 function renderSettings(){
  $("roomTable").innerHTML=ov.rooms.length?'<tr><th>Místnost</th><th>Klimatizace</th><th>Čidlo</th><th>Teplota z</th><th>Follow Me</th><th></th></tr>'+ov.rooms.map(r=>{const a=r.ac&&ov.acs.find(x=>x.id===r.ac);
   return `<tr><td>${esc(r.name)}</td><td>${r.ac?esc(a?a.name:r.ac):"–"}</td><td>${esc(r.sensor||"–")}</td><td>${r.sensor&&r.temp_source!=="ac"?"čidla":r.ac?"klimatizace":"–"}</td><td>${r.followme?"ano":"ne"}</td><td><button class="b sm" data-edit="${r.id}">Upravit</button></td></tr>`}).join(""):'<tr><td class="hint">Zatím žádná místnost.</td></tr>';
- $("acTable").innerHTML='<tr><th>Název</th><th>MQTT topic</th><th>Stav</th><th>Uvnitř</th><th>Firmware</th><th></th></tr>'+(ov.acs.length?ov.acs.map(a=>{const s=a.state||{},ip=(s.wifi||{}).ip;
-  return `<tr><td>${esc(a.name)}</td><td><code>${esc(a.id)}</code></td><td><span class="dot ${a.online?"ok":"bad"}"></span>${a.online?(s.power?MODES[s.mode]||s.mode:"vypnuto"):"offline"}</td><td>${fmtT(s.indoor)}</td><td>${esc(s.fw||"–")}</td><td>${ip?`<a href="http://${esc(ip)}" target="_blank" rel="noopener">web modulu</a>`:""}</td></tr>`}).join(""):'<tr><td colspan="6" class="hint">Žádná klimatizace zatím neposlala stav. Použij hledání modulů výše.</td></tr>');
- $("sensorTable").innerHTML='<tr><th>Název</th><th>Model</th><th>Teplota</th><th>Vlhkost</th><th>Baterie</th><th>Naposledy</th></tr>'+(ov.sensors.length?ov.sensors.map(s=>{const v=s.values;
-  return `<tr><td>${esc(s.name)}</td><td>${esc([s.vendor,s.model].filter(Boolean).join(" ")||"–")}</td><td>${fmtT(v.temperature)}</td><td>${v.humidity!=null?Math.round(v.humidity)+" %":"–"}</td><td>${v.battery!=null?v.battery+" %":"–"}</td><td>${s.age!=null?"před "+ago(s.age):"–"}</td></tr>`}).join(""):'<tr><td colspan="6" class="hint">Žádná data ze Zigbee2MQTT.</td></tr>')}
+ renderModules();renderSensors()}
+// ---------- moduly klimatizací (MQTT + hledání v síti + firmware) ----------
+let fwi=null,fwBusy={};
+async function loadFwInfo(){try{fwi=await api("/api/firmware");renderModules()}catch(e){}}
+function vcmp(a,b){a=String(a||"").split(".").map(Number);b=String(b||"").split(".").map(Number);for(let i=0;i<3;i++){if((a[i]||0)!==(b[i]||0))return (a[i]||0)-(b[i]||0)}return 0}
+function moduleRows(){const rows=[],seen=new Set();
+ for(const a of ov.acs){const s=a.state||{},ip=(s.wifi||{}).ip,d=disc&&ip?(disc.results||[]).find(m=>m.ip===ip):null;if(ip)seen.add(ip);
+  rows.push({name:a.name,topic:a.id,ip,online:a.online,s,fw:s.fw,d})}
+ for(const d of (disc&&disc.results)||[])if(!seen.has(d.ip))rows.push({name:d.name||d.hostname||d.ip,ip:d.ip,fw:d.fw,d,noMqtt:true});
+ return rows}
+function fwCell(m){if(!m.fw)return "–";const b=m.ip&&fwBusy[m.ip];
+ if(b)return `${esc(m.fw)} · <span class="warn">${esc(b.text)}</span>`;
+ const latest=fwi&&fwi.latest;if(!latest)return esc(m.fw);
+ if(vcmp(m.fw,latest)>=0)return `${esc(m.fw)} · <span class="ok">aktuální</span>`;
+ return `${esc(m.fw)} · <span class="warn">nový ${esc(latest)}</span>${m.ip&&!m.noMqtt?` <button class="b sm p" data-fw="${esc(m.ip)}">Aktualizovat</button>`:""}`}
+function renderModules(){if(!ov)return;const rows=moduleRows();
+ $("acTable").innerHTML=rows.length?'<tr><th>Modul</th><th>Stav</th><th>Uvnitř</th><th>Firmware</th></tr>'+rows.map(m=>{
+  const link=m.ip?` <a class="hint" href="http://${esc(m.ip)}" target="_blank" rel="noopener">${esc(m.ip)}</a>`:"";
+  let st;if(m.noMqtt){const d=m.d;st=d.auth_required?'<span class="warn">chce heslo webu</span>':`<span class="warn">nepřipojen k MQTT</span>${d.needs_broker?` <button class="b sm p" data-cfg="${esc(m.ip)}">Nastavit broker</button>`:""}`}
+  else st=`<span class="dot ${m.online?"ok":"bad"}"></span>${m.online?(m.s.power?MODES[m.s.mode]||m.s.mode:"vypnuto"):"offline"}${m.d&&m.d.needs_broker?` <button class="b sm" data-cfg="${esc(m.ip)}">Nastavit broker</button>`:""}`;
+  return `<tr><td>${esc(m.name)}${link}${m.topic&&m.topic!==m.name?`<div class="hint">${esc(m.topic)}</div>`:""}</td><td>${st}</td><td>${m.noMqtt?"–":fmtT(m.s.indoor)}</td><td>${fwCell(m)}</td></tr>`}).join("")
+  :'<tr><td class="hint">Zatím žádný modul. Klikni na Hledat moduly.</td></tr>'}
+$("acTable").addEventListener("click",e=>{const c=e.target.closest("button[data-cfg]");if(c)return configure(c.dataset.cfg);
+ const f=e.target.closest("button[data-fw]");if(f)fwUpdate(f.dataset.fw)});
+async function fwUpdate(ip){const m=moduleRows().find(x=>x.ip===ip);if(!m||!confirm(`Aktualizovat firmware modulu ${m.name} z ${m.fw} na ${fwi.latest}? Modul se dvakrát restartuje, klimatizace mezitím běží dál.`))return;
+ try{await api(`/api/modules/${encodeURIComponent(ip)}/firmware-update`,"POST",{})}catch(e){msg("Chyba: "+e.message,7000);return}
+ const from=m.fw,t0=Date.now();fwBusy[ip]={text:"aktualizuji…"};renderModules();
+ const poll=async()=>{await load();const cur=moduleRows().find(x=>x.ip===ip);
+  if(cur&&cur.fw&&cur.fw!==from&&cur.online){delete fwBusy[ip];renderModules();msg(`${cur.name}: firmware ${cur.fw}`,5000);return}
+  if(Date.now()-t0>180000){delete fwBusy[ip];let err="";try{const st=await api(`/api/modules/${encodeURIComponent(ip)}/status`);err=st.update&&st.update.error||""}catch(e){err=e.message}
+   renderModules();msg(`${m.name}: aktualizace se nedokončila${err?" – "+err:""}`,9000);return}
+  setTimeout(poll,5000)};
+ setTimeout(poll,8000)}
+// ---------- Zigbee čidla ----------
+function renderSensors(){
+ $("sensorTable").innerHTML=ov.sensors.length?'<tr><th>Čidlo</th><th>Hodnoty</th><th></th></tr>'+ov.sensors.map(s=>{const v=s.values;
+  const vals=[v.temperature!=null?`<b>${fmtT(v.temperature)}</b>`:"",v.humidity!=null?Math.round(v.humidity)+" %":"",v.battery!=null?"baterie "+Math.round(v.battery)+" %":""].filter(Boolean).join(" · ");
+  return `<tr><td>${esc(s.name)}<div class="hint">${esc([s.vendor,s.model].filter(Boolean).join(" "))}</div></td><td>${vals||"–"}<div class="hint">${s.age!=null?"před "+ago(s.age):"zatím žádná data"}</div></td><td style="text-align:right"><button class="b sm" data-ren="${esc(s.name)}" style="margin:2px 0">Přejmenovat</button> <button class="b sm d" data-rm="${esc(s.name)}">Odebrat</button></td></tr>`}).join("")
+  :'<tr><td class="hint">Žádné čidlo. Přidej ho tlačítkem + Přidat čidlo.</td></tr>'}
+$("sensorTable").addEventListener("click",async e=>{const r=e.target.closest("button[data-ren]"),d=e.target.closest("button[data-rm]");
+ if(r){const old=r.dataset.ren,n=prompt("Nový název čidla (přejmenuje se i v Zigbee2MQTT):",old);if(!n||n.trim()===old)return;
+  try{await api(`/api/sensors/${encodeURIComponent(old)}/rename`,"POST",{name:n.trim()});msg("Přejmenováno");load()}catch(err){msg("Chyba: "+err.message,7000)}}
+ if(d){const n=d.dataset.rm;if(!confirm(`Odebrat čidlo ${n} ze Zigbee sítě? Místnosti, které ho používají, zůstanou bez čidla.`))return;
+  try{await api(`/api/sensors/${encodeURIComponent(n)}/remove`,"POST",{})}
+  catch(err){if(!confirm(`Čidlo neodpovědělo (bateriová čidla spí): ${err.message}\n\nOdebrat ho jen ze Zigbee2MQTT? Pak ho resetuj ručně.`))return;
+   try{await api(`/api/sensors/${encodeURIComponent(n)}/remove`,"POST",{force:true})}catch(e2){msg("Chyba: "+e2.message,7000);return}}
+  msg("Odebráno");load()}});
+let zg=null,zTimer=null,zSince=0;
+async function zLoad(){try{zg=await api("/api/zigbee");zRender()}catch(e){$("zState").innerHTML=`<span class="err">${esc(e.message)}</span>`}}
+function zRender(){if(!zg)return;const left=zg.permit_join;
+ $("zState").innerHTML=!zg.connected?'<span class="err">Zigbee2MQTT neodpovídá.</span>':left>0?`<b>Hledám nová zařízení…</b> zbývá ${left} s`:"Hledání je vypnuté.";
+ $("zStart").style.display=left>0?"none":"";$("zStop").style.display=left>0?"":"none";
+ const evs=(zg.events||[]).filter(e=>e.ts*1000>=zSince&&e.ieee);const devs={};
+ for(const e of evs.slice().reverse()){const d=devs[e.ieee]||(devs[e.ieee]={ieee:e.ieee});d.name=e.name||d.name;if(e.model)Object.assign(d,{model:e.model,vendor:e.vendor,description:e.description});
+  if(e.type==="device_joined"&&!d.status)d.status="joined";if(e.type==="device_interview")d.status=e.status}
+ const list=Object.values(devs);
+ $("zFound").innerHTML=list.length?list.map(d=>{const ok=d.status==="successful",st=ok?'<span class="ok">připojeno</span>':d.status==="failed"?'<span class="err">párování selhalo – zkus to znovu</span>':'<span class="warn">připojuje se…</span>';
+  return `<div class="card" style="margin-bottom:8px"><div><b>${esc(d.name)}</b> · ${st}</div><div class="hint">${esc([d.vendor,d.model,d.description].filter(Boolean).join(" · "))}</div>
+   ${ok?`<div class="row" style="margin-top:8px"><input type="text" value="${esc(d.name)}" data-newname="${esc(d.name)}" style="flex:1"><button class="b sm p" data-zren="${esc(d.name)}">Pojmenovat</button></div>`:""}</div>`}).join(""):'<div class="hint">Zatím se nic nepřipojilo.</div>'}
+$("zFound").addEventListener("click",async e=>{const b=e.target.closest("button[data-zren]");if(!b)return;const old=b.dataset.zren,inp=$("zFound").querySelector(`input[data-newname="${CSS.escape(old)}"]`),n=inp.value.trim();
+ if(!n||n===old)return;try{await api(`/api/sensors/${encodeURIComponent(old)}/rename`,"POST",{name:n});msg("Pojmenováno");inp.dataset.newname=n;b.dataset.zren=n;await zLoad();load()}catch(err){msg("Chyba: "+err.message,7000)}});
+async function zPermit(t){try{zg=await api("/api/zigbee/permit_join","POST",{time:t});zRender()}catch(e){msg("Chyba: "+e.message,7000)}}
+$("zAdd").onclick=async()=>{zSince=Date.now()-2000;$("zDlg").showModal();await zPermit(254);clearInterval(zTimer);zTimer=setInterval(()=>{if(!$("zDlg").contains(document.activeElement)||document.activeElement.tagName!=="INPUT")zLoad()},2000)};
+$("zStart").onclick=()=>zPermit(254);$("zStop").onclick=()=>zPermit(0);
+$("zClose").onclick=()=>$("zDlg").close();
+$("zDlg").addEventListener("close",()=>{clearInterval(zTimer);if(zg&&zg.permit_join>0)zPermit(0);load()});
 // ---------- discovery ----------
 let disc=null;
 function guessSubnet(){const m=location.hostname.match(/^(\d+)\.(\d+)\.(\d+)\.\d+$/);return m?`${m[1]}.${m[2]}.${m[3]}.0/24`:""}
@@ -201,12 +283,7 @@ function renderDisc(){if(!disc)return;const s=disc.settings,card=$("discCard");
  const r=disc.results||[];
  $("d_info").textContent=disc.running?"Hledám…":disc.last_scan?`Naposledy hledáno ${new Date(disc.last_scan*1000).toLocaleTimeString("cs-CZ")} · nalezeno ${r.length}`:"";
  $("d_all").style.display=r.some(m=>m.needs_broker)?"":"none";
- $("d_table").innerHTML=r.length?'<tr><th>IP</th><th>Modul</th><th>Firmware</th><th>MQTT broker</th><th></th></tr>'+r.map(m=>{
-  if(m.auth_required)return `<tr><td><a href="http://${esc(m.ip)}" target="_blank" rel="noopener">${esc(m.ip)}</a></td><td colspan="3" class="warn">Chce heslo webu – zadej ho výše a hledej znovu</td><td></td></tr>`;
-  const st=m.mqtt==="connected"?'<span class="ok">připojeno</span>':m.mqtt==="disabled"?'<span class="warn">nenastaven</span>':'<span class="warn">nepřipojeno</span>';
-  const old=m.mqtt_host==null?' <span class="hint">(firmware před 0.1.6 – IP brokeru nehlásí)</span>':"";
-  return `<tr><td><a href="http://${esc(m.ip)}" target="_blank" rel="noopener">${esc(m.ip)}</a></td><td>${esc(m.name||"")} <span class="hint">${esc(m.hostname||"")}</span></td><td>${esc(m.fw||"–")}</td>
-   <td>${esc(m.mqtt_host||"–")} · ${st}${old}</td><td>${m.needs_broker?`<button class="b sm p" data-cfg="${esc(m.ip)}">Nastavit</button>`:""}</td></tr>`}).join(""):(disc.last_scan?'<tr><td class="hint">Žádný modul nenalezen. Zkontroluj rozsah sítě.</td></tr>':"")}
+ renderModules()}
 async function saveDisc(){const b={subnet:$("d_subnet").value,broker:$("d_broker").value,port:+$("d_port").value||1883,auto:$("d_auto").checked};
  if($("d_pass").value)b.password=$("d_pass").value;disc=await api("/api/discovery","PUT",b);renderDisc()}
 $("d_scan").onclick=async()=>{const btn=$("d_scan");btn.disabled=true;$("d_info").textContent="Hledám… (až 10 s)";
@@ -215,7 +292,7 @@ async function configure(ip){try{await saveDisc();const r=await api("/api/discov
   const bad=(r.configured||[]).filter(x=>!x.ok);msg(bad.length?"Chyba: "+bad.map(x=>x.ip+": "+x.error).join(", "):"Broker nastaven – moduly se připojí během pár sekund",6000);setTimeout(load,4000);setTimeout(loadDisc,6000)}
  catch(e){msg("Chyba: "+e.message,7000)}}
 $("d_all").onclick=()=>configure(null);
-$("d_table").addEventListener("click",e=>{const b=e.target.closest("button[data-cfg]");if(b)configure(b.dataset.cfg)});
+$("d_save").onclick=()=>saveDisc().then(()=>msg("Uloženo")).catch(e=>msg("Chyba: "+e.message,5000));
 $("d_auto").onchange=()=>saveDisc().then(()=>msg("Uloženo")).catch(e=>msg("Chyba: "+e.message,5000));
 // ---------- plans ----------
 function planRow(e){const a=e.action||{};
@@ -241,14 +318,6 @@ $("planList").addEventListener("click",async e=>{const b=e.target.closest("butto
    return {id:tr.dataset.id||undefined,enabled:tr.querySelector(".p_en").checked,time:v(".p_time"),days:[...tr.querySelectorAll(".days .sel")].map(x=>+x.dataset.day),action:a}});
   try{await api(`/api/rooms/${id}/schedule`,"PUT",rows);plansDirty.delete(id);msg("Plán uložen");await load();renderPlans()}catch(err){msg("Chyba: "+err.message,6000)}}});
 $("planList").addEventListener("change",e=>{const c=e.target.closest("[data-plan]");if(c)plansDirty.add(c.dataset.plan)});
-// ---------- firmware ----------
-async function loadFw(refresh){$("fwInfo").textContent="Načítám…";try{const f=await api("/api/firmware"+(refresh?"?refresh=1":""));
- $("fwInfo").innerHTML=f.latest?`Nejnovější verze na GitHubu: <b>${esc(f.latest)}</b>${f.size?` <span class="hint">(${Math.round(f.size/1024)} kB)</span>`:""}`:`<span class="err">Verzi se nepodařilo zjistit${f.error?": "+esc(f.error):""}</span>`;
- const dl=$("fwDl");if(f.download){dl.href=f.download;dl.textContent="Stáhnout "+f.latest;dl.style.display=""}else dl.style.display="none";
- $("fwTable").innerHTML='<tr><th>Modul</th><th>Verze</th><th>Stav</th><th></th></tr>'+(f.modules.length?f.modules.map(m=>{const cur=f.latest&&m.fw===f.latest;
-  return `<tr><td>${esc(m.name)} <span class="hint">${esc(m.id)}</span></td><td>${esc(m.fw||"–")}</td><td>${!f.latest||!m.fw?"–":cur?'<span class="ok">aktuální</span>':'<span class="warn">k dispozici '+esc(f.latest)+"</span>"}</td><td>${m.ip?`<a href="http://${esc(m.ip)}" target="_blank" rel="noopener">web modulu</a>`:""}</td></tr>`}).join(""):'<tr><td colspan="4" class="hint">Žádný modul zatím neposlal stav přes MQTT.</td></tr>')}
- catch(e){$("fwInfo").innerHTML=`<span class="err">${esc(e.message)}</span>`}}
-$("fwRefresh").onclick=()=>loadFw(true);
 // ---------- aktualizace backendu ----------
 let be=null,beBusy=false;
 async function loadBe(refresh){try{be=await api("/api/backend"+(refresh?"?refresh=1":""));renderBe()}catch(e){$("beInfo").innerHTML=`<span class="err">${esc(e.message)}</span>`}}
@@ -275,10 +344,28 @@ async function beUpdate(){if(!be||!confirm(`Aktualizovat backend na ${be.latest}
   setTimeout(poll,2500)};
  setTimeout(poll,2500)}
 $("beCheck").onclick=()=>loadBe(true);$("beUpdate").onclick=beUpdate;$("updGo").onclick=beUpdate;
+// ---------- přihlášení ----------
+let authSt=null,started=false;
+function showLogin(){if($("login").open)return;const setup=authSt&&authSt.setup_required;
+ $("lgTitle").textContent=setup?"Vytvoř účet":"Přihlášení";$("lgHint").textContent=setup?"Backend zatím nemá účet. Ten, který teď vytvoříš, bude jediný s přístupem.":"";
+ $("lg_pass2Box").style.display=setup?"":"none";$("lg_pass2").required=setup;$("lg_remBox").style.display=setup?"none":"";
+ $("lg_pass").autocomplete=setup?"new-password":"current-password";$("lg_go").textContent=setup?"Vytvořit účet":"Přihlásit";$("lg_err").textContent="";
+ $("login").showModal()}
+$("login").addEventListener("cancel",e=>e.preventDefault());
+$("loginForm").addEventListener("submit",async e=>{e.preventDefault();const setup=authSt&&authSt.setup_required,u=$("lg_user").value,p=$("lg_pass").value;
+ if(setup&&p!==$("lg_pass2").value){$("lg_err").textContent="Hesla se neshodují";return}
+ try{await api(setup?"/api/auth/setup":"/api/auth/login","POST",{username:u,password:p,remember:$("lg_rem").checked});
+  $("lg_pass").value=$("lg_pass2").value="";$("login").close();authSt=await api("/api/auth/status");start()}catch(err){$("lg_err").textContent=err.message}});
+async function loadAcc(){try{authSt=await api("/api/auth/status")}catch(e){return}
+ $("accCard").style.display=authSt.enabled?"":"none";$("accUser").innerHTML=`Přihlášen jako <b>${esc(authSt.username||"")}</b>`}
+$("accOut").onclick=async()=>{await api("/api/auth/logout","POST",{});location.reload()};
+$("accPass").onclick=()=>{$("pw_err").textContent="";$("pwDlg").showModal()};
+$("pwForm").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/auth/password","POST",{old:$("pw_old").value,new:$("pw_new").value});$("pw_old").value=$("pw_new").value="";$("pwDlg").close();msg("Heslo změněno")}catch(err){$("pw_err").textContent=err.message}});
+function start(){if(started){load();loadBe();return}started=true;load();loadBe();
+ setInterval(()=>{if(!document.hidden&&!$("dlg").open&&!$("login").open&&!sliding)load()},5000);
+ setInterval(()=>{if(!document.hidden&&!beBusy&&!$("login").open)loadBe()},600000)}
+(async()=>{try{authSt=await api("/api/auth/status")}catch(e){authSt={logged_in:true}}if(authSt.logged_in)start();else showLogin()})();
 // ---------- záložky ----------
 document.querySelector("nav").onclick=e=>{const t=e.target.dataset.t;if(!t)return;tab=t;document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("a",b===e.target));
- document.querySelectorAll("section").forEach(s=>s.classList.toggle("a",s.id===t));if(t==="fw")loadFw(false);else render();if(t==="settings"){loadDisc();loadBe()}};
-setInterval(()=>{if(!document.hidden&&!$("dlg").open&&!sliding)load()},5000);
-setInterval(()=>{if(!document.hidden&&!beBusy)loadBe()},600000);
-load();loadBe();
+ document.querySelectorAll("section").forEach(s=>s.classList.toggle("a",s.id===t));render();if(t==="settings"){loadDisc();loadBe();loadFwInfo();loadAcc()}};
 </script></body></html>

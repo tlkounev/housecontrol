@@ -159,6 +159,16 @@ class Discovery:
         log.info("Module %s: MQTT broker set to %s:%s", ip, broker, self.settings["port"])
         return {"ip": ip, "ok": True}
 
+    async def module_request(self, ip: str, method: str, path: str, timeout: float = 8.0) -> httpx.Response:
+        """Request to a module's web API (with the saved web password)."""
+        async with self._client(timeout=timeout) as c:
+            r = await c.request(method, self._url(ip, path))
+        if r.status_code == 401:
+            raise PermissionError("Modul vyžaduje heslo webu – zadej ho v Nastavení u hledání modulů")
+        if r.status_code != 200:
+            raise RuntimeError(f"Modul odpověděl HTTP {r.status_code}: {r.text[:200]}")
+        return r
+
     async def configure_all(self, only_empty: bool = False) -> list[dict[str, Any]]:
         """only_empty: touch only modules without any broker (automatic mode never overrides a user's broker)."""
         out = []
