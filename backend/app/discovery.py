@@ -1,0 +1,188 @@
+"""Finds SLWF-01pro modules in the LAN over HTTP and sets the MQTT broker in them.
+
+Works from a normal Docker bridge network (no multicast needed): the backend probes
+http://<ip>/api/status for every address of the configured subnet. Since firmware 0.1.6 the
+module also reports `client_ip` – the address the request came from, i.e. the Docker host's LAN
+IP – which is exactly the broker address the module should use.
+"""
+import asyncio
+import ipaddress
+import logging
+import time
+from typing import Any
+
+import httpx
+
+from .store import Store
+
+log = logging.getLogger("discovery")
+MAX_ADDRESSES = 1024
+
+
+def is_slwf(status: Any) -> bool:
+    if not isinstance(status, dict):
+        return False
+    if "SLWF" in str(status.get("device", "")):
+        return True
+    return {"hostname", "mode", "target", "wifi"} <= status.keys()  # firmware < 0.1.4
+
+
+class Discovery:
+    def __init__(self, store: Store, http_port: int = 80) -> None:
+        self.store = store
+        self.http_port = http_port
+        self.results: list[dict[str, Any]] = []
+        self.last_scan: float = 0.0
+        self.running = False
+
+    # --- settings (stored in config.json under "discovery") ---------------------
+    @property
+    def settings(self) -> dict[str, Any]:
+        d = self.store.data.setdefault("discovery", {})
+        d.setdefault("subnet", "")
+        d.setdefault("broker", "")
+        d.setdefault("port", 1883)
+        d.setdefault("password", "")
+        d.setdefault("auto", True)
+        return d
+
+    def public_settings(self) -> dict[str, Any]:
+        s = dict(self.settings)
+        s["password_set"] = bool(s.pop("password"))
+        return s
+
+    def update_settings(self, body: dict[str, Any]) -> None:
+        s = self.settings
+        if "subnet" in body:
+            subnet = str(body["subnet"] or "").strip()
+            if subnet:
+                net = ipaddress.ip_network(subnet, strict=False)
+                if net.version != 4 or net.num_addresses > MAX_ADDRESSES:
+                    raise ValueError(f"Rozsah musí být IPv4 a nejvýš {MAX_ADDRESSES} adres (např. 10.0.0.0/24)")
+                subnet = str(net)
+            s["subnet"] = subnet
+        if "broker" in body:
+            broker = str(body["broker"] or "").strip()
+            if broker:
+                ipaddress.ip_address(broker)  # raises ValueError
+            s["broker"] = broker
+        if "port" in body:
+            port = int(body["port"])
+            if not 1 <= port <= 65535:
+                raise ValueError("Neplatný port")
+            s["port"] = port
+        if "password" in body and body["password"] is not None:
+            s["password"] = str(body["password"])
+        if "auto" in body:
+            s["auto"] = bool(body["auto"])
+        self.store.save()
+
+    # --- scanning -----------------------------------------------------------------
+    def _client(self, timeout: float) -> httpx.AsyncClient:
+        pw = self.settings["password"]
+        return httpx.AsyncClient(timeout=timeout, auth=("admin", pw) if pw else None, trust_env=False)
+
+    def _url(self, ip: str, path: str) -> str:
+        port = "" if self.http_port == 80 else f":{self.http_port}"
+        return f"http://{ip}{port}{path}"
+
+    async def scan(self) -> list[dict[str, Any]]:
+        subnet = self.settings["subnet"]
+        if not subnet:
+            raise ValueError("Nejdřív zadej rozsah sítě, např. 10.0.0.0/24")
+        net = ipaddress.ip_network(subnet, strict=False)
+        hosts = [str(h) for h in (net.hosts() if net.num_addresses > 2 else net)]
+        sem = asyncio.Semaphore(64)
+        self.running = True
+        try:
+            async with self._client(timeout=2.0) as c:
+                async def probe(ip: str) -> dict[str, Any] | None:
+                    async with sem:
+                        try:
+                            r = await c.get(self._url(ip, "/api/status"))
+                        except httpx.HTTPError:
+                            return None
+                    if r.status_code == 401:
+                        return {"ip": ip, "auth_required": True}
+                    try:
+                        st = r.json()
+                    except ValueError:
+                        return None
+                    if not is_slwf(st):
+                        return None
+                    return {
+                        "ip": ip,
+                        "name": st.get("name"),
+                        "hostname": st.get("hostname"),
+                        "fw": st.get("fw"),
+                        "mqtt": st.get("mqtt"),
+                        "mqtt_host": st.get("mqtt_host"),
+                        "client_ip": st.get("client_ip"),
+                    }
+
+                found = [x for x in await asyncio.gather(*(probe(ip) for ip in hosts)) if x]
+        finally:
+            self.running = False
+        self.results = sorted(found, key=lambda x: ipaddress.ip_address(x["ip"]))
+        self.last_scan = time.time()
+        # The module tells us which address our request came from = the Docker host = the broker
+        if not self.settings["broker"]:
+            ip = next((x["client_ip"] for x in self.results if x.get("client_ip")), None)
+            if ip:
+                self.settings["broker"] = ip
+                self.store.save()
+                log.info("Broker address detected from module: %s", ip)
+        log.info("Scan %s: %d module(s)", subnet, len(self.results))
+        return self.results
+
+    def needs_broker(self, m: dict[str, Any]) -> bool:
+        if m.get("auth_required"):
+            return False
+        if m.get("mqtt_host") is None:  # firmware < 0.1.6 does not report it
+            return m.get("mqtt") == "disabled"
+        return m.get("mqtt_host") != self.settings["broker"]
+
+    async def configure(self, ip: str) -> dict[str, Any]:
+        broker = self.settings["broker"]
+        if not broker:
+            raise ValueError("Neznám adresu brokeru – zadej ji, nebo moduly nejdřív vyhledej (firmware 0.1.6+ ji zjistí sám)")
+        async with self._client(timeout=5.0) as c:
+            r = await c.post(self._url(ip, "/api/settings"), json={"mqtt_host": broker, "mqtt_port": self.settings["port"]})
+        if r.status_code == 401:
+            raise PermissionError("Modul vyžaduje heslo webu – zadej ho v nastavení hledání")
+        if r.status_code != 200:
+            raise RuntimeError(f"Modul odpověděl HTTP {r.status_code}: {r.text[:200]}")
+        for m in self.results:
+            if m["ip"] == ip:
+                m["mqtt_host"] = broker
+                m["mqtt"] = "disconnected"
+        log.info("Module %s: MQTT broker set to %s:%s", ip, broker, self.settings["port"])
+        return {"ip": ip, "ok": True}
+
+    async def configure_all(self, only_empty: bool = False) -> list[dict[str, Any]]:
+        """only_empty: touch only modules without any broker (automatic mode never overrides a user's broker)."""
+        out = []
+        for m in [m for m in self.results if self.needs_broker(m)]:
+            if only_empty and m.get("mqtt_host"):
+                continue
+            try:
+                out.append(await self.configure(m["ip"]))
+            except Exception as e:
+                out.append({"ip": m["ip"], "ok": False, "error": str(e)})
+        return out
+
+    async def loop(self, interval: int = 600) -> None:
+        """Automatic mode: periodically scan and configure modules that have no (or another) broker."""
+        await asyncio.sleep(30)
+        while True:
+            s = self.settings
+            if s["auto"] and s["subnet"]:
+                try:
+                    await self.scan()
+                    if self.settings["broker"]:
+                        for r in await self.configure_all(only_empty=True):
+                            if not r.get("ok"):
+                                log.warning("Auto-configure %s: %s", r["ip"], r.get("error"))
+                except Exception:
+                    log.exception("Automatic discovery")
+            await asyncio.sleep(interval)

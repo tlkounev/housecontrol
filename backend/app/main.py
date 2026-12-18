@@ -6,12 +6,14 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
+import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .automation import FollowMe, Scheduler, clean_control
 from .config import cfg
+from .discovery import Discovery
 from .firmware import Firmware
 from .mqtt_service import MqttService
 from .registry import Registry
@@ -31,12 +33,13 @@ mqtt = MqttService(cfg, registry)
 followme = FollowMe(cfg, registry, store, mqtt)
 scheduler = Scheduler(cfg, store, mqtt)
 firmware = Firmware(cfg)
+discovery = Discovery(store, cfg.module_http_port)
 mqtt.on_sensor = followme.on_sensor
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    tasks = [asyncio.create_task(t) for t in (mqtt.run(), followme.loop(), scheduler.loop())]
+    tasks = [asyncio.create_task(t) for t in (mqtt.run(), followme.loop(), scheduler.loop(), discovery.loop(cfg.discovery_interval))]
     log.info("housecontrol backend %s, MQTT %s:%s, data %s", cfg.version, cfg.mqtt_host, cfg.mqtt_port, cfg.data_dir)
     yield
     for t in tasks:
@@ -217,6 +220,49 @@ async def firmware_file(name: str) -> FileResponse:
     if not path:
         raise HTTPException(404, "Firmware nenalezen")
     return FileResponse(path, media_type="application/octet-stream", filename=name)
+
+
+# --- discovery of SLWF modules -------------------------------------------------------
+@app.get("/api/discovery", dependencies=[Depends(auth)])
+async def discovery_get() -> dict[str, Any]:
+    return {
+        "settings": discovery.public_settings(),
+        "results": [{**m, "needs_broker": discovery.needs_broker(m)} for m in discovery.results],
+        "last_scan": discovery.last_scan or None,
+        "running": discovery.running,
+    }
+
+
+@app.put("/api/discovery", dependencies=[Depends(auth)])
+async def discovery_put(body: dict[str, Any]) -> dict[str, Any]:
+    try:
+        discovery.update_settings(body)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return await discovery_get()
+
+
+@app.post("/api/discovery/scan", dependencies=[Depends(auth)])
+async def discovery_scan() -> dict[str, Any]:
+    if discovery.running:
+        raise HTTPException(409, "Hledání už běží")
+    try:
+        await discovery.scan()
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return await discovery_get()
+
+
+@app.post("/api/discovery/configure", dependencies=[Depends(auth)])
+async def discovery_configure(body: dict[str, Any]) -> dict[str, Any]:
+    try:
+        if body.get("ip"):
+            done = [await discovery.configure(str(body["ip"]))]
+        else:
+            done = await discovery.configure_all()
+    except (ValueError, PermissionError, RuntimeError, httpx.HTTPError) as e:
+        raise HTTPException(400, str(e))
+    return {**(await discovery_get()), "configured": done}
 
 
 @app.exception_handler(HTTPException)

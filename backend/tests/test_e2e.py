@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import time
 from datetime import datetime
 from pathlib import Path
@@ -39,6 +40,41 @@ def wait_for(cond, timeout=15.0, step=0.2):
             pass
         time.sleep(step)
     raise AssertionError("timeout waiting for condition")
+
+
+class FakeModule(BaseHTTPRequestHandler):
+    """Minimal SLWF-01pro web API (firmware 0.1.6) for discovery tests."""
+    settings_posts: list = []
+    mqtt_host = ""
+
+    def log_message(self, *a):
+        pass
+
+    def _json(self, code, obj):
+        body = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path == "/api/status":
+            self._json(200, {"name": "Ložnice", "hostname": "klima-loznice", "fw": "0.1.6", "device": "SMLIGHT SLWF-01pro v2.1",
+                             "power": False, "mode": "off", "target": 22, "wifi": {"ip": "127.0.0.1"},
+                             "mqtt": "connected" if FakeModule.mqtt_host else "disabled",
+                             "mqtt_host": FakeModule.mqtt_host, "mqtt_port": 1883, "client_ip": self.client_address[0]})
+        else:
+            self._json(404, {})
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path == "/api/settings":
+            FakeModule.settings_posts.append(body)
+            FakeModule.mqtt_host = body.get("mqtt_host", FakeModule.mqtt_host)
+            self._json(200, {"ok": True, "reboot": False})
+        else:
+            self._json(404, {})
 
 
 @pytest.fixture(scope="module")
@@ -82,7 +118,10 @@ def env():
     dev.publish("zigbee2mqtt/obyvak/teplota", json.dumps({"temperature": 20.37, "humidity": 45.2, "battery": 97, "linkquality": 120}), retain=True)
     time.sleep(0.3)
 
-    envv = {**os.environ, "MQTT_HOST": "127.0.0.1", "MQTT_PORT": str(mport), "DATA_DIR": str(tmp / "data"),
+    fake = ThreadingHTTPServer(("127.0.0.1", 0), FakeModule)
+    threading.Thread(target=fake.serve_forever, daemon=True).start()
+
+    envv = {**os.environ, "MODULE_HTTP_PORT": str(fake.server_address[1]), "MQTT_HOST": "127.0.0.1", "MQTT_PORT": str(mport), "DATA_DIR": str(tmp / "data"),
             "FOLLOWME_INTERVAL": "2", "TZ": "Europe/Prague"}
     proxy_ca = "/root/.ccr/ca-bundle.crt"  # only in the development sandbox (TLS-intercepting proxy)
     if "SSL_CERT_FILE" not in envv and os.access(proxy_ca, os.R_OK):
@@ -171,3 +210,21 @@ def test_firmware(env):
 def test_ui(env):
     r = httpx.get(env["base"] + "/")
     assert r.status_code == 200 and "housecontrol" in r.text
+
+
+def test_discovery_and_configure(env):
+    base = env["base"]
+    r = httpx.put(base + "/api/discovery", json={"subnet": "10.0.0.0/16", "auto": False})
+    assert r.status_code == 400  # too many addresses
+    r = httpx.put(base + "/api/discovery", json={"subnet": "127.0.0.1/32", "broker": "", "auto": False})
+    assert r.status_code == 200, r.text
+    d = httpx.post(base + "/api/discovery/scan", timeout=30).json()
+    assert [m["hostname"] for m in d["results"]] == ["klima-loznice"]
+    assert d["results"][0]["needs_broker"] is True
+    assert d["settings"]["broker"] == "127.0.0.1"  # learned from the module's client_ip
+    d = httpx.post(base + "/api/discovery/configure", json={}, timeout=30).json()
+    assert d["configured"] == [{"ip": "127.0.0.1", "ok": True}]
+    assert FakeModule.settings_posts[-1] == {"mqtt_host": "127.0.0.1", "mqtt_port": 1883}
+    d = httpx.post(base + "/api/discovery/scan", timeout=30).json()
+    assert d["results"][0]["needs_broker"] is False and d["results"][0]["mqtt"] == "connected"
+    assert "password" not in d["settings"] and d["settings"]["password_set"] is False

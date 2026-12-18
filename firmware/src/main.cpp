@@ -715,6 +715,11 @@ static void handleStatus() {
     return;
   JsonDocument d;
   buildState(d);
+  // Jen pro HTTP: adresa, ze které dotaz přišel (backend z ní pozná IP hostitele = brokeru)
+  // a nastavený broker (backend pozná, jestli modul potřebuje nastavit)
+  d["client_ip"] = server.client().remoteIP().toString();
+  d["mqtt_host"] = cfg.mqttHost;
+  d["mqtt_port"] = cfg.mqttPort;
   sendJson(200, d);
 }
 

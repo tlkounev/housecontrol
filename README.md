@@ -2,7 +2,7 @@
 
 Self-hosted control of Midea air conditioners and home sensors — no cloud, no Home Assistant, no ESPHome.
 
-**[⬇ Download firmware 0.1.5 (slwf01pro-0.1.5.bin)](https://github.com/tlkounev/housecontrol/releases/download/fw-v0.1.5/slwf01pro-0.1.5.bin)** · [all releases](https://github.com/tlkounev/housecontrol/releases)
+**[⬇ Download firmware 0.1.6 (slwf01pro-0.1.6.bin)](https://github.com/tlkounev/housecontrol/releases/download/fw-v0.1.6/slwf01pro-0.1.6.bin)** · [all releases](https://github.com/tlkounev/housecontrol/releases)
 
 ## Overview
 
@@ -87,7 +87,7 @@ Mosquitto (MQTT broker), Zigbee2MQTT and the backend. Everything is configured t
    ```
 
 4. `docker compose up -d`
-5. In each SLWF module's web UI set **MQTT broker** = IP of the Docker host. The backend finds the ACs automatically.
+5. In the backend (`http://<host>:8000`) open **Zařízení → Najít moduly**: it scans the LAN, finds the SLWF modules and sets their MQTT broker to the Docker host's IP (learned from the modules themselves, firmware 0.1.6+). With automatic mode on, new modules are configured every 10 minutes. You can also enter the broker manually in each module's settings.
 6. Pair sensors in Zigbee2MQTT (`http://<host>:8080`, *Permit join*), give them friendly names.
 
 ### Automatic updates
@@ -106,6 +106,7 @@ Web UI and REST API on port 8000 (Czech UI). Image: `ghcr.io/tlkounev/housecontr
 - **Follow Me:** the room sensor's temperature is sent to the AC (`<module>/followme`) on every change and every 60 s, so the AC regulates by the real room temperature. *Follow Me* must also be enabled in the module's settings.
 - **Weekly schedules** per room (time, days, power/mode/target/fan).
 - **Devices:** discovered ACs (with firmware version and link to the module UI) and Zigbee devices.
+- **Module discovery:** HTTP scan of a LAN range for SLWF modules and one-click (or automatic) MQTT broker setup. Works from a normal Docker bridge network, no host networking or multicast needed.
 - **Firmware:** latest SLWF-01pro firmware from GitHub, downloadable from the backend, with an overview of which module runs which version.
 - Configuration is stored in `/data/config.json`.
 
@@ -119,8 +120,10 @@ Web UI and REST API on port 8000 (Czech UI). Image: `ghcr.io/tlkounev/housecontr
 | `FOLLOWME_INTERVAL` | `60` | seconds between Follow Me re-sends |
 | `SENSOR_MAX_AGE` | `1800` | older sensor readings are not sent to the AC |
 | `FIRMWARE_MANIFEST_URL` | this repo's `firmware/manifest.json` | firmware source |
+| `DISCOVERY_INTERVAL` | `600` | seconds between automatic module scans |
+| `MODULE_HTTP_PORT` | `80` | HTTP port of the modules |
 
-REST API (JSON): `GET /api/overview`, `GET /api/acs`, `POST /api/acs/{id}/control` (`{"power":true,"mode":"heat","target":22}`), `GET /api/sensors`, `GET|POST /api/rooms`, `PUT|DELETE /api/rooms/{id}`, `PUT /api/rooms/{id}/schedule`, `GET /api/firmware`, `GET /api/info`. Interactive docs at `/docs`.
+REST API (JSON): `GET /api/overview`, `GET /api/acs`, `POST /api/acs/{id}/control` (`{"power":true,"mode":"heat","target":22}`), `GET /api/sensors`, `GET|POST /api/rooms`, `PUT|DELETE /api/rooms/{id}`, `PUT /api/rooms/{id}/schedule`, `GET /api/firmware`, `GET|PUT /api/discovery`, `POST /api/discovery/scan`, `POST /api/discovery/configure`, `GET /api/info`. Interactive docs at `/docs`.
 
 ## Remote access (Cloudflare Tunnel)
 

@@ -34,6 +34,9 @@ class Config:
         # Follow Me: how often the last room temperature is re-sent, and how old it may be
         self.followme_interval = int(_env("FOLLOWME_INTERVAL", "60"))
         self.sensor_max_age = int(_env("SENSOR_MAX_AGE", "1800"))
+        # Discovery of SLWF modules in the LAN (HTTP port of the modules, automatic re-scan period)
+        self.module_http_port = int(_env("MODULE_HTTP_PORT", "80"))
+        self.discovery_interval = int(_env("DISCOVERY_INTERVAL", "600"))
 
 
 cfg = Config()
