@@ -84,9 +84,9 @@ def env():
 
     envv = {**os.environ, "MQTT_HOST": "127.0.0.1", "MQTT_PORT": str(mport), "DATA_DIR": str(tmp / "data"),
             "FOLLOWME_INTERVAL": "2", "TZ": "Europe/Prague"}
-    proxy_ca = Path("/root/.ccr/ca-bundle.crt")  # only in the development sandbox
-    if proxy_ca.exists() and "SSL_CERT_FILE" not in envv:
-        envv["SSL_CERT_FILE"] = str(proxy_ca)
+    proxy_ca = "/root/.ccr/ca-bundle.crt"  # only in the development sandbox (TLS-intercepting proxy)
+    if "SSL_CERT_FILE" not in envv and os.access(proxy_ca, os.R_OK):
+        envv["SSL_CERT_FILE"] = proxy_ca
     api = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(hport)],
                            cwd=ROOT, env=envv, stdout=open(tmp / "backend.log", "w"), stderr=subprocess.STDOUT)
     base = f"http://127.0.0.1:{hport}"
