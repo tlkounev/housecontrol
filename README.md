@@ -9,7 +9,7 @@ Self-hosted control of Midea air conditioners and home sensors — no cloud, no 
 ```
 Midea AC --UART-- SLWF-01pro (this firmware) --Wi-Fi / MQTT--+
                                                              |
-Zigbee sensors -- SLZB-06Mg26U --TCP 6638--> Zigbee2MQTT --> Mosquitto <-- backend (planned)
+Zigbee sensors -- SLZB-06Mg26U --TCP 6638--> Zigbee2MQTT --> Mosquitto <-- backend (web UI, REST API)
                                                              |
                      Docker host (Orange Pi, NAS or any Linux box)
                                                              |
@@ -19,8 +19,8 @@ Zigbee sensors -- SLZB-06Mg26U --TCP 6638--> Zigbee2MQTT --> Mosquitto <-- backe
 | Part | Status | Location |
 |---|---|---|
 | Firmware for SMLIGHT SLWF-01pro v2.1 (ESP8266) | 0.1.x | [`firmware/`](firmware/) |
-| Docker stack: Mosquitto + Zigbee2MQTT | running | described below |
-| Backend: automation, Follow Me, web UI, REST API | planned | `backend/` |
+| Backend: rooms, Follow Me, schedules, web UI, REST API | 0.1.x | [`backend/`](backend/) |
+| Docker stack: Mosquitto + Zigbee2MQTT + backend | ready | [`deploy/`](deploy/) |
 | Android app | planned | `android/` |
 
 ## Hardware
@@ -52,62 +52,75 @@ Later updates: the **Firmware** tab can check GitHub and install a newer release
 
 ## Docker stack
 
-Mosquitto (MQTT broker) and Zigbee2MQTT. All configuration lives in files and volumes next to `docker-compose.yml`, nothing is tied to the host, so the folder can be moved to another machine as is.
+Mosquitto (MQTT broker), Zigbee2MQTT and the backend. Everything is configured through files and volumes next to `docker-compose.yml`; nothing is tied to the host, so the folder can be moved to another machine (e.g. from a single-board computer to a NAS) as is. All images exist for amd64 and arm64.
 
-`docker-compose.yml`:
+1. Copy [`deploy/`](deploy/) to the Docker host (e.g. `~/housecontrol`).
+2. Create `mosquitto/config/mosquitto.conf`:
 
-```yaml
-services:
-  mosquitto:
-    image: eclipse-mosquitto:2
-    restart: unless-stopped
-    ports: ["1883:1883"]
-    volumes:
-      - ./mosquitto/config:/mosquitto/config
-      - ./mosquitto/data:/mosquitto/data
+   ```
+   listener 1883
+   allow_anonymous true
+   persistence true
+   persistence_location /mosquitto/data/
+   ```
 
-  zigbee2mqtt:
-    image: koenkk/zigbee2mqtt:latest
-    restart: unless-stopped
-    depends_on: [mosquitto]
-    ports: ["8080:8080"]
-    environment: [TZ=Europe/Prague]
-    volumes:
-      - ./z2m:/app/data
+3. Create `z2m/configuration.yaml` (SLZB-06Mg26U over the network; give the coordinator a fixed IP):
+
+   ```yaml
+   homeassistant:
+     enabled: false
+   mqtt:
+     server: mqtt://mosquitto:1883
+     base_topic: zigbee2mqtt
+   serial:
+     port: tcp://<SLZB IP>:6638
+     adapter: ember
+     baudrate: 115200
+   advanced:
+     channel: 25
+     network_key: GENERATE
+     pan_id: GENERATE
+     ext_pan_id: GENERATE
+   frontend:
+     enabled: true
+     port: 8080
+   ```
+
+4. `docker compose up -d`
+5. In each SLWF module's web UI set **MQTT broker** = IP of the Docker host. The backend finds the ACs automatically.
+6. Pair sensors in Zigbee2MQTT (`http://<host>:8080`, *Permit join*), give them friendly names.
+
+### Automatic updates
+
+[`deploy/update.sh`](deploy/update.sh) pulls new images and restarts what changed. Run it from cron, e.g. nightly:
+
+```
+0 4 * * * /root/housecontrol/update.sh >> /root/housecontrol/update.log 2>&1
 ```
 
-`mosquitto/config/mosquitto.conf`:
+## Backend
 
-```
-listener 1883
-allow_anonymous true
-persistence true
-persistence_location /mosquitto/data/
-```
+Web UI and REST API on port 8000 (Czech UI). Image: `ghcr.io/tlkounev/housecontrol-backend` (tags `latest`, `0.1.x`).
 
-`z2m/configuration.yaml` for the SLZB-06Mg26U over the network:
+- **Rooms:** each room ties an AC to a Zigbee temperature sensor. Dashboard with room temperature, humidity, battery, the AC's own indoor/outdoor temperatures and controls (power, mode, target, fan).
+- **Follow Me:** the room sensor's temperature is sent to the AC (`<module>/followme`) on every change and every 60 s, so the AC regulates by the real room temperature. *Follow Me* must also be enabled in the module's settings.
+- **Weekly schedules** per room (time, days, power/mode/target/fan).
+- **Devices:** discovered ACs (with firmware version and link to the module UI) and Zigbee devices.
+- **Firmware:** latest SLWF-01pro firmware from GitHub, downloadable from the backend, with an overview of which module runs which version.
+- Configuration is stored in `/data/config.json`.
 
-```yaml
-homeassistant:
-  enabled: false
-mqtt:
-  server: mqtt://mosquitto:1883
-  base_topic: zigbee2mqtt
-serial:
-  port: tcp://<SLZB IP>:6638
-  adapter: ember
-  baudrate: 115200
-advanced:
-  channel: 25
-  network_key: GENERATE
-  pan_id: GENERATE
-  ext_pan_id: GENERATE
-frontend:
-  enabled: true
-  port: 8080
-```
+| Variable | Default | Meaning |
+|---|---|---|
+| `MQTT_HOST` / `MQTT_PORT` | `mosquitto` / `1883` | MQTT broker |
+| `MQTT_USER` / `MQTT_PASSWORD` | – | broker credentials |
+| `Z2M_BASE_TOPIC` | `zigbee2mqtt` | Zigbee2MQTT base topic |
+| `TZ` | `Europe/Prague` | time zone for schedules |
+| `API_TOKEN` | – | optional shared token (`Authorization: Bearer …` or cookie `hc_token`) |
+| `FOLLOWME_INTERVAL` | `60` | seconds between Follow Me re-sends |
+| `SENSOR_MAX_AGE` | `1800` | older sensor readings are not sent to the AC |
+| `FIRMWARE_MANIFEST_URL` | this repo's `firmware/manifest.json` | firmware source |
 
-Give the coordinator a fixed IP (DHCP reservation) and start everything with `docker compose up -d`.
+REST API (JSON): `GET /api/overview`, `GET /api/acs`, `POST /api/acs/{id}/control` (`{"power":true,"mode":"heat","target":22}`), `GET /api/sensors`, `GET|POST /api/rooms`, `PUT|DELETE /api/rooms/{id}`, `PUT /api/rooms/{id}/schedule`, `GET /api/firmware`, `GET /api/info`. Interactive docs at `/docs`.
 
 ## Remote access (Cloudflare Tunnel)
 
@@ -117,6 +130,7 @@ The site is behind CG-NAT, so nothing can connect in. `cloudflared` on the Docke
 2. **Networking → Tunnels → Create tunnel** and install the connector on the host with the command shown.
 3. **Zero Trust → Access controls → Applications**: create a self-hosted application for each hostname with an *Allow* policy for your e-mail (One-time PIN). Do this **before** adding routes, Zigbee2MQTT has no login of its own.
 4. In the tunnel, **Routes → Add route → Published application**:
+   - `klima.<domain>` → `http://localhost:8000` (backend)
    - `z2m.<domain>` → `http://localhost:8080`
    - `ssh.<domain>` → `ssh://localhost:22`
 
@@ -124,4 +138,4 @@ SSH clients connect through `cloudflared access ssh`: OpenSSH with `ProxyCommand
 
 ## Versioning and builds
 
-Everything is versioned `0.1.x`. GitHub Actions builds the firmware on every push; a new version number in `firmware/VERSION` creates a release with `slwf01pro-<version>.bin` and updates `firmware/manifest.json`, which the modules use to find new versions. To use your own fork as the update source, set the manifest URL in the module's settings.
+Everything is versioned `0.1.x`. GitHub Actions tests the backend and builds its multi-arch image on every push to `main` (`latest` + version from `backend/VERSION`). The firmware is built on every push too; a new version number in `firmware/VERSION` creates a release with `slwf01pro-<version>.bin` and updates `firmware/manifest.json`, which the modules use to find new versions. To use your own fork as the update source, set the manifest URL in the module's settings.

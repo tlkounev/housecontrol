@@ -1,0 +1,39 @@
+"""Configuration from environment variables (everything has a sensible default)."""
+import os
+from pathlib import Path
+
+
+def _env(name: str, default: str | None = None) -> str | None:
+    value = os.environ.get(name)
+    return value if value not in (None, "") else default
+
+
+def _version() -> str:
+    for p in (Path(__file__).resolve().parent.parent / "VERSION", Path("/app/VERSION")):
+        if p.exists():
+            return p.read_text().strip()
+    return "dev"
+
+
+class Config:
+    def __init__(self) -> None:
+        self.version = _version()
+        self.mqtt_host = _env("MQTT_HOST", "mosquitto")
+        self.mqtt_port = int(_env("MQTT_PORT", "1883"))
+        self.mqtt_user = _env("MQTT_USER")
+        self.mqtt_password = _env("MQTT_PASSWORD")
+        self.z2m_topic = _env("Z2M_BASE_TOPIC", "zigbee2mqtt").strip("/")
+        self.data_dir = Path(_env("DATA_DIR", "/data"))
+        self.http_port = int(_env("HTTP_PORT", "8000"))
+        self.timezone = _env("TZ", "Europe/Prague")
+        self.api_token = _env("API_TOKEN")
+        self.firmware_manifest_url = _env(
+            "FIRMWARE_MANIFEST_URL",
+            "https://raw.githubusercontent.com/tlkounev/housecontrol/main/firmware/manifest.json",
+        )
+        # Follow Me: how often the last room temperature is re-sent, and how old it may be
+        self.followme_interval = int(_env("FOLLOWME_INTERVAL", "60"))
+        self.sensor_max_age = int(_env("SENSOR_MAX_AGE", "1800"))
+
+
+cfg = Config()

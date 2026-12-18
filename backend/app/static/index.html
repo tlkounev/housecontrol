@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="cs"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>housecontrol</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--fg:#1d2330;--mut:#6b7280;--line:#e3e6eb;--acc:#2563eb;--on:#16a34a;--warn:#d97706;--err:#dc2626}
+@media(prefers-color-scheme:dark){:root{--bg:#111418;--card:#1b2027;--fg:#e8eaed;--mut:#9aa3ae;--line:#2c333d;--acc:#5b8def;--on:#22c55e;--warn:#f59e0b;--err:#ef4444}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{padding:14px 16px 0;max-width:960px;margin:auto;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}h1{font-size:20px;margin:0}.sub{color:var(--mut);font-size:13px}
+nav{display:flex;gap:4px;max-width:960px;margin:10px auto 0;padding:0 16px;overflow-x:auto}
+nav button{border:0;background:none;color:var(--mut);padding:8px 12px;border-bottom:2px solid transparent;font:inherit;cursor:pointer;white-space:nowrap}
+nav button.a{color:var(--fg);border-color:var(--acc)}
+main{max-width:960px;margin:auto;padding:12px 16px 40px}section{display:none}section.a{display:block}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
+.grid .card{margin:0}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.sp{flex:1}
+.lbl{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.big{font-size:28px;font-weight:600;line-height:1.1;white-space:nowrap}.mid{font-size:20px;font-weight:600}
+h2{font-size:17px;margin:0}
+.temps{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:8px;margin:10px 0}.mid{white-space:nowrap}
+button.b{border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:8px;padding:7px 12px;font:inherit;cursor:pointer}
+button.b:hover{border-color:var(--acc)}button.p{background:var(--acc);border-color:var(--acc);color:#fff}button.d{color:var(--err)}
+button.r{width:38px;height:38px;font-size:20px;padding:0}button.sel{background:var(--acc);border-color:var(--acc);color:#fff}
+button.sm{padding:4px 9px;font-size:13px}button:disabled{opacity:.5;cursor:default}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.pw{width:52px;height:30px;border-radius:15px;border:0;background:var(--line);position:relative;cursor:pointer;flex:none}
+.pw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:.2s}
+.pw.on{background:var(--on)}.pw.on::after{left:25px}
+label{display:block;margin:10px 0 4px;color:var(--mut);font-size:13px}
+input[type=text],input[type=number],input[type=time],select{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit}
+.ck{display:flex;gap:8px;align-items:center;margin:10px 0}.ck input{width:18px;height:18px}
+.hint{color:var(--mut);font-size:12px}.warn{color:var(--warn)}.err{color:var(--err)}.ok{color:var(--on)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--mut);margin-right:5px}.dot.ok{background:var(--on)}.dot.bad{background:var(--err)}
+table{width:100%;border-collapse:collapse}th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}th{color:var(--mut);font-weight:500;font-size:13px}
+.days{display:flex;gap:3px}.days button{width:30px;padding:4px 0;font-size:12px}
+#msg{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:9px 14px;border-radius:8px;display:none;max-width:90%;z-index:20}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);padding:18px;width:min(420px,92vw)}
+dialog::backdrop{background:rgba(0,0,0,.4)}
+.sched td{padding:5px 4px}.sched input[type=time]{width:96px}.sched select{width:auto}.sched input[type=number]{width:70px}
+.wide{overflow-x:auto}
+</style></head><body>
+<header><h1>housecontrol</h1><span class="sub" id="status">…</span></header>
+<nav><button data-t="rooms" class="a">Místnosti</button><button data-t="devices">Zařízení</button><button data-t="plans">Plány</button><button data-t="fw">Firmware</button></nav>
+<main>
+<section id="rooms" class="a">
+ <div class="grid" id="roomGrid"></div>
+ <div style="margin-top:12px"><button class="b" id="addRoom">+ Přidat místnost</button></div>
+</section>
+<section id="devices">
+ <div class="card"><div class="lbl">Klimatizace (SLWF-01pro)</div><div class="wide"><table id="acTable"></table></div>
+  <div class="hint" style="margin-top:8px">Klimatizace se najdou samy, jakmile mají v nastavení modulu vyplněný MQTT broker.</div></div>
+ <div class="card"><div class="lbl">Zigbee zařízení (Zigbee2MQTT)</div><div class="wide"><table id="sensorTable"></table></div></div>
+</section>
+<section id="plans"><div id="planList"></div></section>
+<section id="fw">
+ <div class="card"><div class="lbl">Firmware SLWF-01pro</div><div id="fwInfo" style="margin:10px 0">…</div>
+  <div class="row"><a id="fwDl" class="b p" style="text-decoration:none;display:none" download>Stáhnout</a><button class="b" id="fwRefresh">Zkontrolovat GitHub</button></div>
+  <div class="hint" style="margin-top:8px">Soubor nahraješ v rozhraní modulu (záložka Firmware), nebo tam použij tlačítko Aktualizace z GitHubu.</div></div>
+ <div class="card"><div class="lbl">Moduly</div><div class="wide"><table id="fwTable"></table></div></div>
+</section>
+</main>
+<dialog id="dlg"><form method="dialog" id="roomForm">
+ <h2 id="dlgTitle">Místnost</h2>
+ <label>Název</label><input type="text" id="r_name" maxlength="40" required>
+ <label>Klimatizace</label><select id="r_ac"></select>
+ <label>Teplotní čidlo</label><select id="r_sensor"></select>
+ <div class="ck"><input type="checkbox" id="r_followme"><span>Follow Me – klimatizace reguluje podle tohoto čidla</span></div>
+ <div class="hint">Follow Me musí být zapnuté i v nastavení modulu klimatizace.</div>
+ <div class="row" style="margin-top:16px"><button class="b p" value="save" id="r_save">Uložit</button><button class="b" value="cancel" formnovalidate>Zrušit</button><span class="sp"></span><button class="b d" type="button" id="r_delete">Smazat</button></div>
+</form></dialog>
+<div id="msg"></div>
+<script>
+const $=id=>document.getElementById(id);
+const MODES={auto:"Auto",cool:"Chlazení",heat:"Topení",dry:"Odvlhčení",fan_only:"Ventilátor"};
+const FANS={auto:"Auto",silent:"Tichý",low:"Nízký",medium:"Střední",high:"Vysoký",turbo:"Turbo"};
+const DAYS=["Po","Út","St","Čt","Pá","So","Ne"];
+let ov=null,tab="rooms",busy={},tTimers={},pendT={},editId=null,plansDirty=new Set();
+function esc(x){return String(x??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+function msg(t,ms){const m=$("msg");m.textContent=t;m.style.display="block";clearTimeout(m._t);m._t=setTimeout(()=>m.style.display="none",ms||2500)}
+function fmtT(v){return v==null||v===""?"–":(+v).toFixed(1).replace(".",",")+" °C"}
+function ago(s){return s==null?"":s<60?s+" s":s<3600?Math.round(s/60)+" min":Math.round(s/3600)+" h"}
+async function api(path,method,body){const o={method:method||"GET",headers:{}};if(body!==undefined){o.headers["Content-Type"]="application/json";o.body=JSON.stringify(body)}
+ let r=await fetch(path,o);if(r.status===401){const t=prompt("API token:");if(t){document.cookie="hc_token="+encodeURIComponent(t)+";path=/;max-age=31536000;samesite=strict";r=await fetch(path,o)}}
+ let j=null;try{j=await r.json()}catch(e){}if(!r.ok)throw new Error((j&&j.error)||("HTTP "+r.status));return j}
+async function load(){try{ov=await api("/api/overview");render()}catch(e){$("status").innerHTML='<span class="dot bad"></span>'+esc(e.message)}}
+function render(){if(!ov)return;
+ $("status").innerHTML=`<span class="dot ${ov.mqtt?"ok":"bad"}"></span>MQTT ${ov.mqtt?"připojeno":"nepřipojeno"} · Zigbee2MQTT ${ov.zigbee2mqtt?"ok":"zatím bez dat"}`;
+ if(tab==="rooms")renderRooms();if(tab==="devices")renderDevices();if(tab==="plans")renderPlans();}
+// ---------- rooms ----------
+function renderRooms(){const g=$("roomGrid");if(!ov.rooms.length){g.innerHTML='<div class="card">Zatím žádná místnost. Přidej ji tlačítkem níže a přiřaď jí klimatizaci a čidlo.</div>';return}
+ g.innerHTML=ov.rooms.map(roomCard).join("")}
+function roomCard(r){const a=r.ac_state,s=r.sensor_state,st=a&&a.state||{},sv=s&&s.values||{};
+ let h=`<div class="card" data-room="${r.id}"><div class="row"><h2 class="sp">${esc(r.name)}</h2><button class="b sm" data-edit="${r.id}">Upravit</button></div>`;
+ h+=`<div class="temps"><div><div class="lbl">Místnost</div><div class="big">${fmtT(sv.temperature)}</div><div class="hint">${sv.humidity!=null?Math.round(sv.humidity)+" %":""}${sv.battery!=null?" · 🔋 "+sv.battery+" %":""}</div></div>`;
+ if(a)h+=`<div><div class="lbl">Jednotka</div><div class="mid">${fmtT(st.indoor)}</div></div><div><div class="lbl">Venku</div><div class="mid">${fmtT(st.outdoor)}</div></div>`;
+ h+=`</div>`;
+ if(s&&s.age>1800)h+=`<div class="hint warn">Čidlo se neozvalo ${ago(s.age)}</div>`;
+ if(!a){h+=`<div class="hint">${r.ac?"Klimatizace "+esc(r.ac)+" zatím neposlala stav.":"Bez klimatizace."}</div></div>`;return h}
+ if(!a.online)h+=`<div class="hint err">Klimatizace je offline</div>`;
+ const id=esc(a.id),tgt=pendT[a.id]!=null?pendT[a.id]:st.target;
+ h+=`<div class="row" style="margin-top:6px"><button class="pw ${st.power?"on":""}" data-ac="${id}" data-cmd="power" aria-label="Zapnout/vypnout"></button><span class="sp"></span>
+  <button class="b r" data-ac="${id}" data-step="-0.5">−</button><div class="mid" style="min-width:90px;text-align:center" id="t_${id}">${fmtT(tgt)}</div><button class="b r" data-ac="${id}" data-step="0.5">+</button></div>`;
+ h+=`<div class="seg">${Object.keys(MODES).map(m=>`<button class="b sm ${st.power&&st.mode===m?"sel":""}" data-ac="${id}" data-mode="${m}">${MODES[m]}</button>`).join("")}</div>`;
+ h+=`<div class="row" style="margin-top:8px"><span class="hint">Ventilátor</span><select data-ac="${id}" data-fan style="width:auto">${Object.keys(FANS).map(f=>`<option value="${f}" ${st.fan===f?"selected":""}>${FANS[f]}</option>`).join("")}</select></div>`;
+ if(r.followme){const f=r.followme_status;h+=`<div class="hint" style="margin-top:8px">Follow Me: ${f?`posíláno ${fmtT(f.value)} (před ${ago(f.age)})`:'<span class="warn">zatím nic neposláno (chybí teplota z čidla)</span>'}</div>`}
+ return h+`</div>`}
+async function control(ac,cmd){busy[ac]=Date.now()+2500;try{await api(`/api/acs/${encodeURIComponent(ac)}/control`,"POST",cmd)}catch(e){msg("Chyba: "+e.message,5000)}setTimeout(load,1500)}
+$("roomGrid").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+ if(b.dataset.edit)return openRoom(b.dataset.edit);const ac=b.dataset.ac;if(!ac)return;const st=(ov.acs.find(a=>a.id===ac)||{}).state||{};
+ if(b.dataset.cmd==="power"){b.classList.toggle("on");control(ac,{power:!st.power})}
+ else if(b.dataset.mode){control(ac,{mode:b.dataset.mode})}
+ else if(b.dataset.step){let v=(pendT[ac]!=null?pendT[ac]:+st.target||22)+ +b.dataset.step;v=Math.min(30,Math.max(16,v));pendT[ac]=v;$("t_"+ac).textContent=fmtT(v);
+  clearTimeout(tTimers[ac]);tTimers[ac]=setTimeout(()=>{const t=pendT[ac];control(ac,{target:t}).then(()=>{delete pendT[ac]})},700)}});
+$("roomGrid").addEventListener("change",e=>{const s=e.target;if(s.dataset.fan!==undefined&&s.dataset.ac)control(s.dataset.ac,{fan:s.value})});
+// ---------- room dialog ----------
+function opts(list,cur,empty){return `<option value="">${empty}</option>`+list.map(x=>`<option value="${esc(x.v)}" ${x.v===cur?"selected":""}>${esc(x.t)}</option>`).join("")}
+function openRoom(id){editId=id||null;const r=id?ov.rooms.find(x=>x.id===id):{};$("dlgTitle").textContent=id?"Upravit místnost":"Nová místnost";
+ $("r_name").value=r.name||"";$("r_followme").checked=!!r.followme;$("r_delete").style.display=id?"":"none";
+ $("r_ac").innerHTML=opts(ov.acs.map(a=>({v:a.id,t:a.name+" ("+a.id+")"})),r.ac,"— bez klimatizace —");
+ $("r_sensor").innerHTML=opts(ov.sensors.filter(s=>s.values.temperature!=null||s.name===r.sensor).map(s=>({v:s.name,t:s.name+(s.values.temperature!=null?" · "+fmtT(s.values.temperature):"")})),r.sensor,"— bez čidla —");
+ $("dlg").showModal()}
+$("addRoom").onclick=()=>openRoom(null);
+$("roomForm").addEventListener("submit",async e=>{if(e.submitter&&e.submitter.value!=="save")return;e.preventDefault();
+ const body={name:$("r_name").value,ac:$("r_ac").value||null,sensor:$("r_sensor").value||null,followme:$("r_followme").checked};
+ try{await api(editId?`/api/rooms/${editId}`:"/api/rooms",editId?"PUT":"POST",body);$("dlg").close();msg("Uloženo");load()}catch(err){msg("Chyba: "+err.message,5000)}});
+$("r_delete").onclick=async()=>{if(!confirm("Smazat místnost včetně jejího plánu?"))return;try{await api(`/api/rooms/${editId}`,"DELETE");$("dlg").close();load()}catch(e){msg("Chyba: "+e.message)}};
+// ---------- devices ----------
+function renderDevices(){
+ $("acTable").innerHTML='<tr><th>Název</th><th>MQTT topic</th><th>Stav</th><th>Uvnitř</th><th>Firmware</th><th></th></tr>'+(ov.acs.length?ov.acs.map(a=>{const s=a.state||{},ip=(s.wifi||{}).ip;
+  return `<tr><td>${esc(a.name)}</td><td><code>${esc(a.id)}</code></td><td><span class="dot ${a.online?"ok":"bad"}"></span>${a.online?(s.power?MODES[s.mode]||s.mode:"vypnuto"):"offline"}</td><td>${fmtT(s.indoor)}</td><td>${esc(s.fw||"–")}</td><td>${ip?`<a href="http://${esc(ip)}" target="_blank" rel="noopener">web modulu</a>`:""}</td></tr>`}).join(""):'<tr><td colspan="6" class="hint">Žádná klimatizace zatím neposlala stav.</td></tr>');
+ $("sensorTable").innerHTML='<tr><th>Název</th><th>Model</th><th>Teplota</th><th>Vlhkost</th><th>Baterie</th><th>Naposledy</th></tr>'+(ov.sensors.length?ov.sensors.map(s=>{const v=s.values;
+  return `<tr><td>${esc(s.name)}</td><td>${esc([s.vendor,s.model].filter(Boolean).join(" ")||"–")}</td><td>${fmtT(v.temperature)}</td><td>${v.humidity!=null?Math.round(v.humidity)+" %":"–"}</td><td>${v.battery!=null?v.battery+" %":"–"}</td><td>${s.age!=null?"před "+ago(s.age):"–"}</td></tr>`}).join(""):'<tr><td colspan="6" class="hint">Žádná data ze Zigbee2MQTT.</td></tr>')}
+// ---------- plans ----------
+function planRow(e){const a=e.action||{};
+ return `<tr data-id="${esc(e.id||"")}"><td><input type="checkbox" class="p_en" ${e.enabled!==false?"checked":""}></td><td><input type="time" class="p_time" value="${esc(e.time||"07:00")}"></td>
+ <td><div class="days">${DAYS.map((d,i)=>`<button type="button" class="b ${(e.days||[]).includes(i)?"sel":""}" data-day="${i}">${d}</button>`).join("")}</div></td>
+ <td><select class="p_power"><option value="">–</option><option value="1" ${a.power===true?"selected":""}>zapnout</option><option value="0" ${a.power===false?"selected":""}>vypnout</option></select></td>
+ <td><select class="p_mode"><option value="">–</option>${Object.keys(MODES).map(m=>`<option value="${m}" ${a.mode===m?"selected":""}>${MODES[m]}</option>`).join("")}</select></td>
+ <td><input type="number" class="p_target" min="16" max="30" step="0.5" value="${a.target??""}" placeholder="–"></td>
+ <td><select class="p_fan"><option value="">–</option>${Object.keys(FANS).map(f=>`<option value="${f}" ${a.fan===f?"selected":""}>${FANS[f]}</option>`).join("")}</select></td>
+ <td><button type="button" class="b sm d p_del">✕</button></td></tr>`}
+function renderPlans(){const el=$("planList");if(el.contains(document.activeElement)||plansDirty.size)return;
+ const rooms=ov.rooms.filter(r=>r.ac);if(!rooms.length){el.innerHTML='<div class="card">Plány se nastavují pro místnosti s klimatizací.</div>';return}
+ el.innerHTML=rooms.map(r=>`<div class="card" data-plan="${r.id}"><div class="row"><h2 class="sp">${esc(r.name)}</h2><button class="b sm" data-add>+ Položka</button><button class="b sm p" data-save>Uložit plán</button></div>
+  <div class="wide"><table class="sched"><thead><tr><th>Zap.</th><th>Čas</th><th>Dny</th><th>Napájení</th><th>Režim</th><th>Teplota</th><th>Ventilátor</th><th></th></tr></thead><tbody>${(r.schedule||[]).map(planRow).join("")}</tbody></table></div>
+  ${(r.schedule||[]).length?"":'<div class="hint">Zatím prázdné.</div>'}</div>`).join("")+
+  (ov.schedule_log&&ov.schedule_log.length?`<div class="card"><div class="lbl">Poslední spuštění</div>${ov.schedule_log.slice(0,8).map(l=>`<div class="hint">${esc(l.time)} · ${esc(l.room)} · ${esc(JSON.stringify(l.action))} · ${esc(l.result)}</div>`).join("")}</div>`:"")}
+$("planList").addEventListener("click",async e=>{const b=e.target.closest("button");if(!b)return;const card=b.closest("[data-plan]");if(!card)return;const id=card.dataset.plan;
+ if(b.dataset.day!==undefined){b.classList.toggle("sel");plansDirty.add(id);return}
+ if(b.classList.contains("p_del")){b.closest("tr").remove();plansDirty.add(id);return}
+ if(b.dataset.add!==undefined){card.querySelector("tbody").insertAdjacentHTML("beforeend",planRow({days:[0,1,2,3,4],time:"07:00",action:{}}));plansDirty.add(id);return}
+ if(b.dataset.save!==undefined){const rows=[...card.querySelectorAll("tbody tr")].map(tr=>{const v=c=>tr.querySelector(c).value,a={};
+   if(v(".p_power")!=="")a.power=v(".p_power")==="1";if(v(".p_mode"))a.mode=v(".p_mode");if(v(".p_target")!=="")a.target=+v(".p_target");if(v(".p_fan"))a.fan=v(".p_fan");
+   return {id:tr.dataset.id||undefined,enabled:tr.querySelector(".p_en").checked,time:v(".p_time"),days:[...tr.querySelectorAll(".days .sel")].map(x=>+x.dataset.day),action:a}});
+  try{await api(`/api/rooms/${id}/schedule`,"PUT",rows);plansDirty.delete(id);msg("Plán uložen");await load();renderPlans()}catch(err){msg("Chyba: "+err.message,6000)}}});
+$("planList").addEventListener("change",e=>{const c=e.target.closest("[data-plan]");if(c)plansDirty.add(c.dataset.plan)});
+// ---------- firmware ----------
+async function loadFw(refresh){$("fwInfo").textContent="Načítám…";try{const f=await api("/api/firmware"+(refresh?"?refresh=1":""));
+ $("fwInfo").innerHTML=f.latest?`Nejnovější verze na GitHubu: <b>${esc(f.latest)}</b>${f.size?` <span class="hint">(${Math.round(f.size/1024)} kB)</span>`:""}`:`<span class="err">Verzi se nepodařilo zjistit${f.error?": "+esc(f.error):""}</span>`;
+ const dl=$("fwDl");if(f.download){dl.href=f.download;dl.textContent="Stáhnout "+f.latest;dl.style.display=""}else dl.style.display="none";
+ $("fwTable").innerHTML='<tr><th>Modul</th><th>Verze</th><th>Stav</th><th></th></tr>'+(f.modules.length?f.modules.map(m=>{const cur=f.latest&&m.fw===f.latest;
+  return `<tr><td>${esc(m.name)} <span class="hint">${esc(m.id)}</span></td><td>${esc(m.fw||"–")}</td><td>${!f.latest||!m.fw?"–":cur?'<span class="ok">aktuální</span>':'<span class="warn">k dispozici '+esc(f.latest)+"</span>"}</td><td>${m.ip?`<a href="http://${esc(m.ip)}" target="_blank" rel="noopener">web modulu</a>`:""}</td></tr>`}).join(""):'<tr><td colspan="4" class="hint">Žádný modul zatím neposlal stav přes MQTT.</td></tr>')}
+ catch(e){$("fwInfo").innerHTML=`<span class="err">${esc(e.message)}</span>`}}
+$("fwRefresh").onclick=()=>loadFw(true);
+// ---------- tabs ----------
+document.querySelector("nav").onclick=e=>{const t=e.target.dataset.t;if(!t)return;tab=t;document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("a",b===e.target));
+ document.querySelectorAll("section").forEach(s=>s.classList.toggle("a",s.id===t));if(t==="fw")loadFw(false);else render()};
+setInterval(()=>{if(!document.hidden&&!$("dlg").open)load()},5000);
+load();
+</script></body></html>

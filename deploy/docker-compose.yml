@@ -1,0 +1,31 @@
+# housecontrol – complete stack. Copy this folder to the Docker host and run: docker compose up -d
+# Works on amd64 and arm64 (Orange Pi, Raspberry Pi 4/5, x86 NAS ...).
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    ports: ["1883:1883"]
+    volumes:
+      - ./mosquitto/config:/mosquitto/config
+      - ./mosquitto/data:/mosquitto/data
+
+  zigbee2mqtt:
+    image: koenkk/zigbee2mqtt:latest
+    restart: unless-stopped
+    depends_on: [mosquitto]
+    ports: ["8080:8080"]
+    environment: [TZ=Europe/Prague]
+    volumes:
+      - ./z2m:/app/data
+
+  backend:
+    image: ghcr.io/tlkounev/housecontrol-backend:latest
+    restart: unless-stopped
+    depends_on: [mosquitto]
+    ports: ["8000:8000"]
+    environment:
+      TZ: Europe/Prague
+      MQTT_HOST: mosquitto
+      # API_TOKEN: change-me        # optional shared token for the REST API and web UI
+    volumes:
+      - ./backend:/data

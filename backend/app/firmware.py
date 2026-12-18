@@ -1,0 +1,64 @@
+"""SLWF-01pro firmware: latest version from the GitHub manifest, cached download for the browser."""
+import hashlib
+import logging
+import re
+import time
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+from .config import Config
+
+log = logging.getLogger("firmware")
+NAME_RE = re.compile(r"^slwf01pro-(\d+\.\d+\.\d+)\.bin$")
+
+
+class Firmware:
+    def __init__(self, cfg: Config) -> None:
+        self.cfg = cfg
+        self.dir = cfg.data_dir / "firmware"
+        self.manifest: dict[str, Any] | None = None
+        self.fetched = 0.0
+        self.error: str | None = None
+
+    async def get_manifest(self, force: bool = False) -> dict[str, Any] | None:
+        if self.manifest and not force and time.time() - self.fetched < 3600:
+            return self.manifest
+        try:
+            async with httpx.AsyncClient(follow_redirects=True, timeout=15) as c:
+                r = await c.get(self.cfg.firmware_manifest_url)
+                r.raise_for_status()
+                m = r.json()
+            if not isinstance(m, dict) or "version" not in m or "url" not in m:
+                raise ValueError("neplatný manifest")
+            self.manifest, self.fetched, self.error = m, time.time(), None
+        except Exception as e:  # network down etc. – keep the last known manifest
+            self.error = f"{type(e).__name__}: {e}"
+            log.warning("Firmware manifest: %s", self.error)
+        return self.manifest
+
+    def filename(self, version: str) -> str:
+        return f"slwf01pro-{version}.bin"
+
+    async def file(self, name: str) -> Path | None:
+        """Path to a cached firmware file; downloads the latest version on first request."""
+        if not NAME_RE.match(name):
+            return None
+        path = self.dir / name
+        if path.exists():
+            return path
+        m = await self.get_manifest()
+        if not m or self.filename(m["version"]) != name:
+            return None
+        async with httpx.AsyncClient(follow_redirects=True, timeout=60) as c:
+            r = await c.get(m["url"])
+            r.raise_for_status()
+            data = r.content
+        if m.get("md5") and hashlib.md5(data).hexdigest() != m["md5"]:
+            raise ValueError("MD5 staženého firmwaru nesouhlasí s manifestem")
+        self.dir.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_bytes(data)
+        tmp.replace(path)
+        return path
