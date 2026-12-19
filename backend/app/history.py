@@ -33,6 +33,9 @@ class History:
                 room TEXT NOT NULL, ts INTEGER NOT NULL, temp REAL, t_sensor REAL, t_ac REAL, hum REAL,
                 power INTEGER, mode TEXT, target REAL, outdoor REAL)""")
             self.db.execute("CREATE INDEX IF NOT EXISTS samples_room_ts ON samples(room, ts)")
+            cols = {r[1] for r in self.db.execute("PRAGMA table_info(samples)")}
+            if "ac_target" not in cols:  # 0.1.8: target actually set on the AC (differs with sensor regulation)
+                self.db.execute("ALTER TABLE samples ADD COLUMN ac_target REAL")
             self.db.commit()
         self.last: dict[str, tuple] = {}  # room -> (power, mode, target) last recorded
 
@@ -45,7 +48,10 @@ class History:
         t_sensor = s.temperature if s and s.temperature is not None and (s.age() or 1e9) <= self.sensor_max_age else None
         hum = s.data.get("humidity") if s and t_sensor is not None else None
         t_ac = st.get("indoor") if online and isinstance(st.get("indoor"), (int, float)) else None
-        temp = t_ac if room.get("temp_source") == "ac" and t_ac is not None else (t_sensor if t_sensor is not None else t_ac)
+        if room.get("sensor") and room.get("temp_source") != "ac":
+            temp = t_sensor  # never mix in the AC's own sensor (it reads several °C warmer when heating)
+        else:
+            temp = t_ac if t_ac is not None else t_sensor
         power = bool(st.get("power")) if online else None
         mode = st.get("mode") if power else None
         if not ac and room.get("heater") and self.heater_state:  # room heated only by a plug
@@ -54,19 +60,23 @@ class History:
         return {
             "temp": temp, "t_sensor": t_sensor, "t_ac": t_ac, "hum": hum if isinstance(hum, (int, float)) else None,
             "power": None if power is None else int(power), "mode": mode,
-            "target": st.get("target") if online and isinstance(st.get("target"), (int, float)) else None,
+            # desired ROOM temperature; with sensor regulation the AC itself is set higher/lower (ac_target)
+            "target": room.get("target") if isinstance(room.get("target"), (int, float)) else
+                      (st.get("target") if online and isinstance(st.get("target"), (int, float)) else None),
+            "ac_target": st.get("target") if online and isinstance(st.get("target"), (int, float)) else None,
             "outdoor": st.get("outdoor") if online and isinstance(st.get("outdoor"), (int, float)) else None,
         }
 
     def record(self, room_id: str, row: dict[str, Any], ts: float | None = None) -> None:
         with self.lock:
             self.db.execute(
-                "INSERT INTO samples VALUES (?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO samples (room, ts, temp, t_sensor, t_ac, hum, power, mode, target, outdoor, ac_target)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                 (room_id, int(ts or time.time()), row["temp"], row["t_sensor"], row["t_ac"], row["hum"],
-                 row["power"], row["mode"], row["target"], row["outdoor"]),
+                 row["power"], row["mode"], row["target"], row["outdoor"], row.get("ac_target")),
             )
             self.db.commit()
-        self.last[room_id] = (row["power"], row["mode"], row["target"])
+        self.last[room_id] = (row["power"], row["mode"], row["target"], row.get("ac_target"))
 
     def sample_all(self) -> None:
         for room in self.store.rooms:
@@ -100,7 +110,7 @@ class History:
             if room.get("ac") != ac_id:
                 continue
             row = self.snapshot(room)
-            key = (row["power"], row["mode"], row["target"])
+            key = (row["power"], row["mode"], row["target"], row.get("ac_target"))
             if self.last.get(room["id"]) != key:
                 self.record(room["id"], row)
 
@@ -122,7 +132,7 @@ class History:
     def query(self, room_id: str, start: int, end: int, max_points: int = 720) -> dict[str, Any]:
         with self.lock:
             rows = self.db.execute(
-                "SELECT ts, temp, hum, power, mode, target FROM samples WHERE room=? AND ts>=? AND ts<=? ORDER BY ts",
+                "SELECT ts, temp, hum, power, mode, target, ac_target FROM samples WHERE room=? AND ts>=? AND ts<=? ORDER BY ts",
                 (room_id, start - GAP, end),
             ).fetchall()
             first = self.db.execute("SELECT MIN(ts) FROM samples WHERE room=?", (room_id,)).fetchone()[0]
@@ -131,7 +141,7 @@ class History:
         runs: list[dict[str, Any]] = []
         cur = None
         prev_ts = None
-        for ts, _t, _h, power, mode, _tg in rows:
+        for ts, _t, _h, power, mode, _tg, _at in rows:
             if cur and prev_ts is not None and ts - prev_ts > GAP:  # backend was down
                 cur["end"] = prev_ts + SAMPLE_INTERVAL
                 runs.append(cur)
@@ -147,7 +157,13 @@ class History:
         if cur:
             cur["end"] = min(int(time.time()), (prev_ts or cur["start"]) + SAMPLE_INTERVAL)
             runs.append(cur)
-        runs = [{**r, "start": max(r["start"], start), "end": min(r["end"], end)} for r in runs if r["end"] > start]
+        merged: list[dict[str, Any]] = []
+        for r in runs:  # restarts and short mode flips must not split one heating period into many
+            if merged and merged[-1]["mode"] == r["mode"] and r["start"] - merged[-1]["end"] <= 2 * SAMPLE_INTERVAL:
+                merged[-1]["end"] = r["end"]
+            elif r["end"] - r["start"] >= 30:
+                merged.append(dict(r))
+        runs = [{**r, "start": max(r["start"], start), "end": min(r["end"], end)} for r in merged if r["end"] > start]
         on_seconds: dict[str, int] = {}
         for r in runs:
             on_seconds[r["mode"]] = on_seconds.get(r["mode"], 0) + r["end"] - r["start"]
@@ -157,22 +173,24 @@ class History:
         bucket = max(SAMPLE_INTERVAL, (end - start) // max_points)
         points: list[dict[str, Any]] = []
         acc: dict[int, list] = {}
-        for ts, temp, hum, power, mode, target in data:
-            acc.setdefault(ts // bucket, []).append((ts, temp, hum, power, mode, target))
+        for ts, temp, hum, power, mode, target, ac_target in data:
+            acc.setdefault(ts // bucket, []).append((ts, temp, hum, power, mode, target, ac_target))
         last_b = None
         for b in sorted(acc):
             if last_b is not None and (b - last_b) * bucket > max(GAP, 2 * bucket):
-                points.append({"ts": (last_b + 1) * bucket, "temp": None, "target": None, "hum": None, "power": None, "mode": None})
+                points.append({"ts": (last_b + 1) * bucket, "temp": None, "target": None, "ac_target": None, "hum": None, "power": None, "mode": None})
             items = acc[b]
             temps = [x[1] for x in items if x[1] is not None]
             hums = [x[2] for x in items if x[2] is not None]
             on = [x for x in items if x[3] and x[4] not in (None, "off")]
             targets = [x[5] for x in on if x[5] is not None]
+            ac_targets = [x[6] for x in on if x[6] is not None]
             points.append({
                 "ts": b * bucket + bucket // 2,
                 "temp": round(sum(temps) / len(temps), 2) if temps else None,
                 "hum": round(sum(hums) / len(hums), 1) if hums else None,
                 "target": round(sum(targets) / len(targets), 1) if targets else None,
+                "ac_target": round(sum(ac_targets) / len(ac_targets), 1) if ac_targets else None,
                 "power": bool(on) if items else None,
                 "mode": on[-1][4] if on else None,
             })

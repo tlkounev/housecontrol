@@ -255,7 +255,7 @@ function fdt(ts,withDate){const d=new Date(ts*1000);const t=d.toLocaleTimeString
 function drawHist(){const d=hist.data,box=$("h_chart"),now=Date.now()/1000;
  $("h_next").disabled=!hist.end;$("h_prev").disabled=d.start<=now-35*86400+60;
  $("h_when").textContent=hist.end?`${fdt(d.start,true)} – ${fdt(d.end,true)}`:(hist.hours===24?"posledních 24 h":hist.hours===168?"posledních 7 dní":"posledních 30 dní");
- const pts=d.points,vals=pts.flatMap(p=>[p.temp,p.target]).filter(v=>v!=null);
+ const pts=d.points,showAc=pts.some(p=>p.ac_target!=null&&p.target!=null&&Math.abs(p.ac_target-p.target)>=0.5),vals=pts.flatMap(p=>[p.temp,p.target,showAc?p.ac_target:null]).filter(v=>v!=null);
  if(!vals.length){box.innerHTML='<div class="hint" style="padding:40px 0;text-align:center">V tomto období nejsou žádná data. Historie se zaznamenává od backendu 0.1.6.</div>';$("h_leg").innerHTML="";$("h_sum").innerHTML="";$("h_runs").innerHTML="";return}
  const W=Math.max(300,box.clientWidth||600),H=250,L=34,R=8,T=8,B=24,pw=W-L-R,ph=H-T-B;
  let lo=Math.floor(Math.min(...vals)-0.5),hi=Math.ceil(Math.max(...vals)+0.5);if(hi-lo<4){const c=(hi+lo)/2;lo=Math.floor(c-2);hi=lo+4}
@@ -268,11 +268,11 @@ function drawHist(){const d=hist.data,box=$("h_chart"),now=Date.now()/1000;
  // pásy běhu klimatizace (barva podle režimu)
  const bands=d.runs.map(r=>`<rect x="${x(r.start)}" y="${T}" width="${Math.max(1.5,x(r.end)-x(r.start))}" height="${ph}" fill="${MCOL[r.mode]||"#8b5cf6"}" opacity=".2"/>`).join("");
  const path=k=>{let s="",pen=false;for(const p of pts){if(p[k]==null){pen=false;continue}s+=(pen?"L":"M")+x(p.ts).toFixed(1)+","+y(p[k]).toFixed(1);pen=true}return s};
- box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" height="${H}">${g}${bands}<path d="${path("target")}" fill="none" stroke="var(--mut)" stroke-width="1.5" stroke-dasharray="5 4"/>
+ box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" height="${H}">${g}${bands}${showAc?`<path d="${path("ac_target")}" fill="none" stroke="var(--mut)" stroke-width="1" stroke-dasharray="1 3" opacity=".8"/>`:""}<path d="${path("target")}" fill="none" stroke="var(--mut)" stroke-width="1.5" stroke-dasharray="5 4"/>
   <path d="${path("temp")}" fill="none" stroke="var(--fg)" stroke-width="2" stroke-linejoin="round"/><line id="h_x" y1="${T}" y2="${T+ph}" stroke="var(--mut)" stroke-width="1" style="display:none"/>
   <circle id="h_dot" r="4" fill="var(--fg)" stroke="var(--card)" stroke-width="2" style="display:none"/><rect x="${L}" y="0" width="${pw}" height="${H}" fill="transparent" id="h_hit"/></svg><div class="htip" id="h_tip"></div>`;
  const modes=[...new Set(d.runs.map(r=>r.mode))];
- $("h_leg").innerHTML=`<span><span class="lk"></span>Teplota v místnosti</span><span><span class="lk dash"></span>Cílová teplota</span>`+modes.map(m=>`<span><span class="lb" style="--mc:${MCOL[m]||"#8b5cf6"}"></span>${esc(MODES[m]||m)}</span>`).join("");
+ $("h_leg").innerHTML=`<span><span class="lk"></span>Teplota v místnosti</span><span><span class="lk dash"></span>Požadovaná teplota</span>`+(showAc?`<span><span class="lk" style="border-top:1px dotted var(--mut)"></span>Nastaveno na klimatizaci</span>`:"")+modes.map(m=>`<span><span class="lb" style="--mc:${MCOL[m]||"#8b5cf6"}"></span>${esc(MODES[m]||m)}</span>`).join("");
  const tot=Object.entries(d.on_seconds);
  $("h_sum").innerHTML=tot.length?"Klimatizace běžela: "+tot.map(([m,s])=>`<b>${esc(MODES[m]||m)}</b> ${dur(s)}`).join(" · ")+` <span class="hint">(${d.runs.length}× zapnuto)</span>`:'<span class="hint">Klimatizace v tomto období neběžela.</span>';
  $("h_runs").innerHTML=d.runs.length?'<tr><th>Od</th><th>Do</th><th>Režim</th><th>Doba</th></tr>'+d.runs.slice().reverse().map(r=>`<tr><td>${fdt(r.start,true)}</td><td>${fdt(r.end,true)}</td><td><span class="lb" style="--mc:${MCOL[r.mode]||"#8b5cf6"}"></span>${esc(MODES[r.mode]||r.mode)}</td><td>${dur(r.end-r.start)}</td></tr>`).join(""):"";
@@ -283,7 +283,7 @@ function drawHist(){const d=hist.data,box=$("h_chart"),now=Date.now()/1000;
   const run=d.runs.find(r=>r.start<=best.ts&&best.ts<=r.end),bx=x(best.ts);
   xl.setAttribute("x1",bx);xl.setAttribute("x2",bx);xl.style.display="";dot.setAttribute("cx",bx);dot.setAttribute("cy",y(best.temp));dot.style.display="";
   tip.textContent="";const b=document.createElement("b");b.textContent=fmtT(best.temp);tip.append(b,document.createElement("br"));
-  const lines=[fdt(best.ts,span>86400)+(best.hum!=null?` · ${Math.round(best.hum)} %`:""),run?`${MODES[run.mode]||run.mode}${best.target!=null?" na "+fmtT(best.target):""}`:"klimatizace vypnutá"];
+  const lines=[fdt(best.ts,span>86400)+(best.hum!=null?` · ${Math.round(best.hum)} %`:""),run?`${MODES[run.mode]||run.mode}${best.target!=null?" na "+fmtT(best.target):""}${best.ac_target!=null&&best.target!=null&&Math.abs(best.ac_target-best.target)>=0.5?" (klimatizace "+fmtT(best.ac_target)+")":""}`:"klimatizace vypnutá"];
   lines.forEach((l,i)=>{tip.append(document.createTextNode(l));if(i<lines.length-1)tip.append(document.createElement("br"))});
   tip.style.display="block";const tx=bx*rc.width/W;tip.style.left=Math.min(Math.max(0,tx-tip.offsetWidth/2),rc.width-tip.offsetWidth)+"px"};
  hit.addEventListener("pointermove",move);hit.addEventListener("pointerdown",move);

@@ -6,6 +6,8 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.Configuration
+import android.net.ConnectivityManager
+import android.net.Network
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -28,6 +30,9 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.concurrent.thread
 
 /**
  * Housecontrol for Android: the backend's web UI in a WebView (works through Cloudflare Access and the
@@ -40,6 +45,9 @@ class MainActivity : Activity() {
     private lateinit var errorText: TextView
     lateinit var updater: Updater
         private set
+    private var active = ""       // address loaded now (home network or public)
+    private var lastPick = 0L
+    private var netCallback: ConnectivityManager.NetworkCallback? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,7 +81,13 @@ class MainActivity : Activity() {
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                if (request.isForMainFrame) showError(error.description?.toString() ?: "chyba připojení")
+                if (!request.isForMainFrame) return
+                if (active == localUrl() && publicUrl().isNotEmpty()) {
+                    active = publicUrl()  // home address not reachable (left the home network) -> public one
+                    view.loadUrl(active)
+                } else {
+                    showError(error.description?.toString() ?: "chyba připojení")
+                }
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
@@ -82,12 +96,12 @@ class MainActivity : Activity() {
         }
 
         if (savedInstanceState != null) {
+            active = savedInstanceState.getString("active", "")
             web.restoreState(savedInstanceState)
-        } else if (server().isEmpty()) {
-            askServer(first = true)
         } else {
-            web.loadUrl(server())
+            pickAndLoad(force = true)
         }
+        watchNetwork()
         updater.handleIntent(intent)
         updater.checkIfDue(manual = false)
     }
@@ -101,6 +115,7 @@ class MainActivity : Activity() {
         super.onResume()
         web.onResume()
         updater.onResume()
+        if (System.currentTimeMillis() - lastPick > 60_000) pickAndLoad(force = false)
     }
 
     override fun onPause() {
@@ -111,6 +126,7 @@ class MainActivity : Activity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putString("active", active)
         web.saveState(outState)
     }
 
@@ -120,29 +136,104 @@ class MainActivity : Activity() {
         else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
-    // --- server address -----------------------------------------------------------------
-    fun server(): String = prefs.getString(KEY_SERVER, "") ?: ""
+    // --- server addresses -----------------------------------------------------------------
+    // Two optional addresses: one for the home network (e.g. http://192.168.1.10:8000) and a public one
+    // (domain or public IP). At home the home address is used, elsewhere the public one, so routers
+    // without NAT loopback / DNS doctoring are no problem.
+    fun publicUrl(): String = prefs.getString(KEY_SERVER, "") ?: ""
+    fun localUrl(): String = prefs.getString(KEY_LOCAL, "") ?: ""
+    fun server(): String = active.ifEmpty { localUrl().ifEmpty { publicUrl() } }
+
+    private fun reachable(base: String): Boolean = try {
+        val c = URL("$base/api/auth/status").openConnection() as HttpURLConnection
+        c.connectTimeout = 1500
+        c.readTimeout = 2000
+        c.instanceFollowRedirects = false
+        val code = c.responseCode
+        c.disconnect()
+        code in 200..499
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun pickAndLoad(force: Boolean) {
+        val local = localUrl()
+        val pub = publicUrl()
+        if (local.isEmpty() && pub.isEmpty()) {
+            askServer(first = true)
+            return
+        }
+        lastPick = System.currentTimeMillis()
+        thread {
+            val chosen = if (local.isNotEmpty() && (pub.isEmpty() || reachable(local))) local else pub
+            runOnUiThread {
+                if (force || chosen != active) {
+                    active = chosen
+                    errorBox.visibility = View.GONE
+                    web.clearHistory()
+                    web.loadUrl(chosen)
+                }
+            }
+        }
+    }
+
+    /** Re-check which address to use when the phone switches networks (home Wi-Fi <-> mobile data). */
+    private fun watchNetwork() {
+        if (localUrl().isEmpty() || publicUrl().isEmpty() || netCallback != null) return
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                runOnUiThread { if (System.currentTimeMillis() - lastPick > 5000) pickAndLoad(force = false) }
+            }
+        }
+        try {
+            cm.registerDefaultNetworkCallback(cb)
+            netCallback = cb
+        } catch (_: Exception) {
+        }
+    }
+
+    override fun onDestroy() {
+        netCallback?.let { cb -> try { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } catch (_: Exception) {} }
+        super.onDestroy()
+    }
 
     private fun allowed(url: Uri): Boolean {
         if (url.scheme != "https" && url.scheme != "http") return false
         val host = url.host ?: return false
-        val own = Uri.parse(server()).host
-        return host == own || host.endsWith(".cloudflareaccess.com")
+        val own = setOf(Uri.parse(localUrl()).host, Uri.parse(publicUrl()).host)
+        return host in own || host.endsWith(".cloudflareaccess.com")
+    }
+
+    private fun normalize(raw: String, defaultScheme: String): String? {
+        var url = raw.trim().trimEnd('/')
+        if (url.isEmpty()) return ""
+        if (!url.startsWith("http://") && !url.startsWith("https://")) url = "$defaultScheme://$url"
+        return if (Uri.parse(url).host.isNullOrEmpty()) null else url
     }
 
     fun askServer(first: Boolean) {
-        val input = EditText(this)
-        input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-        input.setText(server())
-        input.hint = "https://…"
-        input.setSelection(input.text.length)
-        val pad = dp(20)
-        val box = FrameLayout(this)
-        box.setPadding(pad, dp(8), pad, 0)
-        box.addView(input)
+        fun field(label: String, value: String, hint: String, box: LinearLayout): EditText {
+            val t = TextView(this)
+            t.text = label
+            t.setPadding(0, dp(12), 0, 0)
+            val e = EditText(this)
+            e.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            e.setText(value)
+            e.hint = hint
+            e.setSelection(e.text.length)
+            box.addView(t)
+            box.addView(e)
+            return e
+        }
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.setPadding(dp(20), 0, dp(20), 0)
+        val local = field("V domácí síti (IP adresa, nepovinné)", localUrl(), "např. 192.168.1.10:8000", box)
+        val pub = field("Veřejná adresa (doména nebo veřejná IP, nepovinné)", publicUrl(), "např. https://example.com", box)
         val dlg = AlertDialog.Builder(this)
             .setTitle("Adresa serveru")
-            .setMessage("Adresa tvého backendu housecontrol, např. https://example.com nebo http://192.168.1.10:8000")
+            .setMessage("Doma se použije adresa v domácí síti, jinde veřejná. Stačí vyplnit jednu.")
             .setView(box)
             .setPositiveButton("Uložit", null)
             .setCancelable(!first)
@@ -150,17 +241,16 @@ class MainActivity : Activity() {
         val d = dlg.create()
         d.setOnShowListener {
             d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                var url = input.text.toString().trim().trimEnd('/')
-                if (!url.startsWith("http://") && !url.startsWith("https://")) url = "https://$url"
-                if (Uri.parse(url).host.isNullOrEmpty()) {
-                    input.error = "Neplatná adresa"
-                    return@setOnClickListener
-                }
-                prefs.edit().putString(KEY_SERVER, url).apply()
+                val l = normalize(local.text.toString(), "http")
+                val p = normalize(pub.text.toString(), "https")
+                if (l == null) { local.error = "Neplatná adresa"; return@setOnClickListener }
+                if (p == null) { pub.error = "Neplatná adresa"; return@setOnClickListener }
+                if (l.isEmpty() && p.isEmpty()) { pub.error = "Vyplň aspoň jednu adresu"; return@setOnClickListener }
+                prefs.edit().putString(KEY_LOCAL, l).putString(KEY_SERVER, p).apply()
                 d.dismiss()
-                errorBox.visibility = View.GONE
-                web.clearHistory()
-                web.loadUrl(url)
+                active = ""
+                watchNetwork()
+                pickAndLoad(force = true)
             }
         }
         d.show()
@@ -186,7 +276,7 @@ class MainActivity : Activity() {
         retry.text = "Zkusit znovu"
         retry.setOnClickListener {
             box.visibility = View.GONE
-            web.reload()
+            pickAndLoad(force = true)
         }
         val change = Button(this)
         change.text = "Adresa serveru"
@@ -254,6 +344,7 @@ class MainActivity : Activity() {
 
     companion object {
         const val PREFS = "housecontrol"
-        const val KEY_SERVER = "server"
+        const val KEY_SERVER = "server"      // public address (kept from 0.1.x installs)
+        const val KEY_LOCAL = "serverLocal"  // home-network address
     }
 }

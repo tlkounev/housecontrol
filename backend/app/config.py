@@ -42,7 +42,7 @@ class Config:
         self.update_check_interval = int(_env("UPDATE_CHECK_INTERVAL", "21600"))
         # Follow Me: how often the last room temperature is re-sent, and how old it may be
         self.followme_interval = int(_env("FOLLOWME_INTERVAL", "60"))
-        self.sensor_max_age = int(_env("SENSOR_MAX_AGE", "1800"))
+        self.sensor_max_age = int(_env("SENSOR_MAX_AGE", "3900"))  # battery sensors report a stable value only ~hourly
         # Discovery of SLWF modules in the LAN (HTTP port of the modules, automatic re-scan period)
         self.module_http_port = int(_env("MODULE_HTTP_PORT", "80"))
         self.discovery_interval = int(_env("DISCOVERY_INTERVAL", "600"))

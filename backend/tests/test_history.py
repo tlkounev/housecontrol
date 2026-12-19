@@ -66,3 +66,27 @@ def test_snapshot_uses_selected_source(tmp_path):
     room["temp_source"] = "ac"
     snap = h.snapshot(room)
     assert snap["temp"] == 24.0 and snap["mode"] == "heat" and snap["power"] == 1
+
+
+def test_room_with_sensor_never_shows_unit_temperature(tmp_path):
+    h, reg, rid = make(tmp_path)
+    s = reg.sensor("teplomer")
+    s.data, s.last_seen = {"temperature": 20.1}, time.time() - 5000   # stale
+    ac = reg.ac("klima")
+    ac.state, ac.online, ac.last_seen = {"power": True, "mode": "heat", "target": 26.0, "indoor": 25.8}, True, time.time()
+    room = h.store.room(rid)
+    room["target"] = 21.0
+    snap = h.snapshot(room)
+    assert snap["temp"] is None and snap["t_ac"] == 25.8
+    assert snap["target"] == 21.0 and snap["ac_target"] == 26.0
+
+
+def test_runs_merge_and_tiny_runs_dropped(tmp_path):
+    h, _, rid = make(tmp_path)
+    t0 = int(time.time()) - 7200
+    seq = [("heat", 0), ("heat", 60), ("cool", 120), ("heat", 125), ("heat", 185), (None, 245)]
+    for mode, dt in seq:
+        h.record(rid, row(21.0, 1 if mode else 0, mode, 22), t0 + dt)
+    q = h.query(rid, t0, t0 + 3600)
+    assert [(r["mode"], r["start"] - t0, r["end"] - t0) for r in q["runs"]] == [("heat", 0, 245)]
+    assert q["on_seconds"] == {"heat": 245}
