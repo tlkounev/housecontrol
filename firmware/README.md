@@ -41,16 +41,29 @@ Platforma je `espressif8266` (Arduino core 3.1.x). Překládá se s C++20, kter�
 
 Další aktualizace řešíš v záložce **Firmware**:
 
-- **Aktualizace z GitHubu:** „Zkontrolovat“ načte `firmware/manifest.json` z repozitáře (HTTPS s ověřením certifikátu). Je-li tam novější verze, „Nainstalovat“ ji stáhne z GitHub Releases, ověří MD5 z manifestu a teprve pak ji aktivuje a restartuje modul. Volitelně jednou denně kontroluje sám, ale jen oznámí (v rozhraní a v MQTT stavu `update`), neinstaluje.
-- **Ruční nahrání** souboru `.bin`, případně záložní stránka `http://<modul>/update`.
+- **Aktualizace z GitHubu:** „Zkontrolovat“ načte `firmware/manifest.json` z repozitáře (HTTPS s ověřením certifikátu). Je-li tam novější verze, „Nainstalovat“ ji stáhne z GitHub Releases, ověří MD5 z manifestu a teprve pak ji aktivuje a restartuje modul. Bez MQTT volitelně jednou denně kontroluje sám, ale jen oznámí (v rozhraní a v MQTT stavu `update`), neinstaluje. S MQTT o kontrole rozhoduje backend a modul se kvůli ní sám nerestartuje.
+- **Ruční nahrání** souboru `.bin` (`POST /update`).
+
+**Podepsané aktualizace.** Je-li v repozitáři `firmware/signing/public.pem`, firmware ho obsahuje a přijme jen soubor podepsaný odpovídajícím soukromým klíčem (RSA-2048, SHA-256, formát `signing.py` z Arduino core: data + podpis + délka podpisu). Platí pro nahrání z webu i pro aktualizaci z GitHubu. CI podepisuje secretem `FW_SIGNING_KEY` a před vydáním podpis ověří veřejným klíčem. Podepsaný soubor jde nahrát i do starších verzí a přes USB.
 
 Zdroj aktualizací (adresa manifestu) jde v Nastavení změnit, např. na vlastní fork.
 
-Když modul ztratí Wi-Fi na déle než 60 s, spustí se záložní AP. Při startu se spustí už po 30 s. Připojování k Wi-Fi mezitím běží dál. Jakmile se připojení obnoví, AP se sám vypne, pokud k němu není nikdo připojený.
+**Záložní AP.** Připojování k Wi-Fi běží pořád dál, AP se k němu jen přidá:
+
+- bez uložené Wi-Fi (první nastavení, Wi-Fi z ESPHome nefunguje 30 s): AP s výchozím heslem `slwf01pro`,
+- uložená Wi-Fi je nedostupná 15 minut (změněné heslo, jiný router): AP s **heslem zařízení**. To je náhodné, vznikne při prvním startu a ukazuje ho nastavení modulu i backend (Nastavení → Moduly → nastavení modulu),
+- podržení tlačítka 3 s: AP s výchozím heslem.
+
+Jakmile Wi-Fi funguje a k AP není nikdo připojený, AP se po 30 s sám vypne.
+
+**Přístup k webu.** Modul odpovídá jen na adresu IP, `hostname`, `hostname.local` (a `.lan`, `.home`, `.localdomain`, `.home.arpa`, `.internal`) – ochrana před DNS rebindingem. Zápisy (POST) s hlavičkou `Origin` jiné stránky odmítne, takže je nemůže poslat cizí web otevřený v prohlížeči.
+
+Zdroj aktualizací (adresa manifestu) jde v Nastavení změnit, např. na vlastní fork.
 
 ## Tlačítko na modulu
 
-Podržením tlačítka 10 s obnovíš tovární nastavení. Smaže se Wi-Fi, jméno i MQTT a modul se spustí jako AP.
+- Podržení 3–9 s a puštění: záložní AP s výchozím heslem `slwf01pro` a do restartu modul přijme i **nepodepsaný** firmware (záchrana bez USB, když by se podpis rozbil).
+- Podržení 10 s: tovární nastavení. Smaže se Wi-Fi, jméno i MQTT a modul se spustí jako AP.
 
 ## Záchrana přes USB-C
 
@@ -68,19 +81,23 @@ Případně `pio run -t upload`. Sériový log je na stejném portu, 115200 Bd.
 
 ## REST API
 
-Pokud je nastavené heslo webu, všechna volání vyžadují HTTP Basic auth s uživatelem `admin`.
+Pokud je nastavené heslo webu, všechna volání kromě `/api/hello` vyžadují HTTP Basic auth s uživatelem `admin`.
 
 | Metoda | Cesta | Popis |
 |---|---|---|
+| GET | `/api/hello` | Bez přihlášení: `device`, `fw`, `hostname`, `auth` (je nastavené heslo). Backend podle něj pozná modul dřív, než pošle heslo. |
 | GET | `/api/status` | Kompletní stav (viz níže) |
 | POST | `/api/control` | Příkaz, JSON (viz níže) |
 | POST | `/api/followme` | `{"temp": 21.4}`: teplota pro Follow Me |
-| GET/POST | `/api/settings` | Nastavení. Hesla se nevracejí, jen příznak `*_set`. |
+| GET/POST | `/api/settings` | Nastavení. Hesla Wi-Fi, MQTT a webu se nevracejí, jen příznak `*_set`; vrací heslo záložního AP (`ap_pass`) a `signed_updates`. |
 | GET | `/api/wifi/scan` | Sken Wi-Fi. Vrací 202, dokud sken běží. |
 | GET | `/api/logs?since=N` | Log od pořadového čísla N |
 | POST | `/api/reboot` | Restart |
 | POST | `/api/factory-reset` | Tovární nastavení |
-| POST | `/update` | OTA, multipart s polem `firmware` |
+| POST | `/api/update/check` | Kontrola GitHubu (restart do aktualizačního režimu, ~20 s) |
+| POST | `/api/update/install` | Instalace verze nalezené kontrolou |
+| GET | `/api/update/log` | Log posledního aktualizačního režimu (text) |
+| POST | `/update` | OTA, multipart s polem `firmware` (s klíčem jen podepsaný soubor) |
 
 ### Příkaz (`/api/control`, MQTT `…/set`)
 

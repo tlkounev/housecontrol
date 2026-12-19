@@ -67,6 +67,37 @@ jobs:
           PLATFORMIO_BUILD_FLAGS: '-DFW_VERSION=\"${{ steps.ver.outputs.version }}\"'
         run: pio run
 
+      # S firmware/signing/public.pem modul (od 0.1.9) přijme jen podepsaný firmware: soukromý klíč je v secretu
+      # FW_SIGNING_KEY. Podepsaný soubor jde nahrát i do starších verzí a přes USB.
+      - name: Podpis
+        if: hashFiles('firmware/signing/public.pem') != ''
+        env:
+          FW_SIGNING_KEY: ${{ secrets.FW_SIGNING_KEY }}
+        run: |
+          BIN=.pio/build/slwf01pro/firmware.bin
+          if [ -z "$FW_SIGNING_KEY" ]; then
+            if [ "${{ steps.ver.outputs.release }}" = true ]; then
+              echo "::error::Chybí secret FW_SIGNING_KEY – vydání by moduly odmítly"; exit 1
+            fi
+            echo "::warning::Testovací sestavení bez podpisu (chybí FW_SIGNING_KEY)"; exit 0
+          fi
+          umask 077
+          printf '%s\n' "$FW_SIGNING_KEY" > "$RUNNER_TEMP/key.pem"
+          python3 ~/.platformio/packages/framework-arduinoespressif8266/tools/signing.py \
+            --mode sign --privatekey "$RUNNER_TEMP/key.pem" --bin "$BIN" --out "$RUNNER_TEMP/signed.bin"
+          rm -f "$RUNNER_TEMP/key.pem"
+          # kontrola: podpis sedí na veřejný klíč ve firmwaru (data + podpis + u32 délka podpisu)
+          python3 - "$RUNNER_TEMP/signed.bin" "$RUNNER_TEMP" <<'PY'
+          import struct, sys
+          raw = open(sys.argv[1], "rb").read()
+          n = struct.unpack("<I", raw[-4:])[0]
+          open(sys.argv[2] + "/data.bin", "wb").write(raw[:-4 - n])
+          open(sys.argv[2] + "/sig.bin", "wb").write(raw[-4 - n:-4])
+          PY
+          openssl dgst -sha256 -verify signing/public.pem -signature "$RUNNER_TEMP/sig.bin" "$RUNNER_TEMP/data.bin"
+          cmp "$RUNNER_TEMP/data.bin" "$BIN"
+          mv "$RUNNER_TEMP/signed.bin" "$BIN"
+
       - name: Příprava souborů
         run: |
           mkdir -p out

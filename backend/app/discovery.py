@@ -34,6 +34,7 @@ class Discovery:
         self.results: list[dict[str, Any]] = []
         self.last_scan: float = 0.0
         self.running = False
+        self.base_for: Any = None  # ip -> MQTT base topic of the module there (set by main, from the registry)
 
     # --- settings (stored in config.json under "discovery") ---------------------
     @property
@@ -80,12 +81,23 @@ class Discovery:
         self.store.save()
 
     # --- scanning -----------------------------------------------------------------
+    @property
+    def web_passwords(self) -> dict[str, str]:
+        """base topic -> web password of that module (survives a new IP from DHCP)."""
+        return self.store.data.setdefault("module_web", {})
+
     def password_for(self, ip: str | None) -> str:
+        base = self.base_for(ip) if ip and self.base_for else None
+        if base and base in self.web_passwords:
+            return self.web_passwords[base]
         mp = self.settings["module_passwords"]
         return mp[ip] if ip and ip in mp else self.settings["password"]
 
     def set_module_password(self, ip: str, pw: str) -> None:
         self.settings["module_passwords"][ip] = pw
+        base = self.base_for(ip) if self.base_for else None
+        if base:
+            self.web_passwords[base] = pw
         self.store.save()
 
     def _client(self, timeout: float, ip: str | None = None, with_auth: bool = True) -> httpx.AsyncClient:

@@ -1,4 +1,9 @@
-"""Own Mosquitto account for every SLWF module.
+"""Own Mosquitto account and web password for every SLWF module.
+
+Web password: a module without one gets a random password from the backend (kept per base topic, shown to
+administrators in the module's settings), so the module's web and API are never open to the whole LAN.
+
+Mosquitto account:
 
 The user name is the module's MQTT base topic (e.g. klima-obyvak); the Mosquitto ACL written by the host
 service allows such a user only <base>/state and <base>/availability (write) and <base>/set and
@@ -42,6 +47,7 @@ class ModuleAccounts:
     def __init__(self, store: Any, reg: Any, discovery: Any, host: HostLink) -> None:
         self.store, self.reg, self.discovery, self.host = store, reg, discovery, host
         self.state: dict[str, dict[str, Any]] = {}  # base -> {"state": ok|waiting|error, "error", "ts"}
+        self.web_state: dict[str, dict[str, Any]] = {}
 
     @property
     def accounts(self) -> dict[str, dict[str, Any]]:
@@ -97,6 +103,26 @@ class ModuleAccounts:
         log.info("Modul %s (%s): nastaven vlastní MQTT účet", base, ip)
         return self._set(base, "ok")
 
+    async def ensure_web(self, base: str, ip: str) -> str:
+        """Sets a random web password in a module that has none. Returns ok | error."""
+        def done(state: str, error: str | None = None) -> str:
+            self.web_state[base] = {"state": state, "error": error, "ts": time.time()}
+            return state
+        try:
+            st = (await self.discovery.module_request(ip, "GET", "/api/settings", timeout=5)).json()
+            if st.get("mqtt_topic_effective", st.get("hostname")) != base:
+                return done("error", f"na adrese {ip} je jiný modul")
+            if st.get("web_pass_set"):
+                return done("ok")
+            pw = secrets.token_urlsafe(12)
+            await self.discovery.module_request(ip, "POST", "/api/settings", timeout=8, json={"web_pass": pw})
+        except Exception as e:
+            return done("error", str(e) or type(e).__name__)
+        self.discovery.web_passwords[base] = pw
+        self.store.save()
+        log.info("Modul %s (%s): nastaveno heslo webu", base, ip)
+        return done("ok")
+
     async def for_rename(self, ip: str, current: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
         """Settings change of a module that changes its base topic: the account for the new topic must exist
         before the module reconnects under it. Returns extra settings (user + password) to send along."""
@@ -119,20 +145,24 @@ class ModuleAccounts:
                 for b in sorted(bases)}
         return {"enabled": self.enabled(), "modules": mods, "all_ok": bool(mods) and all(m["state"] == "ok" for m in mods.values())}
 
+    @staticmethod
+    def _due(s: dict[str, Any], now: float) -> bool:
+        wait = CHECK_SECONDS if s.get("state") == "ok" else RETRY_SECONDS if s.get("state") == "error" else 0
+        return now - s.get("ts", 0) >= wait
+
     async def loop(self) -> None:
         await asyncio.sleep(20)
         while True:
             try:
-                if self.enabled():
-                    now = time.time()
-                    for base, ac in list(self.reg.acs.items()):
-                        ip = (ac.state.get("wifi") or {}).get("ip")
-                        if not ip or not valid_user(base):
-                            continue
-                        s = self.state.get(base) or {}
-                        wait = CHECK_SECONDS if s.get("state") == "ok" else RETRY_SECONDS if s.get("state") == "error" else 0
-                        if now - s.get("ts", 0) >= wait:
-                            await self.ensure(base, ip)
+                now = time.time()
+                for base, ac in list(self.reg.acs.items()):
+                    ip = (ac.state.get("wifi") or {}).get("ip")
+                    if not ip or not valid_user(base) or ac.online is False:
+                        continue
+                    if self._due(self.web_state.get(base) or {}, now):
+                        await self.ensure_web(base, ip)
+                    if self.enabled() and self._due(self.state.get(base) or {}, now):
+                        await self.ensure(base, ip)
             except Exception:
-                log.exception("MQTT účty modulů")
+                log.exception("Účty modulů")
             await asyncio.sleep(30)

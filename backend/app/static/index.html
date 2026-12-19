@@ -318,6 +318,7 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
    <div class="ck"><input type="checkbox" id="m_followme_inverted"><span>Follow Me: obrácená logika výstupu (podle zapojení padu)</span></div>
    <label>Follow Me: přestat posílat po (s bez nové teploty)</label><input type="number" id="m_followme_timeout" min="60" max="3600">
    <label>Heslo webu modulu (uživatel admin)</label><input type="password" id="m_web_pass" autocomplete="new-password" placeholder="beze změny">
+   <div class="hint" id="m_secrets" style="margin-top:6px"></div>
    <div class="ck"><input type="checkbox" id="m_debug_log"><span>Podrobný log</span></div>
    <div class="ck"><input type="checkbox" id="m_update_check"><span>Jednou denně zkontrolovat nový firmware</span></div></details>
   <div class="row" style="margin-top:12px"><button class="b p" id="m_save">Uložit</button><span class="sp"></span><button class="b" type="button" id="m_logBtn">Log modulu</button><button class="b" type="button" id="m_reboot">Restart</button></div>
@@ -907,7 +908,9 @@ function renderModuleDlg(){const m=curModule();if(!m)return;const st=m.s||{},w=s
  const room=ov.rooms.find(r=>r.ac===m.topic);
  $("m_fm").textContent=room?`Follow Me zapíná a vypíná backend podle řízení místnosti „${room.name}“ (teď ${room.regulation==="ir"?"zapnuto":"vypnuto"}).`:"Follow Me zapíná backend, když místnost používá řízení Follow Me přes IR."}
 async function loadModuleSettings(){try{mSet=await api(`/api/modules/${encodeURIComponent(mCur)}/settings`);
-  for(const k of MKEYS)$("m_"+k).value=mSet[k]??"";for(const k of MBOOL)$("m_"+k).checked=!!mSet[k];$("m_mqtt_pass").value="";$("m_web_pass").value="";const mm=!!(macc&&macc.enabled);$("m_mqtt_user").disabled=$("m_mqtt_pass").disabled=mm;$("m_mqtt_pass").placeholder=mm?"účet spravuje backend":"beze změny";
+  for(const k of MKEYS)$("m_"+k).value=mSet[k]??"";for(const k of MBOOL)$("m_"+k).checked=!!mSet[k];$("m_mqtt_pass").value="";$("m_web_pass").value="";
+  $("m_secrets").innerHTML=[mSet.backend_web_pass?`Heslo webu nastavené backendem: <code>${esc(mSet.backend_web_pass)}</code>`:mSet.web_pass_set===false?'<span class="warn">Web modulu není chráněný heslem – backend ho nastaví sám do pár minut.</span>':"",
+   mSet.ap_pass?`Heslo záložní Wi-Fi modulu (AP ${esc(mSet.hostname||"")}, spustí se po 15 min bez Wi-Fi): <code>${esc(mSet.ap_pass)}</code>`:""].filter(Boolean).join("<br>");const mm=!!(macc&&macc.enabled);$("m_mqtt_user").disabled=$("m_mqtt_pass").disabled=mm;$("m_mqtt_pass").placeholder=mm?"účet spravuje backend":"beze změny";
   $("m_load").style.display="none";$("m_form").style.display=""}catch(e){$("m_load").innerHTML=`<span class="err">${esc(e.message)}</span>`}}
 $("m_form").addEventListener("submit",async e=>{e.preventDefault();if(!mSet)return;const body={};
  for(const k of MKEYS){let v=$("m_"+k).value;if(k==="mqtt_port"||k==="followme_timeout")v=+v;if(v!==(mSet[k]??(typeof v==="number"?0:"")))body[k]=v}

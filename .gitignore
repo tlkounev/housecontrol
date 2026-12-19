@@ -11,3 +11,4 @@ android/local.properties
 __pycache__/
 *.pyc
 .pytest_cache/
+firmware/src/signing_key.h

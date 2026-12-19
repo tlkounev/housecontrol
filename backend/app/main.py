@@ -69,6 +69,7 @@ firmware = Firmware(cfg)
 discovery = Discovery(store, cfg.module_http_port)
 selfupdate = SelfUpdate(cfg)
 mqtt_accounts = ModuleAccounts(store, registry, discovery, selfupdate.host)
+discovery.base_for = lambda ip: next((k for k, a in registry.acs.items() if (a.state.get("wifi") or {}).get("ip") == ip), None)
 authm = Auth(cfg.data_dir, cfg.auth_enabled)
 registry.load_sensors(cfg.data_dir / "sensors.json")
 weather = Weather(store, cfg.version)
@@ -1059,7 +1060,11 @@ async def module_call(ip: str, method: str, path: str, json: Any = None, timeout
 
 @app.get("/api/modules/{ip}/settings", dependencies=[Depends(admin)])
 async def module_settings_get(ip: str) -> dict[str, Any]:
-    return await module_call(ip, "GET", "/api/settings")
+    st = await module_call(ip, "GET", "/api/settings")
+    base = discovery.base_for(ip)
+    if isinstance(st, dict) and base and base in discovery.web_passwords:
+        st["backend_web_pass"] = discovery.web_passwords[base]  # set by the backend, shown to administrators
+    return st
 
 
 @app.put("/api/modules/{ip}/settings", dependencies=[Depends(admin)])

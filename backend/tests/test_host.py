@@ -111,6 +111,27 @@ def test_module_account_flow():
     asyncio.run(go())
 
 
+def test_module_web_password():
+    d = Path(tempfile.mkdtemp())
+    reg = Registry()
+    reg.ac("klima-obyvak").state = {"wifi": {"ip": "10.0.0.202"}}
+    disc = FakeDiscovery({"hostname": "klima-obyvak", "mqtt_topic_effective": "klima-obyvak", "web_pass_set": False})
+    store = FakeStore()
+    disc.web_passwords = store.data.setdefault("module_web", {})
+    acc = ModuleAccounts(store, reg, disc, HostLink(d))
+
+    async def go():
+        assert await acc.ensure_web("klima-obyvak", "10.0.0.202") == "ok"
+        pw = store.data["module_web"]["klima-obyvak"]
+        assert disc.posts == [("10.0.0.202", {"web_pass": pw})] and len(pw) >= 16
+        disc.settings["web_pass_set"] = True
+        assert await acc.ensure_web("klima-obyvak", "10.0.0.202") == "ok" and len(disc.posts) == 1
+        disc.settings["mqtt_topic_effective"] = "jiny"
+        assert await acc.ensure_web("klima-obyvak", "10.0.0.202") == "error"
+
+    asyncio.run(go())
+
+
 @pytest.mark.skipif(not shutil.which("mosquitto"), reason="needs mosquitto")
 def test_mosquitto_accepts_hash_and_acl():
     """The hashes from the backend and the ACL of hc-host.sh with a real Mosquitto."""
