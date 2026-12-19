@@ -15,6 +15,12 @@ log = logging.getLogger("firmware")
 NAME_RE = re.compile(r"^slwf01pro-(\d+\.\d+\.\d+)\.bin$")
 
 
+def fw_tuple(v: Any) -> tuple[int, ...]:
+    """'0.1.10' -> (0, 1, 10); anything else (dev builds, None) -> (0, 0, 0)."""
+    parts = str(v or "").split(".")
+    return tuple(int(p) for p in parts) if len(parts) == 3 and all(p.isdigit() for p in parts) else (0, 0, 0)
+
+
 class Firmware:
     def __init__(self, cfg: Config) -> None:
         self.cfg = cfg

@@ -21,7 +21,7 @@ from .control import REGULATIONS, RoomControl, regulation_of
 from .config import cfg
 from .discovery import Discovery
 from .mqttaccounts import ModuleAccounts
-from .firmware import Firmware
+from .firmware import Firmware, fw_tuple
 from .history import RETENTION_DAYS, History
 from .mqtt_service import MqttService
 from .registry import Registry
@@ -989,12 +989,6 @@ async def fetch_module_status(ip: str) -> dict[str, Any] | None:
         return (await discovery.module_request(ip, "GET", "/api/status", timeout=5)).json()
     except Exception:
         return None
-
-
-def fw_tuple(v: Any) -> tuple[int, ...]:
-    """'0.1.10' -> (0, 1, 10); anything else (dev builds, None) -> (0, 0, 0)."""
-    parts = str(v or "").split(".")
-    return tuple(int(p) for p in parts) if len(parts) == 3 and all(p.isdigit() for p in parts) else (0, 0, 0)
 
 
 async def run_fw_update(ip: str) -> None:

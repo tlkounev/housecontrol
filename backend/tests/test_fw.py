@@ -1,4 +1,4 @@
-from app.main import fw_tuple
+from app.firmware import fw_tuple
 
 
 def test_fw_tuple():
