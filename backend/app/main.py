@@ -321,6 +321,17 @@ def validate_room(body: dict[str, Any]) -> dict[str, Any]:
         out["heater"] = {"host": host, "enabled": bool(heater.get("enabled", True))}
     else:
         out["heater"] = None
+    away = body.get("away_temp")  # own temperature while nobody is home; None = the house-wide one
+    if away in (None, ""):
+        out["away_temp"] = None
+    else:
+        try:
+            t = float(away)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "Neplatná teplota při nepřítomnosti")
+        if isinstance(away, bool) or not 5 <= t <= 30:
+            raise HTTPException(400, "Teplota při nepřítomnosti musí být 5–30 °C")
+        out["away_temp"] = round(t * 2) / 2
     return out
 
 

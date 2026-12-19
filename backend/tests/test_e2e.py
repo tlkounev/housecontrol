@@ -579,3 +579,12 @@ def test_backend_update_through_host_service(env):
     for f in host.iterdir():
         f.unlink()
     assert httpx.get(base + "/api/mqtt-accounts").json()["enabled"] is False
+
+
+def test_room_away_temp(env):
+    base = env["base"]
+    r = httpx.post(base + "/api/rooms", json={"name": "Pokoj", "away_temp": 18.3}).json()
+    assert r["away_temp"] == 18.5
+    assert httpx.put(f"{base}/api/rooms/{r['id']}", json={"name": "Pokoj", "away_temp": 40}).status_code == 400
+    assert httpx.put(f"{base}/api/rooms/{r['id']}", json={"name": "Pokoj", "away_temp": None}).json()["away_temp"] is None
+    httpx.delete(f"{base}/api/rooms/{r['id']}")

@@ -151,6 +151,9 @@ def test_away_lowers_heated_rooms(tmp_path):
     assert mqtt.sent[-1] == ("klima/set", {"target": 16.0})
     asyncio.run(ctl.tick_heater(heat))
     assert plugs.calls[-1] == ("10.0.0.50", False)   # 19 °C >= 17 + 0.2 -> heater off
+    off["away_temp"] = 19.0                    # the room's own away temperature
+    assert ctl.effective_target(off, True) == 19.0 and ctl.effective_target(heat, True) == 17.0
+    off["away_temp"] = None
     pres.report(b, True)
     assert not pres.away and ctl.effective_target(off, True) == 21.5
     assert ctl.status(off).get("effective_target") is None

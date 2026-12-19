@@ -108,6 +108,8 @@ class RoomControl:
         """Desired temperature, lowered to the away temperature while nobody is home (heating only)."""
         d = room.get("target")
         a = self.presence.away_temp() if self.presence else None
+        if a is not None and room.get("away_temp") is not None:
+            a = float(room["away_temp"])  # the room's own away temperature
         if d is None or a is None or not heating:
             return d
         return min(float(d), a)

@@ -266,6 +266,8 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
   <div class="hint" id="r_regHint"></div></div>
  <label>Topení přes zásuvku Tapo (IP adresa)</label><div class="row" style="flex-wrap:nowrap"><input type="text" id="r_heater" placeholder="např. 10.0.0.50 – prázdné = bez topení" autocomplete="off"><button class="b sm" type="button" id="r_heaterTest">Test</button></div><div id="r_heaterRes" style="font-size:14px;margin-top:4px"></div>
  <div class="hint">Zásuvka se zapíná a vypíná podle čidla v místnosti (±0,2° kolem požadované teploty). Bez aktuální teploty z čidla zůstane vypnutá.</div>
+ <label>Teplota, když nikdo není doma</label><input type="number" id="r_away" step="0.5" min="5" max="30" inputmode="decimal">
+ <div class="hint" id="r_awayHint"></div>
  <div class="row" style="margin-top:16px"><button class="b p" value="save" id="r_save">Uložit</button><button class="b" value="cancel" formnovalidate>Zrušit</button><span class="sp"></span><button class="b" type="button" id="r_hist">Graf</button><button class="b d" type="button" id="r_delete">Smazat</button></div>
 </form></dialog>
 <dialog id="histDlg">
@@ -451,8 +453,8 @@ function tempClass(r,t){const d=r&&(r.control&&r.control.effective_target!=null?
 // nepřítomnost: domeček = někdo je doma (platí teplota místnosti), přeškrtnutý = nikdo doma (snížená teplota)
 const HOME_I='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/></svg>';
 const AWAY_I='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/><path d="M3 3l18 18"/></svg>';
-function presIcon(){const p=ov&&ov.presence;if(!p||!p.enabled)return "";
- return p.away?`<span class="pres" title="Nikdo není doma – snížená teplota ${fmtT(p.away_temp,1)}">${AWAY_I}</span>`:`<span class="pres" title="Někdo je doma">${HOME_I}</span>`}
+function presIcon(r){const p=ov&&ov.presence;if(!p||!p.enabled)return "";
+ return p.away?`<span class="pres" title="Nikdo není doma – snížená teplota ${fmtT(r&&r.away_temp!=null?r.away_temp:p.away_temp,1)}">${AWAY_I}</span>`:`<span class="pres" title="Někdo je doma">${HOME_I}</span>`}
 function tbot(h,chip){return `<div class="tbot"><span class="thum">${h!=null?DROP+Math.round(h)+" %":""}</span>${chip||""}</div>`}
 function renderTiles(){const g=$("tiles");if(sortActive)return;
  g.innerHTML=tileItems().map(k=>{
@@ -461,8 +463,8 @@ function renderTiles(){const g=$("tiles");if(sortActive)return;
   const r=ov.rooms.find(x=>"room:"+x.id===k);if(!r)return "";
   const a=r.ac&&acState(r.ac),st=a&&a.state||{},rt=roomTemp(r),tc=tempClass(r,rt.t);
   const acOn=a&&a.online&&st.power,ht=heaterOn(r),on=acOn||ht,cls="tile"+(on?" on m-"+(acOn?st.mode:"heat"):"");
-  let chip="";if(acOn)chip=`<span class="chip ic" title="${esc(MODES[st.mode]||st.mode)}">${presIcon()}${MICON[st.mode]||""}${fmtD(dispTarget(r),1)}</span>`;
-  else if(r.heater&&r.heater.enabled)chip=`<span class="chip ic" title="${ht?"Topí":"Termostat"}">${presIcon()}${MICON.heat}${fmtD(dispTarget(r),1)}</span>`;
+  let chip="";if(acOn)chip=`<span class="chip ic" title="${esc(MODES[st.mode]||st.mode)}">${presIcon(r)}${MICON[st.mode]||""}${fmtD(dispTarget(r),1)}</span>`;
+  else if(r.heater&&r.heater.enabled)chip=`<span class="chip ic" title="${ht?"Topí":"Termostat"}">${presIcon(r)}${MICON.heat}${fmtD(dispTarget(r),1)}</span>`;
   else if(r.ac)chip=!a?'<span class="chip">Čeká na data</span>':!a.online?'<span class="chip offline">Offline</span>':'<span class="chip">Vypnuto</span>';
   else if(r.heater)chip='<span class="chip">Vypnuto</span>';
   return `<button class="${cls}" data-room="${r.id}" data-key="${esc(k)}"><div class="tname">${esc(r.name)}</div><div class="ttemp ${tc[0]}" title="${esc(tc[1])}">${fmtD(rt.t)}</div>${tbot(rt.h,chip)}</button>`}).join("")}
@@ -789,7 +791,10 @@ let vsKeyT=null;
 function opts(list,cur,empty){return `<option value="">${empty}</option>`+list.map(x=>`<option value="${esc(x.v)}" ${x.v===cur?"selected":""}>${esc(x.t)}</option>`).join("")}
 const REGHINT={offset:"Funguje bez úprav hardwaru: backend jako termostat podle čidla v místnosti nastavuje klimatizaci vysokou cílovou teplotu (topí) nebo nízkou (odpočívá).",ir:"Jen s připájeným padem FOLLOW ME na modulu. Backend Follow Me v modulu zapne sám.",ac:"Zobrazuje se teplota z čidla klimatizace (u jednotky bývá vyšší než v místnosti)."};
 function openRoom(id){editId=id||null;const r=id?ov.rooms.find(x=>x.id===id):{};$("dlgTitle").textContent=id?"Upravit místnost":"Nová místnost";
- $("r_name").value=r.name||"";$("r_reg").value=r.regulation||"offset";$("r_heater").value=(r.heater&&r.heater.host)||"";$("r_heaterRes").innerHTML="";$("r_delete").style.display=id?"":"none";$("r_hist").style.display=id?"":"none";
+ $("r_name").value=r.name||"";$("r_reg").value=r.regulation||"offset";$("r_heater").value=(r.heater&&r.heater.host)||"";$("r_heaterRes").innerHTML="";
+ const gA=(ov.presence||{}).away_temp;$("r_away").step=isF()?1:.5;$("r_away").min=isF()?41:5;$("r_away").max=isF()?86:30;$("r_away").value=r.away_temp!=null?(isF()?Math.round(toU(r.away_temp)):r.away_temp):"";
+ $("r_away").placeholder=gA!=null?`výchozí ${fmtNum(gA,1)}°`:"výchozí";$("r_awayHint").textContent=`Prázdné = výchozí teplota z Nastavení → Nepřítomnost${gA!=null?` (${fmtT(gA,1)})`:""}. Platí jen při topení.`;
+ $("r_delete").style.display=id?"":"none";$("r_hist").style.display=id?"":"none";
  $("r_ac").innerHTML=opts(ov.acs.map(a=>({v:a.id,t:a.name+" ("+a.id+")"})),r.ac,"— bez klimatizace —");
  $("r_sensor").innerHTML=opts(ov.sensors.filter(s=>s.values.temperature!=null||s.name===r.sensor).map(s=>({v:s.name,t:s.name+(s.values.temperature!=null?" · "+fmtT(s.values.temperature):"")})),r.sensor,"— bez čidla —");
  srcVis();$("dlg").showModal()}
@@ -800,7 +805,8 @@ $("addRoom").onclick=()=>openRoom(null);
 $("roomForm").addEventListener("submit",async e=>{if(e.submitter&&e.submitter.value!=="save")return;e.preventDefault();
  const old=editId?ov.rooms.find(x=>x.id===editId):null,hh=$("r_heater").value.trim();
  const body={name:$("r_name").value,ac:$("r_ac").value||null,sensor:$("r_sensor").value||null,regulation:$("r_sensor").value&&$("r_ac").value?$("r_reg").value:"ac",
-  heater:hh?{host:hh,enabled:old&&old.heater?old.heater.enabled:true}:null};
+  heater:hh?{host:hh,enabled:old&&old.heater?old.heater.enabled:true}:null,
+  away_temp:$("r_away").value===""?null:fromU(+String($("r_away").value).replace(",","."))};
  if(!body.sensor)body.regulation="ac";
  try{await api(editId?`/api/rooms/${editId}`:"/api/rooms",editId?"PUT":"POST",body);$("dlg").close();msg("Uloženo");load()}catch(err){msg("Chyba: "+err.message,5000)}});
 $("r_delete").onclick=async()=>{if(!confirm("Smazat místnost včetně jejího plánu?"))return;try{await api(`/api/rooms/${editId}`,"DELETE");$("dlg").close();load()}catch(e){msg("Chyba: "+e.message)}};
