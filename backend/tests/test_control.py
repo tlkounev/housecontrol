@@ -287,3 +287,20 @@ def test_presence_ping_keeps_state(tmp_path):
     store.data["presence"]["all_away_since"] = time.time() - 601
     pres.report(a, None)
     assert pres.away
+
+
+def test_presence_state_age_not_reset_by_reports(tmp_path):
+    import time
+    from app.presence import Presence
+    store = Store(tmp_path / "c.json")
+    pres = Presence(store)
+    pres.update_settings({"enabled": True})
+    a, _ = pres.register("Ondra")
+    pres.report(a, False)
+    store.data["presence"]["devices"][a]["since"] = time.time() - 1800   # away for 30 min
+    pres.report(a, False)                                                  # a new position, still away
+    pres.report(a, None)                                                   # a ping
+    dev = pres.public()["devices"][0]
+    assert dev["state_age"] >= 1799 and dev["age"] < 5
+    pres.report(a, True)
+    assert pres.public()["devices"][0]["state_age"] < 5

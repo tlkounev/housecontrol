@@ -113,6 +113,7 @@ class Presence:
         was = self.away
         d = self.data["devices"][did]
         now = time.time()
+        before = self.device_state(d, now)[0]
         if home is not None:  # None = only "still alive" / home-network ping, the position state stays
             d["home"] = bool(home)
         d["ts"] = now
@@ -120,6 +121,8 @@ class Presence:
             d["lan_ts"] = now
         elif lan is False:
             d["lan_ts"] = None
+        if self.device_state(d, now)[0] != before or not d.get("since"):
+            d["since"] = now  # since when the phone is in its current state (home / away)
         self.store.save()
         if self.away != was:
             self.changed_at = now
@@ -171,5 +174,6 @@ class Presence:
             "away_pending": bool(self.all_away_since) and not self.away,
             "devices": [{"id": k, "name": d["name"], "user": d.get("user"), "radius": self.radius_for(d.get("user")),
                          "home": self.device_state(d, now)[0], "why": self.device_state(d, now)[1],
-                         "age": round(now - d["ts"]) if d.get("ts") else None} for k, d in p["devices"].items()],
+                         "age": round(now - d["ts"]) if d.get("ts") else None,
+                         "state_age": round(now - d["since"]) if d.get("since") else None} for k, d in p["devices"].items()],
         }
