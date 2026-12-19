@@ -69,6 +69,7 @@ def ui_settings() -> dict[str, Any]:
     ui = store.data.setdefault("ui", {})
     ui.setdefault("tile_order", [])
     ui.setdefault("outdoor_sources", None)  # None = all AC outdoor sensors
+    ui.setdefault("temp_unit", "C")          # display only; everything is stored and controlled in °C
     return ui
 
 
@@ -483,6 +484,10 @@ async def ui_put(body: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(order, list) or len(order) > 200 or not all(isinstance(x, str) and len(x) < 100 for x in order):
             raise HTTPException(400, "Neplatné pořadí dlaždic")
         ui["tile_order"] = list(dict.fromkeys(order))
+    if "temp_unit" in body:
+        if body["temp_unit"] not in ("C", "F"):
+            raise HTTPException(400, "Jednotka musí být C nebo F")
+        ui["temp_unit"] = body["temp_unit"]
     if "outdoor_sources" in body:
         src = body["outdoor_sources"]
         if src is not None and (not isinstance(src, list) or len(src) > 50

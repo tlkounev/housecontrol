@@ -111,6 +111,7 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
    <button class="b sm" id="d_save">Uložit</button>
   </details></div>
  <div class="card"><div class="row"><div class="lbl sp">Zigbee čidla</div><button class="b sm p" id="zAdd">+ Přidat čidlo</button></div><div class="wide"><table id="sensorTable"></table></div></div>
+ <div class="card"><div class="row"><div class="lbl sp">Jednotky teploty</div><div class="seg" id="unitSeg" style="margin:0"><button class="b sm" data-unit="C">°C</button><button class="b sm" data-unit="F">°F</button></div></div></div>
  <div class="card"><div class="lbl">Pořadí dlaždic</div><div id="ordList" style="margin-top:6px"></div></div>
  <div class="card" id="appCard" style="display:none"><div class="lbl">Aplikace pro Android</div><div id="appInfo" style="margin:8px 0"></div>
   <div class="row"><button class="b sm" id="appCheck">Zkontrolovat aktualizaci</button><button class="b sm" id="appServer">Adresa serveru</button></div></div>
@@ -123,7 +124,7 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
   <div class="hint" style="margin:6px 0">Když jsou všechny přidané telefony mimo okruh kolem domu, všechny místnosti, které topí (klimatizací nebo zásuvkou), se sníží na nastavenou teplotu. Jakmile se někdo vrátí do okruhu, vrátí se jejich vlastní teploty. Chlazení se nemění.</div>
   <div class="ck"><input type="checkbox" id="pr_on"><span>Snižovat teplotu, když nikdo není doma</span></div>
   <div class="row" style="align-items:flex-end"><div style="flex:1;min-width:120px"><label>Okruh kolem domu (m)</label><input type="number" id="pr_radius" min="50" max="50000" step="50"></div>
-   <div style="flex:1;min-width:120px"><label>Teplota při nepřítomnosti (°C)</label><input type="number" id="pr_temp" min="5" max="30" step="0.5"></div></div>
+   <div style="flex:1;min-width:120px"><label>Teplota při nepřítomnosti (<span class="unitl">°C</span>)</label><input type="number" id="pr_temp" min="5" max="30" step="0.5"></div></div>
   <div class="row" style="margin-top:10px"><button class="b sm p" id="pr_save">Uložit</button><span class="hint" id="pr_state"></span></div>
   <div class="wide" style="margin-top:10px"><table id="pr_devs"></table></div>
   <div id="pr_phone" style="display:none;margin-top:10px" class="row"><span class="sp" id="pr_phoneInfo"></span><button class="b sm p" id="pr_phoneOn">Přidat tento telefon</button><button class="b sm d" id="pr_phoneOff">Odebrat tento telefon</button></div></div>
@@ -266,15 +267,23 @@ const DAYS=["Po","Út","St","Čt","Pá","So","Ne"];
 let ov=null,view="home",editId=null,plansDirty=new Set(),local={},ctlRoom=null,sliding=false,tTimer=null;
 function esc(x){return String(x??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
 function msg(t,ms){const m=$("msg");m.textContent=t;m.style.display="block";clearTimeout(m._t);m._t=setTimeout(()=>m.style.display="none",ms||2500)}
-function fmtT(v){return v==null||v===""?"–":(+v).toFixed(1).replace(".",",")+" °C"}
+// Jednotky: vše se ukládá a řídí ve °C, °F je jen zobrazení (Nastavení → Jednotky teploty)
+const isF=()=>!!(ov&&ov.ui&&ov.ui.temp_unit==="F");
+const toU=v=>isF()?v*9/5+32:v;
+const fromU=u=>isF()?Math.round((u-32)*5/9*2)/2:Math.round(u*2)/2;
+const UNIT=()=>isF()?"°F":"°C";
+function fmtNum(v,target){const u=toU(+v);return (isF()&&target?Math.round(u).toString():u.toFixed(1)).replace(".",",")}
+function fmtT(v,target){return v==null||v===""?"–":fmtNum(v,target)+" "+UNIT()}
 function ago(s){return s==null?"":s<60?s+" s":s<3600?Math.round(s/60)+" min":Math.round(s/3600)+" h"}
 async function api(path,method,body){const o={method:method||"GET",headers:{}};if(body!==undefined){o.headers["Content-Type"]="application/json";o.body=JSON.stringify(body)}
  const r=await fetch(path,o);if(r.status===401&&!path.startsWith("/api/auth/")){showLogin();throw new Error("Nepřihlášeno")}
  let j=null;try{j=await r.json()}catch(e){}if(!r.ok)throw new Error((j&&j.error)||("HTTP "+r.status));return j}
 async function load(){try{ov=await api("/api/overview");$("errBar").style.display="none";render()}catch(e){if(e.message!=="Nepřihlášeno"){$("errText").textContent="Backend je nedostupný: "+e.message;$("errBar").style.display="block"}}}
 function render(){if(!ov)return;const pa=ov.presence||{};$("awayBar").style.display=pa.enabled&&pa.away?"block":"none";
- if(pa.away)$("awayText").textContent=`Nikdo není doma – místnosti, které topí, jsou snížené na ${fmtT(pa.away_temp)}.`;
- if(view==="home")renderTiles();if(view==="settings"){renderSettings();renderStatus();renderOrder()}if(view==="plans")renderPlans();if($("ctl").open)renderCtl();if($("outDlg").open)renderOutVal();if($("sDlg").open)renderSensorDlg();if($("mDlg").open)renderModuleDlg()}
+ if(pa.away)$("awayText").textContent=`Nikdo není doma – místnosti, které topí, jsou snížené na ${fmtT(pa.away_temp,1)}.`;
+ if(view==="home")renderTiles();if(view==="settings"){renderSettings();renderStatus();renderOrder();renderUnit()}if(view==="plans")renderPlans();if($("ctl").open)renderCtl();if($("outDlg").open)renderOutVal();if($("sDlg").open)renderSensorDlg();if($("mDlg").open)renderModuleDlg()}
+function renderUnit(){document.querySelectorAll("#unitSeg button").forEach(b=>b.classList.toggle("sel",b.dataset.unit===(isF()?"F":"C")));document.querySelectorAll(".unitl").forEach(e=>e.textContent=UNIT())}
+$("unitSeg").onclick=async e=>{const b=e.target.closest("button[data-unit]");if(!b)return;try{ov.ui=await api("/api/ui","PUT",{temp_unit:b.dataset.unit});render();renderUnit();if(pres)renderPres()}catch(err){msg("Chyba: "+err.message,6000)}};
 function renderStatus(){$("sysStatus").innerHTML=`<div><span class="dot ${ov.mqtt?"ok":"bad"}"></span>MQTT ${ov.mqtt?"připojeno":"nepřipojeno"}</div><div><span class="dot ${ov.zigbee2mqtt?"ok":"bad"}"></span>Zigbee2MQTT ${ov.zigbee2mqtt?"ok":"zatím bez dat"}</div>`}
 // stav klimatizace = poslední stav z MQTT + právě odeslané příkazy (než je modul potvrdí)
 function acState(id){const a=ov&&ov.acs.find(x=>x.id===id);if(!a)return null;const l=local[id];
@@ -303,7 +312,7 @@ function outdoorSelected(){const sel=ov.ui.outdoor_sources;return sel==null?ov.a
 function outdoorValue(sel){sel=sel||outdoorSelected();const src=outdoorSources().filter(x=>sel.includes(x.key));const ts=src.filter(x=>x.t!=null),hs=src.filter(x=>x.h!=null);
  const avg=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null;
  return {t:avg(ts.map(x=>x.t)),h:avg(hs.map(x=>x.h)),n:sel.length,have:ts.length,label:sel.length>1?`průměr (${ts.length} z ${sel.length})`:(src[0]?src[0].name:"bez zdroje")}}
-function fmtD(v){return v==null||v===""?"–":(+v).toFixed(1).replace(".",",")+"°"}
+function fmtD(v,target){return v==null||v===""?"–":fmtNum(v,target)+"°"}
 const DROP='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c3.5 4.2 6 7.6 6 10.5a6 6 0 0 1-12 0C6 10.6 8.5 7.2 12 3z"/></svg>';
 function tbot(h,chip){return `<div class="tbot"><span class="thum">${h!=null?DROP+Math.round(h)+" %":""}</span>${chip||""}</div>`}
 function renderTiles(){const g=$("tiles");
@@ -313,8 +322,8 @@ function renderTiles(){const g=$("tiles");
   const r=ov.rooms.find(x=>"room:"+x.id===k);if(!r)return "";
   const a=r.ac&&acState(r.ac),st=a&&a.state||{},rt=roomTemp(r);
   const acOn=a&&a.online&&st.power,ht=heaterOn(r),on=acOn||ht,cls="tile"+(on?" on m-"+(acOn?st.mode:"heat"):"");
-  let chip="";if(acOn)chip=`<span class="chip ic" title="${esc(MODES[st.mode]||st.mode)}">${MICON[st.mode]||""}${fmtD(dispTarget(r))}</span>`;
-  else if(r.heater&&r.heater.enabled)chip=`<span class="chip ic" title="${ht?"Topí":"Termostat"}">${MICON.heat}${fmtD(dispTarget(r))}</span>`;
+  let chip="";if(acOn)chip=`<span class="chip ic" title="${esc(MODES[st.mode]||st.mode)}">${MICON[st.mode]||""}${fmtD(dispTarget(r),1)}</span>`;
+  else if(r.heater&&r.heater.enabled)chip=`<span class="chip ic" title="${ht?"Topí":"Termostat"}">${MICON.heat}${fmtD(dispTarget(r),1)}</span>`;
   else if(r.ac)chip=!a?'<span class="chip">Čeká na data</span>':!a.online?'<span class="chip offline">Offline</span>':'<span class="chip">Vypnuto</span>';
   else if(r.heater)chip='<span class="chip">Vypnuto</span>';
   return `<button class="${cls}" data-room="${r.id}"><div class="tname">${esc(r.name)}</div><div class="ttemp">${fmtD(rt.t)}</div>${tbot(rt.h,chip)}</button>`}).join("")}
@@ -337,12 +346,12 @@ function fdt(ts,withDate){const d=new Date(ts*1000);const t=d.toLocaleTimeString
 function drawHist(){const d=hist.data,box=$("h_chart"),now=Date.now()/1000;
  $("h_next").disabled=!hist.end;$("h_prev").disabled=d.start<=now-35*86400+60;
  $("h_when").textContent=hist.end?`${fdt(d.start,true)} – ${fdt(d.end,true)}`:(hist.hours===24?"posledních 24 h":hist.hours===168?"posledních 7 dní":"posledních 30 dní");
- const pts=d.points,showAc=pts.some(p=>p.ac_target!=null&&p.target!=null&&Math.abs(p.ac_target-p.target)>=0.5),vals=pts.flatMap(p=>[p.temp,p.target,showAc?p.ac_target:null]).filter(v=>v!=null);
+ const pts=d.points,showAc=pts.some(p=>p.ac_target!=null&&p.target!=null&&Math.abs(p.ac_target-p.target)>=0.5),vals=pts.flatMap(p=>[p.temp,p.target,showAc?p.ac_target:null]).filter(v=>v!=null).map(toU);
  if(!vals.length){box.innerHTML='<div class="hint" style="padding:40px 0;text-align:center">V tomto období nejsou žádná data. Historie se zaznamenává od backendu 0.1.6.</div>';$("h_leg").innerHTML="";$("h_sum").innerHTML="";$("h_runs").innerHTML="";return}
  const W=Math.max(300,box.clientWidth||600),H=250,L=34,R=8,T=8,B=24,pw=W-L-R,ph=H-T-B;
  let lo=Math.floor(Math.min(...vals)-0.5),hi=Math.ceil(Math.max(...vals)+0.5);if(hi-lo<4){const c=(hi+lo)/2;lo=Math.floor(c-2);hi=lo+4}
- const step=hi-lo>12?4:hi-lo>6?2:1,x=t=>L+(t-d.start)/(d.end-d.start)*pw,y=v=>T+(hi-v)/(hi-lo)*ph;
- let g="";for(let v=Math.ceil(lo/step)*step;v<=hi;v+=step)g+=`<line class="grid" x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}"/><text class="ax" x="${L-6}" y="${y(v)+4}" text-anchor="end">${v}°</text>`;
+ const step=hi-lo>12?4:hi-lo>6?2:1,x=t=>L+(t-d.start)/(d.end-d.start)*pw,yu=u=>T+(hi-u)/(hi-lo)*ph,y=v=>yu(toU(v));
+ let g="";for(let v=Math.ceil(lo/step)*step;v<=hi;v+=step)g+=`<line class="grid" x1="${L}" x2="${W-R}" y1="${yu(v)}" y2="${yu(v)}"/><text class="ax" x="${L-6}" y="${yu(v)+4}" text-anchor="end">${v}°</text>`;
  // časové značky
  const span=d.end-d.start,tick=span<=86400?3*3600:span<=8*86400?86400:5*86400,tz=new Date().getTimezoneOffset()*60;
  for(let t=Math.ceil((d.start-tz)/tick)*tick+tz;t<=d.end;t+=tick){const dt=new Date(t*1000),lab=tick<86400?fdt(t):`${dt.getDate()}. ${dt.getMonth()+1}.`;
@@ -365,7 +374,7 @@ function drawHist(){const d=hist.data,box=$("h_chart"),now=Date.now()/1000;
   const run=d.runs.find(r=>r.start<=best.ts&&best.ts<=r.end),bx=x(best.ts);
   xl.setAttribute("x1",bx);xl.setAttribute("x2",bx);xl.style.display="";dot.setAttribute("cx",bx);dot.setAttribute("cy",y(best.temp));dot.style.display="";
   tip.textContent="";const b=document.createElement("b");b.textContent=fmtT(best.temp);tip.append(b,document.createElement("br"));
-  const lines=[fdt(best.ts,span>86400)+(best.hum!=null?` · ${Math.round(best.hum)} %`:""),run?`${MODES[run.mode]||run.mode}${best.target!=null?" na "+fmtT(best.target):""}${best.ac_target!=null&&best.target!=null&&Math.abs(best.ac_target-best.target)>=0.5?" (klimatizace "+fmtT(best.ac_target)+")":""}`:"klimatizace vypnutá"];
+  const lines=[fdt(best.ts,span>86400)+(best.hum!=null?` · ${Math.round(best.hum)} %`:""),run?`${MODES[run.mode]||run.mode}${best.target!=null?" na "+fmtT(best.target,1):""}${best.ac_target!=null&&best.target!=null&&Math.abs(best.ac_target-best.target)>=0.5?" (klimatizace "+fmtT(best.ac_target,1)+")":""}`:"klimatizace vypnutá"];
   lines.forEach((l,i)=>{tip.append(document.createTextNode(l));if(i<lines.length-1)tip.append(document.createElement("br"))});
   tip.style.display="block";const tx=bx*rc.width/W;tip.style.left=Math.min(Math.max(0,tx-tip.offsetWidth/2),rc.width-tip.offsetWidth)+"px"};
  hit.addEventListener("pointermove",move);hit.addEventListener("pointerdown",move);
@@ -381,12 +390,12 @@ function drawOutdoor(){const d=hist.data,box=$("h_chart"),now=Date.now()/1000,da
  $("h_when").textContent=hist.end?`${fdt(d.start,true)} – ${fdt(d.end,true)}`:(hist.hours===24?"posledních 24 h":hist.hours===168?"posledních 7 dní":"posledních 30 dní");
  const sel=outdoorSelected(),order=outdoorSources().map(x=>x.key),ser=d.series.filter(x=>sel.includes(x.key)).sort((a,b)=>(order.indexOf(a.key)+99*(order.indexOf(a.key)<0))-(order.indexOf(b.key)+99*(order.indexOf(b.key)<0)));
  ser.forEach((x,i)=>x.color=pal[i%pal.length]);
- const vals=ser.flatMap(x=>x.points.map(p=>p.temp)).filter(v=>v!=null);
+ const vals=ser.flatMap(x=>x.points.map(p=>p.temp)).filter(v=>v!=null).map(toU);
  if(!vals.length){box.innerHTML='<div class="hint" style="padding:40px 0;text-align:center">Vybrané zdroje venkovní teploty v tomto období nemají data.</div>';$("h_leg").innerHTML="";return}
  const W=Math.max(300,box.clientWidth||600),H=250,L=34,R=8,T=8,B=24,pw=W-L-R,ph=H-T-B;
  let lo=Math.floor(Math.min(...vals)-0.5),hi=Math.ceil(Math.max(...vals)+0.5);if(hi-lo<4){const c=(hi+lo)/2;lo=Math.floor(c-2);hi=lo+4}
- const step=hi-lo>24?8:hi-lo>12?4:hi-lo>6?2:1,x=t=>L+(t-d.start)/(d.end-d.start)*pw,y=v=>T+(hi-v)/(hi-lo)*ph;
- let g="";for(let v=Math.ceil(lo/step)*step;v<=hi;v+=step)g+=`<line class="grid" x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}"/><text class="ax" x="${L-6}" y="${y(v)+4}" text-anchor="end">${v}°</text>`;
+ const step=hi-lo>24?8:hi-lo>12?4:hi-lo>6?2:1,x=t=>L+(t-d.start)/(d.end-d.start)*pw,yu=u=>T+(hi-u)/(hi-lo)*ph,y=v=>yu(toU(v));
+ let g="";for(let v=Math.ceil(lo/step)*step;v<=hi;v+=step)g+=`<line class="grid" x1="${L}" x2="${W-R}" y1="${yu(v)}" y2="${yu(v)}"/><text class="ax" x="${L-6}" y="${yu(v)+4}" text-anchor="end">${v}°</text>`;
  const span=d.end-d.start,tick=span<=86400?3*3600:span<=8*86400?86400:5*86400,tz=new Date().getTimezoneOffset()*60;
  for(let t=Math.ceil((d.start-tz)/tick)*tick+tz;t<=d.end;t+=tick){const dt=new Date(t*1000),lab=tick<86400?fdt(t):`${dt.getDate()}. ${dt.getMonth()+1}.`;
   g+=`<line class="grid" x1="${x(t)}" x2="${x(t)}" y1="${T}" y2="${T+ph}" stroke-dasharray="2 3"/><text class="ax" x="${x(t)}" y="${H-6}" text-anchor="middle">${lab}</text>`}
@@ -438,8 +447,8 @@ function renderCtl(){const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r){$("ctl").cl
  $("c_pw").classList.toggle("on",!!st.power);
  $("c_modes").innerHTML=Object.keys(MODES).map(m=>`<button class="m-${m} ${st.power&&st.mode===m?"sel":""}" data-mode="${m}" title="${MODES[m]}" aria-label="${MODES[m]}">${MICON[m]}</button>`).join("");
  if(!fanSliding){const fi=Math.max(0,FANK.indexOf(st.fan));$("c_fan").value=fi;$("c_fanl").textContent=FANS[FANK[fi]]}
- const away=r.control&&r.control.effective_target!=null?` · nikdo doma, sníženo na ${fmtT(r.control.effective_target)}`:"";
- $("c_info").textContent=st.power&&typeof st.target==="number"?`Klimatizace nastavena na ${fmtT(st.target)}${away}`:(away?away.slice(3):"");return}
+ const away=r.control&&r.control.effective_target!=null?` · nikdo doma, sníženo na ${fmtT(r.control.effective_target,1)}`:"";
+ $("c_info").textContent=st.power&&typeof st.target==="number"?`Klimatizace nastavena na ${fmtT(st.target,1)}${away}`:(away?away.slice(3):"");return}
 async function send(cmd){const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r)return;
  const acCmd={...cmd};delete acCmd.target;delete acCmd.heater;
  if(r.ac&&Object.keys(acCmd).length)local[r.ac]={cmd:{...(local[r.ac]&&local[r.ac].until>Date.now()?local[r.ac].cmd:{}),...acCmd},until:Date.now()+5000};
@@ -457,16 +466,19 @@ const FANK=Object.keys(FANS);let fanSliding=false;
 $("c_fan").addEventListener("input",e=>{fanSliding=true;$("c_fanl").textContent=FANS[FANK[+e.target.value]]});
 $("c_fan").addEventListener("change",e=>{fanSliding=false;send({fan:FANK[+e.target.value]})});
 // požadovaná teplota: svislý posuvník (16–30 °C po 0,5)
-const VMIN=16,VMAX=30;let vsVal=22;
-function setVS(v,unknown){vsVal=Math.max(VMIN,Math.min(VMAX,Math.round(v*2)/2));const p=(vsVal-VMIN)/(VMAX-VMIN)*100;
- $("c_vf").style.height=p+"%";$("c_vk").style.bottom=`calc(${p}% - 3px)`;$("c_vk").style.transform="none";$("c_tval").textContent=unknown?"–":fmtT(vsVal);$("c_vs").setAttribute("aria-valuenow",vsVal)}
-function vsFrom(e){const rc=$("c_vs").getBoundingClientRect();return VMIN+(1-(e.clientY-rc.top)/rc.height)*(VMAX-VMIN)}
-function vsCommit(){clearTimeout(tTimer);tTimer=setTimeout(()=>{sliding=false},1500);send({target:vsVal})}
-$("c_vs").addEventListener("pointerdown",e=>{sliding=true;$("c_vs").setPointerCapture(e.pointerId);setVS(vsFrom(e))});
-$("c_vs").addEventListener("pointermove",e=>{if(e.buttons||e.pointerType==="touch"){if($("c_vs").hasPointerCapture(e.pointerId))setVS(vsFrom(e))}});
+// vsVal je v zobrazovaných jednotkách (°C po 0,5 / °F po 1), odesílá se vždy ve °C
+const VR=()=>isF()?{min:61,max:86,step:1}:{min:16,max:30,step:.5};let vsVal=22;
+function vsSet(u,unknown){const r=VR();vsVal=Math.max(r.min,Math.min(r.max,Math.round(u/r.step)*r.step));const p=(vsVal-r.min)/(r.max-r.min)*100;
+ $("c_vf").style.height=p+"%";$("c_vk").style.bottom=`calc(${p}% - 3px)`;$("c_vk").style.transform="none";
+ $("c_tval").textContent=unknown?"–":(isF()?String(vsVal):vsVal.toFixed(1)).replace(".",",")+" "+UNIT();$("c_vs").setAttribute("aria-valuenow",vsVal)}
+function setVS(c,unknown){vsSet(toU(c),unknown)}
+function vsFrom(e){const rc=$("c_vs").getBoundingClientRect(),r=VR();return r.min+(1-(e.clientY-rc.top)/rc.height)*(r.max-r.min)}
+function vsCommit(){clearTimeout(tTimer);tTimer=setTimeout(()=>{sliding=false},1500);send({target:fromU(vsVal)})}
+$("c_vs").addEventListener("pointerdown",e=>{sliding=true;$("c_vs").setPointerCapture(e.pointerId);vsSet(vsFrom(e))});
+$("c_vs").addEventListener("pointermove",e=>{if(e.buttons||e.pointerType==="touch"){if($("c_vs").hasPointerCapture(e.pointerId))vsSet(vsFrom(e))}});
 $("c_vs").addEventListener("pointerup",e=>{if($("c_vs").hasPointerCapture(e.pointerId)){$("c_vs").releasePointerCapture(e.pointerId);vsCommit()}});
 $("c_vs").addEventListener("pointercancel",()=>{sliding=false});
-$("c_vs").addEventListener("keydown",e=>{const d={ArrowUp:.5,ArrowRight:.5,ArrowDown:-.5,ArrowLeft:-.5}[e.key];if(!d)return;e.preventDefault();sliding=true;setVS(vsVal+d);clearTimeout(vsKeyT);vsKeyT=setTimeout(vsCommit,700)});
+$("c_vs").addEventListener("keydown",e=>{const d={ArrowUp:.5,ArrowRight:.5,ArrowDown:-.5,ArrowLeft:-.5}[e.key];if(!d)return;e.preventDefault();sliding=true;vsSet(vsVal+d*(VR().step/.5));clearTimeout(vsKeyT);vsKeyT=setTimeout(vsCommit,700)});
 let vsKeyT=null;
 // ---------- nastavení: místnosti ----------
 function opts(list,cur,empty){return `<option value="">${empty}</option>`+list.map(x=>`<option value="${esc(x.v)}" ${x.v===cur?"selected":""}>${esc(x.t)}</option>`).join("")}
@@ -636,13 +648,13 @@ function planRow(e){const a=e.action||{};
  <td><div class="days">${DAYS.map((d,i)=>`<button type="button" class="b ${(e.days||[]).includes(i)?"sel":""}" data-day="${i}">${d}</button>`).join("")}</div></td>
  <td><select class="p_power"><option value="">–</option><option value="1" ${a.power===true?"selected":""}>zapnout</option><option value="0" ${a.power===false?"selected":""}>vypnout</option></select></td>
  <td><select class="p_mode"><option value="">–</option>${Object.keys(MODES).map(m=>`<option value="${m}" ${a.mode===m?"selected":""}>${MODES[m]}</option>`).join("")}</select></td>
- <td><input type="number" class="p_target" min="16" max="30" step="0.5" value="${a.target??""}" placeholder="–"></td>
+ <td><input type="number" class="p_target" min="${isF()?61:16}" max="${isF()?86:30}" step="${isF()?1:.5}" value="${a.target!=null?(isF()?Math.round(toU(a.target)):a.target):""}" placeholder="–"></td>
  <td><select class="p_fan"><option value="">–</option>${Object.keys(FANS).map(f=>`<option value="${f}" ${a.fan===f?"selected":""}>${FANS[f]}</option>`).join("")}</select></td>
  <td><button type="button" class="b sm d p_del">✕</button></td></tr>`}
 function renderPlans(){const el=$("planList");if(el.contains(document.activeElement)||plansDirty.size)return;
  const rooms=ov.rooms.filter(r=>r.ac||r.heater);if(!rooms.length){el.innerHTML='<div class="card">Plány se nastavují pro místnosti s klimatizací nebo topením.</div>';return}
  el.innerHTML=rooms.map(r=>`<div class="card" data-plan="${r.id}"><div class="row"><h2 class="sp">${esc(r.name)}</h2><button class="b sm" data-add>+ Položka</button><button class="b sm p" data-save>Uložit plán</button></div>
-  <div class="wide"><table class="sched"><thead><tr><th>Zap.</th><th>Čas</th><th>Dny</th><th>Napájení</th><th>Režim</th><th>Teplota</th><th>Ventilátor</th><th></th></tr></thead><tbody>${(r.schedule||[]).map(planRow).join("")}</tbody></table></div>
+  <div class="wide"><table class="sched"><thead><tr><th>Zap.</th><th>Čas</th><th>Dny</th><th>Napájení</th><th>Režim</th><th>Teplota (${UNIT()})</th><th>Ventilátor</th><th></th></tr></thead><tbody>${(r.schedule||[]).map(planRow).join("")}</tbody></table></div>
   ${(r.schedule||[]).length?"":'<div class="hint">Zatím prázdné.</div>'}</div>`).join("")+
   (ov.schedule_log&&ov.schedule_log.length?`<div class="card"><div class="lbl">Poslední spuštění</div>${ov.schedule_log.slice(0,8).map(l=>`<div class="hint">${esc(l.time)} · ${esc(l.room)} · ${esc(JSON.stringify(l.action))} · ${esc(l.result)}</div>`).join("")}</div>`:"")}
 $("planList").addEventListener("click",async e=>{const b=e.target.closest("button");if(!b)return;const card=b.closest("[data-plan]");if(!card)return;const id=card.dataset.plan;
@@ -650,7 +662,7 @@ $("planList").addEventListener("click",async e=>{const b=e.target.closest("butto
  if(b.classList.contains("p_del")){b.closest("tr").remove();plansDirty.add(id);return}
  if(b.dataset.add!==undefined){card.querySelector("tbody").insertAdjacentHTML("beforeend",planRow({days:[0,1,2,3,4],time:"07:00",action:{}}));plansDirty.add(id);return}
  if(b.dataset.save!==undefined){const rows=[...card.querySelectorAll("tbody tr")].map(tr=>{const v=c=>tr.querySelector(c).value,a={};
-   if(v(".p_power")!=="")a.power=v(".p_power")==="1";if(v(".p_mode"))a.mode=v(".p_mode");if(v(".p_target")!=="")a.target=+v(".p_target");if(v(".p_fan"))a.fan=v(".p_fan");
+   if(v(".p_power")!=="")a.power=v(".p_power")==="1";if(v(".p_mode"))a.mode=v(".p_mode");if(v(".p_target")!=="")a.target=fromU(+v(".p_target"));if(v(".p_fan"))a.fan=v(".p_fan");
    return {id:tr.dataset.id||undefined,enabled:tr.querySelector(".p_en").checked,time:v(".p_time"),days:[...tr.querySelectorAll(".days .sel")].map(x=>+x.dataset.day),action:a}});
   try{await api(`/api/rooms/${id}/schedule`,"PUT",rows);plansDirty.delete(id);msg("Plán uložen");await load();renderPlans()}catch(err){msg("Chyba: "+err.message,6000)}}});
 $("planList").addEventListener("change",e=>{const c=e.target.closest("[data-plan]");if(c)plansDirty.add(c.dataset.plan)});
@@ -667,7 +679,7 @@ $("tp_save").onclick=async()=>{const b={username:$("tp_user").value};if($("tp_pa
 let pres=null;
 async function loadPres(){try{pres=await api("/api/presence");renderPres()}catch(e){}}
 function renderPres(){if(!pres)return;const act=document.activeElement&&document.activeElement.id;
- $("pr_on").checked=pres.enabled;if(act!=="pr_radius")$("pr_radius").value=pres.radius;if(act!=="pr_temp")$("pr_temp").value=pres.away_temp;
+ $("pr_on").checked=pres.enabled;if(act!=="pr_radius")$("pr_radius").value=pres.radius;if(act!=="pr_temp"){$("pr_temp").step=isF()?1:.5;$("pr_temp").min=isF()?41:5;$("pr_temp").max=isF()?86:30;$("pr_temp").value=isF()?Math.round(toU(pres.away_temp)):pres.away_temp}
  $("pr_state").textContent=!pres.location?"Nejdřív nastav polohu domu.":!pres.devices.length?"Zatím žádný telefon.":pres.away?"Teď: nikdo není doma":"Teď: někdo je doma";
  $("pr_devs").innerHTML=pres.devices.length?'<tr><th>Telefon</th><th>Stav</th><th></th></tr>'+pres.devices.map(d=>`<tr><td>${esc(d.name)}</td><td>${d.home==null?'<span class="hint">zatím nehlásil</span>':d.home?'<span class="ok">doma</span>':"pryč"}${d.age!=null?` <span class="hint">· před ${ago(d.age)}</span>`:""}</td><td style="text-align:right"><button class="b sm d" data-prdel="${esc(d.id)}">Odebrat</button></td></tr>`).join(""):"";
  const A=window.HCApp;if(!A||!A.presenceStatus){$("pr_phone").style.display="none";return}
@@ -675,7 +687,7 @@ function renderPres(){if(!pres)return;const act=document.activeElement&&document
  const mine=st.deviceId&&pres.devices.find(d=>d.id===st.deviceId);$("pr_phone").style.display="";
  $("pr_phoneOn").style.display=mine?"none":"";$("pr_phoneOff").style.display=mine?"":"none";
  $("pr_phoneInfo").textContent=mine?`Tento telefon: ${mine.name}${st.permission!=="background"?" – chybí povolení polohy „Povolit vždy“":""}`:"Tento telefon zatím polohu nehlásí."}
-$("pr_save").onclick=async()=>{try{pres={...pres,...await api("/api/presence","PUT",{enabled:$("pr_on").checked,radius:+$("pr_radius").value,away_temp:+String($("pr_temp").value).replace(",",".")})};renderPres();msg("Uloženo");load()}catch(e){msg("Chyba: "+e.message,6000)}};
+$("pr_save").onclick=async()=>{try{pres={...pres,...await api("/api/presence","PUT",{enabled:$("pr_on").checked,radius:+$("pr_radius").value,away_temp:fromU(+String($("pr_temp").value).replace(",","."))})};renderPres();msg("Uloženo");load()}catch(e){msg("Chyba: "+e.message,6000)}};
 $("pr_devs").addEventListener("click",async e=>{const b=e.target.closest("button[data-prdel]");if(!b||!confirm("Odebrat telefon? Přestane se počítat do přítomnosti."))return;
  try{pres=await api(`/api/presence/devices/${encodeURIComponent(b.dataset.prdel)}`,"DELETE");try{const st=JSON.parse(window.HCApp.presenceStatus());if(st.deviceId===b.dataset.prdel)window.HCApp.presenceDisable()}catch(_){}renderPres()}catch(err){msg("Chyba: "+err.message,6000)}});
 $("pr_phoneOn").onclick=async()=>{const n=prompt("Jméno telefonu (např. kdo ho používá):","");if(n===null)return;

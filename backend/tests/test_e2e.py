@@ -329,7 +329,10 @@ def test_module_firmware_update_unknown_ip(env):
 def test_ui_settings(env):
     base = env["base"]
     ov = httpx.get(base + "/api/overview").json()
-    assert ov["ui"] == {"tile_order": [], "outdoor_sources": None}
+    assert ov["ui"] == {"tile_order": [], "outdoor_sources": None, "temp_unit": "C"}
+    assert httpx.put(base + "/api/ui", json={"temp_unit": "K"}).status_code == 400
+    assert httpx.put(base + "/api/ui", json={"temp_unit": "F"}).json()["temp_unit"] == "F"
+    httpx.put(base + "/api/ui", json={"temp_unit": "C"})
     room = ov["rooms"][0]["id"]
     r = httpx.put(base + "/api/ui", json={"tile_order": ["outdoor", f"room:{room}", "settings", "plans", "outdoor"],
                                           "outdoor_sources": ["ac:klima-obyvak", "sensor:obyvak/teplota"]})
