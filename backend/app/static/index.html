@@ -1084,7 +1084,7 @@ async function initMap(){if(lmap){setTimeout(()=>lmap.invalidateSize(),50);retur
  if(locPos){setPos(locPos.lat,locPos.lon);fitCircle()}setTimeout(()=>{lmap.invalidateSize();if(locPos)fitCircle()},100)}
 async function loadLoc(){locAdminUI();try{const l=await api("/api/location");
  if(l.location&&!locPos){locPos={lat:l.location.lat,lon:l.location.lon};$("loc_lat").value=locPos.lat;$("loc_lon").value=locPos.lon}
- $("loc_info").textContent=l.weather?`Teď venku ${fmtT(l.weather.temp)}`:l.error&&l.location?"Počasí se nepodařilo načíst":"";
+ $("loc_info").textContent=!l.weather&&l.error&&l.location?"Počasí se nepodařilo načíst":"";
  try{const p=await api("/api/presence");if(!locR.dirty)setRadiusUI(p.my_radius??p.radius??300)}catch(e){}
  const first=lmap&&!lmark;await initMap();if(locPos){setPos(locPos.lat,locPos.lon);if(first||(lmap&&lmap.getZoom()<10))fitCircle()}drawFix(first)}catch(e){}}
 $("loc_r").addEventListener("change",e=>{locR.dirty=true;setRadiusUI(+e.target.value)});
