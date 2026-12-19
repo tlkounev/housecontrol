@@ -10,7 +10,8 @@
 @media(prefers-color-scheme:dark){:root{--bg:#111418;--card:#1b2027;--fg:#e8eaed;--mut:#9aa3ae;--line:#2c333d;--acc:#5b8def;--on:#22c55e;--warn:#f59e0b;--err:#ef4444;--off:#4b5563}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 main{max-width:960px;margin:auto;padding:16px 16px 40px}
-.top{display:flex;align-items:center;gap:10px;margin-bottom:14px}.top h2{font-size:20px}
+.top{display:flex;align-items:center;gap:10px;margin:-16px -16px 14px;padding:12px 16px;position:sticky;top:0;z-index:30;background:color-mix(in srgb,var(--bg) 92%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}.top h2{font-size:20px;margin:0}
+#loc_map{isolation:isolate;z-index:0}
 #errBar{max-width:960px;margin:10px auto 0;padding:0 16px;display:none}#errBar div{background:color-mix(in srgb,var(--err) 15%,var(--card));color:var(--err);border-radius:10px;padding:9px 12px}
 .ticon{width:34px;height:34px;margin-top:8px;color:var(--acc)}.tsub{color:var(--mut);font-size:12px;margin-top:4px}
 .ord{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}.ord:last-child{border:0}
@@ -40,7 +41,7 @@ button.sm{padding:4px 9px;font-size:13px}button:disabled{opacity:.5;cursor:defau
 .pw::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:.2s}
 .pw.on{background:var(--mc,var(--on))}.pw.on::after{left:27px}
 label{display:block;margin:10px 0 4px;color:var(--mut);font-size:13px}
-input[type=text],input[type=password],input[type=number],input[type=time],select{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit}
+input[type=text],input[type=search],input[type=password],input[type=number],input[type=time],select{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit}
 .ck{display:flex;gap:8px;align-items:center;margin:10px 0}.ck input{width:18px;height:18px}
 .hint{color:var(--mut);font-size:12px}.warn{color:var(--warn)}.err{color:var(--err)}.ok{color:var(--on)}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--mut);margin-right:5px}.dot.ok{background:var(--on)}.dot.bad{background:var(--err)}
