@@ -574,12 +574,20 @@ static void mqttLoop() {
     return;
   }
   if (!mqtt.connected()) {
-    // Pokus o spojení blokuje smyčku (max. ~2 s), proto se interval při neúspěchu prodlužuje až na 2 min
+    // Pokus o spojení blokuje smyčku (DNS ≤ 1,5 s, TCP ≤ 1 s, odpověď brokeru ≤ 1 s), proto se interval
+    // při neúspěchu prodlužuje až na 2 min
     const uint32_t interval = min<uint32_t>(10000UL << min<uint8_t>(mqttFailures, 4), 120000UL);
     if (mqttLastTry != 0 && millis() - mqttLastTry < interval)
       return;
     mqttLastTry = millis();
-    mqtt.setServer(cfg.mqttHost.c_str(), cfg.mqttPort);
+    IPAddress brokerIp;
+    if (!brokerIp.fromString(cfg.mqttHost) && !WiFi.hostByName(cfg.mqttHost.c_str(), brokerIp, 1500)) {
+      if (mqttFailures < 255)
+        mqttFailures++;
+      LOGW(TAG, "MQTT: adresu %s nelze přeložit", cfg.mqttHost.c_str());
+      return;
+    }
+    mqtt.setServer(brokerIp, cfg.mqttPort);
     const String avail = topic("availability");
     bool ok;
     if (cfg.mqttUser.length())
@@ -1240,7 +1248,8 @@ void setup() {
 
   mqttNet.setTimeout(2000);
   mqtt.setBufferSize(1024);
-  mqtt.setSocketTimeout(3);
+  mqtt.setSocketTimeout(1);  // CONNACK v LAN přijde za pár ms; déle by blokovalo obsluhu klimatizace
+  mqttNet.setTimeout(1000);  // TCP spojení k nedostupnému brokeru (výchozí 5 s)
   mqtt.setKeepAlive(30);
   mqtt.setCallback(mqttCallback);
 
