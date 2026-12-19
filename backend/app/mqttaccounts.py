@@ -114,12 +114,14 @@ class ModuleAccounts:
                 return done("error", f"na adrese {ip} je jiný modul")
             if st.get("web_pass_set"):
                 return done("ok")
+            # saved before sending: if the answer gets lost after the module applied it, the password is still known
+            # (a module without a password ignores the credentials the backend sends)
             pw = secrets.token_urlsafe(12)
+            self.discovery.web_passwords[base] = pw
+            self.store.save()
             await self.discovery.module_request(ip, "POST", "/api/settings", timeout=8, json={"web_pass": pw})
         except Exception as e:
             return done("error", str(e) or type(e).__name__)
-        self.discovery.web_passwords[base] = pw
-        self.store.save()
         log.info("Modul %s (%s): nastaveno heslo webu", base, ip)
         return done("ok")
 
