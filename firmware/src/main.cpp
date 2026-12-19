@@ -1137,8 +1137,7 @@ static void handleNotFound() {
 }
 
 static void setupWeb() {
-  static const char *HEADERS[] = {"Origin"};
-  server.collectHeaders(HEADERS, 1);
+  server.collectHeaders("Origin");  // + Authorization (vždy)
   server.on("/", HTTP_GET, handleRoot);
   server.on("/api/hello", HTTP_GET, handleHello);
   server.on("/api/status", HTTP_GET, handleStatus);
