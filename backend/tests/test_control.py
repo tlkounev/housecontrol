@@ -132,6 +132,7 @@ def test_away_lowers_heated_rooms(tmp_path):
     from app.presence import Presence
     reg, store, mqtt, plugs = Registry(), Store(tmp_path / "c.json"), FakeMqtt(), FakePlugs()
     pres = Presence(store)
+    pres.away_delay = 0
     pres.update_settings({"enabled": True, "away_temp": 17})
     a, _ = pres.register("Ondra")
     b, _ = pres.register("Jana")
@@ -159,6 +160,7 @@ def test_away_switches_ac_regulated_room(tmp_path):
     from app.presence import Presence
     reg, store, mqtt = Registry(), Store(tmp_path / "c.json"), FakeMqtt()
     pres = Presence(store)
+    pres.away_delay = 0
     pres.update_settings({"enabled": True, "away_temp": 17})
     a, _ = pres.register("Ondra")
     room = store.upsert_room({"name": "Ložnice", "ac": "klima", "sensor": "t", "regulation": "ac", "target": 22.5})
@@ -204,3 +206,23 @@ def test_scheduler_applies_missed_segment(tmp_path):
     room["plan_applied"] = ""
     asyncio.run(sch.tick(noon))
     assert len(applied) == 1  # held: skipped
+
+
+def test_presence_stale_and_delay(tmp_path):
+    import time
+    from app.presence import STALE, Presence
+    store = Store(tmp_path / "c.json")
+    pres = Presence(store)
+    pres.away_delay = 600
+    pres.update_settings({"enabled": True})
+    a, _ = pres.register("Ondra")
+    b, _ = pres.register("Jana")
+    pres.report(a, False)
+    pres.report(b, True)
+    assert not pres.away
+    store.data["presence"]["devices"][b]["ts"] = time.time() - STALE - 1   # Jana's phone went silent
+    assert not pres.away and pres.all_away_since                           # nobody home, waiting for the delay
+    pres.all_away_since -= 601
+    assert pres.away
+    pres.report(b, True)                                                    # back home: at once
+    assert not pres.away and pres.all_away_since is None

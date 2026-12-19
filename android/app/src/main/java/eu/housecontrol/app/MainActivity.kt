@@ -50,6 +50,7 @@ class MainActivity : Activity() {
     private var active = ""       // address loaded now (home network or public)
     private var lastPick = 0L
     private var netCallback: ConnectivityManager.NetworkCallback? = null
+    @Volatile private var pageTrusted = false  // the main frame shows the backend (not e.g. the Cloudflare Access login)
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -92,7 +93,16 @@ class MainActivity : Activity() {
                 }
             }
 
+            override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                pageTrusted = ownOrigin(url)
+            }
+
+            override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                pageTrusted = ownOrigin(url)
+            }
+
             override fun onPageFinished(view: WebView, url: String?) {
+                pageTrusted = ownOrigin(url)
                 CookieManager.getInstance().flush()
             }
         }
@@ -187,6 +197,8 @@ class MainActivity : Activity() {
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 runOnUiThread { if (System.currentTimeMillis() - lastPick > 5000) pickAndLoad(force = false) }
+                // new network (e.g. home Wi-Fi): report at once, the home address tells the backend we are home
+                thread { try { Presence.beat(applicationContext) } catch (_: Exception) {} }
             }
         }
         try {
@@ -199,6 +211,17 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         netCallback?.let { cb -> try { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } catch (_: Exception) {} }
         super.onDestroy()
+    }
+
+    /** Same scheme, host and port as the configured home or public address of the backend. */
+    private fun ownOrigin(url: String?): Boolean {
+        if (url.isNullOrEmpty()) return false
+        fun origin(u: Uri): String {
+            val port = if (u.port != -1) u.port else if (u.scheme == "https") 443 else 80
+            return "${u.scheme}://${u.host?.lowercase()}:$port"
+        }
+        val o = origin(Uri.parse(url))
+        return listOf(localUrl(), publicUrl()).filter { it.isNotEmpty() }.any { origin(Uri.parse(it)) == o }
     }
 
     private fun allowed(url: Uri): Boolean {
@@ -372,39 +395,52 @@ class MainActivity : Activity() {
 
     fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
-    /** Exposed to the web UI as window.HCApp (Settings → Aplikace pro Android). */
+    /** Exposed to the web UI as window.HCApp (Settings → Aplikace pro Android) – only while the page is the backend's. */
     inner class Bridge {
-        @JavascriptInterface
-        fun version(): String = updater.currentVersion()
+        private fun ok(): Boolean = pageTrusted
 
         @JavascriptInterface
-        fun server(): String = this@MainActivity.server()
+        fun version(): String = if (ok()) updater.currentVersion() else ""
 
         @JavascriptInterface
-        fun checkUpdate() = runOnUiThread { updater.checkIfDue(manual = true) }
+        fun server(): String = if (ok()) this@MainActivity.server() else ""
 
         @JavascriptInterface
-        fun serverSettings() = runOnUiThread { askServer(first = false) }
-
-        @JavascriptInterface
-        fun deviceName(): String = listOf(Build.MANUFACTURER, Build.MODEL).filterNotNull().joinToString(" ")
-            .split(" ").distinct().joinToString(" ").replaceFirstChar { it.uppercase() }
-
-        @JavascriptInterface
-        fun presenceStatus(): String = Presence.status(this@MainActivity)
-
-        @JavascriptInterface
-        fun presenceSetup(json: String) = runOnUiThread {
-            Presence.setup(this@MainActivity, json)
-            askLocation()
+        fun checkUpdate() {
+            if (ok()) runOnUiThread { updater.checkIfDue(manual = true) }
         }
 
         @JavascriptInterface
-        fun presenceDisable() = runOnUiThread { Presence.disable(this@MainActivity) }
+        fun serverSettings() {
+            if (ok()) runOnUiThread { askServer(first = false) }
+        }
+
+        @JavascriptInterface
+        fun deviceName(): String = if (!ok()) "" else listOf(Build.MANUFACTURER, Build.MODEL).filterNotNull().joinToString(" ")
+            .split(" ").distinct().joinToString(" ").replaceFirstChar { it.uppercase() }
+
+        @JavascriptInterface
+        fun presenceStatus(): String = if (ok()) Presence.status(this@MainActivity) else "{}"
+
+        @JavascriptInterface
+        fun presenceSetup(json: String) {
+            if (!ok()) return
+            runOnUiThread {
+                Presence.setup(this@MainActivity, json)
+                askLocation()
+            }
+        }
+
+        @JavascriptInterface
+        fun presenceDisable() {
+            if (ok()) runOnUiThread { Presence.disable(this@MainActivity) }
+        }
 
         /** Check this phone's position now (result appears in presenceStatus().fix after a few seconds). */
         @JavascriptInterface
-        fun presenceCheck() = runOnUiThread { Presence.checkNow(this@MainActivity) }
+        fun presenceCheck() {
+            if (ok()) runOnUiThread { Presence.checkNow(this@MainActivity) }
+        }
     }
 
     companion object {

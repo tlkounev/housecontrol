@@ -186,7 +186,7 @@ def env():
 
     envv = {**os.environ, "MODULE_HTTP_PORT": str(fake.server_address[1]), "MQTT_HOST": "127.0.0.1", "MQTT_PORT": str(mport), "DATA_DIR": str(tmp / "data"),
             "FOLLOWME_INTERVAL": "2", "TZ": "Europe/Prague", "AUTH": "off", "BACKEND_MANIFEST_URL": "http://127.0.0.1:1/none",
-            "DOCKER_SOCKET": str(tmp / "no-docker.sock")}
+            "DOCKER_SOCKET": str(tmp / "no-docker.sock"), "PRESENCE_AWAY_DELAY": "0"}
     proxy_ca = "/root/.ccr/ca-bundle.crt"  # only in the development sandbox (TLS-intercepting proxy)
     if "SSL_CERT_FILE" not in envv and os.access(proxy_ca, os.R_OK):
         envv["SSL_CERT_FILE"] = proxy_ca
@@ -424,13 +424,19 @@ def test_presence_api(env):
     d = httpx.post(base + "/api/presence/devices", json={"name": "Pixel"}).json()
     assert httpx.put(f"{base}/api/presence/devices/{d['id']}", json={"name": "Ondrův Pixel"}).json()["devices"][0]["name"] == "Ondrův Pixel"
     assert d["lat"] == 50.08 and d["radius"] == 400 and d["token"]
-    h = {"Authorization": f"Bearer {d['token']}"}
+    h = {"Authorization": f"Bearer {d['token']}", "CF-Ray": "test"}  # through the tunnel, not the home network
     assert httpx.get(base + "/api/presence/config").status_code == 401
     assert httpx.get(base + "/api/presence/config", headers=h).json()["enabled"] is True
     assert httpx.post(base + "/api/presence/report", headers=h, json={"home": False}).json()["away"] is True
     ov = httpx.get(base + "/api/overview").json()
     assert ov["presence"] == {"enabled": True, "away": True, "away_temp": 16.5}
     assert httpx.post(base + "/api/presence/report", headers=h, json={"home": True}).json()["away"] is False
+    # straight through the home network: home even when the position says otherwise; lan:false clears it
+    lan_h = {"Authorization": h["Authorization"]}
+    assert httpx.post(base + "/api/presence/report", headers=lan_h, json={"home": False}).json()["away"] is False
+    assert httpx.get(base + "/api/presence").json()["devices"][0]["why"] == "lan"
+    assert httpx.post(base + "/api/presence/report", headers=h, json={"home": False}).json()["away"] is False  # LAN still fresh
+    assert httpx.post(base + "/api/presence/report", headers=h, json={"home": False, "lan": False}).json()["away"] is True
     assert httpx.delete(f"{base}/api/presence/devices/{d['id']}").status_code == 200
     assert httpx.post(base + "/api/presence/report", headers=h, json={"home": False}).status_code == 401
     httpx.put(base + "/api/presence", json={"enabled": False})

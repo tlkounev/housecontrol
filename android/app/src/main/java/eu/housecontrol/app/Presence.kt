@@ -27,10 +27,15 @@ import kotlin.concurrent.thread
  * fires when the phone enters or leaves the radius; the result is sent to /api/presence/report with this
  * phone's own token. Sending runs as a JobScheduler job with a network constraint, so it is retried until it
  * gets through (e.g. right after leaving home Wi-Fi). The alert is re-registered after a reboot or an update.
+ *
+ * Heartbeat: every 15 minutes a periodic job sends the last state again, home address first. A report that
+ * reaches the backend through the home network counts as "home" there (phone on the home Wi-Fi); when only the
+ * public address works, the report says lan=false. A phone that stops reporting is left out after 12 h.
  */
 object Presence {
     private const val PREFS = "presence"
     private const val JOB_ID = 4711
+    private const val HEARTBEAT_ID = 4712
     const val ACTION_PROXIMITY = "eu.housecontrol.app.PROXIMITY"
 
     private fun prefs(ctx: Context): SharedPreferences = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -86,6 +91,9 @@ object Presence {
         if (o.optInt("radius", 0) > 0) e.putInt("radius", o.getInt("radius"))
     }
 
+    private fun localBase(ctx: Context): String =
+        ctx.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE).getString(MainActivity.KEY_LOCAL, "") ?: ""
+
     private fun bases(ctx: Context): List<String> {
         val app = ctx.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE)
         return listOfNotNull(
@@ -137,6 +145,10 @@ object Presence {
 
     fun disable(ctx: Context) {
         unregister(ctx)
+        try {
+            ctx.getSystemService(JobScheduler::class.java)?.cancel(HEARTBEAT_ID)
+        } catch (_: Exception) {
+        }
         prefs(ctx).edit().clear().apply()
     }
 
@@ -154,10 +166,37 @@ object Presence {
         }
     }
 
+    /** Periodic heartbeat (15 min, survives reboots); replaces an existing one with the same id. */
+    private fun scheduleHeartbeat(ctx: Context) {
+        try {
+            ctx.getSystemService(JobScheduler::class.java)?.schedule(
+                JobInfo.Builder(HEARTBEAT_ID, ComponentName(ctx, HeartbeatJob::class.java))
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .setPeriodic(15 * 60 * 1000L)
+                    .setPersisted(true)
+                    .build()
+            )
+        } catch (e: Exception) {
+            android.util.Log.w("Presence", "heartbeat not scheduled", e)
+        }
+    }
+
+    /** Heartbeat: the last known state once more (home address first). Runs off the main thread. */
+    fun beat(ctx: Context): Boolean {
+        if (!configured(ctx)) return true
+        val p = prefs(ctx)
+        if (!p.getBoolean("pending", false)) {
+            val home = p.getBoolean("geoHome", p.getBoolean("lastHome", true))
+            p.edit().putBoolean("pendingHome", home).putBoolean("pending", true).apply()
+        }
+        return send(ctx)
+    }
+
     /** Refresh the config, (re-)register the proximity alert and report the current position once. */
     fun register(ctx: Context) {
         if (!configured(ctx)) return
         val app = ctx.applicationContext
+        scheduleHeartbeat(app)
         thread {
             try {
                 refreshConfig(app)
@@ -242,7 +281,7 @@ object Presence {
     /** Remember the new state and let JobScheduler deliver it as soon as there is a network. */
     fun report(ctx: Context, home: Boolean) {
         if (!configured(ctx)) return
-        prefs(ctx).edit().putBoolean("pendingHome", home).putBoolean("pending", true).apply()
+        prefs(ctx).edit().putBoolean("geoHome", home).putBoolean("pendingHome", home).putBoolean("pending", true).apply()
         val js = ctx.getSystemService(JobScheduler::class.java) ?: return
         // never let presence take the app down (e.g. a refused job must not crash the start of the app)
         try {
@@ -263,13 +302,18 @@ object Presence {
         if (!p.getBoolean("pending", false)) return true
         val token = p.getString("token", null) ?: return true
         val home = p.getBoolean("pendingHome", true)
+        val local = localBase(ctx)
+        var localFailed = false
         for (base in bases(ctx)) {
             try {
+                // through the public address after the home one failed: tell the backend we are not on the home network
+                val lan = if (local.isNotEmpty() && base != local && localFailed) ",\"lan\":false" else ""
                 val c = open(base, "/api/presence/report", token)
+                c.connectTimeout = if (base == local) 2500 else 4000
                 c.requestMethod = "POST"
                 c.doOutput = true
                 c.setRequestProperty("Content-Type", "application/json")
-                c.outputStream.use { it.write("{\"home\":$home}".toByteArray()) }
+                c.outputStream.use { it.write("{\"home\":$home$lan}".toByteArray()) }
                 val code = c.responseCode
                 if (code == 200) {
                     val r = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
@@ -293,7 +337,9 @@ object Presence {
                     disable(ctx)
                     return true
                 }
+                if (base == local) localFailed = true
             } catch (_: Exception) {
+                if (base == local) localFailed = true
             }
         }
         return false
@@ -334,6 +380,21 @@ class BootReceiver : BroadcastReceiver() {
             Presence.register(ctx)
         }
     }
+}
+
+class HeartbeatJob : JobService() {
+    override fun onStartJob(params: JobParameters): Boolean {
+        thread {
+            try {
+                Presence.beat(applicationContext)
+            } catch (_: Exception) {
+            }
+            jobFinished(params, false)  // periodic: the next run comes anyway
+        }
+        return true
+    }
+
+    override fun onStopJob(params: JobParameters): Boolean = false
 }
 
 class ReportJob : JobService() {

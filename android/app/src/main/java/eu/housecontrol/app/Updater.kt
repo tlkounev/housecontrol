@@ -27,6 +27,10 @@ class Updater(private val act: MainActivity) {
     private var waitingForPermission: JSONObject? = null
     private var progress: AlertDialog? = null
 
+    init {
+        current = this  // the latest activity's updater receives the install result
+    }
+
     @Suppress("DEPRECATION")
     private fun info() = act.packageManager.getPackageInfo(act.packageName, 0)
 
@@ -152,17 +156,18 @@ class Updater(private val act: MainActivity) {
                 file.inputStream().use { it.copyTo(out) }
                 session.fsync(out)
             }
-            val intent = Intent(act, MainActivity::class.java).setAction(ACTION_INSTALL_STATUS)
+            // explicit, non-exported receiver: no other app can fake an install result (and an intent to start)
+            val intent = Intent(act, InstallReceiver::class.java).setAction(ACTION_INSTALL_STATUS).setPackage(act.packageName)
             var flags = PendingIntent.FLAG_UPDATE_CURRENT
-            if (Build.VERSION.SDK_INT >= 31) flags = flags or PendingIntent.FLAG_MUTABLE
-            val pending = PendingIntent.getActivity(act, id, intent, flags)
+            if (Build.VERSION.SDK_INT >= 31) flags = flags or PendingIntent.FLAG_MUTABLE  // the installer adds its extras
+            val pending = PendingIntent.getBroadcast(act, id, intent, flags)
             session.commit(pending.intentSender)
         }
     }
 
-    /** Result of the PackageInstaller session, delivered to MainActivity.onNewIntent. */
+    /** Result of the PackageInstaller session, delivered by [InstallReceiver] (in-app only). */
     fun handleIntent(intent: Intent?) {
-        if (intent?.action != ACTION_INSTALL_STATUS) return
+        if (intent?.action != ACTION_INSTALL_STATUS || intent.component?.className != InstallReceiver::class.java.name) return
         when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 val confirm: Intent? = if (Build.VERSION.SDK_INT >= 33) {
@@ -171,6 +176,7 @@ class Updater(private val act: MainActivity) {
                     @Suppress("DEPRECATION")
                     intent.getParcelableExtra(Intent.EXTRA_INTENT)
                 }
+                // the intent comes from the system installer (InstallReceiver is not exported)
                 if (confirm != null) act.startActivity(confirm)
             }
             PackageInstaller.STATUS_SUCCESS -> {
@@ -202,11 +208,25 @@ class Updater(private val act: MainActivity) {
     }
 
     companion object {
+        @Volatile var current: Updater? = null
         const val MANIFEST_URL = "https://raw.githubusercontent.com/tlkounev/housecontrol/main/android/manifest.json"
         const val API_MANIFEST_URL = "https://api.github.com/repos/tlkounev/housecontrol/contents/android/manifest.json?ref=main"
         const val ACTION_INSTALL_STATUS = "eu.housecontrol.app.INSTALL_STATUS"
         private const val KEY_LAST_CHECK = "lastUpdateCheck"
         // checked every time the app is opened or comes back to the foreground (at most once a minute)
         private const val CHECK_INTERVAL = 60 * 1000L
+    }
+}
+
+/** Receives the PackageInstaller result; not exported, so only the system installer (via our PendingIntent) reaches it. */
+class InstallReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(ctx: android.content.Context, intent: Intent) {
+        val u = Updater.current
+        if (u != null) {
+            u.handleIntent(intent)
+        } else if (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE) == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            // app was closed meanwhile: open it, the update check runs again on start
+            ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
     }
 }
