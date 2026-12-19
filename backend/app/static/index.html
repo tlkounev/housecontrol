@@ -161,7 +161,7 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
  <div class="card" id="presCard"><div class="lbl">Nepřítomnost (poloha telefonů)</div>
   <div class="hint" style="margin:6px 0">Svůj okruh nastavíš na mapě v Poloze domu. Když jsou všechny telefony mimo svůj okruh kolem domu, místnosti, které topí (klimatizací nebo zásuvkou), se sníží na nastavenou teplotu. Jakmile se někdo vrátí, vrátí se jejich vlastní teploty. Chlazení se nemění.</div>
   <div class="ck"><input type="checkbox" id="pr_on"><span>Snižovat teplotu, když nikdo není doma</span></div>
-  <div class="row" style="align-items:flex-end"><div style="flex:1;min-width:120px"><label>Teplota při nepřítomnosti (<span class="unitl">°C</span>)</label><input type="number" id="pr_temp" min="5" max="30" step="0.5"></div></div>
+  <div class="row" style="align-items:flex-end"><div style="flex:1;min-width:120px"><label>Teplota při nepřítomnosti</label><input type="number" id="pr_temp" min="5" max="30" step="0.5"></div></div>
   <div class="row" style="margin-top:10px"><button class="b sm p" id="pr_save">Uložit</button><span class="hint" id="pr_state"></span></div>
   <div id="pr_phone" style="display:none;margin-top:10px" class="row"><span class="sp" id="pr_phoneInfo"></span><button class="b sm" id="pr_phoneOn">Zapojit tento telefon</button></div>
   <div class="wide" style="margin-top:10px"><table id="pr_devs"></table></div></div>
@@ -222,7 +222,7 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
   <option value="ac">vlastního čidla klimatizace</option></select>
   <div class="hint" id="r_regHint"></div></div>
  <label>Topení přes zásuvku Tapo (IP adresa)</label><div class="row" style="flex-wrap:nowrap"><input type="text" id="r_heater" placeholder="např. 10.0.0.50 – prázdné = bez topení" autocomplete="off"><button class="b sm" type="button" id="r_heaterTest">Test</button></div>
- <div class="hint">Zásuvka se zapíná a vypíná podle čidla v místnosti (±0,2 °C kolem požadované teploty). Bez aktuální teploty z čidla zůstane vypnutá.</div>
+ <div class="hint">Zásuvka se zapíná a vypíná podle čidla v místnosti (±0,2° kolem požadované teploty). Bez aktuální teploty z čidla zůstane vypnutá.</div>
  <div class="row" style="margin-top:16px"><button class="b p" value="save" id="r_save">Uložit</button><button class="b" value="cancel" formnovalidate>Zrušit</button><span class="sp"></span><button class="b" type="button" id="r_hist">Graf</button><button class="b d" type="button" id="r_delete">Smazat</button></div>
 </form></dialog>
 <dialog id="histDlg">
@@ -354,9 +354,9 @@ function msg(t,ms){const m=$("msg");m.textContent=t;m.style.display="block";clea
 const isF=()=>!!(ov&&ov.ui&&ov.ui.temp_unit==="F");
 const toU=v=>isF()?v*9/5+32:v;
 const fromU=u=>isF()?Math.round((u-32)*5/9*2)/2:Math.round(u*2)/2;
-const UNIT=()=>isF()?"°F":"°C";
+const UNIT=()=>"°";  // zobrazují se jen stupně; °C/°F se volí v Nastavení → Jednotky teploty
 function fmtNum(v,target){const u=toU(+v);return (isF()&&target?Math.round(u).toString():u.toFixed(1)).replace(".",",")}
-function fmtT(v,target){return v==null||v===""?"–":fmtNum(v,target)+" "+UNIT()}
+function fmtT(v,target){return v==null||v===""?"–":fmtNum(v,target)+UNIT()}
 function ago(s){return s==null?"":s<60?s+" s":s<3600?Math.round(s/60)+" min":Math.round(s/3600)+" h"}
 async function api(path,method,body){const o={method:method||"GET",headers:{}};if(body!==undefined){o.headers["Content-Type"]="application/json";o.body=JSON.stringify(body)}
  const r=await fetch(path,o);if(r.status===401&&!path.startsWith("/api/auth/")){showLogin();throw new Error("Nepřihlášeno")}
@@ -401,7 +401,7 @@ const DROP='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-wi
 // barva teploty podle požadované teploty místnosti: ±1 °C zelená, chladněji modrá, tepleji oranžová, o víc než 2 °C červená
 function tempClass(r,t){const d=r&&(r.control&&r.control.effective_target!=null?r.control.effective_target:r.target);if(t==null||d==null)return["",""];
  const x=t-d,c=x<-1?"tc-cold":x<=1?"tc-ok":x<=2?"tc-warm":"tc-hot";
- return [c,Math.abs(x)<0.05?"přesně podle požadavku":`o ${(Math.abs(x)*(isF()?9/5:1)).toFixed(1).replace(".",",")} ${UNIT()} ${x<0?"pod":"nad"} požadovanou ${fmtT(d,1)}`]}
+ return [c,Math.abs(x)<0.05?"přesně podle požadavku":`o ${(Math.abs(x)*(isF()?9/5:1)).toFixed(1).replace(".",",")}${UNIT()} ${x<0?"pod":"nad"} požadovanou ${fmtT(d,1)}`]}
 function tbot(h,chip){return `<div class="tbot"><span class="thum">${h!=null?DROP+Math.round(h)+" %":""}</span>${chip||""}</div>`}
 function renderTiles(){const g=$("tiles");if(sortActive)return;
  g.innerHTML=tileItems().map(k=>{
@@ -836,7 +836,7 @@ function planRow(e){const a=e.action||{};
 function renderPlans(){const el=$("planList");if(el.contains(document.activeElement)||plansDirty.size)return;
  const rooms=ov.rooms.filter(r=>r.ac||r.heater);if(!rooms.length){el.innerHTML='<div class="card">Plány se nastavují pro místnosti s klimatizací nebo topením.</div>';return}
  el.innerHTML=rooms.map(r=>`<div class="card" data-plan="${r.id}"><div class="row"><h2 class="sp">${esc(r.name)}</h2><button class="b sm" data-add>+ Položka</button><button class="b sm p" data-save>Uložit plán</button></div>
-  <div class="wide"><table class="sched"><thead><tr><th>Zap.</th><th>Čas</th><th>Dny</th><th>Napájení</th><th>Režim</th><th>Teplota (${UNIT()})</th><th>Ventilátor</th><th></th></tr></thead><tbody>${(r.schedule||[]).map(planRow).join("")}</tbody></table></div>
+  <div class="wide"><table class="sched"><thead><tr><th>Zap.</th><th>Čas</th><th>Dny</th><th>Napájení</th><th>Režim</th><th>Teplota</th><th>Ventilátor</th><th></th></tr></thead><tbody>${(r.schedule||[]).map(planRow).join("")}</tbody></table></div>
   ${(r.schedule||[]).length?"":'<div class="hint">Zatím prázdné.</div>'}</div>`).join("")+
   (ov.schedule_log&&ov.schedule_log.length?`<div class="card"><div class="lbl">Poslední spuštění</div>${ov.schedule_log.slice(0,8).map(l=>`<div class="hint">${esc(l.time)} · ${esc(l.room)} · ${esc(JSON.stringify(l.action))} · ${esc(l.result)}</div>`).join("")}</div>`:"")}
 $("planList").addEventListener("click",async e=>{const b=e.target.closest("button");if(!b)return;const card=b.closest("[data-plan]");if(!card)return;const id=card.dataset.plan;
