@@ -139,7 +139,7 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
 </section>
 </main>
 <dialog id="ctl">
- <div class="row"><h2 class="sp" id="c_name"></h2><button class="b sm" id="c_hist">Graf</button><button class="b sm" id="c_close" aria-label="Zavřít">✕</button></div>
+ <div class="row"><h2 class="sp" id="c_name"></h2><button class="b sm ico" id="c_hist" title="Graf" aria-label="Graf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M4 4v16h16"/><path d="M7 15l4-5 3 3 5-6"/></svg></button><button class="b sm" id="c_close" aria-label="Zavřít">✕</button></div>
  <div class="row" style="margin-top:10px"><div><div class="big" id="c_room">–</div><div class="hint" id="c_sub"></div></div><span class="sp"></span><button class="pw" id="c_pw" aria-label="Zapnout/vypnout klimatizaci"></button></div>
  <div id="c_tbox" class="ctlmid">
   <div class="vs" id="c_vs" tabindex="0" role="slider" aria-label="Požadovaná teplota" aria-valuemin="16" aria-valuemax="30"><div class="vf" id="c_vf"></div><div class="vk" id="c_vk"></div></div>
@@ -177,11 +177,13 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
  <details style="margin-top:8px" id="h_runsBox"><summary class="hint" style="cursor:pointer">Kdy klimatizace běžela</summary><div class="wide"><table id="h_runs"></table></div></details>
 </dialog>
 <dialog id="outDlg">
- <div class="row"><h2 class="sp">Venkovní teplota</h2><button class="b sm" onclick="$('outDlg').close()" aria-label="Zavřít">✕</button></div>
+ <div class="row"><h2 class="sp">Venkovní teplota</h2><button class="b sm ico" id="outHist" title="Graf" aria-label="Graf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M4 4v16h16"/><path d="M7 15l4-5 3 3 5-6"/></svg></button><button class="b sm" onclick="$('outDlg').close()" aria-label="Zavřít">✕</button></div>
  <div class="tbig" id="outVal" style="margin:10px 0 2px">–</div><div class="hint" id="outSub" style="text-align:center;margin-bottom:10px"></div>
- <div class="lbl">Zdroje</div><div class="hint" style="margin:4px 0 6px">Vyber jeden zdroj, nebo víc – pak se zobrazí jejich průměr.</div>
- <div id="outSrc"></div>
- <div class="row" style="margin-top:12px"><button class="b sm" id="outAll">Vybrat vše</button><button class="b sm" id="outHist">Graf</button><span class="sp"></span><button class="b p" id="outSave">Uložit</button></div>
+ <details id="outSrcBox"><summary class="hint" style="cursor:pointer">Zdroje teploty</summary>
+  <div class="hint" style="margin:6px 0">Vyber jeden zdroj, nebo víc – pak se zobrazí jejich průměr.</div>
+  <div id="outSrc"></div>
+  <div class="row" style="margin-top:12px"><button class="b sm" id="outAll">Vybrat vše</button><span class="sp"></span><button class="b p" id="outSave">Uložit</button></div>
+ </details>
 </dialog>
 <dialog id="sDlg">
  <div class="row"><h2 class="sp" id="s_title">Čidlo</h2><button class="b sm" onclick="$('sDlg').close()" aria-label="Zavřít">✕</button></div>
@@ -402,7 +404,7 @@ function drawOutdoor(){const d=hist.data,box=$("h_chart"),now=Date.now()/1000,da
  hit.addEventListener("pointerleave",()=>{tip.style.display="none";xl.style.display="none"})}
 // ---------- venkovní teplota ----------
 let outSel=[];
-function openOut(){outSel=[...outdoorSelected()];renderOut();$("outDlg").showModal()}
+function openOut(){outSel=[...outdoorSelected()];$("outSrcBox").open=false;renderOut();$("outDlg").showModal()}
 function renderOutVal(){const o=outdoorValue(outSel);$("outVal").textContent=fmtT(o.t);
  $("outSub").textContent=[o.h!=null?"vlhkost "+Math.round(o.h)+" %":"",outSel.length>1?`průměr (${o.have} z ${outSel.length})`:""].filter(Boolean).join(" · ")}
 function renderOut(){const list=outdoorSources();
