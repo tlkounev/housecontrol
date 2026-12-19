@@ -172,6 +172,7 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
   <div class="acwrap" style="margin-top:8px"><input type="search" id="loc_q" placeholder="Začni psát adresu…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="loc_res"><div id="loc_res" class="aclist" role="listbox"></div></div>
   <div id="loc_map" style="height:300px;border-radius:10px;margin-top:10px;background:var(--bg)"></div>
   <div class="hint" id="loc_hint" style="margin-top:6px"></div>
+  <div class="row" id="fixRow" style="display:none;margin-top:8px;flex-wrap:nowrap"><span class="sp" id="fixText" style="font-size:14px"></span><button class="b sm" id="fixGo">Zjistit moji polohu</button></div>
   <div class="fanrow"><span style="white-space:nowrap">Můj okruh</span><input type="range" class="thick" id="loc_r" min="50" max="20000" step="50"><span class="fanlbl" id="loc_rl"></span></div>
   <div class="row" style="margin-top:8px"><button class="b sm" id="loc_here">Moje poloha</button><button class="b sm p" id="loc_save">Uložit</button><span class="hint" id="loc_info"></span></div>
   <details style="margin-top:8px"><summary class="hint" style="cursor:pointer">Souřadnice</summary>
@@ -853,7 +854,19 @@ $("planList").addEventListener("click",async e=>{const b=e.target.closest("butto
 $("planList").addEventListener("change",e=>{const c=e.target.closest("[data-plan]");if(c)plansDirty.add(c.dataset.plan)});
 // ---------- poloha domu, zásuvky Tapo ----------
 // ---------- poloha domu na mapě (Leaflet + OpenStreetMap) ----------
-let lmap=null,lmark=null,lcirc=null,locPos=null,locR={v:300,dirty:false};
+let lmap=null,lmark=null,lcirc=null,locPos=null,locR={v:300,dirty:false},fixLayer=null;
+// poloha tohoto telefonu (jen z aplikace; zobrazí se jen tady, backend ji nedostává)
+function phoneFix(){try{const A=window.HCApp;if(!A||!A.presenceStatus)return null;return JSON.parse(A.presenceStatus()).fix||null}catch(e){return null}}
+function drawFix(fit){const A=window.HCApp,f=phoneFix();$("fixRow").style.display=A&&A.presenceCheck?"":"none";
+ if(!f){$("fixText").textContent=A&&A.presenceCheck?"Poloha tohoto telefonu zatím nebyla zjištěna.":"";if(fixLayer&&lmap){lmap.removeLayer(fixLayer);fixLayer=null}return}
+ const ago=Math.max(0,Math.round((Date.now()-f.ts)/1000));
+ $("fixText").innerHTML=`Tento telefon: <b>${Math.round(f.dist)} m</b> od domu, přesnost ±${Math.round(f.acc)} m, před ${ago<60?ago+" s":Math.round(ago/60)+" min"} → <b>${f.home?"doma":"pryč"}</b>`;
+ if(!lmap||!window.L)return;if(fixLayer)lmap.removeLayer(fixLayer);
+ fixLayer=L.layerGroup([L.circle([f.lat,f.lon],{radius:Math.max(f.acc,5),color:"#64748b",weight:1,fillOpacity:.12,dashArray:"4 4"}),
+  L.circleMarker([f.lat,f.lon],{radius:7,color:"#fff",weight:2,fillColor:f.home?"#16a34a":"#dc2626",fillOpacity:1})]).addTo(lmap);
+ if(fit&&lcirc)lmap.fitBounds(lcirc.getBounds().extend([f.lat,f.lon]).pad(.15))}
+$("fixGo").onclick=()=>{const A=window.HCApp;if(!A||!A.presenceCheck)return;const before=(phoneFix()||{}).ts||0;$("fixText").textContent="Zjišťuji polohu…";
+ try{A.presenceCheck()}catch(e){}let n=0;const t=setInterval(()=>{const f=phoneFix();if((f&&f.ts!==before)||++n>20){clearInterval(t);drawFix(true);if(!f||f.ts===before)$("fixText").textContent="Polohu se nepodařilo zjistit (je zapnutá poloha a povolená aplikaci?)";else setTimeout(loadPres,3000)}},1000)};
 function loadLeaflet(){return window.L?Promise.resolve():new Promise((ok,err)=>{const c=document.createElement("link");c.rel="stylesheet";c.href="vendor/leaflet/leaflet.css";document.head.append(c);
  const sc=document.createElement("script");sc.src="vendor/leaflet/leaflet.js";sc.onload=ok;sc.onerror=err;document.head.append(sc)})}
 function setRadiusUI(r){locR.v=r;$("loc_r").value=r;$("loc_rl").textContent=r>=1000?(r/1000).toFixed(r%1000?2:0).replace(".",",")+" km":r+" m";if(lcirc)lcirc.setRadius(r)}
@@ -875,7 +888,7 @@ async function loadLoc(){locAdminUI();try{const l=await api("/api/location");
  if(l.location&&!locPos){locPos={lat:l.location.lat,lon:l.location.lon};$("loc_lat").value=locPos.lat;$("loc_lon").value=locPos.lon}
  $("loc_info").textContent=l.weather?`Teď venku ${fmtT(l.weather.temp)}`:l.error&&l.location?"Počasí se nepodařilo načíst":"";
  try{const p=await api("/api/presence");if(!locR.dirty)setRadiusUI(p.my_radius??p.radius??300)}catch(e){}
- const first=lmap&&!lmark;await initMap();if(locPos){setPos(locPos.lat,locPos.lon);if(first||(lmap&&lmap.getZoom()<10))fitCircle()}}catch(e){}}
+ const first=lmap&&!lmark;await initMap();if(locPos){setPos(locPos.lat,locPos.lon);if(first||(lmap&&lmap.getZoom()<10))fitCircle()}drawFix(first)}catch(e){}}
 $("loc_r").addEventListener("input",e=>{locR.dirty=true;setRadiusUI(+e.target.value)});
 const fitCircle=()=>{if(lmap&&lcirc)lmap.fitBounds(lcirc.getBounds(),{padding:[16,16]})};
 $("loc_r").addEventListener("change",fitCircle);

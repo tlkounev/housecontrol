@@ -54,6 +54,14 @@ object Presence {
         o.put("permission", permission(ctx))
         o.put("lastHome", if (p.contains("lastHome")) p.getBoolean("lastHome", false) else JSONObject.NULL)
         o.put("lastSent", p.getLong("lastSent", 0))
+        if (p.contains("fixTs")) {  // last own position check – shown only on this phone's map, never sent to the backend
+            o.put("fix", JSONObject()
+                .put("lat", p.getFloat("fixLat", 0f).toDouble()).put("lon", p.getFloat("fixLon", 0f).toDouble())
+                .put("acc", p.getFloat("fixAcc", 0f).toDouble()).put("ts", p.getLong("fixTs", 0))
+                .put("dist", p.getFloat("fixDist", 0f).toDouble()).put("home", p.getBoolean("fixHome", false))
+                .put("provider", p.getString("fixProvider", "")))
+        }
+        if (p.contains("radius")) o.put("radius", p.getInt("radius", 300))
         return o.toString()
     }
 
@@ -173,7 +181,9 @@ object Presence {
         val lm = ctx.getSystemService(LocationManager::class.java) ?: return
         unregister(ctx)
         try {
-            lm.addProximityAlert(p.getFloat("lat", 0f).toDouble(), p.getFloat("lon", 0f).toDouble(), p.getInt("radius", 300).toFloat(), -1, alertIntent(ctx))
+            // the platform alert gets at least 100 m (smaller circles flap indoors); leaving is then confirmed by checkNow()
+            lm.addProximityAlert(p.getFloat("lat", 0f).toDouble(), p.getFloat("lon", 0f).toDouble(),
+                maxOf(p.getInt("radius", 300), 100).toFloat(), -1, alertIntent(ctx))
         } catch (_: Exception) {
         }
         checkNow(ctx)
@@ -181,32 +191,56 @@ object Presence {
 
     /** Current position against the radius (foreground or with background permission). */
     @SuppressLint("MissingPermission")
-    fun checkNow(ctx: Context) {
-        if (!configured(ctx) || permission(ctx) == "none" || !prefs(ctx).getBoolean("hasLoc", prefs(ctx).contains("lat"))) return
-        val lm = ctx.getSystemService(LocationManager::class.java) ?: return
+    fun checkNow(ctx: Context, fallbackHome: Boolean? = null, onDone: (() -> Unit)? = null) {
+        if (!configured(ctx) || permission(ctx) == "none" || !prefs(ctx).getBoolean("hasLoc", prefs(ctx).contains("lat"))) {
+            onDone?.invoke()
+            return
+        }
+        val lm = ctx.getSystemService(LocationManager::class.java) ?: return run { onDone?.invoke() }
         val done = { loc: Location? ->
+            onDone?.invoke()
             try {
-                if (loc != null) report(ctx, isHome(ctx, loc))
+                val l = loc ?: lastKnown(lm)
+                if (l != null) report(ctx, isHome(ctx, l)) else if (fallbackHome != null) report(ctx, fallbackHome)
             } catch (e: Exception) {
                 android.util.Log.w("Presence", "check failed", e)
             }
         }
         try {
-            if (Build.VERSION.SDK_INT >= 30) {
+            if (Build.VERSION.SDK_INT >= 31 && lm.hasProvider(LocationManager.FUSED_PROVIDER) && lm.isProviderEnabled(LocationManager.FUSED_PROVIDER)) {
+                // fused = GPS + Wi-Fi + cell, the most accurate answer indoors
+                lm.getCurrentLocation(LocationManager.FUSED_PROVIDER, null, ctx.mainExecutor) { done(it) }
+            } else if (Build.VERSION.SDK_INT >= 30) {
                 val provider = if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) LocationManager.NETWORK_PROVIDER else LocationManager.GPS_PROVIDER
                 lm.getCurrentLocation(provider, null, ctx.mainExecutor) { done(it) }
             } else {
-                done(lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) ?: lm.getLastKnownLocation(LocationManager.GPS_PROVIDER))
+                done(null)
             }
         } catch (_: Exception) {
+            done(null)
         }
     }
 
+    @SuppressLint("MissingPermission")
+    private fun lastKnown(lm: LocationManager): Location? =
+        listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
+            .mapNotNull { try { lm.getLastKnownLocation(it) } catch (_: Exception) { null } }
+            .maxByOrNull { it.time }
+
+    /**
+     * Home when the position is inside the radius, counting its accuracy (up to 200 m): indoors a phone often
+     * reports a point 50–150 m off, so a small radius alone would flip to "away" at home.
+     */
     private fun isHome(ctx: Context, loc: Location): Boolean {
         val p = prefs(ctx)
         val d = FloatArray(1)
         Location.distanceBetween(loc.latitude, loc.longitude, p.getFloat("lat", 0f).toDouble(), p.getFloat("lon", 0f).toDouble(), d)
-        return d[0] <= p.getInt("radius", 300)
+        val acc = if (loc.hasAccuracy()) loc.accuracy else 0f
+        val home = d[0] <= p.getInt("radius", 300) + minOf(acc, 200f)
+        p.edit().putFloat("fixLat", loc.latitude.toFloat()).putFloat("fixLon", loc.longitude.toFloat()).putFloat("fixAcc", acc)
+            .putLong("fixTs", System.currentTimeMillis()).putFloat("fixDist", d[0]).putBoolean("fixHome", home)
+            .putString("fixProvider", loc.provider ?: "").apply()
+        return home
     }
 
     /** Remember the new state and let JobScheduler deliver it as soon as there is a network. */
@@ -274,7 +308,26 @@ object Presence {
 class ProximityReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         if (!intent.hasExtra(LocationManager.KEY_PROXIMITY_ENTERING)) return
-        Presence.report(ctx, intent.getBooleanExtra(LocationManager.KEY_PROXIMITY_ENTERING, false))  // report() never throws
+        if (intent.getBooleanExtra(LocationManager.KEY_PROXIMITY_ENTERING, false)) {
+            Presence.report(ctx, true)
+            return
+        }
+        // "leaving": confirm with a fresh, accuracy-aware position (the alert alone flaps indoors with small radii)
+        val pending = goAsync()
+        var finished = false
+        val finish = {
+            if (!finished) {
+                finished = true
+                pending.finish()
+            }
+        }
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if (!finished) {
+                Presence.report(ctx, false)  // no position in time: trust the alert
+                finish()
+            }
+        }, 8000)
+        Presence.checkNow(ctx, fallbackHome = false) { android.os.Handler(android.os.Looper.getMainLooper()).post { finish() } }
     }
 }
 

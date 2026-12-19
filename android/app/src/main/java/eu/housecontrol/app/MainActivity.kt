@@ -401,6 +401,10 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun presenceDisable() = runOnUiThread { Presence.disable(this@MainActivity) }
+
+        /** Check this phone's position now (result appears in presenceStatus().fix after a few seconds). */
+        @JavascriptInterface
+        fun presenceCheck() = runOnUiThread { Presence.checkNow(this@MainActivity) }
     }
 
     companion object {
