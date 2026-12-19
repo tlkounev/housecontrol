@@ -407,6 +407,8 @@ static void buildState(JsonDocument &d) {
     o["mqtt"] = mqtt.connected() ? "connected" : "disconnected";
   o["uptime"] = millis() / 1000;
   o["reset_reason"] = ESP.getResetReason();
+  if (ESP.getResetInfoPtr()->reason == REASON_EXCEPTION_RST)  // kód výjimky a adresa pro diagnostiku pádu
+    o["reset_info"] = ESP.getResetInfo();
   updToJson(o["update"].to<JsonObject>());
   JsonObject heap = o["heap"].to<JsonObject>();
   heap["free"] = ESP.getFreeHeap();

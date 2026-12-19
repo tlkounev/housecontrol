@@ -66,3 +66,18 @@ class Firmware:
         tmp.write_bytes(data)
         tmp.replace(path)
         return path
+
+
+async def push_to_module(path: Path, url: str, auth: tuple[str, str] | None) -> None:
+    """Uploads a firmware file to a module's /update over the home network (plain HTTP).
+
+    The module then needs no HTTPS of its own (too heavy for the ESP8266 next to everything else); from firmware
+    0.1.10 on it accepts only a file signed with the project key, so the transport needs no protection."""
+    data = path.read_bytes()
+    async with httpx.AsyncClient(timeout=httpx.Timeout(180, connect=10), auth=auth, trust_env=False) as c:
+        r = await c.post(url, files={"firmware": (path.name, data, "application/octet-stream")})
+    if r.status_code == 401:
+        raise PermissionError("Modul vyžaduje heslo webu")
+    if r.status_code != 200 or "Success" not in r.text:
+        raise RuntimeError(f"modul firmware odmítl: {r.text.strip()[:200] or 'HTTP ' + str(r.status_code)}")
+

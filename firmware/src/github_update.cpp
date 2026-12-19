@@ -297,7 +297,7 @@ bool doInstall() {
   if (WiFi.status() != WL_CONNECTED) {
     upd.error = F("Wi-Fi se nepřipojila");
   } else {
-    configTime(0, 0, "pool.ntp.org", "time.cloudflare.com");
+    configTime("CET-1CEST,M3.5.0,M10.5.0/3", "pool.ntp.org", "time.cloudflare.com");  // log v místním čase
     t0 = millis();
     while (!nowOrZero() && millis() - t0 < 15000)
       delay(100);

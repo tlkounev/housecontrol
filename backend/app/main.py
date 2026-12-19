@@ -21,7 +21,7 @@ from .control import REGULATIONS, RoomControl, regulation_of
 from .config import cfg
 from .discovery import Discovery
 from .mqttaccounts import ModuleAccounts
-from .firmware import Firmware, fw_tuple
+from .firmware import Firmware, fw_tuple, push_to_module
 from .history import RETENTION_DAYS, History
 from .mqtt_service import MqttService
 from .registry import Registry
@@ -1012,13 +1012,17 @@ async def run_fw_update(ip: str) -> None:
     try:
         st = await fetch_module_status(ip) or {}
         m = await firmware.get_manifest(force=True)
-        if m and m.get("md5") and fw_tuple(st.get("fw")) >= (0, 1, 10) and fw_tuple(m.get("version")) > fw_tuple(st.get("fw")):
-            # firmware 0.1.10+: the backend hands over the manifest, the module does not fetch it itself (TLS
-            # certificate checks on the ESP8266 are slow); integrity: MD5 + signature of the firmware
+        if m and m.get("md5") and fw_tuple(m.get("version")) > fw_tuple(st.get("fw")):
+            # The backend downloads the file from GitHub (MD5 from the manifest) and uploads it to the module over
+            # the home network – the module needs no HTTPS, whose memory needs made the ESP8266 crash; the module
+            # checks the signature itself (firmware 0.1.10+)
             job["state"] = "installing"
-            await discovery.module_request(ip, "POST", "/api/update/install", timeout=10, json={
-                "version": m["version"], "url": m["url"], "md5": m["md5"], "size": m.get("size", 0)})
-            log.info("Modul %s: spuštěna aktualizace firmwaru na %s", ip, m["version"])
+            path = await firmware.file(firmware.filename(m["version"]))
+            if not path:
+                raise RuntimeError("firmware se nepodařilo stáhnout z GitHubu")
+            pw = discovery.password_for(ip)
+            await push_to_module(path, discovery._url(ip, "/update"), ("admin", pw) if pw else None)
+            log.info("Modul %s: nahrán firmware %s, restartuje se", ip, m["version"])
             return
         u = st.get("update") or {}
         if not u.get("available"):
