@@ -48,7 +48,8 @@ input[type=text],input[type=search],input[type=password],input[type=number],inpu
 table{width:100%;border-collapse:collapse}th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}th{color:var(--mut);font-weight:500;font-size:13px}
 .days{display:flex;gap:3px}.days button{width:30px;padding:4px 0;font-size:12px}
 .banner{max-width:960px;margin:10px auto 0;padding:0 16px;display:none}
-#updBanner{position:fixed;left:0;right:0;top:0;margin:8px auto 0;z-index:40}#updBanner .card{box-shadow:0 4px 16px rgba(0,0,0,.25)}
+#updBanner{position:fixed;left:0;right:0;top:0;margin:8px auto 0;z-index:40}
+body[data-view=plans] #updBanner,body[data-view=settings] #updBanner{top:calc(var(--toph,56px) + env(safe-area-inset-top,0px))}  /* pod lištou se Zpět */#updBanner .card{box-shadow:0 4px 16px rgba(0,0,0,.25)}
 .ord.hid span{color:var(--mut);text-decoration:line-through}#updBanner .card+.card{margin-top:6px}.banner .card{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0;border-color:var(--acc)}
 code.cmd{display:block;padding:6px 8px;background:var(--bg);border-radius:6px;margin-top:6px;overflow-x:auto;white-space:nowrap}
 #msg{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:9px 14px;border-radius:8px;display:none;max-width:90%;z-index:20}
@@ -1228,6 +1229,7 @@ function start(){if(started){load();checkUpdates();return}started=true;load();ch
 // ---------- záložky ----------
 function setView(){const v=(location.hash||"").slice(1);view=["plans","settings"].includes(v)?v:"home";
  document.querySelectorAll("main>section").forEach(x=>x.classList.toggle("a",x.id===view));window.scrollTo(0,0);
+ document.body.dataset.view=view;const tb=document.querySelector(`#${view} .top`);if(tb)document.documentElement.style.setProperty("--toph",tb.offsetHeight+"px");
  render();if(view==="home"&&started)checkUpdates();if(view==="settings"&&started){loadDisc();loadBe();loadMacc();loadFwInfo();loadAcc();renderApp();loadLoc();loadTapo();loadPres()}}
 window.addEventListener("hashchange",setView);
 let fromHome=false;
