@@ -151,8 +151,17 @@ object Presence {
         if (!configured(ctx)) return
         val app = ctx.applicationContext
         thread {
-            refreshConfig(app)
-            android.os.Handler(android.os.Looper.getMainLooper()).post { registerAlert(app) }
+            try {
+                refreshConfig(app)
+            } catch (_: Exception) {
+            }
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                try {
+                    registerAlert(app)
+                } catch (e: Exception) {
+                    android.util.Log.w("Presence", "register failed", e)
+                }
+            }
         }
     }
 
@@ -175,7 +184,13 @@ object Presence {
     fun checkNow(ctx: Context) {
         if (!configured(ctx) || permission(ctx) == "none" || !prefs(ctx).getBoolean("hasLoc", prefs(ctx).contains("lat"))) return
         val lm = ctx.getSystemService(LocationManager::class.java) ?: return
-        val done = { loc: Location? -> if (loc != null) report(ctx, isHome(ctx, loc)) }
+        val done = { loc: Location? ->
+            try {
+                if (loc != null) report(ctx, isHome(ctx, loc))
+            } catch (e: Exception) {
+                android.util.Log.w("Presence", "check failed", e)
+            }
+        }
         try {
             if (Build.VERSION.SDK_INT >= 30) {
                 val provider = if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) LocationManager.NETWORK_PROVIDER else LocationManager.GPS_PROVIDER
@@ -199,12 +214,17 @@ object Presence {
         if (!configured(ctx)) return
         prefs(ctx).edit().putBoolean("pendingHome", home).putBoolean("pending", true).apply()
         val js = ctx.getSystemService(JobScheduler::class.java) ?: return
-        js.schedule(
-            JobInfo.Builder(JOB_ID, ComponentName(ctx, ReportJob::class.java))
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                .setBackoffCriteria(30_000, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
-                .build()
-        )
+        // never let presence take the app down (e.g. a refused job must not crash the start of the app)
+        try {
+            js.schedule(
+                JobInfo.Builder(JOB_ID, ComponentName(ctx, ReportJob::class.java))
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .setBackoffCriteria(30_000, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
+                    .build()
+            )
+        } catch (e: Exception) {
+            android.util.Log.w("Presence", "report job not scheduled", e)
+        }
     }
 
     /** Sends the pending state; tries the home address first, then the public one. Returns false to retry. */
@@ -254,7 +274,7 @@ object Presence {
 class ProximityReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         if (!intent.hasExtra(LocationManager.KEY_PROXIMITY_ENTERING)) return
-        Presence.report(ctx, intent.getBooleanExtra(LocationManager.KEY_PROXIMITY_ENTERING, false))
+        Presence.report(ctx, intent.getBooleanExtra(LocationManager.KEY_PROXIMITY_ENTERING, false))  // report() never throws
     }
 }
 
@@ -270,7 +290,11 @@ class BootReceiver : BroadcastReceiver() {
 class ReportJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         thread {
-            val ok = Presence.send(applicationContext)
+            val ok = try {
+                Presence.send(applicationContext)
+            } catch (_: Exception) {
+                false
+            }
             jobFinished(params, !ok)
         }
         return true

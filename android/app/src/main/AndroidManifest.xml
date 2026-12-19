@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- network callbacks (home/public address switching) and JobScheduler jobs with a network constraint -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- self-update from GitHub releases -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- presence: proximity alert around the house -->
