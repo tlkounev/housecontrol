@@ -77,7 +77,13 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .wi{display:inline-block;flex:none;width:28px;height:28px;object-fit:contain;vertical-align:middle;-webkit-user-drag:none}
 .wim i{display:block;width:100%;height:100%;background:currentColor;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center}
 .wiw{color:#fff;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.45))}
-.fch .fi{width:34px;height:34px;display:block;margin:2px auto}.fday .fi{width:30px;height:30px;justify-self:center}.fcsrc{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 0}
+.fch .fi{width:34px;height:34px;display:block;margin:2px auto}.fday .fi{width:30px;height:30px;justify-self:center}.xsum{margin:6px 0 4px}.xsum>summary,details.x14>summary{cursor:pointer;color:var(--acc);font-size:15px;font-weight:600;padding:6px 0;list-style:none;display:flex;align-items:center;gap:6px}
+.xsum>summary::-webkit-details-marker,details.x14>summary::-webkit-details-marker{display:none}
+.xsum>summary::before,details.x14>summary::before{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .15s;margin:0 4px 0 2px}
+.xsum[open]>summary::before,details.x14[open]>summary::before{transform:rotate(45deg)}
+.f5{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:8px}.f5>div{text-align:center;border-radius:12px;padding:8px 2px;background:var(--bg);font-size:13px;min-width:0}
+.f5 .fi{width:40px;height:40px;display:block;margin:4px auto}.f5 b{display:block;font-size:16px}.f5 .tmin{color:var(--mut)}.f5 .fpp{margin-top:2px}
+.fcsrc{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 0}
 .acwrap{position:relative}.aclist{position:absolute;left:0;right:0;top:100%;z-index:1000;background:var(--card);border:1px solid var(--line);border-radius:10px;margin-top:4px;box-shadow:0 8px 24px rgba(0,0,0,.18);overflow:hidden;display:none}
 .aclist.open{display:block}.aclist button{display:block;width:100%;text-align:left;padding:9px 12px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--fg);font:inherit;cursor:pointer}
 .aclist button:last-child{border:0}.aclist button.act,.aclist button:hover{background:var(--bg)}.aclist small{display:block;color:var(--mut);font-size:12px;margin-top:1px}.aclist .hint{padding:9px 12px}
@@ -231,12 +237,13 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
 <dialog id="outDlg">
  <div class="row"><h2 class="sp">Venkovní teplota</h2><button class="b sm ico" id="outHist" title="Graf" aria-label="Graf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M4 4v16h16"/><path d="M7 15l4-5 3 3 5-6"/></svg></button><button class="b sm" onclick="$('outDlg').close()" aria-label="Zavřít">✕</button></div>
  <div class="tbig" id="outVal" style="margin:10px 0 2px">–</div><div class="hint" id="outSub" style="text-align:center;margin-bottom:10px"></div>
- <div id="fcBox"></div>
- <details id="outSrcBox" style="margin-top:10px"><summary class="hint" style="cursor:pointer">Zdroje teploty</summary>
+ <details id="outSrcBox" class="xsum"><summary>Zdroje teploty</summary>
   <div class="hint" style="margin:6px 0">Vyber jeden zdroj, nebo víc – pak se zobrazí jejich průměr.</div>
   <div id="outSrc"></div>
   <div class="row" style="margin-top:12px"><button class="b sm" id="outAll">Vybrat vše</button><span class="sp"></span><button class="b p" id="outSave">Uložit</button></div>
  </details>
+ <div id="fcBox"></div>
+
 </dialog>
 <dialog id="sDlg">
  <div class="row"><h2 class="sp" id="s_title">Čidlo</h2><button class="b sm" onclick="$('sDlg').close()" aria-label="Zavřít">✕</button></div>
@@ -383,9 +390,9 @@ function tileName(k){if(k==="outdoor")return "Venkovní teplota";if(k==="plans")
 function outdoorSources(){const list=[];
  for(const a of ov.acs){const v=a.state&&a.state.outdoor;list.push({key:"ac:"+a.id,name:a.name,kind:"venkovní jednotka klimatizace",t:a.online&&typeof v==="number"?v:null,h:null})}
  for(const s of ov.sensors)if(s.values.temperature!=null||(ov.ui.outdoor_sources||[]).includes("sensor:"+s.name))list.push({key:"sensor:"+s.name,name:s.name,kind:"Zigbee čidlo",t:s.values.temperature??null,h:s.values.humidity??null});
- if(ov.weather)list.push({key:"weather",name:"Počasí v místě domu",kind:"internet (Open-Meteo)",t:ov.weather.temp,h:ov.weather.hum});
+ list.push({key:"weather",name:"Předpověď počasí",kind:ov.location_set||ov.weather?"aktuální hodnota z předpovědi pro polohu domu"+(ov.weather&&ov.weather.forecast?" ("+ov.weather.forecast+")":" (Open-Meteo)"):"nejdřív nastav polohu domu (Nastavení → Poloha domu)",t:ov.weather?ov.weather.temp:null,h:ov.weather?ov.weather.hum:null,off:!(ov.location_set||ov.weather)});
  return list}
-function outdoorSelected(){const sel=ov.ui.outdoor_sources;return sel==null?ov.acs.map(a=>"ac:"+a.id):sel}
+function outdoorSelected(){const sel=ov.ui.outdoor_sources;if(sel!=null)return sel;const a=ov.acs.map(a=>"ac:"+a.id);return a.length?a:["weather"]}
 function outdoorValue(sel){sel=sel||outdoorSelected();const src=outdoorSources().filter(x=>sel.includes(x.key));const ts=src.filter(x=>x.t!=null),hs=src.filter(x=>x.h!=null);
  const avg=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null;
  return {t:avg(ts.map(x=>x.t)),h:avg(hs.map(x=>x.h)),n:sel.length,have:ts.length,label:sel.length>1?`průměr (${ts.length} z ${sel.length})`:(src[0]?src[0].name:"bez zdroje")}}
@@ -511,6 +518,7 @@ function wkey(c,day,set){const d=day===0?"night":"day";
 function wicon(c,day,cls="",set){set=set||wset();const k=wkey(c,day,set),t=esc(c==null?"":wtxt(c));
  if(set==="color"||set==="line")return `<img class="wi ${cls}" src="vendor/meteocons/${set}/${k}.svg" alt="${t}" title="${t}" draggable="false">`;
  return `<span class="wi wim ${set==="white"?"wiw":""} ${cls}" role="img" aria-label="${t}" title="${t}"><i style="-webkit-mask-image:url(vendor/meteocons/mono/${k}.svg);mask-image:url(vendor/meteocons/mono/${k}.svg)"></i></span>`}
+let fcOpen=false;
 function fcSource(){return lsGet("hcFcSrc")||"ecmwf"}
 let fcSeq=0;
 async function loadFc(force){const src=fcSource();if(!force&&fc&&fc.source===src&&Date.now()-fcAt<600000)return;const n=++fcSeq;
@@ -534,15 +542,18 @@ function renderFc(){const b=$("fcBox");if(!fc){b.innerHTML="";return}
  const days=fcDays(fc.hourly),lo=Math.min(...days.map(d=>d.tmin)),hi=Math.max(...days.map(d=>d.tmax)),sp=Math.max(1,hi-lo),today=new Date().toDateString();
  const dd=days.map(d=>{const dt=new Date(d.ts*1000),name=d.k===today?"Dnes":dt.toLocaleDateString("cs-CZ",{weekday:"short"})+" "+dt.getDate()+".";
   return `<div class="fday"><span>${esc(name)}</span>${wicon(d.code<0?null:d.code,1,"fi")}<span class="tmin">${fmtD(d.tmin)}</span><div class="fbar"><i style="left:${(d.tmin-lo)/sp*100}%;right:${(hi-d.tmax)/sp*100}%"></i></div><b>${fmtD(d.tmax)}</b><span class="fpp">${d.pp?d.pp+" %":""}${d.rain>=0.1?(d.pp?"<br>":"")+String(Math.round(d.rain*10)/10).replace(".",",")+" mm":""}</span></div>`}).join("");
- b.innerHTML=`${tabs}<div class="lbl" style="margin-top:8px">Po hodinách</div><div class="fch">${hh}</div><div class="lbl" style="margin-top:8px">Na ${days.length} ${days.length<5?"dny":"dní"}</div><div>${dd}</div><div class="hint" style="margin-top:6px">${esc((fc.sources||[]).find(x=>x.id===src)?.name||src)} – ${src==="yr"?"MET Norway (Yr)":"přes Open-Meteo"}; modře pravděpodobnost nebo množství srážek.${fc.error?" Poslední načtení selhalo, zobrazuji starší data.":""}</div>`}
+ const f5=days.slice(0,5).map(d=>{const dt=new Date(d.ts*1000),name=d.k===today?"Dnes":dt.toLocaleDateString("cs-CZ",{weekday:"short"});
+  return `<div><div>${esc(name)}</div>${wicon(d.code<0?null:d.code,1,"fi")}<b>${fmtD(d.tmax)}</b><span class="tmin">${fmtD(d.tmin)}</span><div class="fpp">${d.pp?d.pp+" %":d.rain>=0.1?String(Math.round(d.rain*10)/10).replace(".",",")+" mm":"&nbsp;"}</div></div>`}).join("");
+ b.innerHTML=`${tabs}<div class="f5">${f5}</div><div class="lbl" style="margin-top:12px">Po hodinách</div><div class="fch">${hh}</div><details class="x14" id="fc14"${fcOpen?" open":""}><summary>Předpověď na ${days.length} ${days.length<5?"dny":"dní"}</summary><div>${dd}</div></details><div class="hint" style="margin-top:6px">${esc((fc.sources||[]).find(x=>x.id===src)?.name||src)} – ${src==="yr"?"MET Norway (Yr)":"přes Open-Meteo"}; modře pravděpodobnost nebo množství srážek.${fc.error?" Poslední načtení selhalo, zobrazuji starší data.":""}</div>`}
+$("fcBox").addEventListener("toggle",e=>{if(e.target.id==="fc14")fcOpen=e.target.open},true);
 $("fcBox").addEventListener("click",e=>{const t=e.target.closest("button[data-fcsrc]");if(!t)return;try{localStorage.setItem("hcFcSrc",t.dataset.fcsrc)}catch(err){}loadFc(true)});
 function renderOutVal(){const o=outdoorValue(outSel);$("outVal").textContent=fmtT(o.t);
  $("outSub").textContent=[o.h!=null?"vlhkost "+Math.round(o.h)+" %":"",outSel.length>1?`průměr (${o.have} z ${outSel.length})`:""].filter(Boolean).join(" · ")}
 function renderOut(){const list=outdoorSources();
- $("outSrc").innerHTML=list.length?list.map(x=>`<label class="src"><input type="checkbox" data-src="${esc(x.key)}" ${outSel.includes(x.key)?"checked":""}><span class="sp">${esc(x.name)}<div class="hint">${esc(x.kind)}</div></span><b>${fmtT(x.t)}</b></label>`).join(""):'<div class="hint">Žádný zdroj teploty.</div>';
+ $("outSrc").innerHTML=list.length?list.map(x=>`<label class="src"><input type="checkbox" data-src="${esc(x.key)}" ${outSel.includes(x.key)?"checked":""} ${x.off&&!outSel.includes(x.key)?"disabled":""}><span class="sp">${esc(x.name)}<div class="hint">${esc(x.kind)}</div></span><b>${fmtT(x.t)}</b></label>`).join(""):'<div class="hint">Žádný zdroj teploty.</div>';
  renderOutVal()}
 $("outSrc").addEventListener("change",e=>{const c=e.target.closest("input[data-src]");if(!c)return;const k=c.dataset.src;outSel=c.checked?[...new Set([...outSel,k])]:outSel.filter(x=>x!==k);renderOutVal()});
-$("outAll").onclick=()=>{outSel=outdoorSources().map(x=>x.key);renderOut()};
+$("outAll").onclick=()=>{outSel=outdoorSources().filter(x=>!x.off).map(x=>x.key);renderOut()};
 $("outSave").onclick=async()=>{if(!outSel.length){msg("Vyber aspoň jeden zdroj");return}try{ov.ui=await api("/api/ui","PUT",{outdoor_sources:outSel});$("outDlg").close();render()}catch(e){msg("Chyba: "+e.message,6000)}};
 // ---------- pořadí dlaždic ----------
 const EYE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',

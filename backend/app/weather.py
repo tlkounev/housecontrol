@@ -73,8 +73,8 @@ def parse_met(j: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 class Weather:
-    def __init__(self, store: Store) -> None:
-        self.store = store
+    def __init__(self, store: Store, version: str = "dev") -> None:
+        self.store, self.version = store, version
         self.current: dict[str, Any] | None = None
         self.error: str | None = None
         self.fc_cache: dict[tuple, dict[str, Any]] = {}
@@ -153,12 +153,32 @@ class Weather:
                 return {"hourly": [], "error": err}
 
     def public(self) -> dict[str, Any] | None:
+        """Current weather at the house; when the current-conditions request fails, the hour from a cached forecast."""
         c = self.current
-        if not c or time.time() - c["ts"] > 3 * INTERVAL:
+        if c and time.time() - c["ts"] <= 3 * INTERVAL:
+            return {"temp": c["temp"], "hum": c["hum"], "code": c.get("code"), "day": c.get("day"), "age": round(time.time() - c["ts"])}
+        return self.forecast_now()
+
+    def forecast_now(self) -> dict[str, Any] | None:
+        loc = self.location
+        if not loc:
             return None
-        return {"temp": c["temp"], "hum": c["hum"], "code": c.get("code"), "day": c.get("day"), "age": round(time.time() - c["ts"])}
+        now = time.time()
+        for src in SOURCES:
+            f = self.fc_cache.get((src, round(loc["lat"], 2), round(loc["lon"], 2)))
+            if not f:
+                continue
+            for h in f["hourly"]:
+                if h["ts"] <= now < h["ts"] + h.get("h", 1) * 3600 and h.get("temp") is not None:
+                    return {"temp": h["temp"], "hum": None, "code": h.get("code"), "day": h.get("day"),
+                            "age": round(now - f["ts"]), "forecast": SOURCES[src][0]}
+        return None
 
     async def loop(self) -> None:
         while True:
             await self.fetch()
+            if self.error and self.location:  # keep an outdoor value from a forecast when current conditions fail
+                for src in ("ecmwf", "icon", "yr"):
+                    if not (await self.forecast_of(src, self.version)).get("error"):
+                        break
             await asyncio.sleep(INTERVAL)

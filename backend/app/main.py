@@ -45,7 +45,7 @@ discovery = Discovery(store, cfg.module_http_port)
 selfupdate = SelfUpdate(cfg)
 authm = Auth(cfg.data_dir, cfg.auth_enabled)
 registry.load_sensors(cfg.data_dir / "sensors.json")
-weather = Weather(store)
+weather = Weather(store, cfg.version)
 history = History(cfg.data_dir / "history.db", registry, store, cfg.sensor_max_age, weather)
 plugs = TapoPlugs(store)
 presence = Presence(store)
@@ -246,6 +246,7 @@ async def overview() -> dict[str, Any]:
         "schedule_log": scheduler.last_runs,
         "ui": ui_settings(),
         "weather": weather.public(),
+        "location_set": weather.location is not None,
         "presence": {"enabled": presence.data["enabled"], "away": presence.away, "away_temp": presence.data["away_temp"]},
     }
 
