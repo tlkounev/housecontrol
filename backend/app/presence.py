@@ -38,7 +38,6 @@ class Presence:
     def __init__(self, store: Store) -> None:
         self.store = store
         self.changed_at = 0.0
-        self.all_away_since: float | None = None
         self.away_delay = AWAY_DELAY
 
     @property
@@ -124,6 +123,17 @@ class Presence:
             self.changed_at = now
 
     # --- state ------------------------------------------------------------------------------
+    @property
+    def all_away_since(self) -> float | None:
+        """Since when nobody has been home – stored, so a backend restart does not start the delay again."""
+        return self.data.get("all_away_since")
+
+    @all_away_since.setter
+    def all_away_since(self, v: float | None) -> None:
+        if self.data.get("all_away_since") != v:
+            self.data["all_away_since"] = v
+            self.store.save()
+
     @staticmethod
     def device_state(d: dict[str, Any], now: float) -> tuple[bool | None, str]:
         """(home, why): home None = unknown (never reported or stale)."""
@@ -141,7 +151,8 @@ class Presence:
         known = [h for h, _ in states if h is not None]
         all_away = bool(p["enabled"] and known and not any(known) and not any(w == "new" for _, w in states))
         if not all_away:
-            self.all_away_since = None
+            if self.all_away_since is not None:
+                self.all_away_since = None
             return False
         if self.all_away_since is None:
             self.all_away_since = now

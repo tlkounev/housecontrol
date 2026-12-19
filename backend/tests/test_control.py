@@ -229,3 +229,18 @@ def test_presence_stale_and_delay(tmp_path):
     assert pres.away
     pres.report(b, True)                                                    # back home: at once
     assert not pres.away and pres.all_away_since is None
+
+
+def test_presence_delay_survives_restart(tmp_path):
+    import time
+    from app.presence import Presence
+    store = Store(tmp_path / "c.json")
+    pres = Presence(store)
+    pres.update_settings({"enabled": True})
+    a, _ = pres.register("Ondra")
+    pres.report(a, False)
+    assert not pres.away
+    store.data["presence"]["all_away_since"] = time.time() - 700
+    store.save()
+    again = Presence(Store(tmp_path / "c.json"))   # backend restarted
+    assert again.away
