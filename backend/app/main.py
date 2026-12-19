@@ -205,7 +205,7 @@ def plan_view(room: dict[str, Any]) -> dict[str, Any] | None:
     h = room.get("hold") or {}
     held = scheduler.held(room)
     return {"segment": {k: seg.get(k) for k in ("time", "end", "action")} if seg else None, "next": scheduler.next_start(room),
-            "hold": ({"forever": True} if h.get("forever") else {"until": h.get("until")}) if held else None}
+            "hold": ({"forever": True} if h.get("forever") else {"until": h.get("until"), "minutes": h.get("minutes")}) if held else None}
 
 
 def validate_room(body: dict[str, Any]) -> dict[str, Any]:
@@ -426,7 +426,7 @@ async def room_hold(room_id: str, body: dict[str, Any]) -> dict[str, Any]:
     elif h == "forever":
         room["hold"] = {"forever": True}
     elif isinstance(h, (int, float)) and 1 <= h <= 1440:
-        room["hold"] = {"until": time.time() + float(h) * 60}
+        room["hold"] = {"until": time.time() + float(h) * 60, "minutes": int(h)}
     else:
         raise HTTPException(400, "hold: next | forever | resume | minuty 1–1440")
     store.save()

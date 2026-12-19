@@ -217,6 +217,8 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
  <div id="c_tbox" class="ctlmid">
   <div class="vs" id="c_vs" tabindex="0" role="slider" aria-label="Požadovaná teplota" aria-valuemin="16" aria-valuemax="30"><div class="tset" id="c_tval">–</div><div class="vf" id="c_vf"></div><div class="vk" id="c_vk"></div></div>
  </div>
+ <div id="c_hold" style="display:none"><div class="fanrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg><input type="range" class="thick" id="c_holdR" min="0" max="5" step="1" aria-label="Jak dlouho platí ruční nastavení"><span class="fanlbl" id="c_holdL"></span></div>
+  <div style="text-align:center"><button class="b sm" id="c_resume" style="margin-top:6px">Obnovit časový plán</button></div></div>
  <div id="c_heat" class="row" style="margin-top:10px;display:none"><div class="sp"><b>Topení</b> <span class="hint" id="c_heatInfo"></span></div><button class="pw m-heat" id="c_heatPw" aria-label="Termostat topení"></button></div>
  <div id="c_ac">
   <div class="modes" id="c_modes"></div>
@@ -224,9 +226,6 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
   <div class="swrow" id="c_swing" aria-label="Lamely"></div>
  </div>
  <div class="acset" id="c_info"></div>
- <div id="c_hold" style="display:none;margin-top:12px;text-align:center"><div class="hint" id="c_holdTxt" style="margin-bottom:6px"></div>
-  <div class="chips" id="c_holdChips"><button data-hold="next">Do dalšího úseku</button><button data-hold="30">30 min</button><button data-hold="60">1 h</button><button data-hold="120">2 h</button><button data-hold="240">4 h</button><button data-hold="forever">Natrvalo</button></div>
-  <button class="b sm" id="c_resume" style="margin-top:8px">Obnovit časový plán</button></div>
  <div id="c_noac" class="hint" style="margin-top:12px"></div>
 </dialog>
 <dialog id="dlg"><form method="dialog" id="roomForm">
@@ -362,7 +361,7 @@ function acActivity(r,a){const st=a.state||{},c=r.control||{};if(!st.power)retur
  else if(typeof st.indoor==="number"&&typeof st.target==="number")work=m==="heat"?st.indoor<st.target:m==="cool"?st.indoor>st.target:null;
  const T={heat:["topí","netopí"],cool:["chladí","nechladí"],dry:["odvlhčuje","odvlhčuje"],fan_only:["jen větrá","jen větrá"],auto:["pracuje","čeká"]}[m]||["běží","čeká"];
  if(m==="fan_only"||m==="dry")work=true;
- return {work,txt:(work===false?T[1]:T[0])+(how?" · "+how:""),icon:work===false?PAUSE:(MICON[m]||"")}}
+ return {work,txt:(work===false?T[1]:T[0])+(typeof st.target==="number"?" · "+fmtT(st.target,1):"")+(how?" · "+how:""),icon:work===false?PAUSE:(MICON[m]||"")}}
 const FANS={auto:"Auto",silent:"Tichý",low:"Nízký",medium:"Střední",high:"Vysoký",turbo:"Turbo"};
 const DAYS=["Po","Út","St","Čt","Pá","So","Ne"];
 let ov=null,view="home",editId=null,plansDirty=new Set(),local={},ctlRoom=null,sliding=false,tTimer=null;
@@ -627,14 +626,15 @@ function openCtl(id){ctlRoom=id;renderCtl();$("ctl").showModal()}
 $("c_close").onclick=()=>$("ctl").close();
 $("ctl").addEventListener("click",e=>{if(e.target===$("ctl"))$("ctl").close()});
 function segTxt(a){if(!a)return "";if(isOffA(a))return "vypnuto";return [a.mode?MODES[a.mode]:(a.power?"zapnuto":""),a.target!=null?fmtT(a.target,1):""].filter(Boolean).join(" ").toLowerCase()}
-function renderHold(r){const p=r.plan;$("c_hold").style.display=p?"":"none";if(!p)return;const h=p.hold;
- const hm=ts=>new Date(ts*1000).toLocaleTimeString("cs-CZ",{hour:"2-digit",minute:"2-digit"});
- $("c_holdTxt").innerHTML=h?(h.forever?"<b>Ruční nastavení natrvalo</b> – plán je pozastavený":`<b>Ruční nastavení do ${hm(h.until)}</b>, pak se obnoví plán`)
-  :(p.segment?`Podle plánu: ${esc(p.segment.time)}–${esc(p.segment.end)} ${esc(segTxt(p.segment.action))}`:"Teď žádný úsek plánu")+(p.next&&!h?` · další úsek ${esc(p.next)}`:"")+(!h?"<br>Ruční změna platí:":"");
- document.querySelectorAll("#c_holdChips button").forEach(b=>b.classList.toggle("sel",h?(h.forever?b.dataset.hold==="forever":false):b.dataset.hold==="next"));
- $("c_resume").style.display=h?"":"none"}
-$("c_holdChips").onclick=async e=>{const b=e.target.closest("button[data-hold]");if(!b)return;const v=b.dataset.hold;
- try{const res=await api(`/api/rooms/${encodeURIComponent(ctlRoom)}/hold`,"POST",{hold:/^\d+$/.test(v)?+v:v});const i=ov.rooms.findIndex(x=>x.id===ctlRoom);if(i>=0)ov.rooms[i]=res.room;renderCtl()}catch(err){msg("Chyba: "+err.message,6000)}};
+const HOLDV=["next",30,60,120,240,"forever"],HOLDL=["Do dalšího úseku","30 min","1 h","2 h","4 h","Natrvalo"];let holdSliding=false;
+function holdIdx(h){if(!h)return 0;if(h.forever)return 5;const i=HOLDV.indexOf(h.minutes);return i>0?i:2}
+function holdLabel(i,h,p){const hm=ts=>new Date(ts*1000).toLocaleTimeString("cs-CZ",{hour:"2-digit",minute:"2-digit"});
+ if(i===0)return p&&p.next?`Do ${String(p.next).replace("zítra ","zítra ")}`:HOLDL[0];if(i===5)return HOLDL[5];return h&&h.until&&HOLDV[i]===h.minutes?`${HOLDL[i]} (do ${hm(h.until)})`:HOLDL[i]}
+function renderHold(r){const p=r.plan;$("c_hold").style.display=p?"":"none";if(!p||holdSliding)return;const h=p.hold,i=holdIdx(h);
+ $("c_holdR").value=i;$("c_holdL").textContent=holdLabel(i,h,p);$("c_resume").style.display=h?"":"none"}
+$("c_holdR").addEventListener("input",e=>{holdSliding=true;const r=ov.rooms.find(x=>x.id===ctlRoom);$("c_holdL").textContent=holdLabel(+e.target.value,null,r&&r.plan)});
+$("c_holdR").addEventListener("change",async e=>{holdSliding=false;const v=HOLDV[+e.target.value];
+ try{const res=await api(`/api/rooms/${encodeURIComponent(ctlRoom)}/hold`,"POST",{hold:v});const i=ov.rooms.findIndex(x=>x.id===ctlRoom);if(i>=0)ov.rooms[i]=res.room;renderCtl()}catch(err){msg("Chyba: "+err.message,6000)}});
 $("c_resume").onclick=async()=>{try{const res=await api(`/api/rooms/${encodeURIComponent(ctlRoom)}/hold`,"POST",{hold:"resume"});const i=ov.rooms.findIndex(x=>x.id===ctlRoom);if(i>=0)ov.rooms[i]=res.room;msg("Plán obnoven");renderCtl();setTimeout(load,1500)}catch(err){msg("Chyba: "+err.message,6000)}};
 function renderCtl(){const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r){$("ctl").close();return}renderHold(r);
  const a=r.ac&&acState(r.ac),st=a&&a.state||{},rt=roomTemp(r),dlg=$("ctl"),c=r.control||{};
@@ -656,8 +656,8 @@ function renderCtl(){const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r){$("ctl").cl
  const sw=(st.caps&&st.caps.swing)||Object.keys(SWICON);
  $("c_swing").innerHTML=sw.filter(k=>SWICON[k]).map(k=>`<button class="${st.swing===k?"sel":""}" data-swing="${k}" title="${SWT[k]}" aria-label="${SWT[k]}">${SWICON[k]}</button>`).join("");
  const act=a.online&&acActivity(r,a);
- $("c_info").innerHTML=esc(st.power&&typeof st.target==="number"?`Klimatizace nastavena na ${fmtT(st.target,1)}${away}`:(away?away.slice(3):""))+
-  (act?`<br><span class="acact ${act.work!==false?"on":""}">${act.icon}${esc(act.txt)}</span>`:"");return}
+ $("c_info").innerHTML=(away?`<div>${esc(away.slice(3))}</div>`:"")+
+  (act?`<span class="acact ${act.work!==false?"on":""}" title="Teplota nastavená na klimatizaci">${act.icon}${esc(act.txt)}</span>`:"");return}
 $("c_swing").onclick=e=>{const b=e.target.closest("button[data-swing]");if(b)send({swing:b.dataset.swing})};
 async function send(cmd){const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r)return;
  const acCmd={...cmd};delete acCmd.target;delete acCmd.heater;
