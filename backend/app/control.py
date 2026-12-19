@@ -47,8 +47,10 @@ def half(v: float) -> float:
 
 
 class RoomControl:
-    def __init__(self, cfg: Config, reg: Registry, store: Store, mqtt: MqttService, plugs=None, modules=None) -> None:
+    def __init__(self, cfg: Config, reg: Registry, store: Store, mqtt: MqttService, plugs=None, modules=None, presence=None) -> None:
         self.cfg, self.reg, self.store, self.mqtt = cfg, reg, store, mqtt
+        self.presence = presence    # Presence: lower heated rooms while nobody is home
+        self.away_applied: dict[str, bool] = {}
         self.plugs = plugs          # TapoPlugs
         self.modules = modules      # Discovery (module HTTP API)
         self.offset: dict[str, float] = {}
@@ -70,8 +72,23 @@ class RoomControl:
         online = ac.online if ac.online is not None else bool(ac.last_seen)
         return ac if online else None
 
+    def effective_target(self, room: dict[str, Any], heating: bool) -> float | None:
+        """Desired temperature, lowered to the away temperature while nobody is home (heating only)."""
+        d = room.get("target")
+        a = self.presence.away_temp() if self.presence else None
+        if d is None or a is None or not heating:
+            return d
+        return min(float(d), a)
+
+    def heating(self, room: dict[str, Any]) -> bool:
+        ac = self.ac_of(room)
+        return bool(room.get("heater")) or bool(ac and ac.state.get("mode") == "heat")
+
     def status(self, room: dict[str, Any]) -> dict[str, Any]:
         out: dict[str, Any] = {"regulation": regulation_of(room)}
+        eff = self.effective_target(room, self.heating(room))
+        if eff is not None and eff != room.get("target"):
+            out["effective_target"] = eff
         if room["id"] in self.sent:
             out["ac_target"] = self.sent[room["id"]]["target"]
         if room["id"] in self.offset:
@@ -99,7 +116,9 @@ class RoomControl:
         ac_cmd = clean_control({k: v for k, v in cmd.items() if k != "target"})
         if room.get("ac"):
             if "target" in cmd and regulation_of(room) != "offset":
-                ac_cmd["target"] = room["target"]
+                ac = self.ac_of(room)
+                mode = cmd.get("mode") or (ac.state.get("mode") if ac else None)
+                ac_cmd["target"] = self.effective_target(room, mode == "heat")
             if ac_cmd:
                 await self.mqtt.publish(f"{room['ac']}/set", ac_cmd)
         if regulation_of(room) == "offset":
@@ -114,6 +133,8 @@ class RoomControl:
         for room in self.store.rooms:
             if room.get("ac") != ac_id or regulation_of(room) == "offset":
                 continue
+            if self.presence and self.presence.away:
+                continue  # the AC carries the away temperature now, not the room's own one
             t = (self.reg.acs[ac_id].state or {}).get("target")
             if isinstance(t, (int, float)) and room.get("target") != float(t):
                 room["target"] = float(t)
@@ -130,7 +151,7 @@ class RoomControl:
         if room.get("target") is None and isinstance(st.get("target"), (int, float)):
             room["target"] = float(st["target"])  # first start: take over the AC's current target
             self.store.save()
-        r, d = self.room_temp(room), room.get("target")
+        r, d = self.room_temp(room), self.effective_target(room, st.get("mode") == "heat")
         if r is None or d is None:
             return
         u = st.get("indoor")
@@ -152,6 +173,26 @@ class RoomControl:
         self.sent[room["id"]] = {"target": target, "ts": time.time()}
         log.info("%s: místnost %.1f °C, chci %.1f °C, jednotka %.1f °C -> cílová na klimatizaci %.1f °C",
                  room["name"], r, d, u, target)
+
+    async def tick_away(self, room: dict[str, Any]) -> None:
+        """Rooms whose AC gets the desired temperature as is (Follow Me / own sensor): switch it on presence changes."""
+        if not self.presence or regulation_of(room) == "offset" or not room.get("ac"):
+            return
+        ac = self.ac_of(room)
+        if not ac or not ac.state.get("power") or ac.state.get("mode") != "heat":
+            self.away_applied.pop(room["id"], None)
+            return
+        away = self.presence.away
+        applied = self.away_applied.get(room["id"])
+        if applied == away or (applied is None and not away):
+            self.away_applied[room["id"]] = away
+            return
+        want = self.effective_target(room, True)
+        cur = ac.state.get("target")
+        if want is not None and (not isinstance(cur, (int, float)) or abs(float(cur) - want) >= 0.5):
+            await self.mqtt.publish(f"{room['ac']}/set", {"target": want})
+            log.info("%s: %s -> cílová teplota %.1f °C", room["name"], "nikdo doma" if away else "někdo doma", want)
+        self.away_applied[room["id"]] = away
 
     async def sync_followme(self, room: dict[str, Any]) -> None:
         """Turn the module's Follow Me setting on exactly for rooms regulated by IR Follow Me."""
@@ -178,7 +219,7 @@ class RoomControl:
         if not h or not h.get("host") or not self.plugs:
             return
         st = self.heater.setdefault(room["id"], {"on": None, "ts": 0.0, "error": None})
-        r, d = self.room_temp(room), room.get("target")
+        r, d = self.room_temp(room), self.effective_target(room, True)
         if not h.get("enabled") or d is None:
             want = False
         elif r is None:
@@ -208,6 +249,7 @@ class RoomControl:
             for room in list(self.store.rooms):
                 try:
                     await self.tick_room(room)
+                    await self.tick_away(room)
                     await self.sync_followme(room)
                     await self.tick_heater(room)
                 except Exception:

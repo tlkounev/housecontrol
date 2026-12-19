@@ -68,6 +68,7 @@ input[type=range]{width:100%;accent-color:var(--mc,var(--acc));height:28px}
 </style></head><body>
 <div class="banner" id="updBanner"><div class="card"><span class="sp" id="updText"></span><button class="b p sm" id="updGo">Aktualizovat</button></div></div>
 <div id="errBar"><div id="errText"></div></div>
+<div class="banner" id="awayBar"><div class="card" style="border-color:var(--warn)"><span class="sp" id="awayText"></span></div></div>
 <main>
 <section id="home" class="a"><div class="tiles" id="tiles"></div></section>
 <section id="plans"><div class="top"><button class="b sm" data-back>‹ Zpět</button><h2>Plány</h2></div><div id="planList"></div></section>
@@ -96,6 +97,14 @@ input[type=range]{width:100%;accent-color:var(--mc,var(--acc));height:28px}
   <div class="row" style="align-items:flex-end"><div style="flex:1;min-width:110px"><label>Zeměpisná šířka</label><input type="text" id="loc_lat" inputmode="decimal" placeholder="50.08"></div>
    <div style="flex:1;min-width:110px"><label>Zeměpisná délka</label><input type="text" id="loc_lon" inputmode="decimal" placeholder="14.43"></div></div>
   <div class="row" style="margin-top:10px"><button class="b sm" id="loc_here">Použít polohu tohoto zařízení</button><button class="b sm p" id="loc_save">Uložit</button><span class="hint" id="loc_info"></span></div></div>
+ <div class="card" id="presCard"><div class="lbl">Nepřítomnost (poloha telefonů)</div>
+  <div class="hint" style="margin:6px 0">Když jsou všechny přidané telefony mimo okruh kolem domu, všechny místnosti, které topí (klimatizací nebo zásuvkou), se sníží na nastavenou teplotu. Jakmile se někdo vrátí do okruhu, vrátí se jejich vlastní teploty. Chlazení se nemění.</div>
+  <div class="ck"><input type="checkbox" id="pr_on"><span>Snižovat teplotu, když nikdo není doma</span></div>
+  <div class="row" style="align-items:flex-end"><div style="flex:1;min-width:120px"><label>Okruh kolem domu (m)</label><input type="number" id="pr_radius" min="50" max="50000" step="50"></div>
+   <div style="flex:1;min-width:120px"><label>Teplota při nepřítomnosti (°C)</label><input type="number" id="pr_temp" min="5" max="30" step="0.5"></div></div>
+  <div class="row" style="margin-top:10px"><button class="b sm p" id="pr_save">Uložit</button><span class="hint" id="pr_state"></span></div>
+  <div class="wide" style="margin-top:10px"><table id="pr_devs"></table></div>
+  <div id="pr_phone" style="display:none;margin-top:10px" class="row"><span class="sp" id="pr_phoneInfo"></span><button class="b sm p" id="pr_phoneOn">Přidat tento telefon</button><button class="b sm d" id="pr_phoneOff">Odebrat tento telefon</button></div></div>
  <div class="card"><div class="lbl">Zásuvky Tapo</div>
   <div class="hint" style="margin:6px 0">Zásuvky Tapo se ovládají přímo v síti, ale vyžadují přihlašovací údaje k účtu Tapo. Heslo se uloží jen v backendu a nikdy se nezobrazí.</div>
   <div class="row" style="align-items:flex-end"><div style="flex:2;min-width:160px"><label>E-mail účtu Tapo</label><input type="text" id="tp_user" autocomplete="off"></div>
@@ -193,7 +202,8 @@ async function api(path,method,body){const o={method:method||"GET",headers:{}};i
  const r=await fetch(path,o);if(r.status===401&&!path.startsWith("/api/auth/")){showLogin();throw new Error("Nepřihlášeno")}
  let j=null;try{j=await r.json()}catch(e){}if(!r.ok)throw new Error((j&&j.error)||("HTTP "+r.status));return j}
 async function load(){try{ov=await api("/api/overview");$("errBar").style.display="none";render()}catch(e){if(e.message!=="Nepřihlášeno"){$("errText").textContent="Backend je nedostupný: "+e.message;$("errBar").style.display="block"}}}
-function render(){if(!ov)return;
+function render(){if(!ov)return;const pa=ov.presence||{};$("awayBar").style.display=pa.enabled&&pa.away?"block":"none";
+ if(pa.away)$("awayText").textContent=`Nikdo není doma – místnosti, které topí, jsou snížené na ${fmtT(pa.away_temp)}.`;
  if(view==="home")renderTiles();if(view==="settings"){renderSettings();renderStatus();renderOrder()}if(view==="plans")renderPlans();if($("ctl").open)renderCtl();if($("outDlg").open)renderOutVal()}
 function renderStatus(){$("sysStatus").innerHTML=`<div><span class="dot ${ov.mqtt?"ok":"bad"}"></span>MQTT ${ov.mqtt?"připojeno":"nepřipojeno"}</div><div><span class="dot ${ov.zigbee2mqtt?"ok":"bad"}"></span>Zigbee2MQTT ${ov.zigbee2mqtt?"ok":"zatím bez dat"}</div>`}
 // stav klimatizace = poslední stav z MQTT + právě odeslané příkazy (než je modul potvrdí)
@@ -203,7 +213,7 @@ function roomTemp(r){const s=r.sensor_state&&r.sensor_state.values||{};const a=r
  const useSensor=s.temperature!=null&&(r.regulation!=="ac"||!r.ac);
  return {t:useSensor?s.temperature:(a&&a.state.indoor),h:s.humidity,src:useSensor?"čidlo":(a?"jednotka":"")}}
 let localT={};
-function dispTarget(r){const l=localT[r.id];if(l&&l.until>Date.now())return l.v;if(r.target!=null)return r.target;const a=r.ac&&acState(r.ac);return a?a.state.target:null}
+function dispTarget(r){const l=localT[r.id];if(l&&l.until>Date.now())return l.v;if(r.control&&r.control.effective_target!=null)return r.control.effective_target;if(r.target!=null)return r.target;const a=r.ac&&acState(r.ac);return a?a.state.target:null}
 function heaterOn(r){return !!(r.heater&&r.control&&r.control.heater&&r.control.heater.on)}
 // ---------- dlaždice ----------
 const ICONS={plans:'<svg class="ticon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h3M8 17h6"/></svg>',
@@ -345,7 +355,7 @@ function renderCtl(){const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r){$("ctl").cl
  $("c_name").textContent=r.name;$("c_room").textContent=fmtT(rt.t);
  $("c_sub").textContent=[rt.h!=null?"vlhkost "+Math.round(rt.h)+" %":"",rt.src==="jednotka"&&r.sensor?"(čidlo klimatizace)":""].filter(Boolean).join(" ");
  dlg.className=st.power?"m-"+st.mode:(heaterOn(r)?"m-heat":"");
- const tgt=dispTarget(r);if(!sliding){$("c_slider").value=tgt??22;$("c_tval").textContent=fmtT(tgt)}
+ const l=localT[r.id],tgt=l&&l.until>Date.now()?l.v:(r.target??dispTarget(r));if(!sliding){$("c_slider").value=tgt??22;$("c_tval").textContent=fmtT(tgt)}
  $("c_tbox").style.display=a||r.heater?"":"none";
  $("c_heat").style.display=r.heater?"":"none";
  if(r.heater){const h=c.heater||{};$("c_heatPw").classList.toggle("on",!!r.heater.enabled);
@@ -357,10 +367,11 @@ function renderCtl(){const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r){$("ctl").cl
  $("c_modes").innerHTML=Object.keys(MODES).map(m=>`<button class="b sm m-${m} ${st.power&&st.mode===m?"sel":""}" data-mode="${m}">${MODES[m]}</button>`).join("");
  $("c_fans").innerHTML=Object.keys(FANS).map(f=>`<button class="b sm ${st.fan===f?"sel":""}" data-fan="${f}">${FANS[f]}</button>`).join("");
  const reg=r.regulation||"ac";let info;
+ const away=r.control&&r.control.effective_target!=null?`Nikdo doma: teď ${fmtT(r.control.effective_target)} · `:"";
  if(reg==="offset")info=rt.src==="čidlo"?`Řízeno podle čidla v místnosti · klimatizace nastavena na ${fmtT(st.target)}`:"Čidlo v místnosti nemá aktuální teplotu – klimatizace řídí sama";
  else if(reg==="ir")info=r.followme_status?`Follow Me přes IR: ${fmtT(r.followme_status.value)} (před ${ago(r.followme_status.age)})`:"Follow Me přes IR: čeká na teplotu z čidla";
  else info=`Řídí čidlo klimatizace`;
- $("c_info").textContent=info}
+ $("c_info").textContent=away+info}
 async function send(cmd){const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r)return;
  const acCmd={...cmd};delete acCmd.target;delete acCmd.heater;
  if(r.ac&&Object.keys(acCmd).length)local[r.ac]={cmd:{...(local[r.ac]&&local[r.ac].until>Date.now()?local[r.ac].cmd:{}),...acCmd},until:Date.now()+5000};
@@ -519,6 +530,25 @@ $("loc_save").onclick=async()=>{const lat=$("loc_lat").value.trim().replace(",",
  try{await api("/api/location","PUT",{lat:lat||null,lon:lon||null});msg("Uloženo");loadLoc();setTimeout(load,1500)}catch(e){msg("Chyba: "+e.message,6000)}};
 async function loadTapo(){try{const t=await api("/api/tapo");$("tp_user").value=t.username||"";$("tp_pass").value="";$("tp_pass").placeholder=t.password_set?"(uloženo)":""}catch(e){}}
 $("tp_save").onclick=async()=>{const b={username:$("tp_user").value};if($("tp_pass").value)b.password=$("tp_pass").value;try{await api("/api/tapo","PUT",b);msg("Uloženo");loadTapo()}catch(e){msg("Chyba: "+e.message,6000)}};
+// ---------- nepřítomnost ----------
+let pres=null;
+async function loadPres(){try{pres=await api("/api/presence");renderPres()}catch(e){}}
+function renderPres(){if(!pres)return;const act=document.activeElement&&document.activeElement.id;
+ $("pr_on").checked=pres.enabled;if(act!=="pr_radius")$("pr_radius").value=pres.radius;if(act!=="pr_temp")$("pr_temp").value=pres.away_temp;
+ $("pr_state").textContent=!pres.location?"Nejdřív nastav polohu domu.":!pres.devices.length?"Zatím žádný telefon.":pres.away?"Teď: nikdo není doma":"Teď: někdo je doma";
+ $("pr_devs").innerHTML=pres.devices.length?'<tr><th>Telefon</th><th>Stav</th><th></th></tr>'+pres.devices.map(d=>`<tr><td>${esc(d.name)}</td><td>${d.home==null?'<span class="hint">zatím nehlásil</span>':d.home?'<span class="ok">doma</span>':"pryč"}${d.age!=null?` <span class="hint">· před ${ago(d.age)}</span>`:""}</td><td style="text-align:right"><button class="b sm d" data-prdel="${esc(d.id)}">Odebrat</button></td></tr>`).join(""):"";
+ const A=window.HCApp;if(!A||!A.presenceStatus){$("pr_phone").style.display="none";return}
+ let st={};try{st=JSON.parse(A.presenceStatus())}catch(e){}
+ const mine=st.deviceId&&pres.devices.find(d=>d.id===st.deviceId);$("pr_phone").style.display="";
+ $("pr_phoneOn").style.display=mine?"none":"";$("pr_phoneOff").style.display=mine?"":"none";
+ $("pr_phoneInfo").textContent=mine?`Tento telefon: ${mine.name}${st.permission!=="background"?" – chybí povolení polohy „Povolit vždy“":""}`:"Tento telefon zatím polohu nehlásí."}
+$("pr_save").onclick=async()=>{try{pres={...pres,...await api("/api/presence","PUT",{enabled:$("pr_on").checked,radius:+$("pr_radius").value,away_temp:+String($("pr_temp").value).replace(",",".")})};renderPres();msg("Uloženo");load()}catch(e){msg("Chyba: "+e.message,6000)}};
+$("pr_devs").addEventListener("click",async e=>{const b=e.target.closest("button[data-prdel]");if(!b||!confirm("Odebrat telefon? Přestane se počítat do přítomnosti."))return;
+ try{pres=await api(`/api/presence/devices/${encodeURIComponent(b.dataset.prdel)}`,"DELETE");try{const st=JSON.parse(window.HCApp.presenceStatus());if(st.deviceId===b.dataset.prdel)window.HCApp.presenceDisable()}catch(_){}renderPres()}catch(err){msg("Chyba: "+err.message,6000)}});
+$("pr_phoneOn").onclick=async()=>{const n=prompt("Jméno telefonu (např. kdo ho používá):","");if(n===null)return;
+ try{const d=await api("/api/presence/devices","POST",{name:n});window.HCApp.presenceSetup(JSON.stringify({...d,server:location.origin}));setTimeout(loadPres,1500)}catch(e){msg("Chyba: "+e.message,7000)}};
+$("pr_phoneOff").onclick=async()=>{let st={};try{st=JSON.parse(window.HCApp.presenceStatus())}catch(e){}
+ try{if(st.deviceId)await api(`/api/presence/devices/${encodeURIComponent(st.deviceId)}`,"DELETE")}catch(e){}window.HCApp.presenceDisable();loadPres()};
 // ---------- aktualizace backendu ----------
 let be=null,beBusy=false;
 async function loadBe(refresh){try{be=await api("/api/backend"+(refresh?"?refresh=1":""));renderBe()}catch(e){$("beInfo").innerHTML=`<span class="err">${esc(e.message)}</span>`}}
@@ -569,7 +599,7 @@ function start(){if(started){load();loadBe();return}started=true;load();loadBe()
 // ---------- záložky ----------
 function setView(){const v=(location.hash||"").slice(1);view=["plans","settings"].includes(v)?v:"home";
  document.querySelectorAll("main>section").forEach(x=>x.classList.toggle("a",x.id===view));window.scrollTo(0,0);
- render();if(view==="settings"&&started){loadDisc();loadBe();loadFwInfo();loadAcc();renderApp();loadLoc();loadTapo()}}
+ render();if(view==="settings"&&started){loadDisc();loadBe();loadFwInfo();loadAcc();renderApp();loadLoc();loadTapo();loadPres()}}
 window.addEventListener("hashchange",setView);
 let fromHome=false;
 document.querySelectorAll("[data-back]").forEach(b=>b.onclick=()=>{if(fromHome){fromHome=false;history.back()}else location.hash=""});

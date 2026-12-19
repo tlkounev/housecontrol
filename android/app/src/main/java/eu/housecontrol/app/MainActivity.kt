@@ -1,10 +1,12 @@
 package eu.housecontrol.app
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.Network
@@ -104,6 +106,7 @@ class MainActivity : Activity() {
         watchNetwork()
         updater.handleIntent(intent)
         updater.checkIfDue(manual = false)
+        Presence.register(this)  // keeps the alert alive and reports the current state
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -256,6 +259,48 @@ class MainActivity : Activity() {
         d.show()
     }
 
+    // --- location permission for presence ---------------------------------------------------
+    private fun askLocation() {
+        when (Presence.permission(this)) {
+            "none" -> AlertDialog.Builder(this)
+                .setTitle("Poloha telefonu")
+                .setMessage("Aby backend poznal, že nikdo není doma, potřebuje aplikace polohu. Posílá jen „doma / pryč“, žádné souřadnice.")
+                .setPositiveButton("Pokračovat") { _, _ ->
+                    requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), REQ_LOCATION)
+                }
+                .setNegativeButton("Zrušit", null)
+                .show()
+            "foreground" -> AlertDialog.Builder(this)
+                .setTitle("Poloha i na pozadí")
+                .setMessage("Odchod a příchod se pozná i se zavřenou aplikací jen s povolením polohy „Povolit vždy“. V dalším okně ho vyber.")
+                .setPositiveButton("Pokračovat") { _, _ ->
+                    if (Build.VERSION.SDK_INT >= 29) requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), REQ_BACKGROUND)
+                }
+                .setNegativeButton("Teď ne") { _, _ -> Presence.register(this); refreshPresence() }
+                .show()
+            else -> {
+                Presence.register(this)
+                refreshPresence()
+            }
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        val granted = grantResults.isNotEmpty() && grantResults.any { it == PackageManager.PERMISSION_GRANTED }
+        when (requestCode) {
+            REQ_LOCATION -> if (granted) askLocation() else toast("Bez polohy se nepřítomnost nepozná")
+            REQ_BACKGROUND -> {
+                Presence.register(this)
+                refreshPresence()
+            }
+        }
+    }
+
+    private fun refreshPresence() {
+        web.postDelayed({ web.evaluateJavascript("window.loadPres&&loadPres()", null) }, 1500)
+    }
+
     // --- error screen ---------------------------------------------------------------------
     private fun buildErrorBox(): LinearLayout {
         val box = LinearLayout(this)
@@ -340,11 +385,25 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun serverSettings() = runOnUiThread { askServer(first = false) }
+
+        @JavascriptInterface
+        fun presenceStatus(): String = Presence.status(this@MainActivity)
+
+        @JavascriptInterface
+        fun presenceSetup(json: String) = runOnUiThread {
+            Presence.setup(this@MainActivity, json)
+            askLocation()
+        }
+
+        @JavascriptInterface
+        fun presenceDisable() = runOnUiThread { Presence.disable(this@MainActivity) }
     }
 
     companion object {
         const val PREFS = "housecontrol"
         const val KEY_SERVER = "server"      // public address (kept from 0.1.x installs)
         const val KEY_LOCAL = "serverLocal"  // home-network address
+        private const val REQ_LOCATION = 10
+        private const val REQ_BACKGROUND = 11
     }
 }

@@ -25,6 +25,7 @@ from .selfupdate import SelfUpdate
 from .store import Store, new_id
 from .tapo import TapoPlugs
 from .weather import Weather
+from .presence import Presence
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("housecontrol")
@@ -46,7 +47,8 @@ registry.load_sensors(cfg.data_dir / "sensors.json")
 weather = Weather(store)
 history = History(cfg.data_dir / "history.db", registry, store, cfg.sensor_max_age, weather)
 plugs = TapoPlugs(store)
-control = RoomControl(cfg, registry, store, mqtt, plugs, discovery)
+presence = Presence(store)
+control = RoomControl(cfg, registry, store, mqtt, plugs, discovery, presence)
 scheduler = Scheduler(cfg, store, mqtt, apply=control.apply)
 history.heater_state = lambda rid: control.heater.get(rid, {}).get("on")
 
@@ -225,6 +227,7 @@ async def overview() -> dict[str, Any]:
         "schedule_log": scheduler.last_runs,
         "ui": ui_settings(),
         "weather": weather.public(),
+        "presence": {"enabled": presence.data["enabled"], "away": presence.away, "away_temp": presence.data["away_temp"]},
     }
 
 
@@ -381,6 +384,71 @@ async def location_put(body: dict[str, Any]) -> dict[str, Any]:
         raise HTTPException(400, str(e) or "Neplatné souřadnice")
     await weather.fetch()
     return await location_get()
+
+
+# --- presence (Android app geofence) ----------------------------------------------------
+@app.get("/api/presence", dependencies=[Depends(auth)])
+async def presence_get() -> dict[str, Any]:
+    return {**presence.public(), "location": weather.location}
+
+
+@app.put("/api/presence", dependencies=[Depends(auth)])
+async def presence_put(body: dict[str, Any]) -> dict[str, Any]:
+    try:
+        presence.update_settings(body)
+    except (TypeError, ValueError) as e:
+        raise HTTPException(400, str(e))
+    return await presence_get()
+
+
+@app.post("/api/presence/devices", dependencies=[Depends(auth)])
+async def presence_register(body: dict[str, Any]) -> dict[str, Any]:
+    if not weather.location:
+        raise HTTPException(409, "Nejdřív nastav polohu domu (Nastavení → Poloha domu)")
+    did, token = presence.register(str(body.get("name", "")))
+    return {"id": did, "token": token, **presence_config_for()}
+
+
+@app.delete("/api/presence/devices/{did}", dependencies=[Depends(auth)])
+async def presence_remove(did: str) -> dict[str, Any]:
+    if not presence.remove(did):
+        raise HTTPException(404, "Zařízení nenalezeno")
+    return await presence_get()
+
+
+def presence_config_for() -> dict[str, Any]:
+    loc = weather.location or {}
+    return {"enabled": presence.data["enabled"], "lat": loc.get("lat"), "lon": loc.get("lon"), "radius": presence.data["radius"]}
+
+
+def device_auth(request: Request) -> str:
+    found = presence.device_for(bearer(request))
+    if not found:
+        raise HTTPException(401, "Neznámé zařízení")
+    return found[0]
+
+
+@app.get("/api/presence/config")
+async def presence_config(request: Request) -> dict[str, Any]:
+    device_auth(request)
+    return presence_config_for()
+
+
+@app.post("/api/presence/report")
+async def presence_report(request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    did = device_auth(request)
+    if not isinstance(body.get("home"), bool):
+        raise HTTPException(400, "Chybí home: true/false")
+    was = presence.away
+    presence.report(did, body["home"])
+    if presence.away != was:
+        log.info("Nepřítomnost: %s", "nikdo není doma" if presence.away else "někdo je doma")
+        control.sent.clear()  # apply right away, not after the usual resend interval
+        for room in store.rooms:
+            await control.tick_room(room)
+            await control.tick_away(room)
+            await control.tick_heater(room, force=True)
+    return {"ok": True, "away": presence.away, **presence_config_for()}
 
 
 # --- Tapo plugs --------------------------------------------------------------------------
