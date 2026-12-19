@@ -45,3 +45,22 @@ def test_helpers():
     assert split_ref("a/b@sha256:1") == ("a/b@sha256:1", None)
     assert vtuple("0.1.10") > vtuple("0.1.9")
     assert demux(b"\x01\x00\x00\x00\x00\x00\x00\x03abc") == "abc"
+
+
+def test_rollback_by_host_is_reported(tmp_path, monkeypatch):
+    import json
+    import time
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    from app.config import Config
+    from app.selfupdate import SelfUpdate
+    cfg = Config()
+    su = SelfUpdate(cfg)
+    (tmp_path / "update-pending.json").write_text(json.dumps({"from": cfg.version, "to": "9.9.9", "ts": time.time()}))
+    (tmp_path / "host").mkdir()
+    (tmp_path / "host" / "update-result.json").write_text(json.dumps({"ok": False, "rc": 90, "rolled_back": True, "ts": time.time()}))
+    su.finish_pending()
+    last = su.last_result()
+    assert last["ok"] is False and "vrátila verzi" in last["error"]
+    assert not (tmp_path / "update-pending.json").exists()
+    su.finish_pending()                     # the same host result is not reported twice
+    assert su.last_result()["ts"] == last["ts"]

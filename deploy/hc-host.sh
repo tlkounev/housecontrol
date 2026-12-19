@@ -39,14 +39,46 @@ heartbeat() {
 }
 
 # --- backend update ----------------------------------------------------------------------------
+# The backend answers its own API inside the container (port 8000 there, whatever the host port is)
+backend_ok() {
+  dc exec -T backend python -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/api/auth/status',timeout=3)" \
+    >/dev/null 2>&1
+}
+
+# healthy = 4 answers in a row, 5 s apart, within 2 minutes (a crash shortly after start is noticed too)
+wait_healthy() {
+  sleep 10
+  n=0
+  i=0
+  while [ "$i" -lt 24 ]; do
+    if backend_ok; then n=$((n + 1)); else n=0; fi
+    [ "$n" -ge 4 ] && return 0
+    i=$((i + 1))
+    sleep 5
+  done
+  return 1
+}
+
 do_update() {
   [ -f "$H/update-request.json" ] || return 0
   mv "$H/update-request.json" "$H/update-request.taken"
   say "$(date '+%F %T') aktualizace backendu" >"$H/update.log"
   rc=0
+  rolled=false
+  cid=$(dc ps -q backend 2>/dev/null | head -n1)
+  ref=$(docker inspect -f '{{.Config.Image}}' "$cid" 2>/dev/null || true)
+  old=$(docker inspect -f '{{.Image}}' "$cid" 2>/dev/null || true)
   { dc pull -q backend && dc up -d --no-deps backend; } >>"$H/update.log" 2>&1 || rc=$?
+  if [ "$rc" = 0 ] && ! wait_healthy; then
+    rc=90
+    say "Nová verze neodpovídá – vracím předchozí image" >>"$H/update.log"
+    dc logs --tail 20 backend >>"$H/update.log" 2>&1 || true
+    if [ -n "$old" ] && [ -n "$ref" ]; then
+      docker tag "$old" "$ref" >>"$H/update.log" 2>&1 && dc up -d --no-deps backend >>"$H/update.log" 2>&1 && rolled=true
+    fi
+  fi
   ok=true; [ "$rc" = 0 ] || ok=false
-  printf '{"ok":%s,"rc":%s,"ts":%s}\n' "$ok" "$rc" "$(now)" >"$H/update-result.json"
+  printf '{"ok":%s,"rc":%s,"rolled_back":%s,"ts":%s}\n' "$ok" "$rc" "$rolled" "$(now)" >"$H/update-result.json"
   chmod 644 "$H/update-result.json" "$H/update.log"
   rm -f "$H/update-request.taken"
   [ "$ok" = true ] && docker image prune -f >/dev/null 2>&1 || true

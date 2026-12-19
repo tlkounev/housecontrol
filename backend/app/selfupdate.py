@@ -172,6 +172,15 @@ class SelfUpdate:
 
     def finish_pending(self) -> None:
         """After a restart: an update requested from the host succeeded when this process runs another version."""
+        r = self.host.update_result()
+        last = self.last_result() or {}
+        if r and r.get("rolled_back") and float(r.get("ts", 0)) > float(last.get("ts", 0)):
+            # the new version did not come up and the host went back to this one
+            self._save_result({"ok": False, "from": self.cfg.version, "ts": float(r["ts"]),
+                               "error": f"Nová verze se nespustila, služba na hostiteli vrátila verzi {self.cfg.version} – viz update.log"})
+            log.warning("Aktualizace vrácena zpět na %s", self.cfg.version)
+            self.pending_path.unlink(missing_ok=True)
+            return
         try:
             p = json.loads(self.pending_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):

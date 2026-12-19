@@ -97,7 +97,7 @@ Mosquitto (MQTT broker), Zigbee2MQTT and the backend. Everything is configured t
 
 | Request from the backend | What the host does |
 |---|---|
-| `update-request.json` (button **Aktualizovat**) | `docker compose pull backend && docker compose up -d --no-deps backend`, result in `update-result.json` + `update.log` |
+| `update-request.json` (button **Aktualizovat**) | `docker compose pull backend && docker compose up -d --no-deps backend`, then waits until the new backend answers 4× in a row (up to 2 min); if it does not, tags the previous image back and starts it again (the backend then shows "Nová verze se nespustila"); result in `update-result.json` + `update.log` |
 | `mqtt-modules.passwd` (hashes of the module accounts) | merges them with the fixed accounts into `mosquitto/config/passwd` and lets Mosquitto reload it (SIGHUP) |
 | – every 15 minutes | `hc-host.json` heartbeat (the backend offers the update button only while it is fresh) |
 
