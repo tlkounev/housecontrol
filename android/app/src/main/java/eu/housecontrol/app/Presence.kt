@@ -186,11 +186,9 @@ object Presence {
      *  job measures a fresh position first ([checkNow]); this only re-sends what that or an earlier check found. */
     fun beat(ctx: Context): Boolean {
         if (!configured(ctx)) return true
-        val p = prefs(ctx)
-        if (!p.getBoolean("pending", false) && p.contains("geoHome")) {
-            p.edit().putBoolean("pendingHome", p.getBoolean("geoHome", true)).putBoolean("pending", true).apply()
-        }
-        return send(ctx)
+        // never re-send a stored home/away – only a ping (backend sees whether it came through the home network);
+        // home/away itself is sent only right after a fresh position check (report)
+        return send(ctx, pingOnly = !prefs(ctx).getBoolean("pending", false))
     }
 
     /** Refresh the config, (re-)register the proximity alert and report the current position once. */
@@ -306,9 +304,9 @@ object Presence {
     }
 
     /** Sends the pending state; tries the home address first, then the public one. Returns false to retry. */
-    fun send(ctx: Context): Boolean {
+    fun send(ctx: Context, pingOnly: Boolean = false): Boolean {
         val p = prefs(ctx)
-        if (!p.getBoolean("pending", false)) return true
+        if (!pingOnly && !p.getBoolean("pending", false)) return true
         val token = p.getString("token", null) ?: return true
         val home = p.getBoolean("pendingHome", true)
         val local = localBase(ctx)
@@ -316,13 +314,14 @@ object Presence {
         for (base in bases(ctx)) {
             try {
                 // through the public address after the home one failed: tell the backend we are not on the home network
-                val lan = if (local.isNotEmpty() && base != local && localFailed) ",\"lan\":false" else ""
+                val lan = if (local.isNotEmpty() && base != local && localFailed) "\"lan\":false" else ""
+                val body = if (pingOnly) "{$lan}" else "{\"home\":$home${if (lan.isNotEmpty()) ",$lan" else ""}}"
                 val c = open(base, "/api/presence/report", token)
                 c.connectTimeout = if (base == local) 2500 else 4000
                 c.requestMethod = "POST"
                 c.doOutput = true
                 c.setRequestProperty("Content-Type", "application/json")
-                c.outputStream.use { it.write("{\"home\":$home$lan}".toByteArray()) }
+                c.outputStream.use { it.write(body.toByteArray()) }
                 val code = c.responseCode
                 if (code == 200) {
                     val r = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
@@ -330,7 +329,8 @@ object Presence {
                     val changed = r.optInt("radius", -1).let { it > 0 && it != p.getInt("radius", 0) } ||
                         r.optDouble("lat", Double.NaN).let { !it.isNaN() && it.toFloat() != p.getFloat("lat", 0f) } ||
                         r.optDouble("lon", Double.NaN).let { !it.isNaN() && it.toFloat() != p.getFloat("lon", 0f) }
-                    p.edit().putBoolean("pending", false).putBoolean("lastHome", home).putLong("lastSent", System.currentTimeMillis())
+                    if (!pingOnly) p.edit().putBoolean("pending", false).putBoolean("lastHome", home).apply()
+                    p.edit().putLong("lastSent", System.currentTimeMillis())
                         .putInt("radius", r.optInt("radius", p.getInt("radius", 300)))
                         .putFloat("lat", r.optDouble("lat", p.getFloat("lat", 0f).toDouble()).toFloat())
                         .putFloat("lon", r.optDouble("lon", p.getFloat("lon", 0f).toDouble()).toFloat())

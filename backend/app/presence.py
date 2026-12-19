@@ -107,13 +107,15 @@ class Presence:
                 return did, d
         return None
 
-    def report(self, did: str, home: bool, lan: bool | None = None) -> None:
+    def report(self, did: str, home: bool | None, lan: bool | None = None) -> None:
         """lan: True = the report came straight through the home network, False = the app could not reach the
         home address, None = unknown (no home address configured in the app)."""
         was = self.away
         d = self.data["devices"][did]
         now = time.time()
-        d["home"], d["ts"] = bool(home), now
+        if home is not None:  # None = only "still alive" / home-network ping, the position state stays
+            d["home"] = bool(home)
+        d["ts"] = now
         if lan is True:
             d["lan_ts"] = now
         elif lan is False:

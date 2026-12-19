@@ -269,3 +269,21 @@ def test_heater_auto_off_safety(tmp_path):
     st["ts"] -= 200                               # past the minimum switching interval
     asyncio.run(ctl.tick_heater(room))
     assert plugs.calls[-1] == ("10.0.0.61", False) and plugs.auto_off is None
+
+
+def test_presence_ping_keeps_state(tmp_path):
+    """A ping without a position (network change, heartbeat) must not change home/away nor restart the delay."""
+    import time
+    from app.presence import Presence
+    store = Store(tmp_path / "c.json")
+    pres = Presence(store)
+    pres.update_settings({"enabled": True})
+    a, _ = pres.register("Ondra")
+    pres.report(a, False)
+    assert not pres.away and pres.all_away_since
+    since = pres.all_away_since
+    pres.report(a, None, lan=False)
+    assert not pres.away and pres.all_away_since == since
+    store.data["presence"]["all_away_since"] = time.time() - 601
+    pres.report(a, None)
+    assert pres.away

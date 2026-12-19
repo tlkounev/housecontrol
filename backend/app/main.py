@@ -684,12 +684,12 @@ async def presence_config(request: Request) -> dict[str, Any]:
 @app.post("/api/presence/report")
 async def presence_report(request: Request, body: dict[str, Any]) -> dict[str, Any]:
     did = device_auth(request)
-    if not isinstance(body.get("home"), bool):
-        raise HTTPException(400, "Chybí home: true/false")
+    if "home" in body and not isinstance(body["home"], bool):
+        raise HTTPException(400, "home musí být true/false")
     was = presence.away
     # straight through the home network = the phone is at home, whatever its position says
     lan = True if from_lan(request) else (False if body.get("lan") is False else None)
-    presence.report(did, body["home"], lan)
+    presence.report(did, body.get("home"), lan)
     if presence.away != was:
         log.info("Nepřítomnost: %s", "nikdo není doma" if presence.away else "někdo je doma")
         control.sent.clear()  # apply right away, not after the usual resend interval
