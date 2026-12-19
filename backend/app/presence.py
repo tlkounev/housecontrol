@@ -53,12 +53,31 @@ class Presence:
         self.store.save()
 
     # --- devices ----------------------------------------------------------------------------
-    def register(self, name: str) -> tuple[str, str]:
+    def register(self, name: str, user: str | None = None) -> tuple[str, str]:
         name = name.strip()[:40] or "Telefon"
         did, token = secrets.token_hex(6), secrets.token_urlsafe(32)
-        self.data["devices"][did] = {"name": name, "token": _h(token), "home": None, "ts": None, "created": time.time()}
+        self.data["devices"][did] = {"name": name, "user": user, "token": _h(token), "home": None, "ts": None, "created": time.time()}
         self.store.save()
         return did, token
+
+    def radius_for(self, user: str | None) -> int:
+        return int(self.data.setdefault("user_radius", {}).get(user or "", self.data["radius"]))
+
+    def set_user_radius(self, user: str | None, radius: Any) -> None:
+        r = int(radius)
+        if not 50 <= r <= 50000:
+            raise ValueError("Okruh musí být 50–50 000 m")
+        self.data.setdefault("user_radius", {})[user or ""] = r
+        self.store.save()
+
+    def device_radius(self, did: str) -> int:
+        return self.radius_for((self.data["devices"].get(did) or {}).get("user"))
+
+    def remove_user(self, user: str) -> None:
+        p = self.data
+        p["devices"] = {k: d for k, d in p["devices"].items() if d.get("user") != user}
+        p.setdefault("user_radius", {}).pop(user, None)
+        self.store.save()
 
     def remove(self, did: str) -> bool:
         ok = self.data["devices"].pop(did, None) is not None
@@ -98,6 +117,6 @@ class Presence:
         now = time.time()
         return {
             "enabled": p["enabled"], "radius": p["radius"], "away_temp": p["away_temp"], "away": self.away,
-            "devices": [{"id": k, "name": d["name"], "home": d.get("home"),
+            "devices": [{"id": k, "name": d["name"], "user": d.get("user"), "radius": self.radius_for(d.get("user")), "home": d.get("home"),
                          "age": round(now - d["ts"]) if d.get("ts") else None} for k, d in p["devices"].items()],
         }

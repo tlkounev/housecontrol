@@ -387,6 +387,10 @@ class MainActivity : Activity() {
         fun serverSettings() = runOnUiThread { askServer(first = false) }
 
         @JavascriptInterface
+        fun deviceName(): String = listOf(Build.MANUFACTURER, Build.MODEL).filterNotNull().joinToString(" ")
+            .split(" ").distinct().joinToString(" ").replaceFirstChar { it.uppercase() }
+
+        @JavascriptInterface
         fun presenceStatus(): String = Presence.status(this@MainActivity)
 
         @JavascriptInterface

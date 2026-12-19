@@ -46,7 +46,9 @@ input[type=text],input[type=password],input[type=number],input[type=time],select
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--mut);margin-right:5px}.dot.ok{background:var(--on)}.dot.bad{background:var(--err)}
 table{width:100%;border-collapse:collapse}th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}th{color:var(--mut);font-weight:500;font-size:13px}
 .days{display:flex;gap:3px}.days button{width:30px;padding:4px 0;font-size:12px}
-.banner{max-width:960px;margin:10px auto 0;padding:0 16px;display:none}.banner .card{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0;border-color:var(--acc)}
+.banner{max-width:960px;margin:10px auto 0;padding:0 16px;display:none}
+#updBanner{position:fixed;left:0;right:0;top:0;margin:8px auto 0;z-index:40}#updBanner .card{box-shadow:0 4px 16px rgba(0,0,0,.25)}
+.ord.hid span{color:var(--mut);text-decoration:line-through}.banner .card{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0;border-color:var(--acc)}
 code.cmd{display:block;padding:6px 8px;background:var(--bg);border-radius:6px;margin-top:6px;overflow-x:auto;white-space:nowrap}
 #msg{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:9px 14px;border-radius:8px;display:none;max-width:90%;z-index:20}
 dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);padding:18px;width:min(440px,94vw)}
@@ -63,8 +65,8 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .tname{font-weight:600;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;align-self:stretch;text-align:left}
 .ttemp{font-size:clamp(38px,12.5vw,62px);font-weight:600;line-height:1;margin:auto 0;white-space:nowrap;text-align:center;letter-spacing:-.02em}
 .tbot{align-self:stretch;display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:22px}
-.tc-cold{color:#2563eb}.tc-ok{color:#15803d}.tc-warm{color:#c2410c}.tc-hot{color:#dc2626}
-@media(prefers-color-scheme:dark){.tc-cold{color:#60a5fa}.tc-ok{color:#4ade80}.tc-warm{color:#fb923c}.tc-hot{color:#f87171}}
+.tc-cold{color:#1e40af}.tc-ok{color:#166534}.tc-warm{color:#9a3412}.tc-hot{color:#991b1b}
+@media(prefers-color-scheme:dark){.tc-cold{color:#2563eb}.tc-ok{color:#16a34a}.tc-warm{color:#ea580c}.tc-hot{color:#dc2626}}
 .thum{color:var(--mut);font-size:13px;display:inline-flex;align-items:center;gap:3px;white-space:nowrap}.thum svg{width:14px;height:14px}
 .tile .chip{margin:0;overflow:hidden;text-overflow:ellipsis;min-width:0}.chip.ic{display:inline-flex;align-items:center;gap:4px;font-size:13px}.chip.ic svg{width:15px;height:15px}.tile .ticon{margin:auto 0!important;width:46%!important;height:46%!important}.tile.nav .tname{margin-bottom:2px}.tile .tsp{margin-top:auto}
 .chip{display:inline-block;margin-top:10px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;background:var(--line);color:var(--mut);white-space:nowrap}
@@ -97,8 +99,8 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
 <section id="home" class="a"><div class="tiles" id="tiles"></div></section>
 <section id="plans"><div class="top"><button class="b sm" data-back>‹ Zpět</button><h2>Plány</h2></div><div id="planList"></div></section>
 <section id="settings"><div class="top"><button class="b sm" data-back>‹ Zpět</button><h2>Nastavení</h2></div>
- <div class="card"><div class="lbl">Stav</div><div id="sysStatus" style="margin-top:8px">…</div></div>
  <div class="card"><div class="row"><div class="lbl sp">Místnosti</div><button class="b sm p" id="addRoom">+ Přidat místnost</button></div><div class="wide"><table id="roomTable"></table></div></div>
+ <div class="card"><div class="lbl">Dlaždice</div><div class="hint" style="margin-top:4px">Pořadí na hlavní stránce; okem dlaždici skryješ nebo zobrazíš.</div><div id="ordList" style="margin-top:6px"></div></div>
  <div class="card"><div class="row"><div class="lbl sp">Klimatizace (moduly SLWF-01pro)</div><button class="b sm" id="d_scan">Hledat moduly</button><button class="b sm p" id="d_all" style="display:none">Nastavit broker všem</button></div>
   <div class="hint" id="d_info" style="margin-top:4px"></div>
   <div class="wide"><table id="acTable"></table></div>
@@ -113,32 +115,38 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
    <button class="b sm" id="d_save">Uložit</button>
   </details></div>
  <div class="card"><div class="row"><div class="lbl sp">Zigbee čidla</div><button class="b sm p" id="zAdd">+ Přidat čidlo</button></div><div class="wide"><table id="sensorTable"></table></div></div>
- <div class="card"><div class="row"><div class="lbl sp">Jednotky teploty</div><div class="seg" id="unitSeg" style="margin:0"><button class="b sm" data-unit="C">°C</button><button class="b sm" data-unit="F">°F</button></div></div></div>
- <div class="card"><div class="lbl">Pořadí dlaždic</div><div id="ordList" style="margin-top:6px"></div></div>
- <div class="card" id="appCard" style="display:none"><div class="lbl">Aplikace pro Android</div><div id="appInfo" style="margin:8px 0"></div>
-  <div class="row"><button class="b sm" id="appCheck">Zkontrolovat aktualizaci</button><button class="b sm" id="appServer">Adresa serveru</button></div></div>
+ <div class="card" id="presCard"><div class="lbl">Nepřítomnost (poloha telefonů)</div>
+  <div class="hint" style="margin:6px 0">Když jsou všechny telefony mimo svůj okruh kolem domu, místnosti, které topí (klimatizací nebo zásuvkou), se sníží na nastavenou teplotu. Jakmile se někdo vrátí, vrátí se jejich vlastní teploty. Chlazení se nemění.</div>
+  <div class="ck"><input type="checkbox" id="pr_on"><span>Snižovat teplotu, když nikdo není doma</span></div>
+  <div class="row" style="align-items:flex-end"><div style="flex:1;min-width:120px"><label>Můj okruh kolem domu (m)</label><input type="number" id="pr_radius" min="50" max="50000" step="50"></div>
+   <div style="flex:1;min-width:120px"><label>Teplota při nepřítomnosti (<span class="unitl">°C</span>)</label><input type="number" id="pr_temp" min="5" max="30" step="0.5"></div></div>
+  <div class="row" style="margin-top:10px"><button class="b sm p" id="pr_save">Uložit</button><span class="hint" id="pr_state"></span></div>
+  <div id="pr_phone" style="display:none;margin-top:10px" class="row"><span class="sp" id="pr_phoneInfo"></span><button class="b sm" id="pr_phoneOn">Zapojit tento telefon</button></div>
+  <div class="wide" style="margin-top:10px"><table id="pr_devs"></table></div></div>
  <div class="card"><div class="lbl">Poloha domu</div>
   <div class="hint" style="margin:6px 0">Slouží jako další zdroj venkovní teploty (počasí z Open-Meteo, bez registrace). Poloha zůstává jen v backendu, Open-Meteo dostane souřadnice zaokrouhlené na ~1 km.</div>
   <div class="row" style="align-items:flex-end"><div style="flex:1;min-width:110px"><label>Zeměpisná šířka</label><input type="text" id="loc_lat" inputmode="decimal" placeholder="50.08"></div>
    <div style="flex:1;min-width:110px"><label>Zeměpisná délka</label><input type="text" id="loc_lon" inputmode="decimal" placeholder="14.43"></div></div>
   <div class="row" style="margin-top:10px"><button class="b sm" id="loc_here">Použít polohu tohoto zařízení</button><button class="b sm p" id="loc_save">Uložit</button><span class="hint" id="loc_info"></span></div></div>
- <div class="card" id="presCard"><div class="lbl">Nepřítomnost (poloha telefonů)</div>
-  <div class="hint" style="margin:6px 0">Když jsou všechny přidané telefony mimo okruh kolem domu, všechny místnosti, které topí (klimatizací nebo zásuvkou), se sníží na nastavenou teplotu. Jakmile se někdo vrátí do okruhu, vrátí se jejich vlastní teploty. Chlazení se nemění.</div>
-  <div class="ck"><input type="checkbox" id="pr_on"><span>Snižovat teplotu, když nikdo není doma</span></div>
-  <div class="row" style="align-items:flex-end"><div style="flex:1;min-width:120px"><label>Okruh kolem domu (m)</label><input type="number" id="pr_radius" min="50" max="50000" step="50"></div>
-   <div style="flex:1;min-width:120px"><label>Teplota při nepřítomnosti (<span class="unitl">°C</span>)</label><input type="number" id="pr_temp" min="5" max="30" step="0.5"></div></div>
-  <div class="row" style="margin-top:10px"><button class="b sm p" id="pr_save">Uložit</button><span class="hint" id="pr_state"></span></div>
-  <div class="wide" style="margin-top:10px"><table id="pr_devs"></table></div>
-  <div id="pr_phone" style="display:none;margin-top:10px" class="row"><span class="sp" id="pr_phoneInfo"></span><button class="b sm p" id="pr_phoneOn">Přidat tento telefon</button><button class="b sm d" id="pr_phoneOff">Odebrat tento telefon</button></div></div>
  <div class="card"><div class="lbl">Zásuvky Tapo</div>
   <div class="hint" style="margin:6px 0">Zásuvky Tapo se ovládají přímo v síti, ale vyžadují přihlašovací údaje k účtu Tapo. Heslo se uloží jen v backendu a nikdy se nezobrazí.</div>
   <div class="row" style="align-items:flex-end"><div style="flex:2;min-width:160px"><label>E-mail účtu Tapo</label><input type="text" id="tp_user" autocomplete="off"></div>
    <div style="flex:2;min-width:140px"><label>Heslo</label><input type="password" id="tp_pass" autocomplete="new-password"></div></div>
   <div class="row" style="margin-top:10px"><button class="b sm p" id="tp_save">Uložit</button><span class="hint">Zásuvku přiřadíš místnosti v jejím nastavení (IP adresa).</span></div></div>
- <div class="card"><div class="lbl">Backend</div><div id="beInfo" style="margin:10px 0">…</div>
-  <div class="row"><button class="b" id="beCheck">Zkontrolovat GitHub</button><button class="b p" id="beUpdate" style="display:none">Aktualizovat</button></div>
-  <div id="beNote" class="hint" style="margin-top:8px"></div></div>
+ <div class="card"><div class="row"><div class="lbl sp">Jednotky teploty</div><div class="seg" id="unitSeg" style="margin:0"><button class="b sm" data-unit="C">°C</button><button class="b sm" data-unit="F">°F</button></div></div></div>
  <div class="card" id="accCard"><div class="lbl">Účet</div><div class="row" style="margin-top:8px"><span class="sp" id="accUser"></span><button class="b sm" id="accPass">Změnit heslo</button><button class="b sm d" id="accOut">Odhlásit</button></div></div>
+ <div class="card" id="usersCard" style="display:none"><div class="lbl">Uživatelé</div><div class="wide"><table id="usersTable"></table></div>
+  <form id="userForm" class="row" style="align-items:flex-end;margin-top:8px"><div style="flex:2;min-width:120px"><label>Jméno</label><input type="text" id="u_name" maxlength="40" required autocomplete="off"></div>
+   <div style="flex:2;min-width:120px"><label>Heslo (min. 8 znaků)</label><input type="password" id="u_pass" minlength="8" required autocomplete="new-password"></div>
+   <div style="flex:1;min-width:110px"><label>Role</label><select id="u_role"><option value="user">uživatel</option><option value="admin">administrátor</option></select></div>
+   <button class="b sm p">Přidat</button></form></div>
+ <div class="card"><div class="lbl">Aktualizace</div>
+  <div style="margin:10px 0 4px"><b>Backend</b> · <span id="beInfo">…</span></div>
+  <div class="row"><button class="b sm" id="beCheck">Zkontrolovat GitHub</button><button class="b sm p" id="beUpdate" style="display:none">Aktualizovat</button></div>
+  <div id="beNote" class="hint" style="margin-top:8px"></div>
+  <div id="appCard" style="display:none;margin-top:14px"><div style="margin-bottom:4px"><b>Aplikace pro Android</b> · <span id="appInfo"></span></div>
+   <div class="row"><button class="b sm" id="appCheck">Zkontrolovat aktualizaci</button><button class="b sm" id="appServer">Adresa serveru</button></div></div></div>
+ <div class="card"><div class="lbl">Stav</div><div id="sysStatus" style="margin-top:8px">…</div></div>
 </section>
 </main>
 <dialog id="ctl">
@@ -247,6 +255,12 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
  <div class="row"><button class="b p">Uložit</button><button class="b" type="button" onclick="this.closest('dialog').close()">Zrušit</button></div>
  <div class="hint" style="margin-top:8px">Ostatní přihlášená zařízení se odhlásí.</div>
 </form></dialog>
+<dialog id="phoneDlg"><form id="phoneForm">
+ <h2>Pojmenuj tento telefon</h2>
+ <div class="hint" style="margin:6px 0">Podle telefonu backend pozná, kdo je doma. Název uvidíš v Nastavení a můžeš ho kdykoli změnit.</div>
+ <input type="text" id="ph_name" maxlength="40" required placeholder="např. Ondrův telefon">
+ <div class="row" style="margin-top:14px"><button class="b p">Uložit</button><span class="sp"></span><button class="b" type="button" id="ph_later">Později</button></div>
+</form></dialog>
 <div id="msg"></div>
 <script>
 const $=id=>document.getElementById(id);
@@ -300,7 +314,8 @@ function heaterOn(r){return !!(r.heater&&r.control&&r.control.heater&&r.control.
 const ICONS={plans:'<svg class="ticon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h3M8 17h6"/></svg>',
  settings:'<svg class="ticon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg>'};
 // pořadí dlaždic: uložené pořadí + nové položky na výchozím místě (nové místnosti za poslední místnost)
-function tileItems(){const def=[...ov.rooms.map(r=>"room:"+r.id),"outdoor","plans","settings"],valid=new Set(def);
+function tileItems(){const h=new Set((ov.ui&&ov.ui.hidden_tiles)||[]);return tileOrder().filter(k=>!h.has(k))}
+function tileOrder(){const def=[...ov.rooms.map(r=>"room:"+r.id),"outdoor","plans","settings"],valid=new Set(def);
  const out=((ov.ui&&ov.ui.tile_order)||[]).filter(x=>valid.has(x));
  for(const k of def){if(out.includes(k))continue;if(k.startsWith("room:")){let p=-1;out.forEach((x,i)=>{if(x.startsWith("room:"))p=i});out.splice(p+1,0,k)}else out.push(k)}
  return out}
@@ -429,9 +444,13 @@ $("outSrc").addEventListener("change",e=>{const c=e.target.closest("input[data-s
 $("outAll").onclick=()=>{outSel=outdoorSources().map(x=>x.key);renderOut()};
 $("outSave").onclick=async()=>{if(!outSel.length){msg("Vyber aspoň jeden zdroj");return}try{ov.ui=await api("/api/ui","PUT",{outdoor_sources:outSel});$("outDlg").close();render()}catch(e){msg("Chyba: "+e.message,6000)}};
 // ---------- pořadí dlaždic ----------
-function renderOrder(){const it=tileItems();
- $("ordList").innerHTML=it.map((k,i)=>`<div class="ord"><span class="sp">${esc(tileName(k))}</span><button class="b sm" data-mv="${i}" data-d="-1" ${i?"":"disabled"} aria-label="Nahoru">↑</button><button class="b sm" data-mv="${i}" data-d="1" ${i<it.length-1?"":"disabled"} aria-label="Dolů">↓</button></div>`).join("")}
-$("ordList").addEventListener("click",async e=>{const b=e.target.closest("button[data-mv]");if(!b)return;const it=tileItems(),i=+b.dataset.mv,j=i+ +b.dataset.d;
+const EYE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+ EYEOFF='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M3 3l18 18M10.6 5.1A10.9 10.9 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+function renderOrder(){const it=tileOrder(),h=new Set(ov.ui.hidden_tiles||[]);
+ $("ordList").innerHTML=it.map((k,i)=>`<div class="ord ${h.has(k)?"hid":""}"><span class="sp">${esc(tileName(k))}</span>${k==="settings"?"":`<button class="b sm ico" data-hide="${esc(k)}" title="${h.has(k)?"Zobrazit":"Skrýt"}" aria-label="${h.has(k)?"Zobrazit":"Skrýt"}">${h.has(k)?EYEOFF:EYE}</button>`}<button class="b sm" data-mv="${i}" data-d="-1" ${i?"":"disabled"} aria-label="Nahoru">↑</button><button class="b sm" data-mv="${i}" data-d="1" ${i<it.length-1?"":"disabled"} aria-label="Dolů">↓</button></div>`).join("")}
+$("ordList").addEventListener("click",async e=>{const hb=e.target.closest("button[data-hide]");
+ if(hb){const h=new Set(ov.ui.hidden_tiles||[]),k=hb.dataset.hide;h.has(k)?h.delete(k):h.add(k);ov.ui.hidden_tiles=[...h];renderOrder();try{ov.ui=await api("/api/ui","PUT",{hidden_tiles:[...h]})}catch(err){msg("Chyba: "+err.message,6000)}return}
+ const b=e.target.closest("button[data-mv]");if(!b)return;const it=tileOrder(),i=+b.dataset.mv,j=i+ +b.dataset.d;
  [it[i],it[j]]=[it[j],it[i]];ov.ui.tile_order=it;renderOrder();try{ov.ui=await api("/api/ui","PUT",{tile_order:it})}catch(err){msg("Chyba: "+err.message,6000)}});
 // ---------- ovládací okno ----------
 function openCtl(id){ctlRoom=id;renderCtl();$("ctl").showModal()}
@@ -684,29 +703,54 @@ $("tp_save").onclick=async()=>{const b={username:$("tp_user").value};if($("tp_pa
 // ---------- nepřítomnost ----------
 let pres=null;
 async function loadPres(){try{pres=await api("/api/presence");renderPres()}catch(e){}}
+const isAdmin=()=>!authSt||authSt.role==="admin";
 function renderPres(){if(!pres)return;const act=document.activeElement&&document.activeElement.id;
- $("pr_on").checked=pres.enabled;if(act!=="pr_radius")$("pr_radius").value=pres.radius;if(act!=="pr_temp"){$("pr_temp").step=isF()?1:.5;$("pr_temp").min=isF()?41:5;$("pr_temp").max=isF()?86:30;$("pr_temp").value=isF()?Math.round(toU(pres.away_temp)):pres.away_temp}
+ $("pr_on").checked=pres.enabled;if(act!=="pr_radius")$("pr_radius").value=pres.my_radius??pres.radius;
+ if(act!=="pr_temp"){$("pr_temp").step=isF()?1:.5;$("pr_temp").min=isF()?41:5;$("pr_temp").max=isF()?86:30;$("pr_temp").value=isF()?Math.round(toU(pres.away_temp)):pres.away_temp}
  $("pr_state").textContent=!pres.location?"Nejdřív nastav polohu domu.":!pres.devices.length?"Zatím žádný telefon.":pres.away?"Teď: nikdo není doma":"Teď: někdo je doma";
- $("pr_devs").innerHTML=pres.devices.length?'<tr><th>Telefon</th><th>Stav</th><th></th></tr>'+pres.devices.map(d=>`<tr><td>${esc(d.name)}</td><td>${d.home==null?'<span class="hint">zatím nehlásil</span>':d.home?'<span class="ok">doma</span>':"pryč"}${d.age!=null?` <span class="hint">· před ${ago(d.age)}</span>`:""}</td><td style="text-align:right"><button class="b sm d" data-prdel="${esc(d.id)}">Odebrat</button></td></tr>`).join(""):"";
+ const adm=isAdmin();
+ $("pr_devs").innerHTML=pres.devices.length?`<tr><th>Telefon</th>${adm?"<th>Uživatel</th>":""}<th>Stav</th><th></th></tr>`+pres.devices.map(d=>`<tr><td><button class="lnk" data-prren="${esc(d.id)}">${esc(d.name)}</button><div class="hint">okruh ${d.radius} m</div></td>${adm?`<td>${esc(d.user||"–")}</td>`:""}<td>${d.home==null?'<span class="hint">zatím nehlásil</span>':d.home?'<span class="ok">doma</span>':"pryč"}${d.age!=null?`<div class="hint">před ${ago(d.age)}</div>`:""}</td><td style="text-align:right"><button class="b sm d ico" data-prdel="${esc(d.id)}" title="Odebrat" aria-label="Odebrat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button></td></tr>`).join(""):"";
  const A=window.HCApp;if(!A||!A.presenceStatus){$("pr_phone").style.display="none";return}
  let st={};try{st=JSON.parse(A.presenceStatus())}catch(e){}
  const mine=st.deviceId&&pres.devices.find(d=>d.id===st.deviceId);$("pr_phone").style.display="";
- $("pr_phoneOn").style.display=mine?"none":"";$("pr_phoneOff").style.display=mine?"":"none";
- $("pr_phoneInfo").textContent=mine?`Tento telefon: ${mine.name}${st.permission!=="background"?" – chybí povolení polohy „Povolit vždy“":""}`:"Tento telefon zatím polohu nehlásí."}
-$("pr_save").onclick=async()=>{try{pres={...pres,...await api("/api/presence","PUT",{enabled:$("pr_on").checked,radius:+$("pr_radius").value,away_temp:fromU(+String($("pr_temp").value).replace(",","."))})};renderPres();msg("Uloženo");load()}catch(e){msg("Chyba: "+e.message,6000)}};
-$("pr_devs").addEventListener("click",async e=>{const b=e.target.closest("button[data-prdel]");if(!b||!confirm("Odebrat telefon? Přestane se počítat do přítomnosti."))return;
+ $("pr_phoneOn").style.display=mine?"none":"";
+ $("pr_phoneInfo").textContent=mine?`Tento telefon: ${mine.name}${st.permission!=="background"?" – chybí povolení polohy „Povolit vždy“":""}`:"Tento telefon zatím nehlásí, jestli jsi doma."}
+$("pr_save").onclick=async()=>{try{pres={...pres,...await api("/api/presence","PUT",{enabled:$("pr_on").checked,my_radius:+$("pr_radius").value,away_temp:fromU(+String($("pr_temp").value).replace(",","."))})};renderPres();msg("Uloženo");load()}catch(e){msg("Chyba: "+e.message,6000)}};
+$("pr_devs").addEventListener("click",async e=>{const r=e.target.closest("button[data-prren]"),b=e.target.closest("button[data-prdel]");
+ if(r){const d=pres.devices.find(x=>x.id===r.dataset.prren),n=prompt("Název telefonu:",d?d.name:"");if(!n||!n.trim())return;
+  try{pres=await api(`/api/presence/devices/${encodeURIComponent(r.dataset.prren)}`,"PUT",{name:n.trim()});renderPres()}catch(err){msg("Chyba: "+err.message,6000)}return}
+ if(!b||!confirm("Odebrat telefon? Přestane se počítat do přítomnosti."))return;
  try{pres=await api(`/api/presence/devices/${encodeURIComponent(b.dataset.prdel)}`,"DELETE");try{const st=JSON.parse(window.HCApp.presenceStatus());if(st.deviceId===b.dataset.prdel)window.HCApp.presenceDisable()}catch(_){}renderPres()}catch(err){msg("Chyba: "+err.message,6000)}});
-$("pr_phoneOn").onclick=async()=>{const n=prompt("Jméno telefonu (např. kdo ho používá):","");if(n===null)return;
- try{const d=await api("/api/presence/devices","POST",{name:n});window.HCApp.presenceSetup(JSON.stringify({...d,server:location.origin}));setTimeout(loadPres,1500)}catch(e){msg("Chyba: "+e.message,7000)}};
-$("pr_phoneOff").onclick=async()=>{let st={};try{st=JSON.parse(window.HCApp.presenceStatus())}catch(e){}
- try{if(st.deviceId)await api(`/api/presence/devices/${encodeURIComponent(st.deviceId)}`,"DELETE")}catch(e){}window.HCApp.presenceDisable();loadPres()};
+$("pr_phoneOn").onclick=()=>openPhoneDlg();
+// ---------- pojmenování telefonu (aplikace pro Android) ----------
+function openPhoneDlg(){let def="";try{def=window.HCApp.deviceName?window.HCApp.deviceName():""}catch(e){}$("ph_name").value=def;$("phoneDlg").showModal()}
+$("phoneForm").addEventListener("submit",async e=>{e.preventDefault();const n=$("ph_name").value.trim();if(!n)return;
+ try{const d=await api("/api/presence/devices","POST",{name:n});window.HCApp.presenceSetup(JSON.stringify({...d,server:location.origin}));$("phoneDlg").close();msg("Telefon pojmenován");setTimeout(loadPres,1500)}catch(err){msg("Chyba: "+err.message,7000)}});
+$("ph_later").onclick=()=>$("phoneDlg").close();
+async function checkPhone(){const A=window.HCApp;if(!A||!A.presenceStatus||!authSt||!authSt.enabled)return;
+ const key="hcPhoneAsked:"+(authSt.username||"");try{if(localStorage.getItem(key))return}catch(e){}
+ let st={};try{st=JSON.parse(A.presenceStatus())}catch(e){}
+ let p=null;try{p=await api("/api/presence")}catch(e){return}
+ if(st.deviceId&&p.devices.some(d=>d.id===st.deviceId))return;
+ try{localStorage.setItem(key,"1")}catch(e){}openPhoneDlg()}
+// ---------- uživatelé (administrátor) ----------
+let users=[];
+async function loadUsers(){if(!isAdmin()||!authSt||!authSt.enabled){$("usersCard").style.display="none";return}$("usersCard").style.display="";try{users=await api("/api/users");renderUsers()}catch(e){}}
+function renderUsers(){$("usersTable").innerHTML='<tr><th>Jméno</th><th>Role</th><th></th></tr>'+users.map(u=>`<tr><td>${esc(u.username)}${u.username===authSt.username?' <span class="hint">(ty)</span>':""}</td>
+ <td><select data-urole="${esc(u.username)}" ${u.username===authSt.username?"disabled":""}><option value="user" ${u.role==="user"?"selected":""}>uživatel</option><option value="admin" ${u.role==="admin"?"selected":""}>administrátor</option></select></td>
+ <td style="text-align:right;white-space:nowrap"><button class="b sm" data-upass="${esc(u.username)}">Nové heslo</button> ${u.username===authSt.username?"":`<button class="b sm d ico" data-udel="${esc(u.username)}" title="Smazat" aria-label="Smazat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>`}</td></tr>`).join("")}
+$("usersTable").addEventListener("change",async e=>{const s=e.target.closest("select[data-urole]");if(!s)return;try{users=await api(`/api/users/${encodeURIComponent(s.dataset.urole)}`,"PUT",{role:s.value});renderUsers();msg("Uloženo")}catch(err){msg("Chyba: "+err.message,6000);renderUsers()}});
+$("usersTable").addEventListener("click",async e=>{const p=e.target.closest("button[data-upass]"),d=e.target.closest("button[data-udel]");
+ if(p){const pw=prompt(`Nové heslo pro ${p.dataset.upass} (min. 8 znaků):`);if(!pw)return;try{users=await api(`/api/users/${encodeURIComponent(p.dataset.upass)}`,"PUT",{password:pw});msg("Heslo změněno, uživatel se musí znovu přihlásit",5000)}catch(err){msg("Chyba: "+err.message,6000)}}
+ if(d){if(!confirm(`Smazat uživatele ${d.dataset.udel}? Jeho telefony přestanou hlásit polohu.`))return;try{users=await api(`/api/users/${encodeURIComponent(d.dataset.udel)}`,"DELETE");renderUsers();loadPres()}catch(err){msg("Chyba: "+err.message,6000)}}});
+$("userForm").addEventListener("submit",async e=>{e.preventDefault();try{users=await api("/api/users","POST",{username:$("u_name").value,password:$("u_pass").value,role:$("u_role").value});$("u_name").value=$("u_pass").value="";renderUsers();msg("Uživatel přidán")}catch(err){msg("Chyba: "+err.message,6000)}});
 // ---------- aktualizace backendu ----------
 let be=null,beBusy=false;
 async function loadBe(refresh){try{be=await api("/api/backend"+(refresh?"?refresh=1":""));renderBe()}catch(e){$("beInfo").innerHTML=`<span class="err">${esc(e.message)}</span>`}}
 function renderBe(){if(!be)return;const d=be.docker||{},busy=beBusy||be.state==="pulling"||be.state==="restarting";
  const st=be.latest?(be.available?`<span class="warn">k dispozici ${esc(be.latest)}</span>`:'<span class="ok">aktuální</span>'):`<span class="err">nepodařilo se zjistit${be.error?": "+esc(be.error):""}</span>`;
  $("beInfo").innerHTML=`Běží verze <b>${esc(be.current)}</b> · ${st}`;
- $("beUpdate").style.display=be.available&&d.ok?"":"none";$("beUpdate").disabled=busy;$("updGo").disabled=busy;
+ $("beUpdate").style.display=be.available&&d.ok&&isAdmin()?"":"none";$("beUpdate").disabled=busy;$("updGo").disabled=busy;
  let note="";if(busy)note=esc(be.message||"Aktualizuji…");else if(be.state==="error")note=`<span class="err">Aktualizace selhala: ${esc(be.message)}</span>`;
  else if(be.last&&be.last.error)note=`<span class="err">Poslední aktualizace selhala: ${esc(be.last.error)}</span>`;
  else if(be.last&&be.last.ok&&be.last.to)note=`Poslední aktualizace: ${esc(be.last.from||"?")} → ${esc(be.last.to)} (${new Date(be.last.ts*1000).toLocaleString("cs-CZ")})`;
@@ -714,7 +758,7 @@ function renderBe(){if(!be)return;const d=be.docker||{},busy=beBusy||be.state===
  $("beNote").innerHTML=note;
  const show=be.available||busy;$("updBanner").style.display=show?"block":"none";
  if(show)$("updText").innerHTML=busy?esc(be.message||"Aktualizuji backend…"):d.ok?`Je k dispozici nová verze backendu <b>${esc(be.latest)}</b> (běží ${esc(be.current)}).`:`Je k dispozici nová verze backendu <b>${esc(be.latest)}</b> (běží ${esc(be.current)}). Aktualizuj na Docker hostu: <code>${esc(be.command)}</code>`;
- $("updGo").style.display=d.ok&&!busy?"":"none"}
+ $("updGo").style.display=d.ok&&!busy&&isAdmin()?"":"none"}
 async function beUpdate(){if(!be||!confirm(`Aktualizovat backend na ${be.latest}? Backend se na chvíli restartuje.`))return;
  const from=be.current;beBusy=true;try{be=await api("/api/backend/update","POST");renderBe()}catch(e){beBusy=false;msg("Chyba: "+e.message,6000);loadBe();return}
  const t0=Date.now();
@@ -737,13 +781,13 @@ $("login").addEventListener("cancel",e=>e.preventDefault());
 $("loginForm").addEventListener("submit",async e=>{e.preventDefault();const setup=authSt&&authSt.setup_required,u=$("lg_user").value,p=$("lg_pass").value;
  if(setup&&p!==$("lg_pass2").value){$("lg_err").textContent="Hesla se neshodují";return}
  try{await api(setup?"/api/auth/setup":"/api/auth/login","POST",{username:u,password:p,remember:$("lg_rem").checked});
-  $("lg_pass").value=$("lg_pass2").value="";$("login").close();authSt=await api("/api/auth/status");start()}catch(err){$("lg_err").textContent=err.message}});
+  $("lg_pass").value=$("lg_pass2").value="";$("login").close();authSt=await api("/api/auth/status");try{localStorage.removeItem("hcPhoneAsked:"+authSt.username)}catch(_){}start()}catch(err){$("lg_err").textContent=err.message}});
 async function loadAcc(){try{authSt=await api("/api/auth/status")}catch(e){return}
- $("accCard").style.display=authSt.enabled?"":"none";$("accUser").innerHTML=`Přihlášen jako <b>${esc(authSt.username||"")}</b>`}
+ $("accCard").style.display=authSt.enabled?"":"none";$("accUser").innerHTML=`Přihlášen jako <b>${esc(authSt.username||"")}</b>${authSt.role==="admin"?' <span class="hint">(administrátor)</span>':""}`;loadUsers()}
 $("accOut").onclick=async()=>{await api("/api/auth/logout","POST",{});location.reload()};
 $("accPass").onclick=()=>{$("pw_err").textContent="";$("pwDlg").showModal()};
 $("pwForm").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/auth/password","POST",{old:$("pw_old").value,new:$("pw_new").value});$("pw_old").value=$("pw_new").value="";$("pwDlg").close();msg("Heslo změněno")}catch(err){$("pw_err").textContent=err.message}});
-function start(){if(started){load();loadBe();return}started=true;load();loadBe();if(view==="settings")setView();
+function start(){if(started){load();loadBe();return}started=true;load();loadBe();if(view==="settings")setView();setTimeout(checkPhone,1500);
  setInterval(()=>{if(!document.hidden&&!$("dlg").open&&!$("login").open&&!sliding)load()},5000);
  setInterval(()=>{if(!document.hidden&&!beBusy&&!$("login").open)loadBe()},600000)}
 (async()=>{try{authSt=await api("/api/auth/status")}catch(e){authSt={logged_in:true}}if(authSt.logged_in)start();else showLogin()})();
@@ -756,7 +800,7 @@ let fromHome=false;
 document.querySelectorAll("[data-back]").forEach(b=>b.onclick=()=>{if(fromHome){fromHome=false;history.back()}else location.hash=""});
 // ---------- aplikace pro Android (most z WebView) ----------
 function renderApp(){const A=window.HCApp;if(!A){$("appCard").style.display="none";return}$("appCard").style.display="";
- try{$("appInfo").innerHTML=`Verze aplikace <b>${esc(A.version())}</b> · server ${esc(A.server())}`}catch(e){}}
+ try{$("appInfo").innerHTML=`verze <b>${esc(A.version())}</b> · server ${esc(A.server())}`}catch(e){}}
 $("appCheck").onclick=()=>{try{window.HCApp.checkUpdate()}catch(e){}};
 $("appServer").onclick=()=>{try{window.HCApp.serverSettings()}catch(e){}};
 setView();

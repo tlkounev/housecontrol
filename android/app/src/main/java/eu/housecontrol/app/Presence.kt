@@ -60,15 +60,71 @@ object Presence {
     /** Called from the web UI with the backend's registration answer (id, token, lat, lon, radius, server). */
     fun setup(ctx: Context, json: String) {
         val o = JSONObject(json)
-        prefs(ctx).edit()
+        val e = prefs(ctx).edit()
             .putString("id", o.getString("id"))
             .putString("token", o.getString("token"))
             .putString("origin", o.optString("server"))
-            .putFloat("lat", o.getDouble("lat").toFloat())
-            .putFloat("lon", o.getDouble("lon").toFloat())
-            .putInt("radius", o.getInt("radius"))
             .remove("lastHome")
-            .apply()
+        applyConfig(e, o)
+        e.apply()
+    }
+
+    /** lat/lon may be missing until the house location is set in the web UI. */
+    private fun applyConfig(e: SharedPreferences.Editor, o: JSONObject) {
+        val lat = o.optDouble("lat", Double.NaN)
+        val lon = o.optDouble("lon", Double.NaN)
+        if (!lat.isNaN() && !lon.isNaN()) e.putFloat("lat", lat.toFloat()).putFloat("lon", lon.toFloat()).putBoolean("hasLoc", true)
+        else e.remove("lat").remove("lon").putBoolean("hasLoc", false)
+        if (o.optInt("radius", 0) > 0) e.putInt("radius", o.getInt("radius"))
+    }
+
+    private fun bases(ctx: Context): List<String> {
+        val app = ctx.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE)
+        return listOfNotNull(
+            app.getString(MainActivity.KEY_LOCAL, "")?.takeIf { it.isNotEmpty() },
+            app.getString(MainActivity.KEY_SERVER, "")?.takeIf { it.isNotEmpty() },
+            prefs(ctx).getString("origin", "")?.takeIf { it.isNotEmpty() },
+        ).distinct()
+    }
+
+    private fun open(base: String, path: String, token: String): HttpURLConnection {
+        val c = URL("$base$path").openConnection() as HttpURLConnection
+        c.connectTimeout = 4000
+        c.readTimeout = 8000
+        c.instanceFollowRedirects = false
+        c.setRequestProperty("Authorization", "Bearer $token")
+        // Cloudflare Access session from the app's WebView, if the public address is behind Access
+        try {
+            CookieManager.getInstance().getCookie(base)?.let { c.setRequestProperty("Cookie", it) }
+        } catch (_: Exception) {
+        }
+        return c
+    }
+
+    /** Fresh house location / radius from the backend (they can change in the web UI). Runs off the main thread. */
+    private fun refreshConfig(ctx: Context): Boolean {
+        val token = prefs(ctx).getString("token", null) ?: return false
+        for (base in bases(ctx)) {
+            try {
+                val c = open(base, "/api/presence/config", token)
+                val code = c.responseCode
+                if (code == 200) {
+                    val o = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+                    c.disconnect()
+                    val e = prefs(ctx).edit()
+                    applyConfig(e, o)
+                    e.apply()
+                    return true
+                }
+                c.disconnect()
+                if (code == 401) {
+                    disable(ctx)
+                    return false
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return false
     }
 
     fun disable(ctx: Context) {
@@ -90,11 +146,21 @@ object Presence {
         }
     }
 
-    /** (Re-)register the proximity alert and report the current position once. */
-    @SuppressLint("MissingPermission")
+    /** Refresh the config, (re-)register the proximity alert and report the current position once. */
     fun register(ctx: Context) {
+        if (!configured(ctx)) return
+        val app = ctx.applicationContext
+        thread {
+            refreshConfig(app)
+            android.os.Handler(android.os.Looper.getMainLooper()).post { registerAlert(app) }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun registerAlert(ctx: Context) {
         if (!configured(ctx) || permission(ctx) == "none") return
         val p = prefs(ctx)
+        if (!p.getBoolean("hasLoc", p.contains("lat"))) return  // house location not set yet
         val lm = ctx.getSystemService(LocationManager::class.java) ?: return
         unregister(ctx)
         try {
@@ -107,7 +173,7 @@ object Presence {
     /** Current position against the radius (foreground or with background permission). */
     @SuppressLint("MissingPermission")
     fun checkNow(ctx: Context) {
-        if (!configured(ctx) || permission(ctx) == "none") return
+        if (!configured(ctx) || permission(ctx) == "none" || !prefs(ctx).getBoolean("hasLoc", prefs(ctx).contains("lat"))) return
         val lm = ctx.getSystemService(LocationManager::class.java) ?: return
         val done = { loc: Location? -> if (loc != null) report(ctx, isHome(ctx, loc)) }
         try {
@@ -147,27 +213,12 @@ object Presence {
         if (!p.getBoolean("pending", false)) return true
         val token = p.getString("token", null) ?: return true
         val home = p.getBoolean("pendingHome", true)
-        val app = ctx.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE)
-        val bases = listOfNotNull(
-            app.getString(MainActivity.KEY_LOCAL, "")?.takeIf { it.isNotEmpty() },
-            app.getString(MainActivity.KEY_SERVER, "")?.takeIf { it.isNotEmpty() },
-            p.getString("origin", "")?.takeIf { it.isNotEmpty() },
-        ).distinct()
-        for (base in bases) {
+        for (base in bases(ctx)) {
             try {
-                val c = URL("$base/api/presence/report").openConnection() as HttpURLConnection
-                c.connectTimeout = 4000
-                c.readTimeout = 8000
-                c.instanceFollowRedirects = false
+                val c = open(base, "/api/presence/report", token)
                 c.requestMethod = "POST"
                 c.doOutput = true
                 c.setRequestProperty("Content-Type", "application/json")
-                c.setRequestProperty("Authorization", "Bearer $token")
-                // Cloudflare Access session from the app's WebView, if the public address is behind Access
-                try {
-                    CookieManager.getInstance().getCookie(base)?.let { c.setRequestProperty("Cookie", it) }
-                } catch (_: Exception) {
-                }
                 c.outputStream.use { it.write("{\"home\":$home}".toByteArray()) }
                 val code = c.responseCode
                 if (code == 200) {
@@ -181,7 +232,10 @@ object Presence {
                         .putFloat("lat", r.optDouble("lat", p.getFloat("lat", 0f).toDouble()).toFloat())
                         .putFloat("lon", r.optDouble("lon", p.getFloat("lon", 0f).toDouble()).toFloat())
                         .apply()
-                    if (changed) register(ctx)  // radius or house location changed in the web UI
+                    if (changed) {  // radius or house location changed in the web UI
+                        p.edit().putBoolean("hasLoc", !r.optDouble("lat", Double.NaN).isNaN()).apply()
+                        android.os.Handler(android.os.Looper.getMainLooper()).post { registerAlert(ctx) }
+                    }
                     return true
                 }
                 c.disconnect()

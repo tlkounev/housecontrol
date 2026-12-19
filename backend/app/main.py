@@ -69,6 +69,7 @@ def ui_settings() -> dict[str, Any]:
     ui = store.data.setdefault("ui", {})
     ui.setdefault("tile_order", [])
     ui.setdefault("outdoor_sources", None)  # None = all AC outdoor sensors
+    ui.setdefault("hidden_tiles", [])
     ui.setdefault("temp_unit", "C")          # display only; everything is stored and controlled in °C
     return ui
 
@@ -107,14 +108,22 @@ def bearer(request: Request) -> str | None:
     return header[7:].strip() if header.lower().startswith("bearer ") else None
 
 
+def session_token(request: Request) -> str | None:
+    return bearer(request) or request.cookies.get(SESSION_COOKIE)
+
+
 def auth(request: Request) -> None:
-    """Session cookie / session token from the login, or the optional shared API_TOKEN (Bearer or cookie hc_token)."""
+    """Session cookie / session token from the login, or the optional shared API_TOKEN (Bearer or cookie hc_token).
+    Sets request.state.user and request.state.role."""
+    request.state.user, request.state.role = None, None
     tok = bearer(request)
     if cfg.api_token and cfg.api_token in (tok, request.cookies.get("hc_token")):
+        request.state.user, request.state.role = "api", "admin"
         return
     if not authm.enabled:
         if cfg.api_token:
             raise HTTPException(401, "Chybí nebo nesouhlasí API token")
+        request.state.user, request.state.role = "local", "admin"
         return
     if authm.setup_required():
         # until the account exists, an already open page of the previous version (no login) may still
@@ -122,18 +131,26 @@ def auth(request: Request) -> None:
         if request.method == "GET" and request.url.path in ("/api/backend", "/api/overview"):
             return
         raise HTTPException(401, "Nejdřív vytvoř účet")
-    if authm.valid_session(tok or request.cookies.get(SESSION_COOKIE)):
+    user = authm.session_user(tok or request.cookies.get(SESSION_COOKIE))
+    if user:
+        request.state.user, request.state.role = user, authm.role(user)
         return
     raise HTTPException(401, "Nepřihlášeno")
+
+
+def admin(request: Request) -> None:
+    auth(request)
+    if request.state.role != "admin":
+        raise HTTPException(403, "Jen pro administrátora")
 
 
 def client_addr(request: Request) -> str:
     return request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "?")
 
 
-def login_response(request: Request, remember: bool) -> JSONResponse:
-    token, ttl = authm.create_session(remember, request.headers.get("user-agent", ""))
-    resp = JSONResponse({"ok": True, "token": token, "username": (authm.account or {}).get("username")})
+def login_response(request: Request, user: str, remember: bool) -> JSONResponse:
+    token, ttl = authm.create_session(user, remember, request.headers.get("user-agent", ""))
+    resp = JSONResponse({"ok": True, "token": token, "username": user, "role": authm.role(user)})
     resp.set_cookie(SESSION_COOKIE, token, max_age=ttl if remember else None, httponly=True, samesite="lax",
                     secure=request.url.scheme == "https", path="/")
     return resp
@@ -389,37 +406,61 @@ async def location_put(body: dict[str, Any]) -> dict[str, Any]:
 
 # --- presence (Android app geofence) ----------------------------------------------------
 @app.get("/api/presence", dependencies=[Depends(auth)])
-async def presence_get() -> dict[str, Any]:
-    return {**presence.public(), "location": weather.location}
+async def presence_get(request: Request) -> dict[str, Any]:
+    p = presence.public()
+    if request.state.role != "admin":  # users see only their own phones, admins all
+        p["devices"] = [d for d in p["devices"] if d.get("user") == request.state.user]
+    return {**p, "location": weather.location, "my_radius": presence.radius_for(request.state.user)}
+
+
+def own_device(did: str, request: Request) -> dict[str, Any]:
+    d = presence.data["devices"].get(did)
+    if not d:
+        raise HTTPException(404, "Zařízení nenalezeno")
+    if request.state.role != "admin" and d.get("user") != request.state.user:
+        raise HTTPException(403, "Cizí zařízení")
+    return d
+
+
+@app.put("/api/presence/devices/{did}", dependencies=[Depends(auth)])
+async def presence_rename(did: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+    d = own_device(did, request)
+    name = str(body.get("name", "")).strip()[:40]
+    if not name:
+        raise HTTPException(400, "Zadej název")
+    d["name"] = name
+    store.save()
+    return await presence_get(request)
 
 
 @app.put("/api/presence", dependencies=[Depends(auth)])
-async def presence_put(body: dict[str, Any]) -> dict[str, Any]:
+async def presence_put(body: dict[str, Any], request: Request) -> dict[str, Any]:
     try:
+        if "my_radius" in body:  # every user sets the radius for his own phones
+            presence.set_user_radius(request.state.user, body.pop("my_radius"))
         presence.update_settings(body)
     except (TypeError, ValueError) as e:
         raise HTTPException(400, str(e))
-    return await presence_get()
+    return await presence_get(request)
 
 
 @app.post("/api/presence/devices", dependencies=[Depends(auth)])
-async def presence_register(body: dict[str, Any]) -> dict[str, Any]:
-    if not weather.location:
-        raise HTTPException(409, "Nejdřív nastav polohu domu (Nastavení → Poloha domu)")
-    did, token = presence.register(str(body.get("name", "")))
-    return {"id": did, "token": token, **presence_config_for()}
+async def presence_register(body: dict[str, Any], request: Request) -> dict[str, Any]:
+    did, token = presence.register(str(body.get("name", "")), request.state.user)
+    return {"id": did, "token": token, **presence_config_for(did)}
 
 
 @app.delete("/api/presence/devices/{did}", dependencies=[Depends(auth)])
-async def presence_remove(did: str) -> dict[str, Any]:
+async def presence_remove(did: str, request: Request) -> dict[str, Any]:
+    own_device(did, request)
     if not presence.remove(did):
         raise HTTPException(404, "Zařízení nenalezeno")
-    return await presence_get()
+    return await presence_get(request)
 
 
-def presence_config_for() -> dict[str, Any]:
+def presence_config_for(did: str) -> dict[str, Any]:
     loc = weather.location or {}
-    return {"enabled": presence.data["enabled"], "lat": loc.get("lat"), "lon": loc.get("lon"), "radius": presence.data["radius"]}
+    return {"enabled": presence.data["enabled"], "lat": loc.get("lat"), "lon": loc.get("lon"), "radius": presence.device_radius(did)}
 
 
 def device_auth(request: Request) -> str:
@@ -431,8 +472,7 @@ def device_auth(request: Request) -> str:
 
 @app.get("/api/presence/config")
 async def presence_config(request: Request) -> dict[str, Any]:
-    device_auth(request)
-    return presence_config_for()
+    return presence_config_for(device_auth(request))
 
 
 @app.post("/api/presence/report")
@@ -449,7 +489,7 @@ async def presence_report(request: Request, body: dict[str, Any]) -> dict[str, A
             await control.tick_room(room)
             await control.tick_away(room)
             await control.tick_heater(room, force=True)
-    return {"ok": True, "away": presence.away, **presence_config_for()}
+    return {"ok": True, "away": presence.away, **presence_config_for(did)}
 
 
 # --- Tapo plugs --------------------------------------------------------------------------
@@ -484,6 +524,11 @@ async def ui_put(body: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(order, list) or len(order) > 200 or not all(isinstance(x, str) and len(x) < 100 for x in order):
             raise HTTPException(400, "Neplatné pořadí dlaždic")
         ui["tile_order"] = list(dict.fromkeys(order))
+    if "hidden_tiles" in body:
+        h = body["hidden_tiles"]
+        if not isinstance(h, list) or len(h) > 200 or not all(isinstance(x, str) and len(x) < 100 for x in h):
+            raise HTTPException(400, "Neplatný seznam skrytých dlaždic")
+        ui["hidden_tiles"] = [x for x in dict.fromkeys(h) if x != "settings"]  # Settings must stay reachable
     if "temp_unit" in body:
         if body["temp_unit"] not in ("C", "F"):
             raise HTTPException(400, "Jednotka musí být C nebo F")
@@ -501,11 +546,13 @@ async def ui_put(body: dict[str, Any]) -> dict[str, Any]:
 # --- login -------------------------------------------------------------------------
 @app.get("/api/auth/status")
 async def auth_status(request: Request) -> dict[str, Any]:
-    logged = False
+    user = None
     if authm.enabled and not authm.setup_required():
-        logged = authm.valid_session(bearer(request) or request.cookies.get(SESSION_COOKIE))
-    return {"enabled": authm.enabled, "setup_required": authm.setup_required(), "logged_in": logged or not authm.enabled,
-            "username": (authm.account or {}).get("username") if logged else None}
+        user = authm.session_user(session_token(request))
+    if not authm.enabled:
+        return {"enabled": False, "setup_required": False, "logged_in": True, "username": None, "role": "admin"}
+    return {"enabled": True, "setup_required": authm.setup_required(), "logged_in": user is not None,
+            "username": user, "role": authm.role(user) if user else None}
 
 
 @app.post("/api/auth/setup")
@@ -513,11 +560,11 @@ async def auth_setup(request: Request, body: dict[str, Any]) -> JSONResponse:
     if not authm.setup_required():
         raise HTTPException(409, "Účet už existuje")
     try:
-        authm.set_account(str(body.get("username", "")), str(body.get("password", "")))
+        user = authm.add_user(str(body.get("username", "")), str(body.get("password", "")), "admin")
     except ValueError as e:
         raise HTTPException(400, str(e))
-    log.info("Účet %s vytvořen", body.get("username"))
-    return login_response(request, True)
+    log.info("Účet %s (administrátor) vytvořen", user)
+    return login_response(request, user, True)
 
 
 @app.post("/api/auth/login")
@@ -527,11 +574,12 @@ async def auth_login(request: Request, body: dict[str, Any]) -> JSONResponse:
     if wait:
         raise HTTPException(429, f"Příliš mnoho pokusů – zkus to za {wait} s")
     await asyncio.sleep(0.5)
-    if not authm.check_password(str(body.get("username", "")), str(body.get("password", ""))):
+    user = authm.check_password(str(body.get("username", "")), str(body.get("password", "")))
+    if not user:
         authm.failed(client)
         log.warning("Neúspěšné přihlášení z %s", client)
         raise HTTPException(401, "Špatné jméno nebo heslo")
-    return login_response(request, bool(body.get("remember", True)))
+    return login_response(request, user, bool(body.get("remember", True)))
 
 
 @app.post("/api/auth/logout")
@@ -544,15 +592,61 @@ async def auth_logout(request: Request) -> JSONResponse:
 
 @app.post("/api/auth/password", dependencies=[Depends(auth)])
 async def auth_password(request: Request, body: dict[str, Any]) -> JSONResponse:
-    a = authm.account
-    if not a or not authm.check_password(a["username"], str(body.get("old", ""))):
+    user = request.state.user
+    if not authm.find(user or "") or not authm.check_password(user, str(body.get("old", ""))):
         raise HTTPException(400, "Současné heslo nesouhlasí")
     try:
-        authm.set_account(str(body.get("username") or a["username"]), str(body.get("new", "")))
+        authm.set_password(user, str(body.get("new", "")))
     except ValueError as e:
         raise HTTPException(400, str(e))
-    authm.drop_all_sessions()  # sign out everywhere else
-    return login_response(request, True)
+    authm.drop_user_sessions(user)  # sign out everywhere else
+    return login_response(request, user, True)
+
+
+# --- users (admin) ------------------------------------------------------------------------
+@app.get("/api/users", dependencies=[Depends(admin)])
+async def users_list() -> list[dict[str, Any]]:
+    return authm.public_users()
+
+
+@app.post("/api/users", dependencies=[Depends(admin)])
+async def users_add(body: dict[str, Any]) -> list[dict[str, Any]]:
+    try:
+        name = authm.add_user(str(body.get("username", "")), str(body.get("password", "")), str(body.get("role", "user")))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    log.info("Uživatel %s vytvořen", name)
+    return authm.public_users()
+
+
+@app.delete("/api/users/{name}", dependencies=[Depends(admin)])
+async def users_delete(name: str, request: Request) -> list[dict[str, Any]]:
+    if authm.find(name) == request.state.user:
+        raise HTTPException(400, "Sám sebe smazat nelze")
+    try:
+        authm.delete_user(name)
+    except KeyError:
+        raise HTTPException(404, "Uživatel nenalezen")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    presence.remove_user(name)
+    log.info("Uživatel %s smazán", name)
+    return authm.public_users()
+
+
+@app.put("/api/users/{name}", dependencies=[Depends(admin)])
+async def users_update(name: str, body: dict[str, Any]) -> list[dict[str, Any]]:
+    try:
+        if body.get("password"):
+            authm.set_password(name, str(body["password"]))
+            authm.drop_user_sessions(authm.find(name) or name)
+        if body.get("role"):
+            authm.set_role(name, str(body["role"]))
+    except KeyError:
+        raise HTTPException(404, "Uživatel nenalezen")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return authm.public_users()
 
 
 # --- Zigbee (via Zigbee2MQTT) ------------------------------------------------------------
@@ -749,7 +843,7 @@ async def backend_info(refresh: bool = False) -> dict[str, Any]:
     return await selfupdate.info(refresh)
 
 
-@app.post("/api/backend/update", dependencies=[Depends(auth)])
+@app.post("/api/backend/update", dependencies=[Depends(admin)])
 async def backend_update() -> dict[str, Any]:
     try:
         selfupdate.start()

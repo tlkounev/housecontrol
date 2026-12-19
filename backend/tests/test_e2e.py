@@ -329,10 +329,12 @@ def test_module_firmware_update_unknown_ip(env):
 def test_ui_settings(env):
     base = env["base"]
     ov = httpx.get(base + "/api/overview").json()
-    assert ov["ui"] == {"tile_order": [], "outdoor_sources": None, "temp_unit": "C"}
+    assert ov["ui"] == {"tile_order": [], "outdoor_sources": None, "hidden_tiles": [], "temp_unit": "C"}
     assert httpx.put(base + "/api/ui", json={"temp_unit": "K"}).status_code == 400
     assert httpx.put(base + "/api/ui", json={"temp_unit": "F"}).json()["temp_unit"] == "F"
     httpx.put(base + "/api/ui", json={"temp_unit": "C"})
+    assert httpx.put(base + "/api/ui", json={"hidden_tiles": ["plans", "settings"]}).json()["hidden_tiles"] == ["plans"]
+    httpx.put(base + "/api/ui", json={"hidden_tiles": []})
     room = ov["rooms"][0]["id"]
     r = httpx.put(base + "/api/ui", json={"tile_order": ["outdoor", f"room:{room}", "settings", "plans", "outdoor"],
                                           "outdoor_sources": ["ac:klima-obyvak", "sensor:obyvak/teplota"]})
@@ -382,6 +384,7 @@ def test_presence_api(env):
     p = httpx.put(base + "/api/presence", json={"enabled": True, "radius": 400, "away_temp": 16.5}).json()
     assert p["radius"] == 400 and p["away_temp"] == 16.5 and p["away"] is False
     d = httpx.post(base + "/api/presence/devices", json={"name": "Pixel"}).json()
+    assert httpx.put(f"{base}/api/presence/devices/{d['id']}", json={"name": "Ondrův Pixel"}).json()["devices"][0]["name"] == "Ondrův Pixel"
     assert d["lat"] == 50.08 and d["radius"] == 400 and d["token"]
     h = {"Authorization": f"Bearer {d['token']}"}
     assert httpx.get(base + "/api/presence/config").status_code == 401
