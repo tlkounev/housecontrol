@@ -96,6 +96,7 @@ details.card.cf[open]>summary::after{transform:rotate(-135deg)}details.card.cf[o
 details.hlp{margin:4px 0}details.hlp>summary{cursor:pointer;list-style:none;font-size:12px;color:var(--mut);display:inline-flex;align-items:center;gap:4px}details.hlp>summary::-webkit-details-marker{display:none}
 details.hlp>summary::before{content:"i";display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:50%;border:1px solid currentColor;font-size:10px;font-weight:700;font-style:italic}
 details.hlp .hint{margin-top:4px}
+.lnk.mset{display:inline-flex;align-items:center;gap:6px}.lnk.mset svg{width:16px;height:16px;color:var(--acc);flex:none}
 .xsum{margin:6px 0 4px}.xsum>summary,details.x14>summary{cursor:pointer;color:var(--acc);font-size:15px;font-weight:600;padding:6px 0;list-style:none;display:flex;align-items:center;gap:6px}
 .xsum>summary::-webkit-details-marker,details.x14>summary::-webkit-details-marker{display:none}
 .xsum>summary::before,details.x14>summary::before{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .15s;margin:0 4px 0 2px}
@@ -809,6 +810,7 @@ function fwCell(m){if(!m.fw)return "–";const b=m.ip&&fwBusy[m.ip];
  const latest=fwi&&fwi.latest;if(!latest)return esc(m.fw);
  if(vcmp(m.fw,latest)>=0)return `${esc(m.fw)} · <span class="ok">aktuální</span>`;
  return `${esc(m.fw)} · <span class="warn">nový ${esc(latest)}</span>${m.ip&&!m.noMqtt?` <button class="b sm p" data-fw="${esc(m.ip)}">Aktualizovat</button>`:""}${m.ip&&fwErr[m.ip]?`<div class="err" style="font-size:13px;margin-top:4px">Poslední pokus: ${esc(fwErr[m.ip])}</div>`:""}`}
+const GEAR='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
 let autoOpened={};
 function autoOpen(id,want){if(want&&!autoOpened[id]){autoOpened[id]=true;$(id).open=true}if(!want)autoOpened[id]=false}
 function renderModules(){if(!ov)return;const rows=moduleRows();const upd=rows.filter(m=>m.fw&&fwi&&fwi.latest&&vcmp(m.fw,fwi.latest)<0&&!m.noMqtt).length;
@@ -817,7 +819,7 @@ function renderModules(){if(!ov)return;const rows=moduleRows();const upd=rows.fi
   const link=m.ip?` <a class="hint" href="http://${esc(m.ip)}" target="_blank" rel="noopener">${esc(m.ip)}</a>`:"";
   let st;if(m.noMqtt){const d=m.d;st=d.auth_required?'<span class="warn">chce heslo webu</span>':`<span class="warn">nepřipojen k MQTT</span>${d.needs_broker?` <button class="b sm p" data-cfg="${esc(m.ip)}">Nastavit broker</button>`:""}`}
   else st=`<span class="dot ${m.online?"ok":"bad"}"></span>${m.online?(m.s.power?MODES[m.s.mode]||m.s.mode:"vypnuto"):"offline"}${m.d&&m.d.needs_broker?` <button class="b sm" data-cfg="${esc(m.ip)}">Nastavit broker</button>`:""}`;
-  return `<tr><td>${m.ip?`<button class="lnk" data-mopen="${esc(m.ip)}">${esc(m.name)}</button>`:esc(m.name)}${link}${m.topic&&m.topic!==m.name?`<div class="hint">${esc(m.topic)}</div>`:""}</td><td>${st}</td><td>${m.noMqtt?"–":fmtT(m.s.indoor)}</td><td>${fwCell(m)}</td></tr>`}).join("")
+  return `<tr><td>${m.ip?`<button class="lnk mset" data-mopen="${esc(m.ip)}" title="Nastavení modulu">${esc(m.name)}${GEAR}</button>`:esc(m.name)}${link}${m.topic&&m.topic!==m.name?`<div class="hint">${esc(m.topic)}</div>`:""}</td><td>${st}</td><td>${m.noMqtt?"–":fmtT(m.s.indoor)}</td><td>${fwCell(m)}</td></tr>`}).join("")
   :'<tr><td class="hint">Zatím žádný modul. Klikni na Hledat moduly.</td></tr>'}
 $("acTable").addEventListener("click",e=>{const mo=e.target.closest("button[data-mopen]");if(mo)return openModule(mo.dataset.mopen);const c=e.target.closest("button[data-cfg]");if(c)return configure(c.dataset.cfg);
  const f=e.target.closest("button[data-fw]");if(f)fwUpdate(f.dataset.fw)});

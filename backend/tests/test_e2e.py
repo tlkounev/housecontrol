@@ -396,7 +396,7 @@ def test_location_and_outdoor_history(env):
     base = env["base"]
     assert httpx.put(base + "/api/location", json={"lat": 200, "lon": 14}).status_code == 400
     r = httpx.put(base + "/api/location", json={"lat": 50.0755, "lon": 14.4378}, timeout=30).json()
-    assert r["location"] == {"lat": 50.0755, "lon": 14.4378}
+    assert {k: r["location"][k] for k in ("lat", "lon")} == {"lat": 50.0755, "lon": 14.4378}  # + "place" when Photon is reachable
     assert httpx.put(base + "/api/location", json={"lat": None, "lon": None}, timeout=30).json()["location"] is None
     h = wait_for(lambda: (lambda j: j if j["series"] else None)(httpx.get(base + "/api/outdoor/history?hours=24").json()), timeout=75)
     keys = {s["key"] for s in h["series"]}
