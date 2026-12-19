@@ -428,3 +428,19 @@ def test_sensor_features_and_options(env):
     assert r.status_code == 200, r.text
     s = {x["name"]: x for x in httpx.get(base + "/api/sensors").json()}["obyvak/teplota"]
     assert s["options"][0]["value"] == 1
+
+
+def test_ui_not_cached(env):
+    r = httpx.get(env["base"] + "/")
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-cache"
+
+
+def test_forecast_endpoint(env):
+    r = httpx.get(env["base"] + "/api/weather/forecast")
+    assert r.status_code == 200 and {"hourly", "daily", "location"} <= set(r.json())
+
+
+def test_weather_rows():
+    from app.weather import _rows
+    assert _rows({"time": [1, 2], "temperature_2m": [3, 4]}, {"temperature_2m": "temp", "weather_code": "code"}) == [
+        {"ts": 1, "temp": 3, "code": None}, {"ts": 2, "temp": 4, "code": None}]

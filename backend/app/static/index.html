@@ -61,6 +61,16 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}@media(min-width:600px){.tiles{grid-template-columns:repeat(3,1fr);gap:16px}}
 .tile{display:flex;flex-direction:column;align-items:center;aspect-ratio:1;overflow:hidden;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:14px;transition:transform .1s}
 .tile:hover{transform:translateY(-1px)}.tile:active{transform:scale(.98)}
+.tile,.ord{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.sortable .lift{position:relative;z-index:20;transition:none!important;box-shadow:0 12px 28px rgba(0,0,0,.28);opacity:.96}
+.tile.lift{scale:1.06}.ord.lift{background:var(--card);border-radius:10px}
+.ord .grip{color:var(--mut);display:inline-flex;width:18px;height:18px;flex:0 0 auto}
+.fch{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:thin}
+.fch>div{flex:0 0 52px;text-align:center;font-size:12px;border-radius:10px;padding:6px 2px;background:var(--bg)}
+.fch .fi{font-size:22px;line-height:28px}.fch b{display:block;font-size:14px}.fpp{color:#2563eb;font-size:11px;min-height:14px}
+.fday{display:grid;grid-template-columns:54px 30px 38px 1fr 38px 52px;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
+.fday:last-child{border:0}.fday .fi{font-size:20px;text-align:center}.fday .tmin{color:var(--mut);text-align:right}.fday .fpp{text-align:right;font-size:12px}
+.fbar{height:6px;border-radius:3px;background:var(--line);position:relative}.fbar i{position:absolute;top:0;bottom:0;border-radius:3px;background:linear-gradient(90deg,#3b82f6,#22c55e,#f97316)}
 .tile.on{border-color:var(--mc);background:color-mix(in srgb,var(--mc) 12%,var(--card))}
 .tname{font-weight:600;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;align-self:stretch;text-align:left}
 .ttemp{font-size:clamp(38px,12.5vw,62px);font-weight:600;line-height:1;margin:auto 0;white-space:nowrap;text-align:center;letter-spacing:-.02em}
@@ -100,7 +110,7 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
 <section id="plans"><div class="top"><button class="b sm" data-back>‹ Zpět</button><h2>Plány</h2></div><div id="planList"></div></section>
 <section id="settings"><div class="top"><button class="b sm" data-back>‹ Zpět</button><h2>Nastavení</h2></div>
  <div class="card"><div class="row"><div class="lbl sp">Místnosti</div><button class="b sm p" id="addRoom">+ Přidat místnost</button></div><div class="wide"><table id="roomTable"></table></div></div>
- <div class="card"><div class="lbl">Dlaždice</div><div class="hint" style="margin-top:4px">Pořadí na hlavní stránce; okem dlaždici skryješ nebo zobrazíš.</div><div id="ordList" style="margin-top:6px"></div></div>
+ <div class="card"><div class="lbl">Dlaždice</div><div class="hint" style="margin-top:4px">Pořadí změníš podržením a přetažením – tady nebo přímo na hlavní stránce. Okem dlaždici skryješ nebo zobrazíš.</div><div id="ordList" style="margin-top:6px"></div></div>
  <div class="card"><div class="row"><div class="lbl sp">Klimatizace (moduly SLWF-01pro)</div><button class="b sm" id="d_scan">Hledat moduly</button><button class="b sm p" id="d_all" style="display:none">Nastavit broker všem</button></div>
   <div class="hint" id="d_info" style="margin-top:4px"></div>
   <div class="wide"><table id="acTable"></table></div>
@@ -116,18 +126,23 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
   </details></div>
  <div class="card"><div class="row"><div class="lbl sp">Zigbee čidla</div><button class="b sm p" id="zAdd">+ Přidat čidlo</button></div><div class="wide"><table id="sensorTable"></table></div></div>
  <div class="card" id="presCard"><div class="lbl">Nepřítomnost (poloha telefonů)</div>
-  <div class="hint" style="margin:6px 0">Když jsou všechny telefony mimo svůj okruh kolem domu, místnosti, které topí (klimatizací nebo zásuvkou), se sníží na nastavenou teplotu. Jakmile se někdo vrátí, vrátí se jejich vlastní teploty. Chlazení se nemění.</div>
+  <div class="hint" style="margin:6px 0">Svůj okruh nastavíš na mapě v Poloze domu. Když jsou všechny telefony mimo svůj okruh kolem domu, místnosti, které topí (klimatizací nebo zásuvkou), se sníží na nastavenou teplotu. Jakmile se někdo vrátí, vrátí se jejich vlastní teploty. Chlazení se nemění.</div>
   <div class="ck"><input type="checkbox" id="pr_on"><span>Snižovat teplotu, když nikdo není doma</span></div>
-  <div class="row" style="align-items:flex-end"><div style="flex:1;min-width:120px"><label>Můj okruh kolem domu (m)</label><input type="number" id="pr_radius" min="50" max="50000" step="50"></div>
-   <div style="flex:1;min-width:120px"><label>Teplota při nepřítomnosti (<span class="unitl">°C</span>)</label><input type="number" id="pr_temp" min="5" max="30" step="0.5"></div></div>
+  <div class="row" style="align-items:flex-end"><div style="flex:1;min-width:120px"><label>Teplota při nepřítomnosti (<span class="unitl">°C</span>)</label><input type="number" id="pr_temp" min="5" max="30" step="0.5"></div></div>
   <div class="row" style="margin-top:10px"><button class="b sm p" id="pr_save">Uložit</button><span class="hint" id="pr_state"></span></div>
   <div id="pr_phone" style="display:none;margin-top:10px" class="row"><span class="sp" id="pr_phoneInfo"></span><button class="b sm" id="pr_phoneOn">Zapojit tento telefon</button></div>
   <div class="wide" style="margin-top:10px"><table id="pr_devs"></table></div></div>
- <div class="card"><div class="lbl">Poloha domu</div>
-  <div class="hint" style="margin:6px 0">Slouží jako další zdroj venkovní teploty (počasí z Open-Meteo, bez registrace). Poloha zůstává jen v backendu, Open-Meteo dostane souřadnice zaokrouhlené na ~1 km.</div>
-  <div class="row" style="align-items:flex-end"><div style="flex:1;min-width:110px"><label>Zeměpisná šířka</label><input type="text" id="loc_lat" inputmode="decimal" placeholder="50.08"></div>
-   <div style="flex:1;min-width:110px"><label>Zeměpisná délka</label><input type="text" id="loc_lon" inputmode="decimal" placeholder="14.43"></div></div>
-  <div class="row" style="margin-top:10px"><button class="b sm" id="loc_here">Použít polohu tohoto zařízení</button><button class="b sm p" id="loc_save">Uložit</button><span class="hint" id="loc_info"></span></div></div>
+ <div class="card" id="locCard"><div class="lbl">Poloha domu a můj okruh</div>
+  <div class="row" style="flex-wrap:nowrap;margin-top:8px"><input type="text" id="loc_q" placeholder="Adresa, např. Palackého 1, Kutná Hora" autocomplete="off"><button class="b sm" id="loc_find">Hledat</button></div>
+  <div id="loc_res"></div>
+  <div id="loc_map" style="height:300px;border-radius:10px;margin-top:10px;background:var(--bg)"></div>
+  <div class="hint" id="loc_hint" style="margin-top:6px"></div>
+  <div class="fanrow"><span style="white-space:nowrap">Můj okruh</span><input type="range" class="thick" id="loc_r" min="50" max="20000" step="50"><span class="fanlbl" id="loc_rl"></span></div>
+  <div class="row" style="margin-top:8px"><button class="b sm" id="loc_here">Moje poloha</button><button class="b sm p" id="loc_save">Uložit</button><span class="hint" id="loc_info"></span></div>
+  <details style="margin-top:8px"><summary class="hint" style="cursor:pointer">Souřadnice</summary>
+   <div class="row" style="align-items:flex-end"><div style="flex:1;min-width:110px"><label>Zeměpisná šířka</label><input type="text" id="loc_lat" inputmode="decimal"></div>
+   <div style="flex:1;min-width:110px"><label>Zeměpisná délka</label><input type="text" id="loc_lon" inputmode="decimal"></div></div></details>
+  <div class="hint" style="margin-top:8px">Poloha slouží pro nepřítomnost a jako zdroj venkovní teploty (počasí z Open-Meteo). Zůstává jen v backendu; Open-Meteo dostane souřadnice zaokrouhlené na ~1 km, vyhledávání adresy jde přes OpenStreetMap.</div></div>
  <div class="card"><div class="lbl">Zásuvky Tapo</div>
   <div class="hint" style="margin:6px 0">Zásuvky Tapo se ovládají přímo v síti, ale vyžadují přihlašovací údaje k účtu Tapo. Heslo se uloží jen v backendu a nikdy se nezobrazí.</div>
   <div class="row" style="align-items:flex-end"><div style="flex:2;min-width:160px"><label>E-mail účtu Tapo</label><input type="text" id="tp_user" autocomplete="off"></div>
@@ -190,7 +205,8 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
 <dialog id="outDlg">
  <div class="row"><h2 class="sp">Venkovní teplota</h2><button class="b sm ico" id="outHist" title="Graf" aria-label="Graf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M4 4v16h16"/><path d="M7 15l4-5 3 3 5-6"/></svg></button><button class="b sm" onclick="$('outDlg').close()" aria-label="Zavřít">✕</button></div>
  <div class="tbig" id="outVal" style="margin:10px 0 2px">–</div><div class="hint" id="outSub" style="text-align:center;margin-bottom:10px"></div>
- <details id="outSrcBox"><summary class="hint" style="cursor:pointer">Zdroje teploty</summary>
+ <div id="fcBox"></div>
+ <details id="outSrcBox" style="margin-top:10px"><summary class="hint" style="cursor:pointer">Zdroje teploty</summary>
   <div class="hint" style="margin:6px 0">Vyber jeden zdroj, nebo víc – pak se zobrazí jejich průměr.</div>
   <div id="outSrc"></div>
   <div class="row" style="margin-top:12px"><button class="b sm" id="outAll">Vybrat vše</button><span class="sp"></span><button class="b p" id="outSave">Uložit</button></div>
@@ -336,10 +352,10 @@ function tempClass(r,t){const d=r&&(r.control&&r.control.effective_target!=null?
  const x=t-d,c=x<-1?"tc-cold":x<=1?"tc-ok":x<=2?"tc-warm":"tc-hot";
  return [c,Math.abs(x)<0.05?"přesně podle požadavku":`o ${(Math.abs(x)*(isF()?9/5:1)).toFixed(1).replace(".",",")} ${UNIT()} ${x<0?"pod":"nad"} požadovanou ${fmtT(d,1)}`]}
 function tbot(h,chip){return `<div class="tbot"><span class="thum">${h!=null?DROP+Math.round(h)+" %":""}</span>${chip||""}</div>`}
-function renderTiles(){const g=$("tiles");
+function renderTiles(){const g=$("tiles");if(sortActive)return;
  g.innerHTML=tileItems().map(k=>{
-  if(k==="outdoor"){const o=outdoorValue();return `<button class="tile" data-k="outdoor"><div class="tname">Venku</div><div class="ttemp">${fmtD(o.t)}</div>${tbot(o.h,"")}</button>`}
-  if(k==="plans"||k==="settings")return `<button class="tile nav" data-k="${k}"><div class="tname">${k==="plans"?"Plány":"Nastavení"}</div>${ICONS[k]}</button>`;
+  if(k==="outdoor"){const o=outdoorValue();return `<button class="tile" data-k="outdoor" data-key="outdoor"><div class="tname">Venku</div><div class="ttemp">${fmtD(o.t)}</div>${tbot(o.h,"")}</button>`}
+  if(k==="plans"||k==="settings")return `<button class="tile nav" data-k="${k}" data-key="${k}"><div class="tname">${k==="plans"?"Plány":"Nastavení"}</div>${ICONS[k]}</button>`;
   const r=ov.rooms.find(x=>"room:"+x.id===k);if(!r)return "";
   const a=r.ac&&acState(r.ac),st=a&&a.state||{},rt=roomTemp(r),tc=tempClass(r,rt.t);
   const acOn=a&&a.online&&st.power,ht=heaterOn(r),on=acOn||ht,cls="tile"+(on?" on m-"+(acOn?st.mode:"heat"):"");
@@ -347,8 +363,8 @@ function renderTiles(){const g=$("tiles");
   else if(r.heater&&r.heater.enabled)chip=`<span class="chip ic" title="${ht?"Topí":"Termostat"}">${MICON.heat}${fmtD(dispTarget(r),1)}</span>`;
   else if(r.ac)chip=!a?'<span class="chip">Čeká na data</span>':!a.online?'<span class="chip offline">Offline</span>':'<span class="chip">Vypnuto</span>';
   else if(r.heater)chip='<span class="chip">Vypnuto</span>';
-  return `<button class="${cls}" data-room="${r.id}"><div class="tname">${esc(r.name)}</div><div class="ttemp ${tc[0]}" title="${esc(tc[1])}">${fmtD(rt.t)}</div>${tbot(rt.h,chip)}</button>`}).join("")}
-$("tiles").addEventListener("click",e=>{const t=e.target.closest(".tile");if(!t)return;if(t.dataset.room)return openCtl(t.dataset.room);
+  return `<button class="${cls}" data-room="${r.id}" data-key="${esc(k)}"><div class="tname">${esc(r.name)}</div><div class="ttemp ${tc[0]}" title="${esc(tc[1])}">${fmtD(rt.t)}</div>${tbot(rt.h,chip)}</button>`}).join("")}
+$("tiles").addEventListener("click",e=>{const t=e.target.closest(".tile");if(!t||Date.now()<sortNoClick)return;if(t.dataset.room)return openCtl(t.dataset.room);
  const k=t.dataset.k;if(k==="outdoor")openOut();else if(k){fromHome=true;location.hash=k}});
 // ---------- graf historie místnosti ----------
 const MCOL={heat:"#f97316",cool:"#3b82f6",dry:"#14b8a6",fan_only:"#64748b",auto:"#8b5cf6"};
@@ -434,7 +450,22 @@ function drawOutdoor(){const d=hist.data,box=$("h_chart"),now=Date.now()/1000,da
  hit.addEventListener("pointerleave",()=>{tip.style.display="none";xl.style.display="none"})}
 // ---------- venkovní teplota ----------
 let outSel=[];
-function openOut(){outSel=[...outdoorSelected()];$("outSrcBox").open=false;renderOut();$("outDlg").showModal()}
+function openOut(){outSel=[...outdoorSelected()];$("outSrcBox").open=false;renderOut();renderFc();$("outDlg").showModal();loadFc()}
+// ---------- předpověď počasí (Open-Meteo) ----------
+let fc=null,fcAt=0;
+const WMO=[[0,"☀️","🌙","Jasno"],[1,"🌤️","🌙","Skoro jasno"],[2,"⛅","☁️","Polojasno"],[3,"☁️","☁️","Zataženo"],[45,"🌫️","🌫️","Mlha"],[48,"🌫️","🌫️","Mrznoucí mlha"],
+ [51,"🌦️","🌧️","Mrholení"],[56,"🌧️","🌧️","Mrznoucí mrholení"],[61,"🌧️","🌧️","Déšť"],[66,"🌧️","🌧️","Mrznoucí déšť"],[71,"🌨️","🌨️","Sněžení"],[77,"🌨️","🌨️","Sněhová zrna"],
+ [80,"🌦️","🌧️","Přeháňky"],[85,"🌨️","🌨️","Sněhové přeháňky"],[95,"⛈️","⛈️","Bouřka"],[96,"⛈️","⛈️","Bouřka s kroupami"]];
+function wmo(c,day){if(c==null)return["",""];let m=WMO[0];for(const w of WMO)if(c>=w[0])m=w;return[day===0?m[2]:m[1],m[3]]}
+async function loadFc(){if(fc&&Date.now()-fcAt<600000)return;try{fc=await api("/api/weather/forecast");fcAt=Date.now();renderFc()}catch(e){}}
+function renderFc(){const b=$("fcBox");if(!fc){b.innerHTML="";return}
+ if(!fc.location){b.innerHTML='<div class="hint" style="text-align:center">Předpověď počasí se zobrazí po nastavení polohy domu (Nastavení → Poloha domu).</div>';return}
+ if(!fc.daily.length){b.innerHTML='<div class="hint" style="text-align:center">Předpověď se nepodařilo načíst.</div>';return}
+ const hh=fc.hourly.slice(0,36).map(h=>{const w=wmo(h.code,h.day);return `<div title="${esc(w[1])}">${new Date(h.ts*1000).getHours()}:00<div class="fi">${w[0]}</div><b>${fmtD(h.temp)}</b><div class="fpp">${h.pp?h.pp+" %":""}</div></div>`}).join("");
+ const lo=Math.min(...fc.daily.map(d=>d.tmin)),hi=Math.max(...fc.daily.map(d=>d.tmax)),sp=Math.max(1,hi-lo),today=new Date().toDateString();
+ const dd=fc.daily.map(d=>{const w=wmo(d.code,1),dt=new Date(d.ts*1000),name=dt.toDateString()===today?"Dnes":dt.toLocaleDateString("cs-CZ",{weekday:"short"})+" "+dt.getDate()+".";
+  return `<div class="fday" title="${esc(w[1])}${d.rain?", "+String(d.rain).replace(".",",")+" mm":""}${d.wind!=null?", vítr až "+Math.round(d.wind)+" km/h":""}"><span>${esc(name)}</span><span class="fi">${w[0]}</span><span class="tmin">${fmtD(d.tmin)}</span><div class="fbar"><i style="left:${(d.tmin-lo)/sp*100}%;right:${(hi-d.tmax)/sp*100}%"></i></div><b>${fmtD(d.tmax)}</b><span class="fpp">${d.pp?d.pp+" %":""}${d.rain>=0.1?"<br>"+String(Math.round(d.rain*10)/10).replace(".",",")+" mm":""}</span></div>`}).join("");
+ b.innerHTML=`<div class="lbl" style="margin-top:6px">Po hodinách</div><div class="fch">${hh}</div><div class="lbl" style="margin-top:8px">Na ${fc.daily.length} dní</div><div>${dd}</div><div class="hint" style="margin-top:6px">Předpověď Open-Meteo pro polohu domu; modře pravděpodobnost srážek.</div>`}
 function renderOutVal(){const o=outdoorValue(outSel);$("outVal").textContent=fmtT(o.t);
  $("outSub").textContent=[o.h!=null?"vlhkost "+Math.round(o.h)+" %":"",outSel.length>1?`průměr (${o.have} z ${outSel.length})`:""].filter(Boolean).join(" · ")}
 function renderOut(){const list=outdoorSources();
@@ -447,11 +478,40 @@ $("outSave").onclick=async()=>{if(!outSel.length){msg("Vyber aspoň jeden zdroj"
 const EYE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
  EYEOFF='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M3 3l18 18M10.6 5.1A10.9 10.9 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
 function renderOrder(){const it=tileOrder(),h=new Set(ov.ui.hidden_tiles||[]);
- $("ordList").innerHTML=it.map((k,i)=>`<div class="ord ${h.has(k)?"hid":""}"><span class="sp">${esc(tileName(k))}</span>${k==="settings"?"":`<button class="b sm ico" data-hide="${esc(k)}" title="${h.has(k)?"Zobrazit":"Skrýt"}" aria-label="${h.has(k)?"Zobrazit":"Skrýt"}">${h.has(k)?EYEOFF:EYE}</button>`}<button class="b sm" data-mv="${i}" data-d="-1" ${i?"":"disabled"} aria-label="Nahoru">↑</button><button class="b sm" data-mv="${i}" data-d="1" ${i<it.length-1?"":"disabled"} aria-label="Dolů">↓</button></div>`).join("")}
+ if(sortActive)return;$("ordList").innerHTML=it.map((k,i)=>`<div class="ord ${h.has(k)?"hid":""}" data-key="${esc(k)}"><span class="grip">${GRIP}</span><span class="sp">${esc(tileName(k))}</span>${k==="settings"?"":`<button class="b sm ico" data-hide="${esc(k)}" title="${h.has(k)?"Zobrazit":"Skrýt"}" aria-label="${h.has(k)?"Zobrazit":"Skrýt"}">${h.has(k)?EYEOFF:EYE}</button>`}</div>`).join("")}
 $("ordList").addEventListener("click",async e=>{const hb=e.target.closest("button[data-hide]");
  if(hb){const h=new Set(ov.ui.hidden_tiles||[]),k=hb.dataset.hide;h.has(k)?h.delete(k):h.add(k);ov.ui.hidden_tiles=[...h];renderOrder();try{ov.ui=await api("/api/ui","PUT",{hidden_tiles:[...h]})}catch(err){msg("Chyba: "+err.message,6000)}return}
- const b=e.target.closest("button[data-mv]");if(!b)return;const it=tileOrder(),i=+b.dataset.mv,j=i+ +b.dataset.d;
- [it[i],it[j]]=[it[j],it[i]];ov.ui.tile_order=it;renderOrder();try{ov.ui=await api("/api/ui","PUT",{tile_order:it})}catch(err){msg("Chyba: "+err.message,6000)}});
+ });
+// ---------- přesouvání podržením (dlaždice na přehledu i seznam v Nastavení) ----------
+const GRIP='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
+let sortActive=null,sortNoClick=0;
+function makeSortable(box,onDrop){box.classList.add("sortable");let pend=null;
+ const pos=el=>({x:el.offsetLeft,y:el.offsetTop});
+ const start=(el,x,y)=>{pend={el,x,y,timer:setTimeout(()=>{const p=pend;pend=null;if(!p)return;
+  sortActive={box,el:p.el,sx:x,sy:y,o:pos(p.el),x,y,before:[...box.querySelectorAll("[data-key]")].map(e=>e.dataset.key).join()};
+  p.el.classList.add("lift");try{navigator.vibrate&&navigator.vibrate(25)}catch(e){}},380)}};
+ const cancel=()=>{if(pend){clearTimeout(pend.timer);pend=null}};
+ const move=(x,y)=>{if(pend&&Math.hypot(x-pend.x,y-pend.y)>10)cancel();const a=sortActive;if(!a||a.box!==box)return false;a.x=x;a.y=y;
+  a.el.style.pointerEvents="none";const under=document.elementFromPoint(x,y),t=under&&under.closest("[data-key]");a.el.style.pointerEvents="";
+  if(t&&t!==a.el&&box.contains(t)){const items=[...box.querySelectorAll("[data-key]")],first=new Map(items.map(e=>[e,e.getBoundingClientRect()]));
+   const ai=items.indexOf(a.el),ti=items.indexOf(t);box.insertBefore(a.el,ai<ti?t.nextSibling:t);
+   for(const e of items){if(e===a.el)continue;const f=first.get(e),l=e.getBoundingClientRect(),dx=f.left-l.left,dy=f.top-l.top;
+    if(dx||dy){e.style.transition="none";e.style.transform=`translate(${dx}px,${dy}px)`;requestAnimationFrame(()=>{e.style.transition="transform .18s ease";e.style.transform=""})}}}
+  const p=pos(a.el);a.el.style.transform=`translate(${x-a.sx-(p.x-a.o.x)}px,${y-a.sy-(p.y-a.o.y)}px)`;return true};
+ const end=()=>{cancel();const a=sortActive;if(!a||a.box!==box)return;sortActive=null;sortNoClick=Date.now()+400;
+  a.el.style.transition="transform .18s ease";a.el.style.transform="";setTimeout(()=>{a.el.classList.remove("lift");a.el.style.transition=""},190);
+  const keys=[...box.querySelectorAll("[data-key]")].map(e=>e.dataset.key);if(keys.join()!==a.before)onDrop(keys)};
+ box.addEventListener("touchstart",e=>{const el=e.target.closest("[data-key]");if(!el||e.touches.length>1||e.target.closest("[data-hide]"))return;const t=e.touches[0];start(el,t.clientX,t.clientY)},{passive:true});
+ box.addEventListener("touchmove",e=>{const t=e.touches[0];if(move(t.clientX,t.clientY))e.preventDefault()},{passive:false});
+ box.addEventListener("touchend",end);box.addEventListener("touchcancel",end);
+ box.addEventListener("pointerdown",e=>{if(e.pointerType!=="mouse"||e.button)return;const el=e.target.closest("[data-key]");if(!el||e.target.closest("[data-hide]"))return;start(el,e.clientX,e.clientY)});
+ window.addEventListener("pointermove",e=>{if(e.pointerType==="mouse")move(e.clientX,e.clientY)});
+ window.addEventListener("pointerup",e=>{if(e.pointerType==="mouse")end()});
+ box.addEventListener("contextmenu",e=>{if(e.target.closest("[data-key]"))e.preventDefault()})}
+// nové pořadí viditelných položek vloží zpět do celého pořadí (skryté dlaždice zůstanou na svých místech)
+async function saveOrder(keys){const all=tileOrder(),set=new Set(keys);let i=0;const it=all.map(k=>set.has(k)?keys[i++]:k);
+ ov.ui.tile_order=it;try{ov.ui=await api("/api/ui","PUT",{tile_order:it})}catch(err){msg("Chyba: "+err.message,6000)}render()}
+makeSortable($("tiles"),saveOrder);makeSortable($("ordList"),saveOrder);
 // ---------- ovládací okno ----------
 function openCtl(id){ctlRoom=id;renderCtl();$("ctl").showModal()}
 $("c_close").onclick=()=>$("ctl").close();
@@ -692,12 +752,43 @@ $("planList").addEventListener("click",async e=>{const b=e.target.closest("butto
   try{await api(`/api/rooms/${id}/schedule`,"PUT",rows);plansDirty.delete(id);msg("Plán uložen");await load();renderPlans()}catch(err){msg("Chyba: "+err.message,6000)}}});
 $("planList").addEventListener("change",e=>{const c=e.target.closest("[data-plan]");if(c)plansDirty.add(c.dataset.plan)});
 // ---------- poloha domu, zásuvky Tapo ----------
-async function loadLoc(){try{const l=await api("/api/location");if(!$("settings").contains(document.activeElement)||!["loc_lat","loc_lon"].includes(document.activeElement.id)){$("loc_lat").value=l.location?l.location.lat:"";$("loc_lon").value=l.location?l.location.lon:""}
- $("loc_info").textContent=l.weather?`Teď venku ${fmtT(l.weather.temp)}`:l.error&&l.location?"Počasí se nepodařilo načíst":""}catch(e){}}
-$("loc_here").onclick=()=>{if(!navigator.geolocation){msg("Prohlížeč polohu nepodporuje",5000);return}
- navigator.geolocation.getCurrentPosition(p=>{$("loc_lat").value=p.coords.latitude.toFixed(4);$("loc_lon").value=p.coords.longitude.toFixed(4);msg("Poloha načtena – ulož ji")},e=>msg("Polohu se nepodařilo zjistit: "+e.message,6000),{enableHighAccuracy:false,timeout:15000})};
-$("loc_save").onclick=async()=>{const lat=$("loc_lat").value.trim().replace(",","."),lon=$("loc_lon").value.trim().replace(",",".");
- try{await api("/api/location","PUT",{lat:lat||null,lon:lon||null});msg("Uloženo");loadLoc();setTimeout(load,1500)}catch(e){msg("Chyba: "+e.message,6000)}};
+// ---------- poloha domu na mapě (Leaflet + OpenStreetMap) ----------
+let lmap=null,lmark=null,lcirc=null,locPos=null,locR={v:300,dirty:false};
+function loadLeaflet(){return window.L?Promise.resolve():new Promise((ok,err)=>{const c=document.createElement("link");c.rel="stylesheet";c.href="vendor/leaflet/leaflet.css";document.head.append(c);
+ const sc=document.createElement("script");sc.src="vendor/leaflet/leaflet.js";sc.onload=ok;sc.onerror=err;document.head.append(sc)})}
+function setRadiusUI(r){locR.v=r;$("loc_r").value=r;$("loc_rl").textContent=r>=1000?(r/1000).toFixed(r%1000?2:0).replace(".",",")+" km":r+" m";if(lcirc)lcirc.setRadius(r)}
+function locAdminUI(){const a=isAdmin();["loc_q","loc_find"].forEach(id=>$(id).parentElement.style.display=a?"":"none");$("loc_here").style.display=a&&!window.HCApp?"":"none";
+ $("locCard").querySelector("details").style.display=a?"":"none";$("locCard").querySelector(".lbl").textContent=a?"Poloha domu a můj okruh":"Můj okruh kolem domu";
+ $("loc_hint").textContent=a?"Špendlík můžeš přetáhnout nebo klepnout jinam do mapy. Kruh je tvůj okruh pro nepřítomnost.":"Kruh je tvůj okruh pro nepřítomnost. Polohu domu mění administrátor."}
+function setPos(lat,lon,zoom){locPos={lat:+(+lat).toFixed(5),lon:+(+lon).toFixed(5)};$("loc_lat").value=locPos.lat;$("loc_lon").value=locPos.lon;
+ if(!lmap)return;const ll=[locPos.lat,locPos.lon];
+ if(!lmark){lmark=L.marker(ll,{draggable:isAdmin()}).addTo(lmap);lmark.on("dragend",()=>{const p=lmark.getLatLng();setPos(p.lat,p.lng)});
+  lcirc=L.circle(ll,{radius:locR.v,color:"#2563eb",weight:2,fillOpacity:.12}).addTo(lmap)}
+ lmark.setLatLng(ll);lcirc.setLatLng(ll);if(zoom)lmap.setView(ll,zoom)}
+async function initMap(){if(lmap){setTimeout(()=>lmap.invalidateSize(),50);return}
+ try{await loadLeaflet()}catch(e){$("loc_map").innerHTML='<div class="hint" style="padding:20px">Mapu se nepodařilo načíst.</div>';return}
+ lmap=L.map("loc_map",{attributionControl:true}).setView([49.8,15.5],7);
+ L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(lmap);
+ lmap.on("click",e=>{if(isAdmin())setPos(e.latlng.lat,e.latlng.lng)});
+ if(locPos){setPos(locPos.lat,locPos.lon);fitCircle()}setTimeout(()=>{lmap.invalidateSize();if(locPos)fitCircle()},100)}
+async function loadLoc(){locAdminUI();try{const l=await api("/api/location");
+ if(l.location&&!locPos){locPos={lat:l.location.lat,lon:l.location.lon};$("loc_lat").value=locPos.lat;$("loc_lon").value=locPos.lon}
+ $("loc_info").textContent=l.weather?`Teď venku ${fmtT(l.weather.temp)}`:l.error&&l.location?"Počasí se nepodařilo načíst":"";
+ try{const p=await api("/api/presence");if(!locR.dirty)setRadiusUI(p.my_radius??p.radius??300)}catch(e){}
+ const first=lmap&&!lmark;await initMap();if(locPos){setPos(locPos.lat,locPos.lon);if(first||(lmap&&lmap.getZoom()<10))fitCircle()}}catch(e){}}
+$("loc_r").addEventListener("input",e=>{locR.dirty=true;setRadiusUI(+e.target.value)});
+const fitCircle=()=>{if(lmap&&lcirc)lmap.fitBounds(lcirc.getBounds(),{padding:[16,16]})};
+$("loc_r").addEventListener("change",fitCircle);
+$("loc_find").onclick=async()=>{const q=$("loc_q").value.trim();if(q.length<3)return;$("loc_res").innerHTML='<div class="hint">Hledám…</div>';
+ try{const r=await api("/api/geocode?q="+encodeURIComponent(q));
+  $("loc_res").innerHTML=r.length?r.map((x,i)=>`<button class="b sm" style="display:block;width:100%;text-align:left;margin-top:6px;white-space:normal" data-geo="${i}">${esc(x.name)}</button>`).join(""):'<div class="hint">Nic nenalezeno.</div>';
+  $("loc_res").onclick=e=>{const b=e.target.closest("button[data-geo]");if(!b)return;const x=r[+b.dataset.geo];setPos(x.lat,x.lon,17);$("loc_res").innerHTML=""}}catch(e){$("loc_res").innerHTML=`<div class="err">${esc(e.message)}</div>`}};
+$("loc_q").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();$("loc_find").click()}});
+["loc_lat","loc_lon"].forEach(id=>$(id).addEventListener("change",()=>{const a=+$("loc_lat").value.replace(",","."),b=+$("loc_lon").value.replace(",",".");if(a&&b)setPos(a,b,16)}));
+$("loc_here").onclick=()=>{if(!navigator.geolocation){msg("Zařízení polohu nepodporuje",5000);return}
+ navigator.geolocation.getCurrentPosition(p=>{setPos(p.coords.latitude,p.coords.longitude,17);msg("Poloha načtena – zkontroluj špendlík a ulož")},e=>msg("Polohu se nepodařilo zjistit: "+e.message,6000),{enableHighAccuracy:true,timeout:15000})};
+$("loc_save").onclick=async()=>{try{if(locPos&&isAdmin())await api("/api/location","PUT",{lat:locPos.lat,lon:locPos.lon});
+ if(locR.dirty){await api("/api/presence","PUT",{my_radius:locR.v});locR.dirty=false}msg("Uloženo");loadLoc();loadPres();setTimeout(load,1500)}catch(e){msg("Chyba: "+e.message,6000)}};
 async function loadTapo(){try{const t=await api("/api/tapo");$("tp_user").value=t.username||"";$("tp_pass").value="";$("tp_pass").placeholder=t.password_set?"(uloženo)":""}catch(e){}}
 $("tp_save").onclick=async()=>{const b={username:$("tp_user").value};if($("tp_pass").value)b.password=$("tp_pass").value;try{await api("/api/tapo","PUT",b);msg("Uloženo");loadTapo()}catch(e){msg("Chyba: "+e.message,6000)}};
 // ---------- nepřítomnost ----------
@@ -705,7 +796,7 @@ let pres=null;
 async function loadPres(){try{pres=await api("/api/presence");renderPres()}catch(e){}}
 const isAdmin=()=>!authSt||authSt.role==="admin";
 function renderPres(){if(!pres)return;const act=document.activeElement&&document.activeElement.id;
- $("pr_on").checked=pres.enabled;if(act!=="pr_radius")$("pr_radius").value=pres.my_radius??pres.radius;
+ $("pr_on").checked=pres.enabled;if(!locR.dirty)setRadiusUI(pres.my_radius??pres.radius);
  if(act!=="pr_temp"){$("pr_temp").step=isF()?1:.5;$("pr_temp").min=isF()?41:5;$("pr_temp").max=isF()?86:30;$("pr_temp").value=isF()?Math.round(toU(pres.away_temp)):pres.away_temp}
  $("pr_state").textContent=!pres.location?"Nejdřív nastav polohu domu.":!pres.devices.length?"Zatím žádný telefon.":pres.away?"Teď: nikdo není doma":"Teď: někdo je doma";
  const adm=isAdmin();
@@ -715,7 +806,7 @@ function renderPres(){if(!pres)return;const act=document.activeElement&&document
  const mine=st.deviceId&&pres.devices.find(d=>d.id===st.deviceId);$("pr_phone").style.display="";
  $("pr_phoneOn").style.display=mine?"none":"";
  $("pr_phoneInfo").textContent=mine?`Tento telefon: ${mine.name}${st.permission!=="background"?" – chybí povolení polohy „Povolit vždy“":""}`:"Tento telefon zatím nehlásí, jestli jsi doma."}
-$("pr_save").onclick=async()=>{try{pres={...pres,...await api("/api/presence","PUT",{enabled:$("pr_on").checked,my_radius:+$("pr_radius").value,away_temp:fromU(+String($("pr_temp").value).replace(",","."))})};renderPres();msg("Uloženo");load()}catch(e){msg("Chyba: "+e.message,6000)}};
+$("pr_save").onclick=async()=>{try{pres={...pres,...await api("/api/presence","PUT",{enabled:$("pr_on").checked,away_temp:fromU(+String($("pr_temp").value).replace(",","."))})};renderPres();msg("Uloženo");load()}catch(e){msg("Chyba: "+e.message,6000)}};
 $("pr_devs").addEventListener("click",async e=>{const r=e.target.closest("button[data-prren]"),b=e.target.closest("button[data-prdel]");
  if(r){const d=pres.devices.find(x=>x.id===r.dataset.prren),n=prompt("Název telefonu:",d?d.name:"");if(!n||!n.trim())return;
   try{pres=await api(`/api/presence/devices/${encodeURIComponent(r.dataset.prren)}`,"PUT",{name:n.trim()});renderPres()}catch(err){msg("Chyba: "+err.message,6000)}return}

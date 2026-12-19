@@ -388,12 +388,41 @@ async def outdoor_history(hours: int = 24, end: int | None = None) -> dict[str, 
     return {"start": start, "end": end, "series": await asyncio.to_thread(run)}
 
 
+_geo_lock = asyncio.Lock()
+
+
+@app.get("/api/geocode", dependencies=[Depends(auth)])
+async def geocode(q: str) -> list[dict[str, Any]]:
+    """Address search for the house location (OpenStreetMap Nominatim, max. 1 request per second)."""
+    q = q.strip()
+    if not 3 <= len(q) <= 200:
+        raise HTTPException(400, "Zadej adresu")
+    async with _geo_lock:
+        try:
+            async with httpx.AsyncClient(timeout=10, headers={
+                    "User-Agent": f"housecontrol/{cfg.version} (+https://github.com/tlkounev/housecontrol)"}) as c:
+                r = await c.get("https://nominatim.openstreetmap.org/search",
+                                params={"q": q, "format": "jsonv2", "limit": 5, "accept-language": "cs"})
+                r.raise_for_status()
+                data = r.json()
+        except (httpx.HTTPError, ValueError) as e:
+            raise HTTPException(502, f"Vyhledání adresy selhalo: {e}")
+        finally:
+            await asyncio.sleep(1)  # Nominatim usage policy: at most one request per second
+    return [{"name": d.get("display_name"), "lat": float(d["lat"]), "lon": float(d["lon"])} for d in data if "lat" in d]
+
+
+@app.get("/api/weather/forecast", dependencies=[Depends(auth)])
+async def weather_forecast() -> dict[str, Any]:
+    return {"location": weather.location is not None, **weather.forecast_public()}
+
+
 @app.get("/api/location", dependencies=[Depends(auth)])
 async def location_get() -> dict[str, Any]:
     return {"location": weather.location, "weather": weather.public(), "error": weather.error}
 
 
-@app.put("/api/location", dependencies=[Depends(auth)])
+@app.put("/api/location", dependencies=[Depends(auth), Depends(admin)])
 async def location_put(body: dict[str, Any]) -> dict[str, Any]:
     try:
         lat, lon = body.get("lat"), body.get("lon")
@@ -898,6 +927,16 @@ async def discovery_configure(body: dict[str, Any]) -> dict[str, Any]:
 @app.exception_handler(HTTPException)
 async def http_error(_: Request, exc: HTTPException) -> JSONResponse:
     return JSONResponse({"ok": False, "error": exc.detail}, status_code=exc.status_code)
+
+
+@app.middleware("http")
+async def no_stale_ui(request: Request, call_next):
+    """The web UI changes with every backend version: browsers and the app's WebView must revalidate it
+    (a quick 304 thanks to ETag) instead of showing a cached old page after an update."""
+    resp = await call_next(request)
+    if not request.url.path.startswith("/api/") and not request.url.path.startswith("/firmware/"):
+        resp.headers["Cache-Control"] = "no-cache"
+    return resp
 
 
 app.mount("/", StaticFiles(directory=STATIC, html=True), name="ui")
