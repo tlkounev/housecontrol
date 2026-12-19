@@ -60,10 +60,11 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .tile{display:flex;flex-direction:column;align-items:center;aspect-ratio:1;overflow:hidden;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:14px;transition:transform .1s}
 .tile:hover{transform:translateY(-1px)}.tile:active{transform:scale(.98)}
 .tile.on{border-color:var(--mc);background:color-mix(in srgb,var(--mc) 12%,var(--card))}
-.tname{font-weight:600;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;align-self:stretch;text-align:center}
-.ttemp{font-size:clamp(34px,11vw,56px);font-weight:600;line-height:1;margin-top:auto;white-space:nowrap;text-align:center;letter-spacing:-.02em}
-.thum{color:var(--mut);font-size:13px;min-height:16px;margin-top:6px;text-align:center}
-.tile .chip{margin-top:auto;align-self:center}.tile .ticon{margin:auto 0!important;width:46%!important;height:46%!important}.tile.nav .tname{margin-bottom:2px}.tile .tsp{margin-top:auto}
+.tname{font-weight:600;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;align-self:stretch;text-align:left}
+.ttemp{font-size:clamp(38px,12.5vw,62px);font-weight:600;line-height:1;margin:auto 0;white-space:nowrap;text-align:center;letter-spacing:-.02em}
+.tbot{align-self:stretch;display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:22px}
+.thum{color:var(--mut);font-size:13px;display:inline-flex;align-items:center;gap:3px;white-space:nowrap}.thum svg{width:14px;height:14px}
+.tile .chip{margin:0;overflow:hidden;text-overflow:ellipsis;min-width:0}.chip.ic{display:inline-flex;align-items:center;gap:4px;font-size:13px}.chip.ic svg{width:15px;height:15px}.tile .ticon{margin:auto 0!important;width:46%!important;height:46%!important}.tile.nav .tname{margin-bottom:2px}.tile .tsp{margin-top:auto}
 .chip{display:inline-block;margin-top:10px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;background:var(--line);color:var(--mut);white-space:nowrap}
 .tile.on .chip{background:var(--mc);color:#fff}.chip.offline{background:color-mix(in srgb,var(--err) 20%,var(--card));color:var(--err)}
 /* ovládací okno */
@@ -300,19 +301,21 @@ function outdoorSelected(){const sel=ov.ui.outdoor_sources;return sel==null?ov.a
 function outdoorValue(sel){sel=sel||outdoorSelected();const src=outdoorSources().filter(x=>sel.includes(x.key));const ts=src.filter(x=>x.t!=null),hs=src.filter(x=>x.h!=null);
  const avg=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null;
  return {t:avg(ts.map(x=>x.t)),h:avg(hs.map(x=>x.h)),n:sel.length,have:ts.length,label:sel.length>1?`průměr (${ts.length} z ${sel.length})`:(src[0]?src[0].name:"bez zdroje")}}
+function fmtD(v){return v==null||v===""?"–":(+v).toFixed(1).replace(".",",")+"°"}
+const DROP='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c3.5 4.2 6 7.6 6 10.5a6 6 0 0 1-12 0C6 10.6 8.5 7.2 12 3z"/></svg>';
+function tbot(h,chip){return `<div class="tbot"><span class="thum">${h!=null?DROP+Math.round(h)+" %":""}</span>${chip||""}</div>`}
 function renderTiles(){const g=$("tiles");
  g.innerHTML=tileItems().map(k=>{
-  if(k==="outdoor"){const o=outdoorValue();return `<button class="tile" data-k="outdoor"><div class="tname">Venku</div><div class="ttemp">${fmtT(o.t)}</div><div class="thum">${o.h!=null?"vlhkost "+Math.round(o.h)+" %":""}</div><div class="tsp"></div></button>`}
+  if(k==="outdoor"){const o=outdoorValue();return `<button class="tile" data-k="outdoor"><div class="tname">Venku</div><div class="ttemp">${fmtD(o.t)}</div>${tbot(o.h,"")}</button>`}
   if(k==="plans"||k==="settings")return `<button class="tile nav" data-k="${k}"><div class="tname">${k==="plans"?"Plány":"Nastavení"}</div>${ICONS[k]}</button>`;
   const r=ov.rooms.find(x=>"room:"+x.id===k);if(!r)return "";
   const a=r.ac&&acState(r.ac),st=a&&a.state||{},rt=roomTemp(r);
   const acOn=a&&a.online&&st.power,ht=heaterOn(r),on=acOn||ht,cls="tile"+(on?" on m-"+(acOn?st.mode:"heat"):"");
-  let chip="";if(acOn)chip=`<span class="chip">${esc(MODES[st.mode]||st.mode)} · ${fmtT(dispTarget(r))}</span>`;
-  else if(r.heater&&r.heater.enabled)chip=`<span class="chip">${ht?"Topí":"Termostat"} · ${fmtT(dispTarget(r))}</span>`;
+  let chip="";if(acOn)chip=`<span class="chip ic" title="${esc(MODES[st.mode]||st.mode)}">${MICON[st.mode]||""}${fmtD(dispTarget(r))}</span>`;
+  else if(r.heater&&r.heater.enabled)chip=`<span class="chip ic" title="${ht?"Topí":"Termostat"}">${MICON.heat}${fmtD(dispTarget(r))}</span>`;
   else if(r.ac)chip=!a?'<span class="chip">Čeká na data</span>':!a.online?'<span class="chip offline">Offline</span>':'<span class="chip">Vypnuto</span>';
   else if(r.heater)chip='<span class="chip">Vypnuto</span>';
-  return `<button class="${cls}" data-room="${r.id}"><div class="tname">${esc(r.name)}</div><div class="ttemp">${fmtT(rt.t)}</div>
-   <div class="thum">${rt.h!=null?"vlhkost "+Math.round(rt.h)+" %":""}</div>${chip||'<div class="tsp"></div>'}</button>`}).join("")}
+  return `<button class="${cls}" data-room="${r.id}"><div class="tname">${esc(r.name)}</div><div class="ttemp">${fmtD(rt.t)}</div>${tbot(rt.h,chip)}</button>`}).join("")}
 $("tiles").addEventListener("click",e=>{const t=e.target.closest(".tile");if(!t)return;if(t.dataset.room)return openCtl(t.dataset.room);
  const k=t.dataset.k;if(k==="outdoor")openOut();else if(k){fromHome=true;location.hash=k}});
 // ---------- graf historie místnosti ----------
