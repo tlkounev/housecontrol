@@ -19,8 +19,10 @@ class FakePlugs:
     def __init__(self):
         self.calls = []
 
-    async def set(self, host, on):
+    async def set(self, host, on, auto_off=None):
         self.calls.append((host, on))
+        self.auto_off = auto_off
+        return {"auto_off": True, "remain": auto_off * 60 if on and auto_off else None}
 
 
 def setup(tmp_path, room_extra=None):
@@ -244,3 +246,26 @@ def test_presence_delay_survives_restart(tmp_path):
     store.save()
     again = Presence(Store(tmp_path / "c.json"))   # backend restarted
     assert again.away
+
+
+def test_heater_auto_off_safety(tmp_path):
+    """F3: the plug switches itself off after 60 min unless the backend renews it; expiry -> on again at once."""
+    import time
+    reg, store, mqtt, plugs = Registry(), Store(tmp_path / "c.json"), FakeMqtt(), FakePlugs()
+    room = store.upsert_room({"name": "Pokoj", "ac": None, "sensor": "t", "regulation": "ac", "target": 21.0,
+                              "heater": {"host": "10.0.0.61", "enabled": True}})
+    ctl = RoomControl(Config(), reg, store, mqtt, plugs, None, None)
+    set_state(reg, room_t=19.0, unit_t=22.0, target=21.0)
+    asyncio.run(ctl.tick_heater(room))
+    assert plugs.calls == [("10.0.0.61", True)] and plugs.auto_off == 60
+    st = ctl.heater[room["id"]]
+    assert st["off_at"] and st["off_at"] - time.time() > 3500
+    asyncio.run(ctl.tick_heater(room))
+    assert len(plugs.calls) == 1                  # nothing to do
+    st["off_at"] = time.time() - 1                # the plug's timer ran out
+    asyncio.run(ctl.tick_heater(room))
+    assert len(plugs.calls) == 2 and plugs.calls[-1] == ("10.0.0.61", True)
+    room["heater"]["enabled"] = False             # thermostat off: off once, auto-off removed
+    st["ts"] -= 200                               # past the minimum switching interval
+    asyncio.run(ctl.tick_heater(room))
+    assert plugs.calls[-1] == ("10.0.0.61", False) and plugs.auto_off is None

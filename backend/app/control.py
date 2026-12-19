@@ -37,6 +37,7 @@ MIN_RESEND = 120      # s between automatic target changes within one phase
 HEATER_HYST = 0.2     # °C below/above the desired temperature to switch the heater on/off
 HEATER_MIN_SWITCH = 120
 HEATER_REASSERT = 600
+HEATER_AUTO_OFF = 60  # min: the plug switches itself off unless the backend switches it on again (safety, F3)
 
 
 def regulation_of(room: dict[str, Any]) -> str:
@@ -297,15 +298,23 @@ class RoomControl:
         now = time.time()
         if not h.get("enabled") and st["on"] is False and not force:
             return  # thermostat off: switched off once, a manual switch-on in the Tapo app is left alone
-        if st["on"] == want and not force and now - st["ts"] < HEATER_REASSERT:
+        # the plug's own auto-off has just switched it off while it should heat: on again right away
+        expired = bool(want and st["on"] and st.get("off_at") and now >= st["off_at"])
+        if st["on"] == want and not force and not expired and now - st["ts"] < HEATER_REASSERT:
             return
         if st["on"] is not None and st["on"] != want and not force and now - st["ts"] < HEATER_MIN_SWITCH:
             return
         try:
-            await self.plugs.set(h["host"], want)
+            # with the thermostat on, the plug switches itself off after HEATER_AUTO_OFF minutes unless renewed;
+            # with the thermostat off, a manual switch-on in the Tapo app stays on
+            res = await self.plugs.set(h["host"], want, HEATER_AUTO_OFF if h.get("enabled") else None) or {}
             if st["on"] != want:
                 log.info("%s: topení %s (místnost %s °C, chci %s °C)", room["name"], "ZAP" if want else "VYP", r, d)
-            st.update(on=want, ts=now, error=None)
+            if res.get("auto_off") is False and st.get("auto_off") is not False:
+                log.warning("%s: zásuvka %s neumí automatické vypnutí – bez backendu by zůstala zapnutá", room["name"], h["host"])
+            remain = res.get("remain")
+            st.update(on=want, ts=now, error=None, auto_off=res.get("auto_off"),
+                      off_at=now + remain + 5 if want and remain else None)
         except Exception as e:
             st.update(error=str(e) or type(e).__name__, ts=now)
             log.warning("%s: zásuvka %s: %s", room["name"], h["host"], e)

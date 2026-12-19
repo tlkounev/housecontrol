@@ -265,7 +265,7 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
   <option value="ac">vlastního čidla klimatizace</option></select>
   <div class="hint" id="r_regHint"></div></div>
  <label>Topení přes zásuvku Tapo (IP adresa)</label><div class="row" style="flex-wrap:nowrap"><input type="text" id="r_heater" placeholder="např. 10.0.0.50 – prázdné = bez topení" autocomplete="off"><button class="b sm" type="button" id="r_heaterTest">Test</button></div><div id="r_heaterRes" style="font-size:14px;margin-top:4px"></div>
- <div class="hint">Zásuvka se zapíná a vypíná podle čidla v místnosti (±0,2° kolem požadované teploty). Bez aktuální teploty z čidla zůstane vypnutá.</div>
+ <div class="hint">Zásuvka se zapíná a vypíná podle čidla v místnosti (±0,2° kolem požadované teploty). Bez aktuální teploty z čidla zůstane vypnutá. Pojistka: zásuvka má nastavené automatické vypnutí po 60 minutách, které backend průběžně obnovuje – kdyby backend přestal fungovat, přímotop se sám vypne. S vypnutým termostatem se automatické vypnutí ruší.</div>
  <label>Teplota, když nikdo není doma</label><input type="number" id="r_away" step="0.5" min="5" max="30" inputmode="decimal">
  <div class="hint" id="r_awayHint"></div>
  <div class="row" style="margin-top:16px"><button class="b p" value="save" id="r_save">Uložit</button><button class="b" value="cancel" formnovalidate>Zrušit</button><span class="sp"></span><button class="b" type="button" id="r_hist">Graf</button><button class="b d" type="button" id="r_delete">Smazat</button></div>
