@@ -120,6 +120,7 @@ details.hlp .hint{margin-top:4px}
 @media(prefers-color-scheme:dark){.tc-cold{color:#2563eb}.tc-ok{color:#16a34a}.tc-warm{color:#ea580c}.tc-hot{color:#dc2626}}
 .thum{color:var(--mut);font-size:13px;display:inline-flex;align-items:center;gap:3px;white-space:nowrap}.thum svg{width:14px;height:14px}
 .tile .chip{margin:0;overflow:hidden;text-overflow:ellipsis;min-width:0}.chip.ic{display:inline-flex;align-items:center;gap:4px;font-size:13px}.chip.ic svg{width:15px;height:15px}.tile .ticon{margin:auto 0!important;width:46%!important;height:46%!important}.tile.nav .tname{margin-bottom:2px}.tile .tsp{margin-top:auto}
+.chip .pres{display:inline-flex;opacity:.9}.chip .pres svg{width:15px;height:15px}.tiles .chip .pres svg{width:clamp(10px,7.5cqw,15px);height:clamp(10px,7.5cqw,15px)}
 .chip{display:inline-block;margin-top:10px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;background:var(--line);color:var(--mut);white-space:nowrap}
 .tile.on .chip{background:var(--mc);color:#fff}.chip.offline{background:color-mix(in srgb,var(--err) 20%,var(--card));color:var(--err)}
 /* ovládací okno */
@@ -171,7 +172,6 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
  <div class="card" id="updApp" style="display:none"><span class="sp" id="updAppText"></span><button class="b p sm" id="updAppGo">Aktualizovat</button></div>
  <div class="card" id="updFw" style="display:none"><span class="sp" id="updFwText"></span><button class="b sm" id="updFwGo">Zobrazit</button></div></div>
 <div id="errBar"><div id="errText"></div></div>
-<div class="banner" id="awayBar"><div class="card" style="border-color:var(--warn)"><span class="sp" id="awayText"></span></div></div>
 <main>
 <section id="home" class="a"><div class="tiles" id="tiles"></div></section>
 <section id="plans"><div class="top"><button class="b sm" data-back>‹ Zpět</button><h2>Plány</h2></div><div id="planList"></div></section>
@@ -409,8 +409,7 @@ async function api(path,method,body){const o={method:method||"GET",headers:{}};i
  const r=await fetch(path,o);if(r.status===401&&!path.startsWith("/api/auth/")){showLogin();throw new Error("Nepřihlášeno")}
  let j=null;try{j=await r.json()}catch(e){}if(!r.ok)throw new Error((j&&(j.error||(typeof j.detail==="string"?j.detail:null)))||("HTTP "+r.status));return j}
 async function load(){try{ov=await api("/api/overview");$("errBar").style.display="none";render()}catch(e){if(e.message!=="Nepřihlášeno"){$("errText").textContent="Backend je nedostupný: "+e.message;$("errBar").style.display="block"}}}
-function render(){if(!ov)return;renderUpdExtra();const pa=ov.presence||{};$("awayBar").style.display=pa.enabled&&pa.away?"block":"none";
- if(pa.away)$("awayText").textContent=`Nikdo není doma – místnosti, které topí, jsou snížené na ${fmtT(pa.away_temp,1)}.`;
+function render(){if(!ov)return;renderUpdExtra();
  if(view==="home")renderTiles();if(view==="settings"){renderSettings();renderStatus();renderOrder();renderUnit()}if(view==="plans")renderPlans();if($("ctl").open)renderCtl();if($("outDlg").open)renderOutVal();if($("sDlg").open)renderSensorDlg();if($("mDlg").open)renderModuleDlg()}
 function renderUnit(){document.querySelectorAll("#unitSeg button").forEach(b=>b.classList.toggle("sel",b.dataset.unit===(isF()?"F":"C")));document.querySelectorAll(".unitl").forEach(e=>e.textContent=UNIT())}
 $("unitSeg").onclick=async e=>{const b=e.target.closest("button[data-unit]");if(!b)return;try{ov.ui=await api("/api/ui","PUT",{temp_unit:b.dataset.unit});render();renderUnit();if(pres)renderPres()}catch(err){msg("Chyba: "+err.message,6000)}};
@@ -449,6 +448,11 @@ const DROP='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-wi
 function tempClass(r,t){const d=r&&(r.control&&r.control.effective_target!=null?r.control.effective_target:r.target);if(t==null||d==null)return["",""];
  const x=t-d,c=x<-1?"tc-cold":x<=1?"tc-ok":x<=2?"tc-warm":"tc-hot";
  return [c,Math.abs(x)<0.05?"přesně podle požadavku":`o ${(Math.abs(x)*(isF()?9/5:1)).toFixed(1).replace(".",",")}${UNIT()} ${x<0?"pod":"nad"} požadovanou ${fmtT(d,1)}`]}
+// nepřítomnost: domeček = někdo je doma (platí teplota místnosti), přeškrtnutý = nikdo doma (snížená teplota)
+const HOME_I='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/></svg>';
+const AWAY_I='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/><path d="M3 3l18 18"/></svg>';
+function presIcon(){const p=ov&&ov.presence;if(!p||!p.enabled)return "";
+ return p.away?`<span class="pres" title="Nikdo není doma – snížená teplota ${fmtT(p.away_temp,1)}">${AWAY_I}</span>`:`<span class="pres" title="Někdo je doma">${HOME_I}</span>`}
 function tbot(h,chip){return `<div class="tbot"><span class="thum">${h!=null?DROP+Math.round(h)+" %":""}</span>${chip||""}</div>`}
 function renderTiles(){const g=$("tiles");if(sortActive)return;
  g.innerHTML=tileItems().map(k=>{
@@ -457,8 +461,8 @@ function renderTiles(){const g=$("tiles");if(sortActive)return;
   const r=ov.rooms.find(x=>"room:"+x.id===k);if(!r)return "";
   const a=r.ac&&acState(r.ac),st=a&&a.state||{},rt=roomTemp(r),tc=tempClass(r,rt.t);
   const acOn=a&&a.online&&st.power,ht=heaterOn(r),on=acOn||ht,cls="tile"+(on?" on m-"+(acOn?st.mode:"heat"):"");
-  let chip="";if(acOn)chip=`<span class="chip ic" title="${esc(MODES[st.mode]||st.mode)}">${MICON[st.mode]||""}${fmtD(dispTarget(r),1)}</span>`;
-  else if(r.heater&&r.heater.enabled)chip=`<span class="chip ic" title="${ht?"Topí":"Termostat"}">${MICON.heat}${fmtD(dispTarget(r),1)}</span>`;
+  let chip="";if(acOn)chip=`<span class="chip ic" title="${esc(MODES[st.mode]||st.mode)}">${presIcon()}${MICON[st.mode]||""}${fmtD(dispTarget(r),1)}</span>`;
+  else if(r.heater&&r.heater.enabled)chip=`<span class="chip ic" title="${ht?"Topí":"Termostat"}">${presIcon()}${MICON.heat}${fmtD(dispTarget(r),1)}</span>`;
   else if(r.ac)chip=!a?'<span class="chip">Čeká na data</span>':!a.online?'<span class="chip offline">Offline</span>':'<span class="chip">Vypnuto</span>';
   else if(r.heater)chip='<span class="chip">Vypnuto</span>';
   return `<button class="${cls}" data-room="${r.id}" data-key="${esc(k)}"><div class="tname">${esc(r.name)}</div><div class="ttemp ${tc[0]}" title="${esc(tc[1])}">${fmtD(rt.t)}</div>${tbot(rt.h,chip)}</button>`}).join("")}
