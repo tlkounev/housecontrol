@@ -274,22 +274,13 @@ object Presence {
     private fun ageSeconds(loc: Location): Long =
         (android.os.SystemClock.elapsedRealtimeNanos() - loc.elapsedRealtimeNanos) / 1_000_000_000L
 
-    /**
-     * Home / away from one position, or null when it does not allow a decision:
-     * away = the position is outside the radius (whatever its accuracy – at home the home network says "home");
-     * home = inside the radius with an accuracy not worse than the radius; a rough position inside decides nothing.
-     */
+    /** Home when the position is inside the radius, otherwise away (its accuracy is stored and shown on the map, not used). */
     private fun decide(ctx: Context, loc: Location): Boolean? {
         val p = prefs(ctx)
         val d = FloatArray(1)
         Location.distanceBetween(loc.latitude, loc.longitude, p.getFloat("lat", 0f).toDouble(), p.getFloat("lon", 0f).toDouble(), d)
-        val acc = if (loc.hasAccuracy()) loc.accuracy else 50f
-        val r = p.getInt("radius", 300)
-        val home: Boolean? = when {
-            d[0] > r -> false
-            acc <= maxOf(r, 25) -> true
-            else -> null
-        }
+        val acc = if (loc.hasAccuracy()) loc.accuracy else 0f
+        val home: Boolean? = d[0] <= p.getInt("radius", 300)
         p.edit().putFloat("fixLat", loc.latitude.toFloat()).putFloat("fixLon", loc.longitude.toFloat()).putFloat("fixAcc", acc)
             .putLong("fixTs", System.currentTimeMillis()).putFloat("fixDist", d[0]).putBoolean("fixHome", home == true)
             .putBoolean("fixUnsure", home == null).putString("fixProvider", loc.provider ?: "").apply()
