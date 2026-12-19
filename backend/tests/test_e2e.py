@@ -470,7 +470,7 @@ def test_forecast_parsers():
 
 
 def test_photon_item():
-    from app.main import photon_item
+    from app.geo import photon_item
     f = {"geometry": {"coordinates": [15.268, 49.948]},
          "properties": {"street": "Palackého náměstí", "housenumber": "1", "postcode": "284 01", "city": "Kutná Hora", "country": "Česko"}}
     assert photon_item(f) == {"name": "Palackého náměstí 1", "detail": "284 01 Kutná Hora, Česko", "lat": 49.948, "lon": 15.268}
