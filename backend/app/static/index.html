@@ -133,7 +133,6 @@ input[type=range]{width:100%;accent-color:var(--mc,var(--acc));height:28px}
  <div id="c_ac">
   <div class="lbl" style="margin-top:12px">Režim klimatizace</div><div class="seg" id="c_modes"></div>
   <div class="lbl">Ventilátor</div><div class="seg" id="c_fans"></div>
-  <div class="row"><button class="b sm" id="c_disp">Displej zhasnout / rozsvítit</button><button class="b sm" id="c_more">Další nastavení klimatizace</button></div>
  </div>
  <div class="hint" id="c_info"></div>
  <div id="c_noac" class="hint" style="margin-top:12px"></div>
@@ -425,8 +424,6 @@ async function send(cmd){const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r)return;
 $("c_pw").onclick=()=>{const r=ov.rooms.find(x=>x.id===ctlRoom),a=r&&r.ac&&acState(r.ac);if(a)send({power:!a.state.power})};
 $("c_heatPw").onclick=()=>{const r=ov.rooms.find(x=>x.id===ctlRoom);if(r&&r.heater)send({heater:!r.heater.enabled})};
 $("c_modes").onclick=e=>{const b=e.target.closest("button[data-mode]");if(!b)return;const r=ov.rooms.find(x=>x.id===ctlRoom),a=r&&acState(r.ac);send(a&&a.state.power?{mode:b.dataset.mode}:{power:true,mode:b.dataset.mode})};
-$("c_disp").onclick=()=>{const r=ov.rooms.find(x=>x.id===ctlRoom);if(r&&r.ac)api(`/api/acs/${encodeURIComponent(r.ac)}/control`,"POST",{display_toggle:true}).then(()=>msg("Odesláno")).catch(e=>msg("Chyba: "+e.message,6000))};
-$("c_more").onclick=()=>{const r=ov.rooms.find(x=>x.id===ctlRoom),a=r&&r.ac&&ov.acs.find(x=>x.id===r.ac),ip=a&&(a.state.wifi||{}).ip;if(!ip){msg("Modul nehlásí IP adresu");return}$("ctl").close();loadFwInfo();openModule(ip)};
 $("c_fans").onclick=e=>{const b=e.target.closest("button[data-fan]");if(b)send({fan:b.dataset.fan})};
 $("c_slider").addEventListener("input",e=>{sliding=true;$("c_tval").textContent=fmtT(e.target.value)});
 $("c_slider").addEventListener("change",e=>{const v=+e.target.value;clearTimeout(tTimer);tTimer=setTimeout(()=>{sliding=false},1500);send({target:v})});
