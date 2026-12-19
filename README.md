@@ -2,7 +2,7 @@
 
 Self-hosted control of Midea air conditioners and home sensors — no cloud, no Home Assistant, no ESPHome.
 
-**[⬇ Download firmware 0.1.7 (slwf01pro-0.1.7.bin)](https://github.com/tlkounev/housecontrol/releases/download/fw-v0.1.7/slwf01pro-0.1.7.bin)** · **[⬇ Android app 0.1.2 (housecontrol-0.1.2.apk)](https://github.com/tlkounev/housecontrol/releases/download/app-v0.1.2/housecontrol-0.1.2.apk)** · [all releases](https://github.com/tlkounev/housecontrol/releases)
+**[⬇ Download firmware 0.1.7 (slwf01pro-0.1.7.bin)](https://github.com/tlkounev/housecontrol/releases/download/fw-v0.1.7/slwf01pro-0.1.7.bin)** · **[⬇ Android app 0.1.3 (housecontrol-0.1.3.apk)](https://github.com/tlkounev/housecontrol/releases/download/app-v0.1.3/housecontrol-0.1.3.apk)** · [all releases](https://github.com/tlkounev/housecontrol/releases)
 
 ## Overview
 
