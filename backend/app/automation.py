@@ -147,10 +147,17 @@ class Scheduler:
         """Back to the plan: clear the hold and apply the segment that is active now."""
         room.pop("hold", None)
         self.store.save()
+        now = self.now()
+        if not room.get("schedule"):  # no plan = the plan is "off": the manual time is over, switch off
+            off: dict[str, Any] = {}
+            if room.get("ac"):
+                off["power"] = False
+            if room.get("heater"):
+                off["heater"] = False
+            return await self.run_action(room, off, "ruční čas vypršel", now.strftime("%Y-%m-%d %H:%M")) if off else None
         seg = self.active_segment(room)
         if not seg:
             return None
-        now = self.now()
         return await self.run_action(room, seg.get("action", {}), f"obnovení plánu ({seg['time']}–{seg.get('end')})",
                                      now.strftime("%Y-%m-%d %H:%M"))
 

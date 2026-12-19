@@ -127,6 +127,19 @@ input.thick::-moz-range-track{height:12px;border-radius:6px;background:var(--lin
 input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:var(--mc,var(--acc));border:3px solid var(--card)}
 .fanlbl{min-width:68px;text-align:right;font-size:14px;color:var(--mut)}
 .acset{text-align:center;color:var(--mut);font-size:13px;margin-top:14px}
+.hhead{text-align:center;margin-top:6px}.hhead .hint{font-size:14px}.hbig{font-size:26px;font-weight:600;line-height:1.15}
+.holdw{position:relative;margin:2px 4px 0}.hticks{position:absolute;left:13px;right:13px;top:50%;height:0;pointer-events:none;z-index:2}
+.hticks i{position:absolute;top:-4px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:var(--fg)}
+.tdr{-webkit-appearance:none;appearance:none;width:100%;height:40px;background:transparent;position:relative;z-index:1;margin:0;--p:0%}
+.tdr::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(to right,var(--fg) var(--p),var(--line) var(--p))}
+.tdr::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:var(--fg);margin-top:-11px;position:relative;z-index:3;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.tdr::-moz-range-track{height:4px;border-radius:2px;background:var(--line)}.tdr::-moz-range-progress{height:4px;border-radius:2px;background:var(--fg)}
+.tdr::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:var(--fg);border:0}
+.acrow{display:flex;align-items:center;gap:8px;margin-top:14px}.acb{width:56px;height:56px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--mut);display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;padding:0;font:inherit}
+.acb svg{width:26px;height:26px}.acb small{font-size:10px;line-height:1}.acb.on{color:var(--fg);border-color:var(--mc,var(--acc))}.acb.sel{background:var(--mc,var(--acc));border-color:var(--mc,var(--acc));color:#fff}
+.pop{display:none;margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:14px;background:var(--card);box-shadow:0 8px 24px rgba(0,0,0,.2)}.pop.open{display:flex;flex-wrap:wrap;gap:6px}
+.pop button{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:58px;padding:8px 6px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:inherit;font-size:12px;cursor:pointer}
+.pop button svg{width:26px;height:26px}.pop button.sel{background:var(--mc,var(--acc));border-color:var(--mc,var(--acc));color:#fff}
 .chips{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}.chips button{border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:999px;padding:6px 11px;font:inherit;font-size:13px;cursor:pointer}
 .chips button.sel{background:var(--mc,var(--acc));border-color:var(--mc,var(--acc));color:#fff}
 .acact{display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:4px 10px;border-radius:999px;background:var(--bg);font-size:13px;color:var(--fg)}
@@ -214,17 +227,16 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
 <dialog id="ctl">
  <div class="row"><h2 class="sp" id="c_name"></h2><button class="b sm ico" id="c_hist" title="Graf" aria-label="Graf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M4 4v16h16"/><path d="M7 15l4-5 3 3 5-6"/></svg></button><button class="b sm" id="c_close" aria-label="Zavřít">✕</button></div>
  <div class="row" style="margin-top:10px"><div><div class="big" id="c_room">–</div><div class="hint" id="c_sub"></div></div><span class="sp"></span><button class="pw" id="c_pw" aria-label="Zapnout/vypnout klimatizaci"></button></div>
+ <div class="modes" id="c_modes" style="margin-top:12px"></div>
  <div id="c_tbox" class="ctlmid">
   <div class="vs" id="c_vs" tabindex="0" role="slider" aria-label="Požadovaná teplota" aria-valuemin="16" aria-valuemax="30"><div class="tset" id="c_tval">–</div><div class="vf" id="c_vf"></div><div class="vk" id="c_vk"></div></div>
  </div>
- <div id="c_hold" style="display:none"><div class="fanrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg><input type="range" class="thick" id="c_holdR" min="0" max="5" step="1" aria-label="Jak dlouho platí ruční nastavení"><span class="fanlbl" id="c_holdL"></span></div>
-  <div style="text-align:center"><button class="b sm" id="c_resume" style="margin-top:6px">Obnovit časový plán</button></div></div>
+ <div id="c_hold" style="display:none"><div class="hhead"><div class="hint" id="c_holdUntil"></div><div class="hbig" id="c_holdL"></div></div>
+  <div class="holdw"><div class="hticks" id="c_hticks"></div><input type="range" class="tdr" id="c_holdR" min="0" max="60" step="1" aria-label="Jak dlouho platí ruční nastavení"></div>
+  <div style="text-align:center"><button class="b sm" id="c_resume" style="margin-top:4px">Obnovit časový plán</button></div></div>
  <div id="c_heat" class="row" style="margin-top:10px;display:none"><div class="sp"><b>Topení</b> <span class="hint" id="c_heatInfo"></span></div><button class="pw m-heat" id="c_heatPw" aria-label="Termostat topení"></button></div>
- <div id="c_ac">
-  <div class="modes" id="c_modes"></div>
-  <div class="fanrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h8"/></svg><input type="range" class="thick" id="c_fan" min="0" max="5" step="1" aria-label="Ventilátor"><span class="fanlbl" id="c_fanl"></span></div>
-  <div class="swrow" id="c_swing" aria-label="Lamely"></div>
- </div>
+ <div id="c_ac"><div class="acrow"><button class="acb" id="c_fanB" aria-label="Ventilátor"></button><button class="acb" id="c_swB" aria-label="Lamely"></button><span class="sp"></span><span id="c_act"></span></div>
+  <div class="pop" id="c_pop"></div></div>
  <div class="acset" id="c_info"></div>
  <div id="c_noac" class="hint" style="margin-top:12px"></div>
 </dialog>
@@ -626,15 +638,32 @@ function openCtl(id){ctlRoom=id;renderCtl();$("ctl").showModal()}
 $("c_close").onclick=()=>$("ctl").close();
 $("ctl").addEventListener("click",e=>{if(e.target===$("ctl"))$("ctl").close()});
 function segTxt(a){if(!a)return "";if(isOffA(a))return "vypnuto";return [a.mode?MODES[a.mode]:(a.power?"zapnuto":""),a.target!=null?fmtT(a.target,1):""].filter(Boolean).join(" ").toLowerCase()}
-const HOLDV=["next",30,60,120,240,"forever"],HOLDL=["Do dalšího úseku","30 min","1 h","2 h","4 h","Natrvalo"];let holdSliding=false;
-function holdIdx(h){if(!h)return 0;if(h.forever)return 5;const i=HOLDV.indexOf(h.minutes);return i>0?i:2}
-function holdLabel(i,h,p){const hm=ts=>new Date(ts*1000).toLocaleTimeString("cs-CZ",{hour:"2-digit",minute:"2-digit"});
- if(i===0)return p&&p.next?`Do ${String(p.next).replace("zítra ","zítra ")}`:HOLDL[0];if(i===5)return HOLDL[5];return h&&h.until&&HOLDV[i]===h.minutes?`${HOLDL[i]} (do ${hm(h.until)})`:HOLDL[i]}
-function renderHold(r){const p=r.plan;$("c_hold").style.display=p?"":"none";if(!p||holdSliding)return;const h=p.hold,i=holdIdx(h);
- $("c_holdR").value=i;$("c_holdL").textContent=holdLabel(i,h,p);$("c_resume").style.display=h?"":"none"}
-$("c_holdR").addEventListener("input",e=>{holdSliding=true;const r=ov.rooms.find(x=>x.id===ctlRoom);$("c_holdL").textContent=holdLabel(+e.target.value,null,r&&r.plan)});
-$("c_holdR").addEventListener("change",async e=>{holdSliding=false;const v=HOLDV[+e.target.value];
- try{const res=await api(`/api/rooms/${encodeURIComponent(ctlRoom)}/hold`,"POST",{hold:v});const i=ov.rooms.findIndex(x=>x.id===ctlRoom);if(i>=0)ov.rooms[i]=res.room;renderCtl()}catch(err){msg("Chyba: "+err.message,6000)}});
+// délka ručního nastavení (jako u tado): posuvník = čas od teď, tečky = začátky úseků plánu, konec = natrvalo
+// stupnice: 15 min krok do 6 h, pak 30 min do 24 h, poslední poloha = natrvalo
+const HMIN=[...Array(24)].map((_,i)=>(i+1)*15).concat([...Array(36)].map((_,i)=>390+i*30)),HMAX=HMIN.length;let holdSliding=false,holdTimer=null;
+const hIdx=m=>{let b=0;for(let i=0;i<HMIN.length;i++)if(Math.abs(HMIN[i]-m)<Math.abs(HMIN[b]-m))b=i;return b};
+function planStarts(r){const out=[],now=new Date();for(let d=0;d<2;d++){const day=new Date(now);day.setDate(now.getDate()+d);const wd=(day.getDay()+6)%7;
+ for(const e of r.schedule||[]){if(e.enabled===false||!(e.days||[]).includes(wd))continue;const t=new Date(day);t.setHours(+e.time.slice(0,2),+e.time.slice(3,5),0,0);
+  const m=(t-now)/60000;if(m>1&&m<=1440)out.push({m,t})}}return out.sort((a,b)=>a.m-b.m)}
+const hm=d=>d.toLocaleTimeString("cs-CZ",{hour:"2-digit",minute:"2-digit"});
+function dur(sec){sec=Math.max(0,Math.round(sec));const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60;return h?`${h}h ${m}m`:`${m}m ${String(s).padStart(2,"0")}s`}
+// hodnota posuvníku -> {kind:"next"|"min"|"forever", minutes, until}
+function holdOf(i,r){const ps=planStarts(r);if(i>=HMAX)return{kind:"forever"};const m=HMIN[i];
+ if(ps.length&&r.plan&&r.plan.has_plan&&Math.abs(i-hIdx(ps[0].m))<=1)return{kind:"next",until:ps[0].t};return{kind:"min",minutes:m,until:new Date(Date.now()+m*60000)}}
+function setHoldUI(i,r,live){const R=$("c_holdR");R.value=i;R.style.setProperty("--p",(i/HMAX*100)+"%");const p=r.plan||{},h=p.hold,v=holdOf(i,r);
+ let until,big;if(v.kind==="forever"){until=p.has_plan?"Plán pozastaven":"";big="Natrvalo"}
+ else{const u=(!live&&h&&h.until)?new Date(h.until*1000):v.until;until=(v.kind==="next"?"Do dalšího úseku · ":"Do ")+hm(u);big=dur((u-Date.now())/1000)}
+ const skip=v.kind==="min"&&p.has_plan&&planStarts(r).filter(x=>x.m<v.minutes).length;
+ $("c_holdUntil").innerHTML=esc(until)+(skip?` · <span class="warn">přeskočí ${skip===1?"úsek plánu":skip+" úseky plánu"}</span>`:"");$("c_holdL").textContent=big}
+function renderHold(r){const p=r.plan;$("c_hold").style.display=p?"":"none";clearTimeout(holdTimer);if(!p||holdSliding)return;
+ const ps=p.has_plan?planStarts(r):[];$("c_hticks").innerHTML=ps.map(x=>`<i style="left:${hIdx(x.m)/HMAX*100}%"></i>`).join("")+`<i style="left:100%"></i>`;
+ const h=p.hold;let i;if(h&&h.forever)i=HMAX;else if(h&&h.until)i=hIdx((h.until*1000-Date.now())/60000);else i=p.has_plan&&ps.length?hIdx(ps[0].m):HMAX;
+ setHoldUI(i,r,false);$("c_resume").style.display=h?"":"none";
+ if($("ctl").open)holdTimer=setTimeout(()=>{const rr=ov.rooms.find(x=>x.id===ctlRoom);if(rr&&$("ctl").open)renderHold(rr)},1000)}
+$("c_holdR").addEventListener("input",e=>{holdSliding=true;const r=ov.rooms.find(x=>x.id===ctlRoom);if(r)setHoldUI(+e.target.value,r,true)});
+$("c_holdR").addEventListener("change",async e=>{holdSliding=false;const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r)return;const v=holdOf(+e.target.value,r);
+ const hold=v.kind==="forever"?(r.plan.has_plan?"forever":"next"):v.kind==="next"?"next":v.minutes;
+ try{const res=await api(`/api/rooms/${encodeURIComponent(ctlRoom)}/hold`,"POST",{hold});const i=ov.rooms.findIndex(x=>x.id===ctlRoom);if(i>=0)ov.rooms[i]=res.room;renderCtl()}catch(err){msg("Chyba: "+err.message,6000)}});
 $("c_resume").onclick=async()=>{try{const res=await api(`/api/rooms/${encodeURIComponent(ctlRoom)}/hold`,"POST",{hold:"resume"});const i=ov.rooms.findIndex(x=>x.id===ctlRoom);if(i>=0)ov.rooms[i]=res.room;msg("Plán obnoven");renderCtl();setTimeout(load,1500)}catch(err){msg("Chyba: "+err.message,6000)}};
 function renderCtl(){const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r){$("ctl").close();return}renderHold(r);
  const a=r.ac&&acState(r.ac),st=a&&a.state||{},rt=roomTemp(r),dlg=$("ctl"),c=r.control||{};
@@ -651,14 +680,28 @@ function renderCtl(){const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r){$("ctl").cl
  if(!a){$("c_info").textContent="";return}
  $("c_pw").classList.toggle("on",!!st.power);
  $("c_modes").innerHTML=Object.keys(MODES).map(m=>`<button class="m-${m} ${st.power&&st.mode===m?"sel":""}" data-mode="${m}" title="${MODES[m]}" aria-label="${MODES[m]}">${MICON[m]}</button>`).join("");
- if(!fanSliding){const fi=Math.max(0,FANK.indexOf(st.fan));$("c_fan").value=fi;$("c_fanl").textContent=FANS[FANK[fi]]}
  const away=r.control&&r.control.effective_target!=null?` · nikdo doma, sníženo na ${fmtT(r.control.effective_target,1)}`:"";
- const sw=(st.caps&&st.caps.swing)||Object.keys(SWICON);
- $("c_swing").innerHTML=sw.filter(k=>SWICON[k]).map(k=>`<button class="${st.swing===k?"sel":""}" data-swing="${k}" title="${SWT[k]}" aria-label="${SWT[k]}">${SWICON[k]}</button>`).join("");
+ const fan=st.fan||"auto",sw=st.swing||"off";
+ $("c_fanB").className="acb"+(st.power?" on":"");$("c_fanB").innerHTML=fanSvg(fan)+`<small>${esc(FANS[fan]||fan)}</small>`;$("c_fanB").title="Ventilátor: "+(FANS[fan]||fan);
+ $("c_swB").className="acb"+(st.power&&sw!=="off"?" sel":st.power?" on":"");$("c_swB").innerHTML=(SWICON[sw]||SWICON.off)+`<small>${{off:"stojí",vertical:"↕",horizontal:"↔",both:"vše"}[sw]||sw}</small>`;$("c_swB").title=SWT[sw]||sw;
+ if($("c_pop").classList.contains("open"))renderPop(st);
  const act=a.online&&acActivity(r,a);
- $("c_info").innerHTML=(away?`<div>${esc(away.slice(3))}</div>`:"")+
-  (act?`<span class="acact ${act.work!==false?"on":""}" title="Teplota nastavená na klimatizaci">${act.icon}${esc(act.txt)}</span>`:"");return}
-$("c_swing").onclick=e=>{const b=e.target.closest("button[data-swing]");if(b)send({swing:b.dataset.swing})};
+ $("c_act").innerHTML=act?`<span class="acact ${act.work!==false?"on":""}" style="margin:0" title="Teplota nastavená na klimatizaci">${act.icon}${esc(act.txt)}</span>`:"";
+ $("c_info").innerHTML=away?`<div>${esc(away.slice(3))}</div>`:"";return}
+// ventilátor a lamely: ikona ukazuje stav, klepnutí otevře výběr
+function fanSvg(f){const n={silent:1,low:2,medium:3,high:4,turbo:5}[f];
+ if(!n)return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1.6"/><path d="M12 10.4c-1-3.4.2-6.4 2.6-6.4 2.3 0 2.6 3.6-1.2 6.9M13.6 12.3c3.4.8 5.5 3.3 4.3 5.4-1.2 2-4.4.4-5.6-4.3M10.5 12.8c-2.4 2.6-5.6 3-6.8 1-1.1-2 1.8-4.2 5.8-2.9"/></svg>';
+ return `<svg viewBox="0 0 24 24">${[0,1,2,3,4].map(i=>`<rect x="${2+i*4.3}" y="${18-(i+1)*3}" width="3" height="${(i+1)*3+2}" rx="1" fill="currentColor" opacity="${i<n?1:.22}"/>`).join("")}</svg>`}
+let popKind=null;
+function renderPop(st){const p=$("c_pop");
+ if(popKind==="fan")p.innerHTML=FANK.map(f=>`<button class="${st.fan===f?"sel":""}" data-pfan="${f}">${fanSvg(f)}${esc(FANS[f])}</button>`).join("");
+ else{const sw=(st.caps&&st.caps.swing)||Object.keys(SWICON);p.innerHTML=sw.filter(k=>SWICON[k]).map(k=>`<button class="${st.swing===k?"sel":""}" data-pswing="${k}" title="${SWT[k]}">${SWICON[k]}${{off:"Stojí",vertical:"Nahoru–dolů",horizontal:"Do stran",both:"Všude"}[k]}</button>`).join("")}}
+function togglePop(kind){const p=$("c_pop"),open=p.classList.contains("open")&&popKind===kind;popKind=kind;p.classList.toggle("open",!open);
+ if(!open){const r=ov.rooms.find(x=>x.id===ctlRoom),a=r&&acState(r.ac);if(a)renderPop(a.state||{})}}
+$("c_fanB").onclick=()=>togglePop("fan");$("c_swB").onclick=()=>togglePop("swing");
+$("c_pop").onclick=e=>{const b=e.target.closest("button");if(!b)return;$("c_pop").classList.remove("open");
+ if(b.dataset.pfan)send({fan:b.dataset.pfan});else if(b.dataset.pswing)send({swing:b.dataset.pswing})};
+$("ctl").addEventListener("close",()=>$("c_pop").classList.remove("open"));
 async function send(cmd){const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r)return;
  const acCmd={...cmd};delete acCmd.target;delete acCmd.heater;
  if(r.ac&&Object.keys(acCmd).length)local[r.ac]={cmd:{...(local[r.ac]&&local[r.ac].until>Date.now()?local[r.ac].cmd:{}),...acCmd},until:Date.now()+5000};
@@ -672,9 +715,7 @@ $("c_pw").onclick=()=>{const r=ov.rooms.find(x=>x.id===ctlRoom),a=r&&r.ac&&acSta
 $("c_heatPw").onclick=()=>{const r=ov.rooms.find(x=>x.id===ctlRoom);if(r&&r.heater)send({heater:!r.heater.enabled})};
 $("c_modes").onclick=e=>{const b=e.target.closest("button[data-mode]");if(!b)return;const r=ov.rooms.find(x=>x.id===ctlRoom),a=r&&acState(r.ac);send(a&&a.state.power?{mode:b.dataset.mode}:{power:true,mode:b.dataset.mode})};
 // ventilátor: vodorovný posuvník
-const FANK=Object.keys(FANS);let fanSliding=false;
-$("c_fan").addEventListener("input",e=>{fanSliding=true;$("c_fanl").textContent=FANS[FANK[+e.target.value]]});
-$("c_fan").addEventListener("change",e=>{fanSliding=false;send({fan:FANK[+e.target.value]})});
+const FANK=Object.keys(FANS);
 // požadovaná teplota: svislý posuvník (16–30 °C po 0,5)
 // vsVal je v zobrazovaných jednotkách (°C po 0,5 / °F po 1), odesílá se vždy ve °C
 const VR=()=>isF()?{min:61,max:86,step:1}:{min:16,max:30,step:.5};let vsVal=22;

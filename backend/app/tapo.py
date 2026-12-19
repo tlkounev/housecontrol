@@ -57,6 +57,9 @@ class TapoPlugs:
                     dev = await Discover.try_connect_all(host, credentials=creds, timeout=10)
                 except AuthenticationError as e:
                     raise RuntimeError(AUTH_ERROR) from e
+            if dev is None and first is not None and ("TPAP" in str(first) or type(first).__name__ == "UnsupportedEncryptionError"):
+                raise RuntimeError("Zásuvka používá nové šifrování, které místní ovládání nepodporuje – v aplikaci Tapo zapni "
+                                   "„Kompatibilita s třetími stranami“ a zkus to znovu")
             if dev is None:
                 raise RuntimeError(f"Zásuvka {host} neodpovídá – zkontroluj IP adresu a že je backend ve stejné síti"
                                    + (f" ({first})" if first else ""))

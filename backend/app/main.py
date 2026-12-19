@@ -199,12 +199,13 @@ def room_view(room: dict[str, Any]) -> dict[str, Any]:
 
 
 def plan_view(room: dict[str, Any]) -> dict[str, Any] | None:
-    if not room.get("schedule"):
+    if not room.get("ac") and not room.get("heater"):
         return None
     seg = scheduler.active_segment(room)
     h = room.get("hold") or {}
     held = scheduler.held(room)
-    return {"segment": {k: seg.get(k) for k in ("time", "end", "action")} if seg else None, "next": scheduler.next_start(room),
+    return {"has_plan": bool(room.get("schedule")),
+            "segment": {k: seg.get(k) for k in ("time", "end", "action")} if seg else None, "next": scheduler.next_start(room),
             "hold": ({"forever": True} if h.get("forever") else {"until": h.get("until"), "minutes": h.get("minutes")}) if held else None}
 
 
