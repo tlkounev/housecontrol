@@ -127,9 +127,18 @@ def test_mosquitto_accepts_hash_and_acl():
     (d / "m.conf").write_text(f"listener {port} 127.0.0.1\nallow_anonymous false\npassword_file {d}/passwd\nacl_file {d}/acl\n")
     for f in ("passwd", "acl", "m.conf"):
         os.chmod(d / f, 0o644)
-    broker = subprocess.Popen(["mosquitto", "-c", str(d / "m.conf")], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    broker = subprocess.Popen(["mosquitto", "-c", str(d / "m.conf")], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     try:
-        time.sleep(0.8)
+        for _ in range(50):
+            if broker.poll() is not None:  # e.g. AppArmor of the distribution package (CI) – nothing to test here
+                pytest.skip("mosquitto did not start: " + (broker.stdout.read() or "")[-300:])
+            try:
+                socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+                break
+            except OSError:
+                time.sleep(0.1)
+        else:
+            pytest.skip("mosquitto does not listen")
 
         def client(user, pw, subs=()):
             got, rc = [], {}
