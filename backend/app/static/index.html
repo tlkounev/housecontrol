@@ -106,11 +106,11 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 /* ovládací okno */
 input[type=range]{width:100%;accent-color:var(--mc,var(--acc));height:28px}
 .ctlmid{display:flex;flex-direction:column;align-items:center;gap:12px;margin:14px 0 8px}
-.vs{position:relative;width:76px;height:250px;border-radius:24px;background:var(--line);touch-action:none;cursor:pointer;overflow:hidden;flex:none;outline:none}
+.vs{position:relative;width:132px;height:280px;border-radius:28px;background:var(--line);touch-action:none;cursor:pointer;overflow:hidden;flex:none;outline:none}
 .vs:focus-visible{box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 50%,transparent)}
 .vs .vf{position:absolute;left:0;right:0;bottom:0;background:var(--mc,var(--acc));border-radius:0 0 24px 24px}
 .vs .vk{position:absolute;left:14px;right:14px;height:6px;border-radius:3px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transform:translateY(-50%)}
-.tset{font-size:46px;font-weight:600;line-height:1;white-space:nowrap}
+.tset{position:absolute;left:0;right:0;top:18px;z-index:2;text-align:center;font-size:32px;font-weight:600;line-height:1;white-space:nowrap;pointer-events:none;color:var(--fg);transition:color .15s}.tset.in{color:#fff}.tset small{font-size:.55em;font-weight:500;margin-left:2px}
 .modes{display:flex;justify-content:center;gap:8px;margin:14px 0 6px;flex-wrap:wrap}
 .modes button{width:52px;height:52px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--fg);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
 .modes button svg{width:26px;height:26px}.modes button.sel{background:var(--mc);border-color:var(--mc);color:#fff}
@@ -200,8 +200,7 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
  <div class="row"><h2 class="sp" id="c_name"></h2><button class="b sm ico" id="c_hist" title="Graf" aria-label="Graf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M4 4v16h16"/><path d="M7 15l4-5 3 3 5-6"/></svg></button><button class="b sm" id="c_close" aria-label="Zavřít">✕</button></div>
  <div class="row" style="margin-top:10px"><div><div class="big" id="c_room">–</div><div class="hint" id="c_sub"></div></div><span class="sp"></span><button class="pw" id="c_pw" aria-label="Zapnout/vypnout klimatizaci"></button></div>
  <div id="c_tbox" class="ctlmid">
-  <div class="tset" id="c_tval">–</div>
-  <div class="vs" id="c_vs" tabindex="0" role="slider" aria-label="Požadovaná teplota" aria-valuemin="16" aria-valuemax="30"><div class="vf" id="c_vf"></div><div class="vk" id="c_vk"></div></div>
+  <div class="vs" id="c_vs" tabindex="0" role="slider" aria-label="Požadovaná teplota" aria-valuemin="16" aria-valuemax="30"><div class="tset" id="c_tval">–</div><div class="vf" id="c_vf"></div><div class="vk" id="c_vk"></div></div>
  </div>
  <div id="c_heat" class="row" style="margin-top:10px;display:none"><div class="sp"><b>Topení</b> <span class="hint" id="c_heatInfo"></span></div><button class="pw m-heat" id="c_heatPw" aria-label="Termostat topení"></button></div>
  <div id="c_ac">
@@ -651,7 +650,7 @@ $("c_fan").addEventListener("change",e=>{fanSliding=false;send({fan:FANK[+e.targ
 const VR=()=>isF()?{min:61,max:86,step:1}:{min:16,max:30,step:.5};let vsVal=22;
 function vsSet(u,unknown){const r=VR();vsVal=Math.max(r.min,Math.min(r.max,Math.round(u/r.step)*r.step));const p=(vsVal-r.min)/(r.max-r.min)*100;
  $("c_vf").style.height=p+"%";$("c_vk").style.bottom=`calc(${p}% - 3px)`;$("c_vk").style.transform="none";
- $("c_tval").textContent=unknown?"–":(isF()?String(vsVal):vsVal.toFixed(1)).replace(".",",")+" "+UNIT();$("c_vs").setAttribute("aria-valuenow",vsVal)}
+ $("c_tval").innerHTML=unknown?"–":(isF()?String(vsVal):vsVal.toFixed(1)).replace(".",",")+`<small>${UNIT()}</small>`;$("c_tval").classList.toggle("in",!unknown&&p>84);$("c_vs").setAttribute("aria-valuenow",vsVal)}
 function setVS(c,unknown){vsSet(toU(c),unknown)}
 function vsFrom(e){const rc=$("c_vs").getBoundingClientRect(),r=VR();return r.min+(1-(e.clientY-rc.top)/rc.height)*(r.max-r.min)}
 function vsCommit(){clearTimeout(tTimer);tTimer=setTimeout(()=>{sliding=false},1500);send({target:fromU(vsVal)})}
