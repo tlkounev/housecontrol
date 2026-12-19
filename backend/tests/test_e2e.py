@@ -185,7 +185,7 @@ def env():
     threading.Thread(target=fake.serve_forever, daemon=True).start()
 
     envv = {**os.environ, "MODULE_HTTP_PORT": str(fake.server_address[1]), "MQTT_HOST": "127.0.0.1", "MQTT_PORT": str(mport), "DATA_DIR": str(tmp / "data"),
-            "FOLLOWME_INTERVAL": "2", "TZ": "Europe/Prague", "AUTH": "off", "BACKEND_MANIFEST_URL": "http://127.0.0.1:1/none",
+            "FOLLOWME_INTERVAL": "2", "TZ": "Europe/Prague", "AUTH": "off", "BACKEND_MANIFEST_URL": "http://127.0.0.1:1/none", "FIRMWARE_MANIFEST_URL": "http://127.0.0.1:1/none",
             "DOCKER_SOCKET": str(tmp / "no-docker.sock"), "PRESENCE_AWAY_DELAY": "0"}
     proxy_ca = "/root/.ccr/ca-bundle.crt"  # only in the development sandbox (TLS-intercepting proxy)
     if "SSL_CERT_FILE" not in envv and os.access(proxy_ca, os.R_OK):
