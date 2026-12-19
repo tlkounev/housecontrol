@@ -261,7 +261,23 @@ def test_schedule(env):
     assert log and log[0]["result"] == "ok"
     # persisted to disk
     data = json.loads((env["tmp"] / "data" / "config.json").read_text())
-    assert data["rooms"][0]["schedule"][0]["time"] == entry["time"]
+    assert data["rooms"][0]["schedule"][0]["time"] == entry["time"] and data["rooms"][0]["schedule"][0]["end"] == "24:00"
+    bad = httpx.put(f"{env['base']}/api/rooms/{env['room']}/schedule",
+                    json=[{"time": "08:00", "end": "06:00", "days": [1], "action": {"power": False}}])
+    assert bad.status_code == 400
+
+
+def test_schedule_migration():
+    from app.automation import schedule_with_ends
+    old = [{"id": "a", "days": [0, 1], "time": "06:00", "action": {"power": True, "mode": "heat", "target": 21}},
+           {"id": "b", "days": [0, 1], "time": "22:00", "action": {"power": False}},
+           {"id": "c", "days": [5], "time": "08:00", "action": {"target": 20}}]
+    new = schedule_with_ends(old)
+    seg = {(tuple(e["days"]), e["time"]): (e["end"], e["action"]) for e in new}
+    assert seg[((0, 1), "06:00")] == ("22:00", {"power": True, "mode": "heat", "target": 21})
+    assert seg[((0, 1), "22:00")] == ("24:00", {"power": False})
+    assert seg[((0, 1), "00:00")] == ("06:00", {"power": False})
+    assert seg[((5,), "08:00")][0] == "24:00" and seg[((5,), "00:00")] == ("08:00", {"target": 20})
 
 
 def test_firmware(env):

@@ -9,11 +9,32 @@ from zoneinfo import ZoneInfo
 from .config import Config
 from .mqtt_service import MqttService
 from .registry import Registry
-from .store import Store
+from .store import Store, new_id
 
 log = logging.getLogger("automation")
 
 CONTROL_KEYS = {"power", "mode", "target", "fan", "swing", "preset", "display_toggle"}
+
+
+def schedule_with_ends(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Plans from before 0.1.31 had only a start time. Each entry becomes a segment lasting until the next start with
+    the same days (the last one until 24:00), and the night before the first start gets the last entry's action –
+    which is what was in effect anyway, so behaviour does not change."""
+    if all(e.get("end") for e in entries):
+        return entries
+    out: list[dict[str, Any]] = []
+    groups: dict[tuple, list[dict[str, Any]]] = {}
+    for e in entries:
+        groups.setdefault(tuple(e.get("days", [])), []).append(e)
+    for days, items in groups.items():
+        items = sorted(items, key=lambda x: x.get("time", ""))
+        for i, e in enumerate(items):
+            out.append({**e, "end": e.get("end") or (items[i + 1]["time"] if i + 1 < len(items) else "24:00")})
+        if items and items[0].get("time", "00:00") != "00:00":
+            last = items[-1]
+            out.append({"id": new_id(), "enabled": last.get("enabled", True), "days": list(days), "time": "00:00",
+                        "end": items[0]["time"], "action": dict(last.get("action", {}))})
+    return sorted(out, key=lambda x: (x.get("days", [0])[:1], x["time"]))
 
 
 def clean_control(cmd: dict[str, Any]) -> dict[str, Any]:
@@ -63,7 +84,10 @@ class FollowMe:
 
 
 class Scheduler:
-    """Weekly programs: room["schedule"] = [{id, enabled, days:[0..6], time:"HH:MM", action:{...}}]."""
+    """Weekly programs: room["schedule"] = [{id, enabled, days:[0..6], time:"HH:MM", end:"HH:MM"|"24:00", action:{...}}].
+
+    Segments cover the day; the action is applied at the start of a segment ("time") and holds until the next
+    segment starts, so a manual change lasts until then. "end" is what the UI uses to keep the day covered."""
 
     def __init__(self, cfg: Config, store: Store, mqtt: MqttService, apply=None) -> None:
         self.cfg, self.store, self.mqtt = cfg, store, mqtt

@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .auth import SESSION_COOKIE, Auth
-from .automation import FollowMe, Scheduler, clean_control
+from .automation import FollowMe, Scheduler, clean_control, schedule_with_ends
 from .control import REGULATIONS, RoomControl, regulation_of
 from .config import cfg
 from .discovery import Discovery
@@ -95,6 +95,13 @@ mqtt.on_sensor_renamed = sensor_renamed
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    changed = False
+    for room in store.rooms:  # plans from before 0.1.31 had only a start time
+        if room.get("schedule") and not all(e.get("end") for e in room["schedule"]):
+            room["schedule"] = schedule_with_ends(room["schedule"])
+            changed = True
+    if changed:
+        store.save()
     tasks = [asyncio.create_task(t) for t in (mqtt.run(), followme.loop(), scheduler.loop(), discovery.loop(cfg.discovery_interval), selfupdate.loop(cfg.update_check_interval), history.loop(), control.loop(), weather.loop())]
     log.info("housecontrol backend %s, MQTT %s:%s, data %s", cfg.version, cfg.mqtt_host, cfg.mqtt_port, cfg.data_dir)
     yield
@@ -201,14 +208,17 @@ def validate_room(body: dict[str, Any]) -> dict[str, Any]:
 
 
 def validate_schedule(entries: Any) -> list[dict[str, Any]]:
-    if not isinstance(entries, list) or len(entries) > 50:
-        raise HTTPException(400, "Plán musí být seznam (max. 50 položek)")
+    if not isinstance(entries, list) or len(entries) > 80:
+        raise HTTPException(400, "Plán musí být seznam (max. 80 úseků)")
     out = []
     for e in entries:
         t = str(e.get("time", ""))
         days = sorted({int(d) for d in e.get("days", []) if str(d).isdigit() and 0 <= int(d) <= 6})
         if not TIME_RE.match(t):
             raise HTTPException(400, f"Neplatný čas '{t}' (HH:MM)")
+        end = str(e.get("end") or "24:00")
+        if not (end == "24:00" or TIME_RE.match(end)) or end <= t:
+            raise HTTPException(400, f"Úsek {t}–{end}: konec musí být po začátku")
         if not days:
             raise HTTPException(400, "Každá položka plánu musí mít aspoň jeden den")
         action = clean_control(e.get("action", {}))
@@ -220,8 +230,9 @@ def validate_schedule(entries: Any) -> list[dict[str, Any]]:
             action["target"] = float(action["target"])
         if not action:
             raise HTTPException(400, "Položka plánu nemá žádnou akci")
-        out.append({"id": e.get("id") or new_id(), "enabled": bool(e.get("enabled", True)), "days": days, "time": t, "action": action})
-    return sorted(out, key=lambda x: x["time"])
+        out.append({"id": e.get("id") or new_id(), "enabled": bool(e.get("enabled", True)), "days": days, "time": t, "end": end,
+                    "action": action})
+    return sorted(out, key=lambda x: (x["days"][:1], x["time"]))
 
 
 # --- API ------------------------------------------------------------------------

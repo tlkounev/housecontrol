@@ -54,6 +54,10 @@ code.cmd{display:block;padding:6px 8px;background:var(--bg);border-radius:6px;ma
 #msg{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:9px 14px;border-radius:8px;display:none;max-width:90%;z-index:20}
 dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);padding:18px;width:min(440px,94vw)}
 dialog::backdrop{background:rgba(0,0,0,.45)}
+.seg{border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-top:8px}.seg.dis{opacity:.55}.seg input[type=time]{width:auto;padding:5px 6px}
+.seg .p_target{width:64px}.seg select{width:auto}.modes.pm button{width:40px;height:40px;border-radius:11px}.modes.pm button svg{width:21px;height:21px}
+.modes button.m-off.sel{--mc:#64748b}.pgrp{margin-top:14px}.pbar{position:relative;height:14px;border-radius:7px;background:var(--bg);overflow:hidden;margin-top:6px}
+.pbar i{position:absolute;top:0;bottom:0;border-right:2px solid var(--card)}.pax{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-top:2px}
 .sched td{padding:5px 4px}.sched input[type=time]{width:96px}.sched select{width:auto}.sched input[type=number]{width:70px}
 .wide{overflow-x:auto}
 /* barvy režimů */
@@ -829,29 +833,72 @@ $("d_all").onclick=()=>configure(null);
 $("d_save").onclick=()=>saveDisc().then(()=>msg("Uloženo")).catch(e=>msg("Chyba: "+e.message,5000));
 $("d_auto").onchange=()=>saveDisc().then(()=>msg("Uloženo")).catch(e=>msg("Chyba: "+e.message,5000));
 // ---------- plans ----------
-function planRow(e){const a=e.action||{};
- return `<tr data-id="${esc(e.id||"")}"><td><input type="checkbox" class="p_en" ${e.enabled!==false?"checked":""}></td><td><input type="time" class="p_time" value="${esc(e.time||"07:00")}"></td>
- <td><div class="days">${DAYS.map((d,i)=>`<button type="button" class="b ${(e.days||[]).includes(i)?"sel":""}" data-day="${i}">${d}</button>`).join("")}</div></td>
- <td><select class="p_power"><option value="">–</option><option value="1" ${a.power===true?"selected":""}>zapnout</option><option value="0" ${a.power===false?"selected":""}>vypnout</option></select></td>
- <td><select class="p_mode"><option value="">–</option>${Object.keys(MODES).map(m=>`<option value="${m}" ${a.mode===m?"selected":""}>${MODES[m]}</option>`).join("")}</select></td>
- <td><input type="number" class="p_target" min="${isF()?61:16}" max="${isF()?86:30}" step="${isF()?1:.5}" value="${a.target!=null?(isF()?Math.round(toU(a.target)):a.target):""}" placeholder="–"></td>
- <td><select class="p_fan"><option value="">–</option>${Object.keys(FANS).map(f=>`<option value="${f}" ${a.fan===f?"selected":""}>${FANS[f]}</option>`).join("")}</select></td>
- <td><button type="button" class="b sm d p_del">✕</button></td></tr>`}
+// ---------- plány: úseky od–do, každý den rozdělený na úseky ----------
+// Úsek se uplatní na svém začátku a platí do začátku dalšího (ruční změna vydrží do dalšího úseku).
+// Úseky se stejnými dny tvoří skupinu, která pokrývá celý den 00:00–24:00; mezery se doplní úseky „vypnuto“.
+const PWRICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v8M6.3 7.2a8 8 0 1 0 11.4 0"/></svg>';
+let plans={};
+const t2m=t=>t==="24:00"?1440:(+t.slice(0,2))*60+(+t.slice(3,5)),m2t=m=>m>=1440?"24:00":String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
+const dkey=s=>[...s.days].sort().join(","),isOffA=a=>a&&a.power===false&&Object.keys(a).length===1;
+let segSeq=0;const segNew=(days,time,end,action)=>({id:"n"+(++segSeq),_new:true,enabled:true,days:[...days],time,end,action:{...action}});
+function planNormalize(list,seg){const k=dkey(seg),S=t2m(seg.time),E=t2m(seg.end);
+ for(const o of [...list]){if(o===seg||dkey(o)!==k)continue;const a=t2m(o.time),b=t2m(o.end);if(b<=S||a>=E)continue;
+  if(a>=S&&b<=E)list.splice(list.indexOf(o),1);
+  else if(a<S&&b>E){o.end=seg.time;list.push(segNew(o.days,seg.end,m2t(b),o.action))}
+  else if(a<S)o.end=seg.time;else o.time=seg.end}
+ const grp=()=>list.filter(o=>dkey(o)===k);
+ const prevEnd=Math.max(0,...grp().filter(o=>o!==seg&&t2m(o.end)<=S).map(o=>t2m(o.end)));
+ if(prevEnd<S)list.push(segNew(seg.days,m2t(prevEnd),seg.time,{power:false}));
+ const nextStart=Math.min(1440,...grp().filter(o=>o!==seg&&t2m(o.time)>=E).map(o=>t2m(o.time)));
+ if(E<nextStart)list.push(segNew(seg.days,seg.end,m2t(nextStart),{power:false}));
+ // sousední vypnuté úseky sloučit
+ const g=grp().sort((x,y)=>t2m(x.time)-t2m(y.time));
+ for(let n=g.length-1;n>0;n--){const a=g[n-1],b=g[n];if(a.end===b.time&&isOffA(a.action)&&isOffA(b.action)&&a.enabled===b.enabled&&a!==seg&&b!==seg){a.end=b.end;list.splice(list.indexOf(b),1)}}}
+function planDelete(list,seg){const k=dkey(seg),g=list.filter(o=>o!==seg&&dkey(o)===k);list.splice(list.indexOf(seg),1);
+ const prev=g.find(o=>o.end===seg.time),next=g.find(o=>o.time===seg.end);if(prev)prev.end=seg.end;else if(next)next.time=seg.time}
+function segAction(a){if(isOffA(a))return "off";return a.mode||(a.power===true?"on":"")}
+function segColor(a){const m=segAction(a);return m==="off"?"var(--line)":MCOL[m]||"#94a3b8"}
+function planRow(e,r){const a=e.action||{},m=segAction(a),on=m!=="off";
+ const modes=["off",...Object.keys(MODES).filter(x=>r.ac||x==="heat")];
+ return `<div class="seg ${e.enabled===false?"dis":""}" data-seg="${esc(e.id)}"><div class="row" style="flex-wrap:nowrap;gap:6px"><input type="checkbox" class="p_en" ${e.enabled!==false?"checked":""} title="Úsek zapnutý">
+  <input type="time" class="p_from" value="${esc(e.time)}"><span>–</span><input type="time" class="p_to" value="${esc(e.end==="24:00"?"00:00":e.end)}" title="00:00 = půlnoc"><span class="sp"></span><button type="button" class="b sm d ico p_del" title="Smazat úsek" aria-label="Smazat úsek">✕</button></div>
+  <div class="days" style="margin:6px 0">${DAYS.map((d,i)=>`<button type="button" class="b ${(e.days||[]).includes(i)?"sel":""}" data-day="${i}">${d}</button>`).join("")}</div>
+  <div class="row" style="gap:6px"><div class="modes pm" style="margin:0;justify-content:flex-start">${modes.map(x=>`<button type="button" class="m-${x==="off"?"off":x} ${m===x?"sel":""}" data-pmode="${x}" title="${x==="off"?"Vypnuto":MODES[x]}">${x==="off"?PWRICON:MICON[x]}</button>`).join("")}</div>
+  ${on?`<input type="number" class="p_target" min="${isF()?61:16}" max="${isF()?86:30}" step="${isF()?1:.5}" value="${a.target!=null?(isF()?Math.round(toU(a.target)):a.target):""}" placeholder="°" title="Teplota">${r.ac?`<select class="p_fan" title="Ventilátor"><option value="">ventilátor –</option>${Object.keys(FANS).map(f=>`<option value="${f}" ${a.fan===f?"selected":""}>${FANS[f]}</option>`).join("")}</select>`:""}`:""}</div></div>`}
+function planBar(list){return `<div class="pbar">${list.map(s=>{const a=t2m(s.time),b=t2m(s.end);return `<i style="left:${a/14.4}%;width:${(b-a)/14.4}%;background:${s.enabled===false?"transparent":segColor(s.action)}" title="${esc(s.time)}–${esc(s.end)}"></i>`}).join("")}</div><div class="pax"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>`}
+function renderPlanCard(r){const list=plans[r.id]||[],groups=new Map();
+ for(const s of list){const k=dkey(s);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(s)}
+ const order=[...groups.keys()].sort((x,y)=>(+x.split(",")[0]||0)-(+y.split(",")[0]||0));
+ return `<div class="row"><h2 class="sp">${esc(r.name)}</h2><button class="b sm" data-add>+ Úsek</button><button class="b sm p" data-save ${plansDirty.has(r.id)?"":"disabled"}>Uložit plán</button></div>
+  ${order.map(k=>{const g=groups.get(k).sort((x,y)=>t2m(x.time)-t2m(y.time));const days=k===""?"bez dnů":k.split(",").map(d=>DAYS[+d]).join(" ");
+   return `<div class="pgrp"><div class="lbl">${esc(days)}</div>${planBar(g)}${g.map(s=>planRow(s,r)).join("")}</div>`}).join("")||'<div class="hint" style="margin-top:8px">Zatím prázdné. Přidej úsek – zbytek dne se doplní jako vypnuto.</div>'}`}
 function renderPlans(){const el=$("planList");if(el.contains(document.activeElement)||plansDirty.size)return;
  const rooms=ov.rooms.filter(r=>r.ac||r.heater);if(!rooms.length){el.innerHTML='<div class="card">Plány se nastavují pro místnosti s klimatizací nebo topením.</div>';return}
- el.innerHTML=rooms.map(r=>`<div class="card" data-plan="${r.id}"><div class="row"><h2 class="sp">${esc(r.name)}</h2><button class="b sm" data-add>+ Položka</button><button class="b sm p" data-save>Uložit plán</button></div>
-  <div class="wide"><table class="sched"><thead><tr><th>Zap.</th><th>Čas</th><th>Dny</th><th>Napájení</th><th>Režim</th><th>Teplota</th><th>Ventilátor</th><th></th></tr></thead><tbody>${(r.schedule||[]).map(planRow).join("")}</tbody></table></div>
-  ${(r.schedule||[]).length?"":'<div class="hint">Zatím prázdné.</div>'}</div>`).join("")+
+ for(const r of rooms)if(!plansDirty.has(r.id))plans[r.id]=JSON.parse(JSON.stringify(r.schedule||[]));
+ el.innerHTML=rooms.map(r=>`<div class="card" data-plan="${r.id}">${renderPlanCard(r)}</div>`).join("")+
+  `<div class="hint" style="margin:0 4px 12px">Úsek platí od svého začátku do začátku dalšího. Když během úseku něco ručně změníš, platí to do dalšího úseku.</div>`+
   (ov.schedule_log&&ov.schedule_log.length?`<div class="card"><div class="lbl">Poslední spuštění</div>${ov.schedule_log.slice(0,8).map(l=>`<div class="hint">${esc(l.time)} · ${esc(l.room)} · ${esc(JSON.stringify(l.action))} · ${esc(l.result)}</div>`).join("")}</div>`:"")}
-$("planList").addEventListener("click",async e=>{const b=e.target.closest("button");if(!b)return;const card=b.closest("[data-plan]");if(!card)return;const id=card.dataset.plan;
- if(b.dataset.day!==undefined){b.classList.toggle("sel");plansDirty.add(id);return}
- if(b.classList.contains("p_del")){b.closest("tr").remove();plansDirty.add(id);return}
- if(b.dataset.add!==undefined){card.querySelector("tbody").insertAdjacentHTML("beforeend",planRow({days:[0,1,2,3,4],time:"07:00",action:{}}));plansDirty.add(id);return}
- if(b.dataset.save!==undefined){const rows=[...card.querySelectorAll("tbody tr")].map(tr=>{const v=c=>tr.querySelector(c).value,a={};
-   if(v(".p_power")!=="")a.power=v(".p_power")==="1";if(v(".p_mode"))a.mode=v(".p_mode");if(v(".p_target")!=="")a.target=fromU(+v(".p_target"));if(v(".p_fan"))a.fan=v(".p_fan");
-   return {id:tr.dataset.id||undefined,enabled:tr.querySelector(".p_en").checked,time:v(".p_time"),days:[...tr.querySelectorAll(".days .sel")].map(x=>+x.dataset.day),action:a}});
+function rerenderPlan(id){const card=document.querySelector(`[data-plan="${id}"]`),r=ov.rooms.find(x=>x.id===id);if(card&&r)card.innerHTML=renderPlanCard(r)}
+function segOf(el){const card=el.closest("[data-plan]"),row=el.closest("[data-seg]");if(!card)return{};const id=card.dataset.plan,list=plans[id]||(plans[id]=[]);
+ return {id,list,seg:row?list.find(s=>s.id===row.dataset.seg):null}}
+$("planList").addEventListener("click",async e=>{const b=e.target.closest("button");if(!b)return;const {id,list,seg}=segOf(b);if(!id)return;
+ if(b.dataset.day!==undefined&&seg){const d=+b.dataset.day;seg.days=seg.days.includes(d)?seg.days.filter(x=>x!==d):[...seg.days,d].sort();if(seg.days.length)planNormalize(list,seg);plansDirty.add(id);rerenderPlan(id);return}
+ if(b.dataset.pmode!==undefined&&seg){const m=b.dataset.pmode,a=seg.action;
+  seg.action=m==="off"?{power:false}:{power:true,mode:m,target:a.target??(m==="cool"?24:21),...(a.fan?{fan:a.fan}:{})};plansDirty.add(id);rerenderPlan(id);return}
+ if(b.classList.contains("p_del")&&seg){planDelete(list,seg);plansDirty.add(id);rerenderPlan(id);return}
+ if(b.dataset.add!==undefined){const k=list.length?[...list].sort((x,y)=>x.days[0]-y.days[0])[0].days:[0,1,2,3,4];
+  const s=segNew(k,"06:00","08:00",{power:true,mode:"heat",target:21});list.push(s);planNormalize(list,s);plansDirty.add(id);rerenderPlan(id);return}
+ if(b.dataset.save!==undefined){if(list.some(s=>!s.days.length)){msg("Každý úsek musí mít aspoň jeden den",5000);return}
+  const rows=list.map(s=>({id:s._new?undefined:s.id,enabled:s.enabled!==false,time:s.time,end:s.end,days:s.days,action:s.action}));
   try{await api(`/api/rooms/${id}/schedule`,"PUT",rows);plansDirty.delete(id);msg("Plán uložen");await load();renderPlans()}catch(err){msg("Chyba: "+err.message,6000)}}});
-$("planList").addEventListener("change",e=>{const c=e.target.closest("[data-plan]");if(c)plansDirty.add(c.dataset.plan)});
+$("planList").addEventListener("change",e=>{const t=e.target,{id,list,seg}=segOf(t);if(!id||!seg)return;
+ if(t.classList.contains("p_en"))seg.enabled=t.checked;
+ else if(t.classList.contains("p_from")||t.classList.contains("p_to")){let a=$v(t.closest("[data-seg]"),".p_from"),b=$v(t.closest("[data-seg]"),".p_to");if(b==="00:00")b="24:00";
+  if(!a||!b||t2m(b)<=t2m(a)){msg("Konec úseku musí být po začátku (00:00 = půlnoc)",5000);rerenderPlan(id);return}seg.time=a;seg.end=b;planNormalize(list,seg)}
+ else if(t.classList.contains("p_target")){const v=String(t.value).replace(",",".");if(v==="")delete seg.action.target;else seg.action.target=fromU(+v)}
+ else if(t.classList.contains("p_fan")){if(t.value)seg.action.fan=t.value;else delete seg.action.fan}
+ plansDirty.add(id);rerenderPlan(id)});
+function $v(row,sel){const x=row.querySelector(sel);return x?x.value:""}
 // ---------- poloha domu, zásuvky Tapo ----------
 // ---------- poloha domu na mapě (Leaflet + OpenStreetMap) ----------
 let lmap=null,lmark=null,lcirc=null,locPos=null,locR={v:300,dirty:false},fixLayer=null;
