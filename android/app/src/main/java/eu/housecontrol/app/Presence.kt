@@ -181,9 +181,8 @@ object Presence {
         val lm = ctx.getSystemService(LocationManager::class.java) ?: return
         unregister(ctx)
         try {
-            // the platform alert gets at least 100 m (smaller circles flap indoors); leaving is then confirmed by checkNow()
             lm.addProximityAlert(p.getFloat("lat", 0f).toDouble(), p.getFloat("lon", 0f).toDouble(),
-                maxOf(p.getInt("radius", 300), 100).toFloat(), -1, alertIntent(ctx))
+                p.getInt("radius", 300).toFloat(), -1, alertIntent(ctx))
         } catch (_: Exception) {
         }
         checkNow(ctx)
@@ -227,16 +226,13 @@ object Presence {
             .mapNotNull { try { lm.getLastKnownLocation(it) } catch (_: Exception) { null } }
             .maxByOrNull { it.time }
 
-    /**
-     * Home when the position is inside the radius, counting its accuracy (up to 200 m): indoors a phone often
-     * reports a point 50–150 m off, so a small radius alone would flip to "away" at home.
-     */
+    /** Home when the position is inside the radius (its accuracy is stored and shown on the map, not added). */
     private fun isHome(ctx: Context, loc: Location): Boolean {
         val p = prefs(ctx)
         val d = FloatArray(1)
         Location.distanceBetween(loc.latitude, loc.longitude, p.getFloat("lat", 0f).toDouble(), p.getFloat("lon", 0f).toDouble(), d)
         val acc = if (loc.hasAccuracy()) loc.accuracy else 0f
-        val home = d[0] <= p.getInt("radius", 300) + minOf(acc, 200f)
+        val home = d[0] <= p.getInt("radius", 300)
         p.edit().putFloat("fixLat", loc.latitude.toFloat()).putFloat("fixLon", loc.longitude.toFloat()).putFloat("fixAcc", acc)
             .putLong("fixTs", System.currentTimeMillis()).putFloat("fixDist", d[0]).putBoolean("fixHome", home)
             .putString("fixProvider", loc.provider ?: "").apply()
