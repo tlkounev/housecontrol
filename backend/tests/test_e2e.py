@@ -48,6 +48,7 @@ class FakeModule(BaseHTTPRequestHandler):
     mqtt_host = ""
     update = {"installed": "0.1.6", "checked": True, "latest": "0.1.6", "available": False, "ts": 100}
     update_posts: list = []
+    down = 0  # number of /api/status requests to fail (module restarting)
 
     def log_message(self, *a):
         pass
@@ -61,7 +62,10 @@ class FakeModule(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        if self.path == "/api/status":
+        if self.path == "/api/status" and FakeModule.down > 0:
+            FakeModule.down -= 1
+            self._json(503, {"error": "restarting"})
+        elif self.path == "/api/status":
             self._json(200, {"name": "Ložnice", "hostname": "klima-loznice", "fw": "0.1.6", "device": "SMLIGHT SLWF-01pro v2.1",
                              "power": False, "mode": "off", "target": 22, "wifi": {"ip": "127.0.0.1"},
                              "mqtt": "connected" if FakeModule.mqtt_host else "disabled",
@@ -87,6 +91,7 @@ class FakeModule(BaseHTTPRequestHandler):
         elif self.path == "/api/update/check":
             FakeModule.update_posts.append("check")
             FakeModule.update = {**FakeModule.update, "latest": "0.1.8", "available": True, "ts": 200}
+            FakeModule.down = 2  # the module restarts into its update mode and is unreachable for a while
             self._json(200, {"ok": True})
         elif self.path == "/api/update/install":
             FakeModule.update_posts.append("install")
@@ -480,7 +485,7 @@ def test_module_firmware_update_checks_first(env):
     FakeModule.update_posts.clear()
     r = httpx.post(env["base"] + "/api/modules/127.0.0.1/firmware-update")
     assert r.status_code == 200
-    for _ in range(40):
+    for _ in range(60):
         job = httpx.get(env["base"] + "/api/modules/127.0.0.1/firmware-update").json()
         if job["state"] in ("installing", "error"):
             break

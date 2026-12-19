@@ -688,7 +688,7 @@ function renderSettings(){
   return `<tr><td>${esc(r.name)}</td><td>${r.ac?esc(a?a.name:r.ac):"–"}</td><td>${esc(r.sensor||"–")}</td><td>${[r.ac?{offset:"podle čidla",ir:"Follow Me (IR)",ac:"čidlo klimatizace"}[r.regulation||"ac"]:"",r.heater?"zásuvka "+esc(r.heater.host):""].filter(Boolean).join(", ")||"–"}</td><td><button class="b sm" data-edit="${r.id}">Upravit</button></td></tr>`}).join(""):'<tr><td class="hint">Zatím žádná místnost.</td></tr>';
  renderModules();renderSensors()}
 // ---------- moduly klimatizací (MQTT + hledání v síti + firmware) ----------
-let fwi=null,fwBusy={};
+let fwi=null,fwBusy={},fwErr={};
 async function loadFwInfo(){try{fwi=await api("/api/firmware");renderModules()}catch(e){}}
 function vcmp(a,b){a=String(a||"").split(".").map(Number);b=String(b||"").split(".").map(Number);for(let i=0;i<3;i++){if((a[i]||0)!==(b[i]||0))return (a[i]||0)-(b[i]||0)}return 0}
 function moduleRows(){const rows=[],seen=new Set();
@@ -700,7 +700,7 @@ function fwCell(m){if(!m.fw)return "–";const b=m.ip&&fwBusy[m.ip];
  if(b)return `${esc(m.fw)} · <span class="warn">${esc(b.text)}</span>`;
  const latest=fwi&&fwi.latest;if(!latest)return esc(m.fw);
  if(vcmp(m.fw,latest)>=0)return `${esc(m.fw)} · <span class="ok">aktuální</span>`;
- return `${esc(m.fw)} · <span class="warn">nový ${esc(latest)}</span>${m.ip&&!m.noMqtt?` <button class="b sm p" data-fw="${esc(m.ip)}">Aktualizovat</button>`:""}`}
+ return `${esc(m.fw)} · <span class="warn">nový ${esc(latest)}</span>${m.ip&&!m.noMqtt?` <button class="b sm p" data-fw="${esc(m.ip)}">Aktualizovat</button>`:""}${m.ip&&fwErr[m.ip]?`<div class="err" style="font-size:13px;margin-top:4px">Poslední pokus: ${esc(fwErr[m.ip])}</div>`:""}`}
 function renderModules(){if(!ov)return;const rows=moduleRows();
  $("acTable").innerHTML=rows.length?'<tr><th>Modul</th><th>Stav</th><th>Uvnitř</th><th>Firmware</th></tr>'+rows.map(m=>{
   const link=m.ip?` <a class="hint" href="http://${esc(m.ip)}" target="_blank" rel="noopener">${esc(m.ip)}</a>`:"";
@@ -711,15 +711,15 @@ function renderModules(){if(!ov)return;const rows=moduleRows();
 $("acTable").addEventListener("click",e=>{const mo=e.target.closest("button[data-mopen]");if(mo)return openModule(mo.dataset.mopen);const c=e.target.closest("button[data-cfg]");if(c)return configure(c.dataset.cfg);
  const f=e.target.closest("button[data-fw]");if(f)fwUpdate(f.dataset.fw)});
 async function fwUpdate(ip){const m=moduleRows().find(x=>x.ip===ip);if(!m||!confirm(`Aktualizovat firmware modulu ${m.name} z ${m.fw} na ${fwi.latest}? Modul si nejdřív ověří novou verzi a pak se aktualizuje (několikrát se restartuje), klimatizace mezitím běží dál.`))return;
- try{await api(`/api/modules/${encodeURIComponent(ip)}/firmware-update`,"POST",{})}catch(e){msg("Chyba: "+e.message,7000);return}
+ delete fwErr[ip];try{await api(`/api/modules/${encodeURIComponent(ip)}/firmware-update`,"POST",{})}catch(e){msg("Chyba: "+e.message,7000);return}
  const from=m.fw,t0=Date.now();fwBusy[ip]={text:"aktualizuji…"};renderModules();
  const poll=async()=>{await load();const cur=moduleRows().find(x=>x.ip===ip);
   if(cur&&cur.fw&&cur.fw!==from&&cur.online){delete fwBusy[ip];renderModules();msg(`${cur.name}: firmware ${cur.fw}`,5000);return}
   let job={};try{job=await api(`/api/modules/${encodeURIComponent(ip)}/firmware-update`)}catch(e){}
-  if(job.state==="error"){delete fwBusy[ip];renderModules();msg(`${m.name}: ${job.error}`,12000);return}
+  if(job.state==="error"){delete fwBusy[ip];fwErr[ip]=job.error;renderModules();msg(`${m.name}: ${job.error}`,12000);return}
   fwBusy[ip]={text:job.state==="checking"?"ověřuje verzi…":"aktualizuji…"};renderModules();
   if(Date.now()-t0>360000){delete fwBusy[ip];let err="";try{const st=await api(`/api/modules/${encodeURIComponent(ip)}/status`);err=st.update&&st.update.error||""}catch(e){err=e.message}
-   renderModules();msg(`${m.name}: aktualizace se nedokončila${err?" – "+err:""}`,9000);return}
+   fwErr[ip]=err||"aktualizace se nedokončila";renderModules();msg(`${m.name}: aktualizace se nedokončila${err?" – "+err:""}`,9000);return}
   setTimeout(poll,5000)};
  setTimeout(poll,8000)}
 // ---------- Zigbee čidla ----------
@@ -977,11 +977,12 @@ function renderUpdExtra(){const u=updInfo;if(!u)return;let av=null;try{av=window
  const appNew=!!(av&&u.app&&u.app.latest&&vgt(u.app.latest,av));$("updApp").style.display=appNew?"":"none";
  if(appNew)$("updAppText").innerHTML=`Je k dispozici nová verze aplikace <b>${esc(u.app.latest)}</b> (máš ${esc(av)}).`;
  const fl=u.firmware&&u.firmware.latest,old=fl&&ov?ov.acs.filter(a=>a.online&&a.state&&a.state.fw&&vgt(fl,a.state.fw)):[];
- const fwShow=old.length>0&&isAdmin();$("updFw").style.display=fwShow?"":"none";
+ let snz=0;try{snz=+(localStorage.getItem("hcFwSnooze")||0)}catch(e){}
+ const fwShow=old.length>0&&isAdmin()&&Date.now()>snz;$("updFw").style.display=fwShow?"":"none";
  if(fwShow)$("updFwText").innerHTML=`Je k dispozici nový firmware modulů <b>${esc(fl)}</b> (${old.map(a=>esc(a.name)).join(", ")}).`;
  updBannerVis()}
 $("updAppGo").onclick=()=>{try{window.HCApp.checkUpdate()}catch(e){}};
-$("updFwGo").onclick=()=>{location.hash="settings";setTimeout(()=>$("acTable").scrollIntoView({block:"center"}),300)};
+$("updFwGo").onclick=()=>{try{localStorage.setItem("hcFwSnooze",String(Date.now()+3600000))}catch(e){}$("updFw").style.display="none";updBannerVis();location.hash="settings";setTimeout(()=>$("acTable").scrollIntoView({block:"center"}),300)};
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&started)checkUpdates()});
 $("beCheck").onclick=()=>loadBe(true);$("beUpdate").onclick=beUpdate;$("updGo").onclick=beUpdate;
 // ---------- přihlášení ----------

@@ -812,7 +812,8 @@ def known_module_ips() -> set[str]:
 fw_jobs: dict[str, dict[str, Any]] = {}
 
 
-async def module_status(ip: str) -> dict[str, Any] | None:
+async def fetch_module_status(ip: str) -> dict[str, Any] | None:
+    """Module status or None while it is unreachable (e.g. restarting into its update mode)."""
     try:
         return (await discovery.module_request(ip, "GET", "/api/status", timeout=5)).json()
     except Exception:
@@ -824,7 +825,7 @@ async def run_fw_update(ip: str) -> None:
     to check now (it restarts into its update mode, ~15-60 s), wait for the result and then start the installation."""
     job = fw_jobs[ip]
     try:
-        st = await module_status(ip) or {}
+        st = await fetch_module_status(ip) or {}
         u = st.get("update") or {}
         if not u.get("available"):
             job["state"] = "checking"
@@ -832,7 +833,7 @@ async def run_fw_update(ip: str) -> None:
             await discovery.module_request(ip, "POST", "/api/update/check")
             await asyncio.sleep(10)
             for _ in range(36):  # up to ~3 min
-                st = await module_status(ip)
+                st = await fetch_module_status(ip)
                 if st and (st.get("update") or {}).get("ts") != old_ts:
                     break
                 await asyncio.sleep(5)
@@ -847,7 +848,7 @@ async def run_fw_update(ip: str) -> None:
         job["state"] = "installing"
         await discovery.module_request(ip, "POST", "/api/update/install")
         log.info("Modul %s: spuštěna aktualizace firmwaru z GitHubu", ip)
-    except (PermissionError, RuntimeError, httpx.HTTPError) as e:
+    except Exception as e:  # never leave the job hanging in "checking"
         job.update(state="error", error=str(e) or type(e).__name__)
         log.warning("Modul %s: aktualizace firmwaru: %s", ip, job["error"])
 
