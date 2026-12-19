@@ -459,7 +459,8 @@ async def room_schedule(room_id: str, body: list[dict[str, Any]]) -> dict[str, A
 
 @app.get("/api/firmware", dependencies=[Depends(auth)])
 async def firmware_info(refresh: bool = False) -> dict[str, Any]:
-    m = await firmware.get_manifest(force=refresh)
+    # refresh=1 when Settings are opened: GitHub is asked at most every 30 s, otherwise the hourly cache
+    m = await firmware.get_manifest(force=refresh and time.time() - firmware.fetched > 30)
     modules = [
         {"id": a.id, "name": a.state.get("name") or a.id, "fw": a.state.get("fw"), "ip": (a.state.get("wifi") or {}).get("ip")}
         for a in registry.acs.values()

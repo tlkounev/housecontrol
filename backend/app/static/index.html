@@ -827,7 +827,7 @@ async function loadMacc(){if(!isAdmin())return;try{macc=await api("/api/mqtt-acc
 function maccCell(m){const a=macc&&macc.enabled&&m.topic&&macc.modules[m.topic];if(!a)return"";
  if(a.state==="ok")return ` <span class="ok" title="Vlastní MQTT účet">${LOCK}</span>`;
  if(a.state==="error")return ` <span class="warn" title="${esc(a.error||"")}">${LOCK} chyba účtu</span>`;return ` <span class="hint" title="${esc(a.error||"čeká")}">${LOCK}…</span>`}
-async function loadFwInfo(){try{fwi=await api("/api/firmware");renderModules()}catch(e){}}
+async function loadFwInfo(){try{fwi=await api("/api/firmware?refresh=1");renderModules()}catch(e){}}
 function vcmp(a,b){a=String(a||"").split(".").map(Number);b=String(b||"").split(".").map(Number);for(let i=0;i<3;i++){if((a[i]||0)!==(b[i]||0))return (a[i]||0)-(b[i]||0)}return 0}
 function moduleRows(){const rows=[],seen=new Set();
  for(const a of ov.acs){const s=a.state||{},ip=(s.wifi||{}).ip,d=disc&&ip?(disc.results||[]).find(m=>m.ip===ip):null;if(ip)seen.add(ip);
