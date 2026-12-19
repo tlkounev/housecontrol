@@ -83,7 +83,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .tile.on .chip{background:var(--mc);color:#fff}.chip.offline{background:color-mix(in srgb,var(--err) 20%,var(--card));color:var(--err)}
 /* ovládací okno */
 input[type=range]{width:100%;accent-color:var(--mc,var(--acc));height:28px}
-.ctlmid{display:flex;align-items:center;justify-content:center;gap:22px;margin:16px 0 8px}
+.ctlmid{display:flex;flex-direction:column;align-items:center;gap:12px;margin:14px 0 8px}
 .vs{position:relative;width:76px;height:250px;border-radius:24px;background:var(--line);touch-action:none;cursor:pointer;overflow:hidden;flex:none;outline:none}
 .vs:focus-visible{box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 50%,transparent)}
 .vs .vf{position:absolute;left:0;right:0;bottom:0;background:var(--mc,var(--acc));border-radius:0 0 24px 24px}
@@ -100,6 +100,15 @@ input.thick::-moz-range-track{height:12px;border-radius:6px;background:var(--lin
 input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:var(--mc,var(--acc));border:3px solid var(--card)}
 .fanlbl{min-width:68px;text-align:right;font-size:14px;color:var(--mut)}
 .acset{text-align:center;color:var(--mut);font-size:13px;margin-top:14px}
+.acact{display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:4px 10px;border-radius:999px;background:var(--bg);font-size:13px;color:var(--fg)}
+.acact svg{width:16px;height:16px}.acact.on{background:var(--mc,var(--acc));color:#fff}.acact.on svg{animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.45}}
+.swrow{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:10px}
+.swrow button{width:52px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.swrow button svg{width:30px;height:30px;overflow:visible}.swrow button.sel{background:var(--mc,var(--acc));border-color:var(--mc,var(--acc));color:#fff}
+.swrow .sel .av{animation:swv 1.4s ease-in-out infinite}.swrow .sel .ah{animation:swh 1.4s ease-in-out infinite}
+@keyframes swv{50%{transform:translateY(2.5px)}}@keyframes swh{50%{transform:translateX(2.5px)}}
+@media (prefers-reduced-motion:reduce){.swrow .sel .av,.swrow .sel .ah,.acact.on svg{animation:none}}
 .tbig{font-size:40px;font-weight:600;text-align:center;margin:4px 0}
 </style></head><body>
 <div class="banner" id="updBanner"><div class="card"><span class="sp" id="updText"></span><button class="b p sm" id="updGo">Aktualizovat</button></div></div>
@@ -168,13 +177,14 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
  <div class="row"><h2 class="sp" id="c_name"></h2><button class="b sm ico" id="c_hist" title="Graf" aria-label="Graf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M4 4v16h16"/><path d="M7 15l4-5 3 3 5-6"/></svg></button><button class="b sm" id="c_close" aria-label="Zavřít">✕</button></div>
  <div class="row" style="margin-top:10px"><div><div class="big" id="c_room">–</div><div class="hint" id="c_sub"></div></div><span class="sp"></span><button class="pw" id="c_pw" aria-label="Zapnout/vypnout klimatizaci"></button></div>
  <div id="c_tbox" class="ctlmid">
-  <div class="vs" id="c_vs" tabindex="0" role="slider" aria-label="Požadovaná teplota" aria-valuemin="16" aria-valuemax="30"><div class="vf" id="c_vf"></div><div class="vk" id="c_vk"></div></div>
   <div class="tset" id="c_tval">–</div>
+  <div class="vs" id="c_vs" tabindex="0" role="slider" aria-label="Požadovaná teplota" aria-valuemin="16" aria-valuemax="30"><div class="vf" id="c_vf"></div><div class="vk" id="c_vk"></div></div>
  </div>
  <div id="c_heat" class="row" style="margin-top:10px;display:none"><div class="sp"><b>Topení</b> <span class="hint" id="c_heatInfo"></span></div><button class="pw m-heat" id="c_heatPw" aria-label="Termostat topení"></button></div>
  <div id="c_ac">
   <div class="modes" id="c_modes"></div>
   <div class="fanrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h8"/></svg><input type="range" class="thick" id="c_fan" min="0" max="5" step="1" aria-label="Ventilátor"><span class="fanlbl" id="c_fanl"></span></div>
+  <div class="swrow" id="c_swing" aria-label="Lamely"></div>
  </div>
  <div class="acset" id="c_info"></div>
  <div id="c_noac" class="hint" style="margin-top:12px"></div>
@@ -225,7 +235,6 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
  <div class="hint" id="m_info" style="margin-top:6px"></div>
  <div id="m_acBox"><div class="lbl" style="margin-top:14px">Klimatizace</div>
   <div class="fld"><span class="sp">Displej</span><button class="b sm" id="m_disp">Zhasnout / rozsvítit</button></div>
-  <div class="fld"><span class="sp">Lamely</span><select id="m_swing"></select></div>
   <div class="fld"><span class="sp">Předvolba</span><select id="m_preset"></select></div>
  </div>
  <div class="lbl" style="margin-top:14px">Nastavení modulu</div><div id="m_load" class="hint">Načítám…</div>
@@ -294,6 +303,25 @@ const MICON={auto:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
  heat:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>',
  dry:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c3.5 4.2 6 7.6 6 10.5a6 6 0 0 1-12 0C6 10.6 8.5 7.2 12 3z"/></svg>',
  fan_only:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1.6"/><path d="M12 10.4c-1-3.4.2-6.4 2.6-6.4 2.3 0 2.6 3.6-1.2 6.9M13.6 12.3c3.4.8 5.5 3.3 4.3 5.4-1.2 2-4.4.4-5.6-4.3M10.5 12.8c-2.4 2.6-5.6 3-6.8.9-1.1-2 1.8-4 6.4-2.6"/></svg>'};
+// lamely: jednotka posílá jen, jestli se kývají (svisle / vodorovně / obojí), ne přesný úhel
+const SWU='<path d="M3.5 4.5h17v5.5a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 10z"/><path d="M7 14h10"/>';
+const SWICON={off:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${SWU}<path d="M9 18h6" opacity=".5"/></svg>`,
+ vertical:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${SWU}<g class="av"><path d="M12 16v6M10 18l2-2 2 2M10 20l2 2 2-2"/></g></svg>`,
+ horizontal:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${SWU}<g class="ah"><path d="M6 19h12M8 17l-2 2 2 2M16 17l2 2-2 2"/></g></svg>`,
+ both:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${SWU}<g class="av"><path d="M12 16v6M10.5 17.5l1.5-1.5 1.5 1.5M10.5 20.5l1.5 1.5 1.5-1.5"/></g><g class="ah"><path d="M7 19h10M8.5 17.5L7 19l1.5 1.5M15.5 17.5L17 19l-1.5 1.5"/></g></svg>`};
+const SWT={off:"Lamely stojí",vertical:"Lamely se kývají nahoru a dolů",horizontal:"Lamely se kývají doleva a doprava",both:"Lamely se kývají do všech stran"};
+const PAUSE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 7v10M15 7v10"/></svg>';
+let powerSeen={};
+// co jednotka právě dělá: podle příkonu (když ho jednotka hlásí), jinak podle regulace backendu, jinak odhad z teplot jednotky
+function acActivity(r,a){const st=a.state||{},c=r.control||{};if(!st.power)return null;
+ const m=st.mode,pw=typeof st.power_w==="number"?st.power_w:null;if(pw>0)powerSeen[a.id]=true;
+ let work=null,how="";
+ if(pw!=null&&powerSeen[a.id]){work=pw>=60;how=Math.round(pw)+" W"}
+ else if(c.working!=null&&(m==="heat"||m==="cool"))work=c.working;
+ else if(typeof st.indoor==="number"&&typeof st.target==="number")work=m==="heat"?st.indoor<st.target:m==="cool"?st.indoor>st.target:null;
+ const T={heat:["topí","netopí"],cool:["chladí","nechladí"],dry:["odvlhčuje","odvlhčuje"],fan_only:["jen větrá","jen větrá"],auto:["pracuje","čeká"]}[m]||["běží","čeká"];
+ if(m==="fan_only"||m==="dry")work=true;
+ return {work,txt:(work===false?T[1]:T[0])+(how?" · "+how:""),icon:work===false?PAUSE:(MICON[m]||"")}}
 const FANS={auto:"Auto",silent:"Tichý",low:"Nízký",medium:"Střední",high:"Vysoký",turbo:"Turbo"};
 const DAYS=["Po","Út","St","Čt","Pá","So","Ne"];
 let ov=null,view="home",editId=null,plansDirty=new Set(),local={},ctlRoom=null,sliding=false,tTimer=null;
@@ -533,7 +561,12 @@ function renderCtl(){const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r){$("ctl").cl
  $("c_modes").innerHTML=Object.keys(MODES).map(m=>`<button class="m-${m} ${st.power&&st.mode===m?"sel":""}" data-mode="${m}" title="${MODES[m]}" aria-label="${MODES[m]}">${MICON[m]}</button>`).join("");
  if(!fanSliding){const fi=Math.max(0,FANK.indexOf(st.fan));$("c_fan").value=fi;$("c_fanl").textContent=FANS[FANK[fi]]}
  const away=r.control&&r.control.effective_target!=null?` · nikdo doma, sníženo na ${fmtT(r.control.effective_target,1)}`:"";
- $("c_info").textContent=st.power&&typeof st.target==="number"?`Klimatizace nastavena na ${fmtT(st.target,1)}${away}`:(away?away.slice(3):"");return}
+ const sw=(st.caps&&st.caps.swing)||Object.keys(SWICON);
+ $("c_swing").innerHTML=sw.filter(k=>SWICON[k]).map(k=>`<button class="${st.swing===k?"sel":""}" data-swing="${k}" title="${SWT[k]}" aria-label="${SWT[k]}">${SWICON[k]}</button>`).join("");
+ const act=a.online&&acActivity(r,a);
+ $("c_info").innerHTML=esc(st.power&&typeof st.target==="number"?`Klimatizace nastavena na ${fmtT(st.target,1)}${away}`:(away?away.slice(3):""))+
+  (act?`<br><span class="acact ${act.work!==false?"on":""}">${act.icon}${esc(act.txt)}</span>`:"");return}
+$("c_swing").onclick=e=>{const b=e.target.closest("button[data-swing]");if(b)send({swing:b.dataset.swing})};
 async function send(cmd){const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r)return;
  const acCmd={...cmd};delete acCmd.target;delete acCmd.heater;
  if(r.ac&&Object.keys(acCmd).length)local[r.ac]={cmd:{...(local[r.ac]&&local[r.ac].until>Date.now()?local[r.ac].cmd:{}),...acCmd},until:Date.now()+5000};
@@ -667,7 +700,6 @@ function renderModuleDlg(){const m=curModule();if(!m)return;const st=m.s||{},w=s
  $("m_info").innerHTML=[`<a href="http://${esc(m.ip)}" target="_blank" rel="noopener">${esc(m.ip)}</a>`,m.fw?"firmware "+esc(m.fw):"",w.rssi!=null?"Wi-Fi "+w.rssi+" dBm":"",st.mqtt?"MQTT "+esc(st.mqtt==="connected"?"připojeno":st.mqtt):"",st.uptime!=null?"běží "+ago(st.uptime):"",fwi&&fwi.latest&&m.fw&&vcmp(m.fw,fwi.latest)<0?`<span class="warn">nový firmware ${esc(fwi.latest)}</span> <button class="b sm p" data-fw="${esc(m.ip)}">Aktualizovat</button>`:""].filter(Boolean).join(" · ");
  $("m_acBox").style.display=m.topic&&m.online?"":"none";
  if(m.topic){const sw=caps.swing||Object.keys(SWING),pr=caps.presets||Object.keys(PRESET);
-  if(document.activeElement!==$("m_swing"))$("m_swing").innerHTML=sw.map(x=>`<option value="${x}" ${st.swing===x?"selected":""}>${SWING[x]||x}</option>`).join("");
   if(document.activeElement!==$("m_preset"))$("m_preset").innerHTML=pr.map(x=>`<option value="${x}" ${st.preset===x?"selected":""}>${PRESET[x]||x}</option>`).join("")}
  const room=ov.rooms.find(r=>r.ac===m.topic);
  $("m_fm").textContent=room?`Follow Me zapíná a vypíná backend podle řízení místnosti „${room.name}“ (teď ${room.regulation==="ir"?"zapnuto":"vypnuto"}).`:"Follow Me zapíná backend, když místnost používá řízení Follow Me přes IR."}
@@ -685,7 +717,7 @@ $("m_logBtn").onclick=async()=>{const box=$("m_log");box.style.display="";try{co
  box.textContent+=(r.lines||[]).map(l=>`${String(Math.floor(l.t/1000)).padStart(6)} ${l.l} [${l.tag}] ${l.msg}`).join("\n")+((r.lines||[]).length?"\n":"");mLogSeq=r.last||mLogSeq;box.scrollTop=box.scrollHeight;if(!box.textContent)box.textContent="(log je prázdný)"}catch(e){box.textContent=e.message}};
 async function acCmd(cmd){const m=curModule();if(!m||!m.topic)return;try{await api(`/api/acs/${encodeURIComponent(m.topic)}/control`,"POST",cmd);msg("Odesláno");setTimeout(load,1500)}catch(e){msg("Chyba: "+e.message,6000)}}
 $("m_disp").onclick=()=>acCmd({display_toggle:true});
-$("m_swing").onchange=e=>acCmd({swing:e.target.value});$("m_preset").onchange=e=>acCmd({preset:e.target.value});
+$("m_preset").onchange=e=>acCmd({preset:e.target.value});
 $("m_info").addEventListener("click",e=>{const f=e.target.closest("button[data-fw]");if(f){$("mDlg").close();fwUpdate(f.dataset.fw)}});
 let zg=null,zTimer=null,zSince=0;
 async function zLoad(){try{zg=await api("/api/zigbee");zRender()}catch(e){$("zState").innerHTML=`<span class="err">${esc(e.message)}</span>`}}

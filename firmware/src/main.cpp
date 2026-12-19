@@ -358,6 +358,8 @@ static void buildState(JsonDocument &d) {
     addFloat(o, "humidity", aircon.getIndoorHum());
   o["fan"] = fanName(aircon.getFanMode());
   o["swing"] = swingName(aircon.getSwingMode());
+  // okamžitý příkon (W) z dotazu 0x41 power usage, který knihovna posílá každých 30 s; jednotky bez podpory vrací 0
+  addFloat(o, "power_w", aircon.getPowerUsage());
   o["preset"] = presetName(aircon.getPreset());
   o["beeper"] = cfg.beeper;
   JsonObject fm = o["followme"].to<JsonObject>();
