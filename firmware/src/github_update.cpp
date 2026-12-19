@@ -7,6 +7,10 @@
 #include <WiFiClientSecureBearSSL.h>
 #include <time.h>
 
+extern "C" {
+#include <user_interface.h>
+}
+
 #include "logbuf.h"
 #include "settings.h"
 #include "update_roots.h"
@@ -224,7 +228,10 @@ bool doInstall() {
 [[noreturn]] void runUpdateMode(const String &action) {
   LittleFS.remove(LOG_PATH);
   logMirrorToFile(LOG_PATH);
-  LOGI(TAG, "Aktualizační režim: %s, firmware %s (%s)", action.c_str(), FW_VERSION, heapStr().c_str());
+  // Ověření certifikátu a výměna klíčů TLS trvají při 80 MHz i přes 3 s a shodí je softwarový watchdog
+  system_update_cpu_freq(SYS_CPU_160MHZ);
+  LOGI(TAG, "Aktualizační režim: %s, firmware %s, %u MHz (%s)", action.c_str(), FW_VERSION, system_get_cpu_freq(),
+       heapStr().c_str());
   upd.error = "";
   WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
@@ -248,6 +255,8 @@ bool doInstall() {
     LOGI(TAG, "Čas: %s", nowOrZero() ? "OK" : "nesynchronizován");
     if (!nowOrZero())
       upd.error = F("nepodařilo se získat čas (NTP)");
+    else if (action == "install" && upd.available && upd.md5.length() == 32)
+      doInstall();  // cíl z poslední kontroly nebo od backendu – manifest se znovu nestahuje
     else if (doCheck() && action == "install")
       doInstall();  // při úspěchu se níž restartuje rovnou do nového firmwaru
   }
@@ -302,6 +311,29 @@ void updBootHook() {
   LittleFS.remove(REQ_PATH);
   if (action == "check" || action == "install")
     runUpdateMode(action);
+}
+
+String updSetTarget(const String &version, const String &url, const String &md5, uint32_t size) {
+  if (!url.startsWith(F("https://")) || url.length() > 300)
+    return F("adresa firmwaru musí začínat https://");
+  if (md5.length() != 32)
+    return F("chybí MD5");
+  for (size_t i = 0; i < md5.length(); i++)
+    if (!isHexadecimalDigit(md5[i]))
+      return F("neplatné MD5");
+  if (compareVersions(version, FW_VERSION) <= 0)
+    return String(F("verze ")) + version + F(" není novější než ") + FW_VERSION;
+  upd.latest = version;
+  upd.url = url;
+  upd.md5 = md5;
+  upd.md5.toLowerCase();
+  upd.size = size;
+  upd.checked = true;
+  upd.available = true;
+  upd.error = "";
+  upd.ts = nowOrZero();
+  saveResult();
+  return "";
 }
 
 bool updRequest(const char *action) {

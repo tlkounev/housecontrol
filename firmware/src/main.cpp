@@ -1052,9 +1052,20 @@ static void handleUpdateCheck() {
   rebootAt = millis() + 500;
 }
 
+// Volitelně JSON {"version","url","md5","size"} z manifestu, který zná backend – modul pak GitHub nekontroluje
 static void handleUpdateInstall() {
   if (!checkAuth(true))
     return;
+  if (server.hasArg("plain") && server.arg("plain").length() > 2) {
+    JsonDocument d;
+    if (deserializeJson(d, server.arg("plain")))
+      return sendError(400, "neplatný JSON");
+    if (d["url"].is<const char *>()) {
+      const String err = updSetTarget(d["version"] | "", d["url"] | "", d["md5"] | "", d["size"] | 0);
+      if (err.length())
+        return sendError(400, err.c_str());
+    }
+  }
   if (!upd.checked || !upd.available)
     return sendError(400, "není k dispozici novější verze – nejdřív zkontroluj aktualizace");
   if (!updRequest("install"))

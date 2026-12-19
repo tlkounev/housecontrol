@@ -991,12 +991,27 @@ async def fetch_module_status(ip: str) -> dict[str, Any] | None:
         return None
 
 
+def fw_tuple(v: Any) -> tuple[int, ...]:
+    """'0.1.10' -> (0, 1, 10); anything else (dev builds, None) -> (0, 0, 0)."""
+    parts = str(v or "").split(".")
+    return tuple(int(p) for p in parts) if len(parts) == 3 and all(p.isdigit() for p in parts) else (0, 0, 0)
+
+
 async def run_fw_update(ip: str) -> None:
     """The module installs only what its own last check found. When that check is old (it runs once a day), ask the module
     to check now (it restarts into its update mode, ~15-60 s), wait for the result and then start the installation."""
     job = fw_jobs[ip]
     try:
         st = await fetch_module_status(ip) or {}
+        m = await firmware.get_manifest(force=True)
+        if m and m.get("md5") and fw_tuple(st.get("fw")) >= (0, 1, 10) and fw_tuple(m.get("version")) > fw_tuple(st.get("fw")):
+            # firmware 0.1.10+: the backend hands over the manifest, the module does not fetch it itself (TLS
+            # certificate checks on the ESP8266 are slow); integrity: MD5 + signature of the firmware
+            job["state"] = "installing"
+            await discovery.module_request(ip, "POST", "/api/update/install", timeout=10, json={
+                "version": m["version"], "url": m["url"], "md5": m["md5"], "size": m.get("size", 0)})
+            log.info("Modul %s: spuštěna aktualizace firmwaru na %s", ip, m["version"])
+            return
         u = st.get("update") or {}
         if not u.get("available"):
             job["state"] = "checking"

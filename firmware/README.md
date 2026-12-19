@@ -95,7 +95,7 @@ Pokud je nastavené heslo webu, všechna volání kromě `/api/hello` vyžadují
 | POST | `/api/reboot` | Restart |
 | POST | `/api/factory-reset` | Tovární nastavení |
 | POST | `/api/update/check` | Kontrola GitHubu (restart do aktualizačního režimu, ~20 s) |
-| POST | `/api/update/install` | Instalace verze nalezené kontrolou |
+| POST | `/api/update/install` | Instalace verze nalezené kontrolou; od 0.1.10 volitelně JSON `{"version","url","md5","size"}` z manifestu, který zná backend – modul pak GitHub nekontroluje |
 | GET | `/api/update/log` | Log posledního aktualizačního režimu (text) |
 | POST | `/update` | OTA, multipart s polem `firmware` (s klíčem jen podepsaný soubor) |
 

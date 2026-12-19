@@ -31,6 +31,9 @@ int compareVersions(const String &a, const String &b);
 void updBootHook();
 // Zapíše požadavek ("check" nebo "install"); volající pak modul restartuje
 bool updRequest(const char *action);
+// Cíl instalace zadaný zvenku (backend zná manifest): instalace pak manifest znovu nestahuje.
+// Vrací chybu, nebo prázdný řetězec. Integritu hlídá MD5 a (s klíčem) podpis firmwaru.
+String updSetTarget(const String &version, const String &url, const String &md5, uint32_t size);
 // Denní automatická kontrola (kolem 3:00, jen když je zapnutá a modul nemá MQTT); sama restartuje modul
 void updLoop();
 void updToJson(JsonObject o);
