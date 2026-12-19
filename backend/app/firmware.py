@@ -9,6 +9,7 @@ from typing import Any
 import httpx
 
 from .config import Config
+from .ghfetch import fetch_json
 
 log = logging.getLogger("firmware")
 NAME_RE = re.compile(r"^slwf01pro-(\d+\.\d+\.\d+)\.bin$")
@@ -26,10 +27,7 @@ class Firmware:
         if self.manifest and not force and time.time() - self.fetched < 3600:
             return self.manifest
         try:
-            async with httpx.AsyncClient(follow_redirects=True, timeout=15) as c:
-                r = await c.get(self.cfg.firmware_manifest_url)
-                r.raise_for_status()
-                m = r.json()
+            m = await fetch_json(self.cfg.firmware_manifest_url)
             if not isinstance(m, dict) or "version" not in m or "url" not in m:
                 raise ValueError("neplatný manifest")
             self.manifest, self.fetched, self.error = m, time.time(), None

@@ -39,7 +39,7 @@ class Config:
             "https://raw.githubusercontent.com/tlkounev/housecontrol/main/backend/manifest.json",
         )
         self.docker_socket = _env("DOCKER_SOCKET", "/var/run/docker.sock")
-        self.update_check_interval = int(_env("UPDATE_CHECK_INTERVAL", "21600"))
+        self.update_check_interval = int(_env("UPDATE_CHECK_INTERVAL", "3600"))
         # Follow Me: how often the last room temperature is re-sent, and how old it may be
         self.followme_interval = int(_env("FOLLOWME_INTERVAL", "60"))
         self.sensor_max_age = int(_env("SENSOR_MAX_AGE", "3900"))  # battery sensors report a stable value only ~hourly
