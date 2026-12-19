@@ -57,17 +57,34 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .m-heat{--mc:#f97316}.m-cool{--mc:#3b82f6}.m-dry{--mc:#14b8a6}.m-fan_only{--mc:#64748b}.m-auto{--mc:#8b5cf6}
 /* dlaždice místností */
 .tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}@media(min-width:600px){.tiles{grid-template-columns:repeat(3,1fr);gap:16px}}
-.tile{display:flex;flex-direction:column;aspect-ratio:1;overflow:hidden;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:14px;transition:transform .1s}
+.tile{display:flex;flex-direction:column;align-items:center;aspect-ratio:1;overflow:hidden;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:14px;transition:transform .1s}
 .tile:hover{transform:translateY(-1px)}.tile:active{transform:scale(.98)}
 .tile.on{border-color:var(--mc);background:color-mix(in srgb,var(--mc) 12%,var(--card))}
-.tname{font-weight:600;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ttemp{font-size:clamp(26px,8.5vw,40px);font-weight:600;line-height:1.15;margin-top:6px;white-space:nowrap}
-.thum{color:var(--mut);font-size:12px;min-height:16px}
-.tile .chip{margin-top:auto;align-self:flex-start}.ticon{margin-top:auto!important;width:44px!important;height:44px!important}.tile .tsub{margin-top:auto}
+.tname{font-weight:600;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;align-self:stretch;text-align:center}
+.ttemp{font-size:clamp(34px,11vw,56px);font-weight:600;line-height:1;margin-top:auto;white-space:nowrap;text-align:center;letter-spacing:-.02em}
+.thum{color:var(--mut);font-size:13px;min-height:16px;margin-top:6px;text-align:center}
+.tile .chip{margin-top:auto;align-self:center}.tile .ticon{margin:auto 0!important;width:46%!important;height:46%!important}.tile.nav .tname{margin-bottom:2px}.tile .tsp{margin-top:auto}
 .chip{display:inline-block;margin-top:10px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;background:var(--line);color:var(--mut);white-space:nowrap}
 .tile.on .chip{background:var(--mc);color:#fff}.chip.offline{background:color-mix(in srgb,var(--err) 20%,var(--card));color:var(--err)}
 /* ovládací okno */
 input[type=range]{width:100%;accent-color:var(--mc,var(--acc));height:28px}
+.ctlmid{display:flex;align-items:center;justify-content:center;gap:22px;margin:16px 0 8px}
+.vs{position:relative;width:76px;height:250px;border-radius:24px;background:var(--line);touch-action:none;cursor:pointer;overflow:hidden;flex:none;outline:none}
+.vs:focus-visible{box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 50%,transparent)}
+.vs .vf{position:absolute;left:0;right:0;bottom:0;background:var(--mc,var(--acc));border-radius:0 0 24px 24px}
+.vs .vk{position:absolute;left:14px;right:14px;height:6px;border-radius:3px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transform:translateY(-50%)}
+.tset{font-size:46px;font-weight:600;line-height:1;white-space:nowrap}
+.modes{display:flex;justify-content:center;gap:8px;margin:14px 0 6px;flex-wrap:wrap}
+.modes button{width:52px;height:52px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--fg);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.modes button svg{width:26px;height:26px}.modes button.sel{background:var(--mc);border-color:var(--mc);color:#fff}
+.fanrow{display:flex;align-items:center;gap:12px;margin-top:10px}.fanrow svg{width:22px;height:22px;flex:none;color:var(--mut)}
+input.thick{-webkit-appearance:none;appearance:none;height:36px;background:transparent}
+input.thick::-webkit-slider-runnable-track{height:12px;border-radius:6px;background:var(--line)}
+input.thick::-webkit-slider-thumb{-webkit-appearance:none;width:30px;height:30px;border-radius:50%;background:var(--mc,var(--acc));margin-top:-9px;border:3px solid var(--card);box-shadow:0 1px 3px rgba(0,0,0,.3)}
+input.thick::-moz-range-track{height:12px;border-radius:6px;background:var(--line)}
+input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:var(--mc,var(--acc));border:3px solid var(--card)}
+.fanlbl{min-width:68px;text-align:right;font-size:14px;color:var(--mut)}
+.acset{text-align:center;color:var(--mut);font-size:13px;margin-top:14px}
 .tbig{font-size:40px;font-weight:600;text-align:center;margin:4px 0}
 </style></head><body>
 <div class="banner" id="updBanner"><div class="card"><span class="sp" id="updText"></span><button class="b p sm" id="updGo">Aktualizovat</button></div></div>
@@ -123,18 +140,16 @@ input[type=range]{width:100%;accent-color:var(--mc,var(--acc));height:28px}
 <dialog id="ctl">
  <div class="row"><h2 class="sp" id="c_name"></h2><button class="b sm" id="c_hist">Graf</button><button class="b sm" id="c_close" aria-label="Zavřít">✕</button></div>
  <div class="row" style="margin-top:10px"><div><div class="big" id="c_room">–</div><div class="hint" id="c_sub"></div></div><span class="sp"></span><button class="pw" id="c_pw" aria-label="Zapnout/vypnout klimatizaci"></button></div>
- <div id="c_tbox">
-  <div class="lbl" style="margin-top:16px">Požadovaná teplota v místnosti</div>
-  <div class="tbig" id="c_tval">–</div>
-  <input type="range" id="c_slider" min="16" max="30" step="0.5">
-  <div class="row hint"><span>16 °C</span><span class="sp"></span><span>30 °C</span></div>
+ <div id="c_tbox" class="ctlmid">
+  <div class="vs" id="c_vs" tabindex="0" role="slider" aria-label="Požadovaná teplota" aria-valuemin="16" aria-valuemax="30"><div class="vf" id="c_vf"></div><div class="vk" id="c_vk"></div></div>
+  <div class="tset" id="c_tval">–</div>
  </div>
- <div id="c_heat" class="row" style="margin-top:14px;display:none"><div class="sp"><div class="lbl">Topení (zásuvka)</div><div class="hint" id="c_heatInfo"></div></div><button class="pw m-heat" id="c_heatPw" aria-label="Termostat topení"></button></div>
+ <div id="c_heat" class="row" style="margin-top:10px;display:none"><div class="sp"><b>Topení</b> <span class="hint" id="c_heatInfo"></span></div><button class="pw m-heat" id="c_heatPw" aria-label="Termostat topení"></button></div>
  <div id="c_ac">
-  <div class="lbl" style="margin-top:12px">Režim klimatizace</div><div class="seg" id="c_modes"></div>
-  <div class="lbl">Ventilátor</div><div class="seg" id="c_fans"></div>
+  <div class="modes" id="c_modes"></div>
+  <div class="fanrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h8"/></svg><input type="range" class="thick" id="c_fan" min="0" max="5" step="1" aria-label="Ventilátor"><span class="fanlbl" id="c_fanl"></span></div>
  </div>
- <div class="hint" id="c_info"></div>
+ <div class="acset" id="c_info"></div>
  <div id="c_noac" class="hint" style="margin-top:12px"></div>
 </dialog>
 <dialog id="dlg"><form method="dialog" id="roomForm">
@@ -229,7 +244,20 @@ input[type=range]{width:100%;accent-color:var(--mc,var(--acc));height:28px}
 <div id="msg"></div>
 <script>
 const $=id=>document.getElementById(id);
+// Otevřená okna patří do historie, takže tlačítko/gesto Zpět (prohlížeč, Android) zavře okno místo odchodu ze stránky.
+(()=>{const stack=[];let popping=false,pendingBack=false;const show=HTMLDialogElement.prototype.showModal;
+ HTMLDialogElement.prototype.showModal=function(){show.call(this);if(this.id==="login")return;
+  if(pendingBack){pendingBack=false;history.replaceState({hcDlg:this.id},"")}else history.pushState({hcDlg:this.id},"");
+  stack.push(this);
+  if(!this._hcBound){this._hcBound=1;this.addEventListener("close",()=>{const i=stack.lastIndexOf(this);if(i<0)return;stack.splice(i,1);
+   if(!popping&&history.state&&history.state.hcDlg===this.id){pendingBack=true;setTimeout(()=>{if(pendingBack){pendingBack=false;history.back()}},60)}})}};
+ window.addEventListener("popstate",()=>{const d=stack[stack.length-1];if(d&&d.open){popping=true;d.close();popping=false}})})();
 const MODES={auto:"Auto",cool:"Chlazení",heat:"Topení",dry:"Odvlhčení",fan_only:"Ventilátor"};
+const MICON={auto:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v4h-4"/><path d="M9.5 15.5l2.5-7 2.5 7M10.4 13h3.2"/></svg>',
+ cool:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M9 4l3 2 3-2M9 20l3-2 3 2M4 10.5l3.5-.5L6 6.8M20 13.5l-3.5.5 1.5 3.2M4 13.5l3.5.5L6 17.2M20 10.5l-3.5-.5L18 6.8"/></svg>',
+ heat:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>',
+ dry:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c3.5 4.2 6 7.6 6 10.5a6 6 0 0 1-12 0C6 10.6 8.5 7.2 12 3z"/></svg>',
+ fan_only:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1.6"/><path d="M12 10.4c-1-3.4.2-6.4 2.6-6.4 2.3 0 2.6 3.6-1.2 6.9M13.6 12.3c3.4.8 5.5 3.3 4.3 5.4-1.2 2-4.4.4-5.6-4.3M10.5 12.8c-2.4 2.6-5.6 3-6.8.9-1.1-2 1.8-4 6.4-2.6"/></svg>'};
 const FANS={auto:"Auto",silent:"Tichý",low:"Nízký",medium:"Střední",high:"Vysoký",turbo:"Turbo"};
 const DAYS=["Po","Út","St","Čt","Pá","So","Ne"];
 let ov=null,view="home",editId=null,plansDirty=new Set(),local={},ctlRoom=null,sliding=false,tTimer=null;
@@ -274,8 +302,8 @@ function outdoorValue(sel){sel=sel||outdoorSelected();const src=outdoorSources()
  return {t:avg(ts.map(x=>x.t)),h:avg(hs.map(x=>x.h)),n:sel.length,have:ts.length,label:sel.length>1?`průměr (${ts.length} z ${sel.length})`:(src[0]?src[0].name:"bez zdroje")}}
 function renderTiles(){const g=$("tiles");
  g.innerHTML=tileItems().map(k=>{
-  if(k==="outdoor"){const o=outdoorValue();return `<button class="tile" data-k="outdoor"><div class="tname">Venku</div><div class="ttemp">${fmtT(o.t)}</div><div class="thum">${o.h!=null?"vlhkost "+Math.round(o.h)+" %":""}</div><div class="tsub">${esc(o.label)}</div></button>`}
-  if(k==="plans"||k==="settings")return `<button class="tile" data-k="${k}"><div class="tname">${k==="plans"?"Plány":"Nastavení"}</div>${ICONS[k]}</button>`;
+  if(k==="outdoor"){const o=outdoorValue();return `<button class="tile" data-k="outdoor"><div class="tname">Venku</div><div class="ttemp">${fmtT(o.t)}</div><div class="thum">${o.h!=null?"vlhkost "+Math.round(o.h)+" %":""}</div><div class="tsp"></div></button>`}
+  if(k==="plans"||k==="settings")return `<button class="tile nav" data-k="${k}"><div class="tname">${k==="plans"?"Plány":"Nastavení"}</div>${ICONS[k]}</button>`;
   const r=ov.rooms.find(x=>"room:"+x.id===k);if(!r)return "";
   const a=r.ac&&acState(r.ac),st=a&&a.state||{},rt=roomTemp(r);
   const acOn=a&&a.online&&st.power,ht=heaterOn(r),on=acOn||ht,cls="tile"+(on?" on m-"+(acOn?st.mode:"heat"):"");
@@ -284,7 +312,7 @@ function renderTiles(){const g=$("tiles");
   else if(r.ac)chip=!a?'<span class="chip">Čeká na data</span>':!a.online?'<span class="chip offline">Offline</span>':'<span class="chip">Vypnuto</span>';
   else if(r.heater)chip='<span class="chip">Vypnuto</span>';
   return `<button class="${cls}" data-room="${r.id}"><div class="tname">${esc(r.name)}</div><div class="ttemp">${fmtT(rt.t)}</div>
-   <div class="thum">${rt.h!=null?"vlhkost "+Math.round(rt.h)+" %":""}</div>${chip}</button>`}).join("")}
+   <div class="thum">${rt.h!=null?"vlhkost "+Math.round(rt.h)+" %":""}</div>${chip||'<div class="tsp"></div>'}</button>`}).join("")}
 $("tiles").addEventListener("click",e=>{const t=e.target.closest(".tile");if(!t)return;if(t.dataset.room)return openCtl(t.dataset.room);
  const k=t.dataset.k;if(k==="outdoor")openOut();else if(k){fromHome=true;location.hash=k}});
 // ---------- graf historie místnosti ----------
@@ -346,10 +374,10 @@ $("outHist").onclick=openOutHist;
 function drawOutdoor(){const d=hist.data,box=$("h_chart"),now=Date.now()/1000,dark=matchMedia("(prefers-color-scheme: dark)").matches,pal=dark?SERIES_D:SERIES;
  $("h_next").disabled=!hist.end;$("h_prev").disabled=d.start<=now-35*86400+60;
  $("h_when").textContent=hist.end?`${fdt(d.start,true)} – ${fdt(d.end,true)}`:(hist.hours===24?"posledních 24 h":hist.hours===168?"posledních 7 dní":"posledních 30 dní");
- const order=outdoorSources().map(x=>x.key),ser=d.series.slice().sort((a,b)=>(order.indexOf(a.key)+99*(order.indexOf(a.key)<0))-(order.indexOf(b.key)+99*(order.indexOf(b.key)<0)));
+ const sel=outdoorSelected(),order=outdoorSources().map(x=>x.key),ser=d.series.filter(x=>sel.includes(x.key)).sort((a,b)=>(order.indexOf(a.key)+99*(order.indexOf(a.key)<0))-(order.indexOf(b.key)+99*(order.indexOf(b.key)<0)));
  ser.forEach((x,i)=>x.color=pal[i%pal.length]);
  const vals=ser.flatMap(x=>x.points.map(p=>p.temp)).filter(v=>v!=null);
- if(!vals.length){box.innerHTML='<div class="hint" style="padding:40px 0;text-align:center">V tomto období nejsou žádná data. Historie se zaznamenává od backendu 0.1.7.</div>';$("h_leg").innerHTML="";return}
+ if(!vals.length){box.innerHTML='<div class="hint" style="padding:40px 0;text-align:center">Vybrané zdroje venkovní teploty v tomto období nemají data.</div>';$("h_leg").innerHTML="";return}
  const W=Math.max(300,box.clientWidth||600),H=250,L=34,R=8,T=8,B=24,pw=W-L-R,ph=H-T-B;
  let lo=Math.floor(Math.min(...vals)-0.5),hi=Math.ceil(Math.max(...vals)+0.5);if(hi-lo<4){const c=(hi+lo)/2;lo=Math.floor(c-2);hi=lo+4}
  const step=hi-lo>24?8:hi-lo>12?4:hi-lo>6?2:1,x=t=>L+(t-d.start)/(d.end-d.start)*pw,y=v=>T+(hi-v)/(hi-lo)*ph;
@@ -394,24 +422,19 @@ function renderCtl(){const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r){$("ctl").cl
  $("c_name").textContent=r.name;$("c_room").textContent=fmtT(rt.t);
  $("c_sub").textContent=[rt.h!=null?"vlhkost "+Math.round(rt.h)+" %":"",rt.src==="jednotka"&&r.sensor?"(čidlo klimatizace)":""].filter(Boolean).join(" ");
  dlg.className=st.power?"m-"+st.mode:(heaterOn(r)?"m-heat":"");
- const l=localT[r.id],tgt=l&&l.until>Date.now()?l.v:(r.target??dispTarget(r));if(!sliding){$("c_slider").value=tgt??22;$("c_tval").textContent=fmtT(tgt)}
+ const l=localT[r.id],tgt=l&&l.until>Date.now()?l.v:(r.target??dispTarget(r));if(!sliding)setVS(tgt??22,tgt==null)
  $("c_tbox").style.display=a||r.heater?"":"none";
  $("c_heat").style.display=r.heater?"":"none";
  if(r.heater){const h=c.heater||{};$("c_heatPw").classList.toggle("on",!!r.heater.enabled);
-  $("c_heatInfo").textContent=h.error?"Chyba: "+h.error:!r.heater.enabled?"termostat vypnutý":h.on?"zásuvka sepnutá – topí":"zásuvka vypnutá – teplota je dosažená"}
+  $("c_heatInfo").textContent=h.error?"chyba zásuvky":!r.heater.enabled?"":h.on?"topí":"teplota dosažena"}
  $("c_ac").style.display=a?"":"none";$("c_pw").style.display=a?"":"none";
  $("c_noac").textContent=r.ac&&!a?"Klimatizace zatím neposlala stav.":a&&!a.online?"Klimatizace je offline.":!r.ac&&!r.heater?"V této místnosti není klimatizace ani topení.":"";
  if(!a){$("c_info").textContent="";return}
  $("c_pw").classList.toggle("on",!!st.power);
- $("c_modes").innerHTML=Object.keys(MODES).map(m=>`<button class="b sm m-${m} ${st.power&&st.mode===m?"sel":""}" data-mode="${m}">${MODES[m]}</button>`).join("");
- $("c_fans").innerHTML=Object.keys(FANS).map(f=>`<button class="b sm ${st.fan===f?"sel":""}" data-fan="${f}">${FANS[f]}</button>`).join("");
- const reg=r.regulation||"ac";let info;
- const away=r.control&&r.control.effective_target!=null?`Nikdo doma: teď ${fmtT(r.control.effective_target)} · `:"";
- if(reg==="offset"){const w=r.control&&r.control.working,cool=st.mode==="cool";
-  info=rt.src!=="čidlo"?"Čidlo v místnosti nemá aktuální teplotu – klimatizace řídí sama":w===true?`${cool?"Chladí":"Topí"}, dokud čidlo neukáže požadovanou teplotu · klimatizace nastavena na ${fmtT(st.target)}`:w===false?`Teplota dosažena – klimatizace odpočívá (nastavena na ${fmtT(st.target)})`:`Řízeno podle čidla v místnosti · klimatizace nastavena na ${fmtT(st.target)}`}
- else if(reg==="ir")info=r.followme_status?`Follow Me přes IR: ${fmtT(r.followme_status.value)} (před ${ago(r.followme_status.age)})`:"Follow Me přes IR: čeká na teplotu z čidla";
- else info=`Řídí čidlo klimatizace`;
- $("c_info").textContent=away+info}
+ $("c_modes").innerHTML=Object.keys(MODES).map(m=>`<button class="m-${m} ${st.power&&st.mode===m?"sel":""}" data-mode="${m}" title="${MODES[m]}" aria-label="${MODES[m]}">${MICON[m]}</button>`).join("");
+ if(!fanSliding){const fi=Math.max(0,FANK.indexOf(st.fan));$("c_fan").value=fi;$("c_fanl").textContent=FANS[FANK[fi]]}
+ const away=r.control&&r.control.effective_target!=null?` · nikdo doma, sníženo na ${fmtT(r.control.effective_target)}`:"";
+ $("c_info").textContent=st.power&&typeof st.target==="number"?`Klimatizace nastavena na ${fmtT(st.target)}${away}`:(away?away.slice(3):"");return}
 async function send(cmd){const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r)return;
  const acCmd={...cmd};delete acCmd.target;delete acCmd.heater;
  if(r.ac&&Object.keys(acCmd).length)local[r.ac]={cmd:{...(local[r.ac]&&local[r.ac].until>Date.now()?local[r.ac].cmd:{}),...acCmd},until:Date.now()+5000};
@@ -424,9 +447,22 @@ async function send(cmd){const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r)return;
 $("c_pw").onclick=()=>{const r=ov.rooms.find(x=>x.id===ctlRoom),a=r&&r.ac&&acState(r.ac);if(a)send({power:!a.state.power})};
 $("c_heatPw").onclick=()=>{const r=ov.rooms.find(x=>x.id===ctlRoom);if(r&&r.heater)send({heater:!r.heater.enabled})};
 $("c_modes").onclick=e=>{const b=e.target.closest("button[data-mode]");if(!b)return;const r=ov.rooms.find(x=>x.id===ctlRoom),a=r&&acState(r.ac);send(a&&a.state.power?{mode:b.dataset.mode}:{power:true,mode:b.dataset.mode})};
-$("c_fans").onclick=e=>{const b=e.target.closest("button[data-fan]");if(b)send({fan:b.dataset.fan})};
-$("c_slider").addEventListener("input",e=>{sliding=true;$("c_tval").textContent=fmtT(e.target.value)});
-$("c_slider").addEventListener("change",e=>{const v=+e.target.value;clearTimeout(tTimer);tTimer=setTimeout(()=>{sliding=false},1500);send({target:v})});
+// ventilátor: vodorovný posuvník
+const FANK=Object.keys(FANS);let fanSliding=false;
+$("c_fan").addEventListener("input",e=>{fanSliding=true;$("c_fanl").textContent=FANS[FANK[+e.target.value]]});
+$("c_fan").addEventListener("change",e=>{fanSliding=false;send({fan:FANK[+e.target.value]})});
+// požadovaná teplota: svislý posuvník (16–30 °C po 0,5)
+const VMIN=16,VMAX=30;let vsVal=22;
+function setVS(v,unknown){vsVal=Math.max(VMIN,Math.min(VMAX,Math.round(v*2)/2));const p=(vsVal-VMIN)/(VMAX-VMIN)*100;
+ $("c_vf").style.height=p+"%";$("c_vk").style.bottom=`calc(${p}% - 3px)`;$("c_vk").style.transform="none";$("c_tval").textContent=unknown?"–":fmtT(vsVal);$("c_vs").setAttribute("aria-valuenow",vsVal)}
+function vsFrom(e){const rc=$("c_vs").getBoundingClientRect();return VMIN+(1-(e.clientY-rc.top)/rc.height)*(VMAX-VMIN)}
+function vsCommit(){clearTimeout(tTimer);tTimer=setTimeout(()=>{sliding=false},1500);send({target:vsVal})}
+$("c_vs").addEventListener("pointerdown",e=>{sliding=true;$("c_vs").setPointerCapture(e.pointerId);setVS(vsFrom(e))});
+$("c_vs").addEventListener("pointermove",e=>{if(e.buttons||e.pointerType==="touch"){if($("c_vs").hasPointerCapture(e.pointerId))setVS(vsFrom(e))}});
+$("c_vs").addEventListener("pointerup",e=>{if($("c_vs").hasPointerCapture(e.pointerId)){$("c_vs").releasePointerCapture(e.pointerId);vsCommit()}});
+$("c_vs").addEventListener("pointercancel",()=>{sliding=false});
+$("c_vs").addEventListener("keydown",e=>{const d={ArrowUp:.5,ArrowRight:.5,ArrowDown:-.5,ArrowLeft:-.5}[e.key];if(!d)return;e.preventDefault();sliding=true;setVS(vsVal+d);clearTimeout(vsKeyT);vsKeyT=setTimeout(vsCommit,700)});
+let vsKeyT=null;
 // ---------- nastavení: místnosti ----------
 function opts(list,cur,empty){return `<option value="">${empty}</option>`+list.map(x=>`<option value="${esc(x.v)}" ${x.v===cur?"selected":""}>${esc(x.t)}</option>`).join("")}
 const REGHINT={offset:"Funguje bez úprav hardwaru: backend jako termostat podle čidla v místnosti nastavuje klimatizaci vysokou cílovou teplotu (topí) nebo nízkou (odpočívá).",ir:"Jen s připájeným padem FOLLOW ME na modulu. Backend Follow Me v modulu zapne sám.",ac:"Zobrazuje se teplota z čidla klimatizace (u jednotky bývá vyšší než v místnosti)."};
