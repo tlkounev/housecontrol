@@ -1054,10 +1054,10 @@ function phoneFix(){try{const A=window.HCApp;if(!A||!A.presenceStatus)return nul
 function drawFix(fit){const A=window.HCApp,f=phoneFix();$("fixRow").style.display=A&&A.presenceCheck?"":"none";
  if(!f){$("fixText").textContent=A&&A.presenceCheck?"Poloha tohoto telefonu zatím nebyla zjištěna.":"";if(fixLayer&&lmap){lmap.removeLayer(fixLayer);fixLayer=null}return}
  const ago=Math.max(0,Math.round((Date.now()-f.ts)/1000));
- $("fixText").innerHTML=`Tento telefon: <b>${Math.round(f.dist)} m</b> od domu, přesnost ±${Math.round(f.acc)} m, před ${ago<60?ago+" s":Math.round(ago/60)+" min"} → <b>${f.home?"doma":"pryč"}</b>`;
+ $("fixText").innerHTML=`Tento telefon: <b>${Math.round(f.dist)} m</b> od domu, přesnost ±${Math.round(f.acc)} m, před ${ago<60?ago+" s":Math.round(ago/60)+" min"} → <b>${f.home==null?"nejisté (malá přesnost) – stav se nemění":f.home?"doma":"pryč"}</b>`;
  if(!lmap||!window.L)return;if(fixLayer)lmap.removeLayer(fixLayer);
  fixLayer=L.layerGroup([L.circle([f.lat,f.lon],{radius:Math.max(f.acc,5),color:"#64748b",weight:1,fillOpacity:.12,dashArray:"4 4"}),
-  L.circleMarker([f.lat,f.lon],{radius:7,color:"#fff",weight:2,fillColor:f.home?"#16a34a":"#dc2626",fillOpacity:1})]).addTo(lmap);
+  L.circleMarker([f.lat,f.lon],{radius:7,color:"#fff",weight:2,fillColor:f.home==null?"#94a3b8":f.home?"#16a34a":"#dc2626",fillOpacity:1})]).addTo(lmap);
  if(fit&&lcirc)lmap.fitBounds(lcirc.getBounds().extend([f.lat,f.lon]).pad(.15))}
 $("fixGo").onclick=()=>{const A=window.HCApp;if(!A||!A.presenceCheck)return;const before=(phoneFix()||{}).ts||0;$("fixText").textContent="Zjišťuji polohu…";
  try{A.presenceCheck()}catch(e){}let n=0;const t=setInterval(()=>{const f=phoneFix();if((f&&f.ts!==before)||++n>20){clearInterval(t);drawFix(true);if(!f||f.ts===before)$("fixText").textContent="Polohu se nepodařilo zjistit (je zapnutá poloha a povolená aplikaci?)";else setTimeout(loadPres,3000)}},1000)};

@@ -63,7 +63,8 @@ object Presence {
             o.put("fix", JSONObject()
                 .put("lat", p.getFloat("fixLat", 0f).toDouble()).put("lon", p.getFloat("fixLon", 0f).toDouble())
                 .put("acc", p.getFloat("fixAcc", 0f).toDouble()).put("ts", p.getLong("fixTs", 0))
-                .put("dist", p.getFloat("fixDist", 0f).toDouble()).put("home", p.getBoolean("fixHome", false))
+                .put("dist", p.getFloat("fixDist", 0f).toDouble())
+                .put("home", if (p.getBoolean("fixUnsure", false)) JSONObject.NULL else p.getBoolean("fixHome", false))
                 .put("provider", p.getString("fixProvider", "")))
         }
         if (p.contains("radius")) o.put("radius", p.getInt("radius", 300))
@@ -181,13 +182,13 @@ object Presence {
         }
     }
 
-    /** Heartbeat: the last known state once more (home address first). Runs off the main thread. */
+    /** Heartbeat: the last confirmed state once more (home address first). Runs off the main thread. The periodic
+     *  job measures a fresh position first ([checkNow]); this only re-sends what that or an earlier check found. */
     fun beat(ctx: Context): Boolean {
         if (!configured(ctx)) return true
         val p = prefs(ctx)
-        if (!p.getBoolean("pending", false)) {
-            val home = p.getBoolean("geoHome", p.getBoolean("lastHome", true))
-            p.edit().putBoolean("pendingHome", home).putBoolean("pending", true).apply()
+        if (!p.getBoolean("pending", false) && p.contains("geoHome")) {
+            p.edit().putBoolean("pendingHome", p.getBoolean("geoHome", true)).putBoolean("pending", true).apply()
         }
         return send(ctx)
     }
@@ -236,13 +237,18 @@ object Presence {
         }
         val lm = ctx.getSystemService(LocationManager::class.java) ?: return run { onDone?.invoke() }
         val done = { loc: Location? ->
-            onDone?.invoke()
             try {
-                val l = loc ?: lastKnown(lm)
-                if (l != null) report(ctx, isHome(ctx, l)) else if (fallbackHome != null) report(ctx, fallbackHome)
+                val l = loc ?: lastKnown(lm)?.takeIf { ageSeconds(it) < 120 }  // never decide by an old position
+                val home = if (l != null) decide(ctx, l) else null
+                when {
+                    home != null -> report(ctx, home)
+                    l == null && fallbackHome != null -> report(ctx, fallbackHome)
+                    // inaccurate position: keep the previous state, the next check decides
+                }
             } catch (e: Exception) {
                 android.util.Log.w("Presence", "check failed", e)
             }
+            onDone?.invoke()
         }
         try {
             if (Build.VERSION.SDK_INT >= 31 && lm.hasProvider(LocationManager.FUSED_PROVIDER) && lm.isProviderEnabled(LocationManager.FUSED_PROVIDER)) {
@@ -265,16 +271,28 @@ object Presence {
             .mapNotNull { try { lm.getLastKnownLocation(it) } catch (_: Exception) { null } }
             .maxByOrNull { it.time }
 
-    /** Home when the position is inside the radius (its accuracy is stored and shown on the map, not added). */
-    private fun isHome(ctx: Context, loc: Location): Boolean {
+    private fun ageSeconds(loc: Location): Long =
+        (android.os.SystemClock.elapsedRealtimeNanos() - loc.elapsedRealtimeNanos) / 1_000_000_000L
+
+    /**
+     * Home / away from one position, or null when its accuracy does not allow a decision:
+     * home = inside the radius with an accuracy not worse than the radius; away = outside even after subtracting
+     * the accuracy. Anything in between (e.g. a rough Wi-Fi/cell position near the edge) decides nothing.
+     */
+    private fun decide(ctx: Context, loc: Location): Boolean? {
         val p = prefs(ctx)
         val d = FloatArray(1)
         Location.distanceBetween(loc.latitude, loc.longitude, p.getFloat("lat", 0f).toDouble(), p.getFloat("lon", 0f).toDouble(), d)
-        val acc = if (loc.hasAccuracy()) loc.accuracy else 0f
-        val home = d[0] <= p.getInt("radius", 300)
+        val acc = if (loc.hasAccuracy()) loc.accuracy else 50f
+        val r = p.getInt("radius", 300)
+        val home: Boolean? = when {
+            d[0] - acc > r -> false
+            d[0] <= r && acc <= maxOf(r, 25) -> true
+            else -> null
+        }
         p.edit().putFloat("fixLat", loc.latitude.toFloat()).putFloat("fixLon", loc.longitude.toFloat()).putFloat("fixAcc", acc)
-            .putLong("fixTs", System.currentTimeMillis()).putFloat("fixDist", d[0]).putBoolean("fixHome", home)
-            .putString("fixProvider", loc.provider ?: "").apply()
+            .putLong("fixTs", System.currentTimeMillis()).putFloat("fixDist", d[0]).putBoolean("fixHome", home == true)
+            .putBoolean("fixUnsure", home == null).putString("fixProvider", loc.provider ?: "").apply()
         return home
     }
 
@@ -350,11 +368,9 @@ object Presence {
 class ProximityReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         if (!intent.hasExtra(LocationManager.KEY_PROXIMITY_ENTERING)) return
-        if (intent.getBooleanExtra(LocationManager.KEY_PROXIMITY_ENTERING, false)) {
-            Presence.report(ctx, true)
-            return
-        }
-        // "leaving": confirm with a fresh, accuracy-aware position (the alert alone flaps indoors with small radii)
+        val entering = intent.getBooleanExtra(LocationManager.KEY_PROXIMITY_ENTERING, false)
+        // both directions are confirmed with a fresh, accuracy-aware position (the alert alone flaps with small radii);
+        // an unconfirmed "entering" is ignored – coming home is also noticed through the home network
         val pending = goAsync()
         var finished = false
         val finish = {
@@ -365,11 +381,13 @@ class ProximityReceiver : BroadcastReceiver() {
         }
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
             if (!finished) {
-                Presence.report(ctx, false)  // no position in time: trust the alert
+                if (!entering) Presence.report(ctx, false)  // leaving, no position in time: trust the alert
                 finish()
             }
         }, 8000)
-        Presence.checkNow(ctx, fallbackHome = false) { android.os.Handler(android.os.Looper.getMainLooper()).post { finish() } }
+        Presence.checkNow(ctx, fallbackHome = if (entering) null else false) {
+            android.os.Handler(android.os.Looper.getMainLooper()).post { finish() }
+        }
     }
 }
 
@@ -384,12 +402,25 @@ class BootReceiver : BroadcastReceiver() {
 
 class HeartbeatJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
-        thread {
-            try {
-                Presence.beat(applicationContext)
-            } catch (_: Exception) {
+        var finished = false
+        val finish = {
+            if (!finished) {
+                finished = true
+                thread {
+                    try {
+                        Presence.beat(applicationContext)
+                    } catch (_: Exception) {
+                    }
+                    jobFinished(params, false)  // periodic: the next run comes anyway
+                }
             }
-            jobFinished(params, false)  // periodic: the next run comes anyway
+        }
+        // a fresh position every 15 minutes (not just the last state again); at most 30 s, then send what we have
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ finish() }, 30_000)
+        try {
+            Presence.checkNow(applicationContext) { android.os.Handler(android.os.Looper.getMainLooper()).post { finish() } }
+        } catch (_: Exception) {
+            finish()
         }
         return true
     }
