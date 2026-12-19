@@ -46,6 +46,8 @@ class FakeModule(BaseHTTPRequestHandler):
     """Minimal SLWF-01pro web API (firmware 0.1.6) for discovery tests."""
     settings_posts: list = []
     mqtt_host = ""
+    update = {"installed": "0.1.6", "checked": True, "latest": "0.1.6", "available": False, "ts": 100}
+    update_posts: list = []
 
     def log_message(self, *a):
         pass
@@ -63,7 +65,8 @@ class FakeModule(BaseHTTPRequestHandler):
             self._json(200, {"name": "Ložnice", "hostname": "klima-loznice", "fw": "0.1.6", "device": "SMLIGHT SLWF-01pro v2.1",
                              "power": False, "mode": "off", "target": 22, "wifi": {"ip": "127.0.0.1"},
                              "mqtt": "connected" if FakeModule.mqtt_host else "disabled",
-                             "mqtt_host": FakeModule.mqtt_host, "mqtt_port": 1883, "client_ip": self.client_address[0]})
+                             "mqtt_host": FakeModule.mqtt_host, "mqtt_port": 1883, "client_ip": self.client_address[0],
+                             "update": FakeModule.update})
         elif self.path == "/api/settings":
             self._json(200, {"display_name": "Ložnice", "hostname": "klima-loznice", "beeper": False, "mqtt_host": FakeModule.mqtt_host,
                              "auth": self.headers.get("Authorization")})
@@ -81,6 +84,16 @@ class FakeModule(BaseHTTPRequestHandler):
             self._json(200, {"ok": True, "reboot": False})
         elif self.path == "/api/reboot":
             self._json(200, {"ok": True})
+        elif self.path == "/api/update/check":
+            FakeModule.update_posts.append("check")
+            FakeModule.update = {**FakeModule.update, "latest": "0.1.8", "available": True, "ts": 200}
+            self._json(200, {"ok": True})
+        elif self.path == "/api/update/install":
+            FakeModule.update_posts.append("install")
+            if not FakeModule.update["available"]:
+                self._json(400, {"error": "není k dispozici novější verze"})
+            else:
+                self._json(200, {"ok": True})
         else:
             self._json(404, {})
 
@@ -436,11 +449,40 @@ def test_ui_not_cached(env):
 
 
 def test_forecast_endpoint(env):
-    r = httpx.get(env["base"] + "/api/weather/forecast")
-    assert r.status_code == 200 and {"hourly", "daily", "location"} <= set(r.json())
+    r = httpx.get(env["base"] + "/api/weather/forecast?source=icon")
+    assert r.status_code == 200 and {"hourly", "sources", "location"} <= set(r.json())
+    assert [x["id"] for x in r.json()["sources"]] == ["ecmwf", "icon", "aladin", "gfs", "yr"]
+    assert httpx.get(env["base"] + "/api/weather/forecast?source=nope").status_code == 400
 
 
-def test_weather_rows():
-    from app.weather import _rows
-    assert _rows({"time": [1, 2], "temperature_2m": [3, 4]}, {"temperature_2m": "temp", "weather_code": "code"}) == [
-        {"ts": 1, "temp": 3, "code": None}, {"ts": 2, "temp": 4, "code": None}]
+def test_forecast_parsers():
+    from app.weather import met_code, parse_met, parse_open_meteo
+    assert met_code("lightrainshowersandthunder_day") == (96, 1) and met_code("clearsky_night") == (0, 0)
+    assert met_code("cloudy") == (3, None)
+    rows = parse_met({"properties": {"timeseries": [
+        {"time": "2026-12-19T12:00:00Z", "data": {"instant": {"details": {"air_temperature": 3.1}},
+                                                  "next_1_hours": {"summary": {"symbol_code": "rain"}, "details": {"precipitation_amount": 0.4}}}},
+        {"time": "2026-12-22T12:00:00Z", "data": {"instant": {"details": {"air_temperature": 1}},
+                                                  "next_6_hours": {"summary": {"symbol_code": "snow"}, "details": {"precipitation_amount": 2}}}}]}})
+    assert [(r["code"], r["h"], r["rain"]) for r in rows] == [(63, 1, 0.4), (73, 6, 2)]
+    assert parse_open_meteo({"hourly": {"time": [1, 2], "temperature_2m": [1, None], "weather_code": [3, 3]}}) == [
+        {"ts": 1, "temp": 1, "code": 3, "day": None, "rain": None, "pp": None, "h": 1}]
+
+
+def test_photon_item():
+    from app.main import photon_item
+    f = {"geometry": {"coordinates": [15.268, 49.948]},
+         "properties": {"street": "Palackého náměstí", "housenumber": "1", "postcode": "284 01", "city": "Kutná Hora", "country": "Česko"}}
+    assert photon_item(f) == {"name": "Palackého náměstí 1", "detail": "284 01 Kutná Hora, Česko", "lat": 49.948, "lon": 15.268}
+
+
+def test_module_firmware_update_checks_first(env):
+    FakeModule.update_posts.clear()
+    r = httpx.post(env["base"] + "/api/modules/127.0.0.1/firmware-update")
+    assert r.status_code == 200
+    for _ in range(40):
+        job = httpx.get(env["base"] + "/api/modules/127.0.0.1/firmware-update").json()
+        if job["state"] in ("installing", "error"):
+            break
+        time.sleep(0.5)
+    assert job["state"] == "installing" and FakeModule.update_posts == ["check", "install"]

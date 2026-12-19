@@ -65,7 +65,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .tiles .thum,.tiles .chip.ic{font-size:clamp(10px,7cqw,13px)}.tiles .thum svg,.tiles .chip.ic svg{width:clamp(10px,7.5cqw,15px);height:clamp(10px,7.5cqw,15px)}
 .tiles .tbot{min-height:clamp(14px,11cqw,22px)}.tiles .chip{padding:clamp(1px,1.2cqw,2px) clamp(4px,4cqw,8px)}
 @container (max-width:120px){.tiles .thum{display:none}.tiles .tbot{justify-content:flex-end}}
-.tname .wico{font-size:clamp(16px,13cqw,24px);line-height:1}.tname svg.wico{width:clamp(16px,13cqw,24px);height:clamp(16px,13cqw,24px);color:var(--mut)}
+.tname.tw{display:flex;align-items:flex-start;overflow:visible;height:0;position:relative;z-index:1}.tiles .wtile{width:clamp(30px,27cqw,56px);height:clamp(30px,27cqw,56px);margin:clamp(-8px,-3cqw,-4px) 0 0 clamp(-6px,-2cqw,-2px)}
 .tile{display:flex;flex-direction:column;align-items:center;aspect-ratio:1;overflow:hidden;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:14px;transition:transform .1s}
 .tile:hover{transform:translateY(-1px)}.tile:active{transform:scale(.98)}
 .tile,.ord{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
@@ -74,7 +74,15 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .ord .grip{color:var(--mut);display:inline-flex;width:18px;height:18px;flex:0 0 auto}
 .fch{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:thin}
 .fch>div{flex:0 0 52px;text-align:center;font-size:12px;border-radius:10px;padding:6px 2px;background:var(--bg)}
-.fch .fi{font-size:22px;line-height:28px}.fch b{display:block;font-size:14px}.fpp{color:#2563eb;font-size:11px;min-height:14px}
+.wi{display:inline-block;flex:none;width:28px;height:28px;object-fit:contain;vertical-align:middle;-webkit-user-drag:none}
+.wim i{display:block;width:100%;height:100%;background:currentColor;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center}
+.wiw{color:#fff;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.45))}
+.fch .fi{width:34px;height:34px;display:block;margin:2px auto}.fday .fi{width:30px;height:30px;justify-self:center}.fcsrc{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 0}
+.acwrap{position:relative}.aclist{position:absolute;left:0;right:0;top:100%;z-index:1000;background:var(--card);border:1px solid var(--line);border-radius:10px;margin-top:4px;box-shadow:0 8px 24px rgba(0,0,0,.18);overflow:hidden;display:none}
+.aclist.open{display:block}.aclist button{display:block;width:100%;text-align:left;padding:9px 12px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--fg);font:inherit;cursor:pointer}
+.aclist button:last-child{border:0}.aclist button.act,.aclist button:hover{background:var(--bg)}.aclist small{display:block;color:var(--mut);font-size:12px;margin-top:1px}.aclist .hint{padding:9px 12px}
+.wsets{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}.wsets button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 2px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:inherit;font-size:12px;cursor:pointer}
+.wsets button.sel{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}.wsets .wi{width:40px;height:40px}.wsets .row1{display:flex;gap:2px}.wsets .row1 .wi{width:28px;height:28px}.fch b{display:block;font-size:14px}.fpp{color:#2563eb;font-size:11px;min-height:14px}
 .fday{display:grid;grid-template-columns:54px 30px 38px 1fr 38px 52px;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
 .fday:last-child{border:0}.fday .fi{font-size:20px;text-align:center}.fday .tmin{color:var(--mut);text-align:right}.fday .fpp{text-align:right;font-size:12px}
 .fbar{height:6px;border-radius:3px;background:var(--line);position:relative}.fbar i{position:absolute;top:0;bottom:0;border-radius:3px;background:linear-gradient(90deg,#3b82f6,#22c55e,#f97316)}
@@ -127,7 +135,8 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
 <section id="settings"><div class="top"><button class="b sm" data-back>‹ Zpět</button><h2>Nastavení</h2></div>
  <div class="card"><div class="row"><div class="lbl sp">Místnosti</div><button class="b sm p" id="addRoom">+ Přidat místnost</button></div><div class="wide"><table id="roomTable"></table></div></div>
  <div class="card"><div class="lbl">Dlaždice</div><div class="hint" style="margin-top:4px">Pořadí změníš podržením a přetažením – tady nebo přímo na hlavní stránce. Okem dlaždici skryješ nebo zobrazíš.</div><div id="ordList" style="margin-top:6px"></div>
-  <div class="row" style="margin-top:10px"><span class="sp">Dlaždic vedle sebe <span class="hint">(toto zařízení)</span></span><div class="seg" id="colSeg" style="margin:0"><button class="b sm" data-cols="">Auto</button><button class="b sm" data-cols="2">2</button><button class="b sm" data-cols="3">3</button><button class="b sm" data-cols="4">4</button></div></div></div>
+  <div class="row" style="margin-top:10px"><span class="sp">Dlaždic vedle sebe <span class="hint">(toto zařízení)</span></span><div class="seg" id="colSeg" style="margin:0"><button class="b sm" data-cols="">Auto</button><button class="b sm" data-cols="2">2</button><button class="b sm" data-cols="3">3</button><button class="b sm" data-cols="4">4</button></div></div>
+  <div style="margin-top:12px"><span>Ikony počasí <span class="hint">(toto zařízení)</span></span><div class="wsets" id="wsetBox"></div></div></div>
  <div class="card"><div class="row"><div class="lbl sp">Klimatizace (moduly SLWF-01pro)</div><button class="b sm" id="d_scan">Hledat moduly</button><button class="b sm p" id="d_all" style="display:none">Nastavit broker všem</button></div>
   <div class="hint" id="d_info" style="margin-top:4px"></div>
   <div class="wide"><table id="acTable"></table></div>
@@ -150,8 +159,7 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
   <div id="pr_phone" style="display:none;margin-top:10px" class="row"><span class="sp" id="pr_phoneInfo"></span><button class="b sm" id="pr_phoneOn">Zapojit tento telefon</button></div>
   <div class="wide" style="margin-top:10px"><table id="pr_devs"></table></div></div>
  <div class="card" id="locCard"><div class="lbl">Poloha domu a můj okruh</div>
-  <div class="row" style="flex-wrap:nowrap;margin-top:8px"><input type="text" id="loc_q" placeholder="Adresa, např. Palackého 1, Kutná Hora" autocomplete="off"><button class="b sm" id="loc_find">Hledat</button></div>
-  <div id="loc_res"></div>
+  <div class="acwrap" style="margin-top:8px"><input type="search" id="loc_q" placeholder="Začni psát adresu…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="loc_res"><div id="loc_res" class="aclist" role="listbox"></div></div>
   <div id="loc_map" style="height:300px;border-radius:10px;margin-top:10px;background:var(--bg)"></div>
   <div class="hint" id="loc_hint" style="margin-top:6px"></div>
   <div class="fanrow"><span style="white-space:nowrap">Můj okruh</span><input type="range" class="thick" id="loc_r" min="50" max="20000" step="50"><span class="fanlbl" id="loc_rl"></span></div>
@@ -345,7 +353,7 @@ function fmtT(v,target){return v==null||v===""?"–":fmtNum(v,target)+" "+UNIT()
 function ago(s){return s==null?"":s<60?s+" s":s<3600?Math.round(s/60)+" min":Math.round(s/3600)+" h"}
 async function api(path,method,body){const o={method:method||"GET",headers:{}};if(body!==undefined){o.headers["Content-Type"]="application/json";o.body=JSON.stringify(body)}
  const r=await fetch(path,o);if(r.status===401&&!path.startsWith("/api/auth/")){showLogin();throw new Error("Nepřihlášeno")}
- let j=null;try{j=await r.json()}catch(e){}if(!r.ok)throw new Error((j&&j.error)||("HTTP "+r.status));return j}
+ let j=null;try{j=await r.json()}catch(e){}if(!r.ok)throw new Error((j&&(j.error||(typeof j.detail==="string"?j.detail:null)))||("HTTP "+r.status));return j}
 async function load(){try{ov=await api("/api/overview");$("errBar").style.display="none";render()}catch(e){if(e.message!=="Nepřihlášeno"){$("errText").textContent="Backend je nedostupný: "+e.message;$("errBar").style.display="block"}}}
 function render(){if(!ov)return;const pa=ov.presence||{};$("awayBar").style.display=pa.enabled&&pa.away?"block":"none";
  if(pa.away)$("awayText").textContent=`Nikdo není doma – místnosti, které topí, jsou snížené na ${fmtT(pa.away_temp,1)}.`;
@@ -382,7 +390,6 @@ function outdoorValue(sel){sel=sel||outdoorSelected();const src=outdoorSources()
  const avg=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null;
  return {t:avg(ts.map(x=>x.t)),h:avg(hs.map(x=>x.h)),n:sel.length,have:ts.length,label:sel.length>1?`průměr (${ts.length} z ${sel.length})`:(src[0]?src[0].name:"bez zdroje")}}
 function fmtD(v,target){return v==null||v===""?"–":fmtNum(v,target)+"°"}
-const OUTICON='<svg class="wico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21v-5M12 3l-5 7h3l-4 6h12l-4-6h3z"/></svg>';
 const DROP='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c3.5 4.2 6 7.6 6 10.5a6 6 0 0 1-12 0C6 10.6 8.5 7.2 12 3z"/></svg>';
 // barva teploty podle požadované teploty místnosti: ±1 °C zelená, chladněji modrá, tepleji oranžová, o víc než 2 °C červená
 function tempClass(r,t){const d=r&&(r.control&&r.control.effective_target!=null?r.control.effective_target:r.target);if(t==null||d==null)return["",""];
@@ -391,7 +398,7 @@ function tempClass(r,t){const d=r&&(r.control&&r.control.effective_target!=null?
 function tbot(h,chip){return `<div class="tbot"><span class="thum">${h!=null?DROP+Math.round(h)+" %":""}</span>${chip||""}</div>`}
 function renderTiles(){const g=$("tiles");if(sortActive)return;
  g.innerHTML=tileItems().map(k=>{
-  if(k==="outdoor"){const o=outdoorValue();const w=ov.weather&&wmo(ov.weather.code,ov.weather.day);return `<button class="tile" data-k="outdoor" data-key="outdoor" aria-label="Venku"><div class="tname" title="${esc(w&&w[1]?"Venku – "+w[1].toLowerCase():"Venku")}">${w&&w[0]?`<span class="wico">${w[0]}</span>`:OUTICON}</div><div class="ttemp">${fmtD(o.t)}</div>${tbot(o.h,"")}</button>`}
+  if(k==="outdoor"){const o=outdoorValue();const wc=ov.weather?ov.weather.code:null;return `<button class="tile" data-k="outdoor" data-key="outdoor" aria-label="Venku"><div class="tname tw">${wc!=null?wicon(wc,ov.weather.day,"wtile"):'<span class="tname">Venku</span>'}</div><div class="ttemp">${fmtD(o.t)}</div>${tbot(o.h,"")}</button>`}
   if(k==="plans"||k==="settings")return `<button class="tile nav" data-k="${k}" data-key="${k}"><div class="tname">${k==="plans"?"Plány":"Nastavení"}</div>${ICONS[k]}</button>`;
   const r=ov.rooms.find(x=>"room:"+x.id===k);if(!r)return "";
   const a=r.ac&&acState(r.ac),st=a&&a.state||{},rt=roomTemp(r),tc=tempClass(r,rt.t);
@@ -490,19 +497,45 @@ let outSel=[];
 function openOut(){outSel=[...outdoorSelected()];$("outSrcBox").open=false;renderOut();renderFc();$("outDlg").showModal();loadFc()}
 // ---------- předpověď počasí (Open-Meteo) ----------
 let fc=null,fcAt=0;
-const WMO=[[0,"☀️","🌙","Jasno"],[1,"🌤️","🌙","Skoro jasno"],[2,"⛅","☁️","Polojasno"],[3,"☁️","☁️","Zataženo"],[45,"🌫️","🌫️","Mlha"],[48,"🌫️","🌫️","Mrznoucí mlha"],
- [51,"🌦️","🌧️","Mrholení"],[56,"🌧️","🌧️","Mrznoucí mrholení"],[61,"🌧️","🌧️","Déšť"],[66,"🌧️","🌧️","Mrznoucí déšť"],[71,"🌨️","🌨️","Sněžení"],[77,"🌨️","🌨️","Sněhová zrna"],
- [80,"🌦️","🌧️","Přeháňky"],[85,"🌨️","🌨️","Sněhové přeháňky"],[95,"⛈️","⛈️","Bouřka"],[96,"⛈️","⛈️","Bouřka s kroupami"]];
-function wmo(c,day){if(c==null)return["",""];let m=WMO[0];for(const w of WMO)if(c>=w[0])m=w;return[day===0?m[2]:m[1],m[3]]}
-async function loadFc(){if(fc&&Date.now()-fcAt<600000)return;try{fc=await api("/api/weather/forecast");fcAt=Date.now();renderFc()}catch(e){}}
+const WTXT=[[0,"Jasno"],[1,"Skoro jasno"],[2,"Polojasno"],[3,"Zataženo"],[45,"Mlha"],[51,"Mrholení"],[56,"Mrznoucí mrholení"],[61,"Déšť"],[66,"Mrznoucí déšť / déšť se sněhem"],
+ [71,"Sněžení"],[80,"Přeháňky"],[85,"Sněhové přeháňky"],[95,"Bouřka"],[96,"Bouřka s deštěm"]];
+function wtxt(c){let t="";for(const w of WTXT)if(c>=w[0])t=w[1];return t}
+// sady ikon počasí (Meteocons, MIT): barevné, obrysové, jednoduché (barva textu), bílé – volba pro toto zařízení
+const WSETS={color:"Barevné",line:"Obrysové",simple:"Jednoduché",white:"Bílé"};
+function wset(){const v=lsGet("hcWIcons");return WSETS[v]?v:"color"}
+function wkey(c,day,set){const d=day===0?"night":"day";
+ if(c==null)return "thermometer";if(c===0)return "clear-"+d;if(c===1)return (set==="simple"||set==="white"?"mostly-clear-":"partly-cloudy-")+d;
+ if(c===2)return "partly-cloudy-"+d;if(c===3)return "overcast";if(c<50)return "fog-"+d;if(c<56)return "drizzle";if(c<60)return "sleet";
+ if(c<66)return "rain";if(c<70)return "sleet";if(c<80)return "snow";if(c<85)return `partly-cloudy-${d}-rain`;if(c<90)return `partly-cloudy-${d}-snow`;
+ return c===95?"thunderstorms-"+d:`thunderstorms-${d}-rain`}
+function wicon(c,day,cls="",set){set=set||wset();const k=wkey(c,day,set),t=esc(c==null?"":wtxt(c));
+ if(set==="color"||set==="line")return `<img class="wi ${cls}" src="vendor/meteocons/${set}/${k}.svg" alt="${t}" title="${t}" draggable="false">`;
+ return `<span class="wi wim ${set==="white"?"wiw":""} ${cls}" role="img" aria-label="${t}" title="${t}"><i style="-webkit-mask-image:url(vendor/meteocons/mono/${k}.svg);mask-image:url(vendor/meteocons/mono/${k}.svg)"></i></span>`}
+function fcSource(){return lsGet("hcFcSrc")||"ecmwf"}
+let fcSeq=0;
+async function loadFc(force){const src=fcSource();if(!force&&fc&&fc.source===src&&Date.now()-fcAt<600000)return;const n=++fcSeq;
+ if(fc&&fc.source!==src){fc={...fc,source:src,hourly:null};renderFc()}
+ try{const r=await api("/api/weather/forecast?source="+encodeURIComponent(src));if(n!==fcSeq)return;fc=r;fcAt=Date.now();renderFc()}catch(e){if(n===fcSeq){fc={...(fc||{}),source:src,hourly:[],error:e.message};renderFc()}}}
+// dny se počítají z hodinových dat v místním čase: max/min, nejhorší počasí přes den, součet srážek
+function fcDays(rows){const m=new Map();
+ for(const h of rows){const d=new Date(h.ts*1000),k=d.toDateString();if(!m.has(k))m.set(k,{ts:h.ts,k,rows:[]});m.get(k).rows.push(h)}
+ const out=[...m.values()].map(x=>{const r=x.rows,dayR=r.filter(h=>{const hr=new Date(h.ts*1000).getHours();return hr>=7&&hr<=21});const src=dayR.length?dayR:r;
+  const pps=r.map(h=>h.pp).filter(v=>v!=null),rains=r.map(h=>h.rain).filter(v=>v!=null);
+  return {ts:x.ts,k:x.k,tmax:Math.max(...r.map(h=>h.temp)),tmin:Math.min(...r.map(h=>h.temp)),code:Math.max(...src.map(h=>h.code??-1)),
+   pp:pps.length?Math.max(...pps):null,rain:rains.length?rains.reduce((a,b)=>a+b,0):null,span:(r[r.length-1].ts+(r[r.length-1].h||1)*3600-r[0].ts)/3600}});
+ const today=new Date().toDateString();return out.filter(d=>d.k===today||d.span>=18)}
+function isDayAt(h){if(h.day!=null)return h.day;const hr=new Date(h.ts*1000).getHours();return hr>=7&&hr<19?1:0}
 function renderFc(){const b=$("fcBox");if(!fc){b.innerHTML="";return}
  if(!fc.location){b.innerHTML='<div class="hint" style="text-align:center">Předpověď počasí se zobrazí po nastavení polohy domu (Nastavení → Poloha domu).</div>';return}
- if(!fc.daily.length){b.innerHTML='<div class="hint" style="text-align:center">Předpověď se nepodařilo načíst.</div>';return}
- const hh=fc.hourly.slice(0,36).map(h=>{const w=wmo(h.code,h.day);return `<div title="${esc(w[1])}">${new Date(h.ts*1000).getHours()}:00<div class="fi">${w[0]}</div><b>${fmtD(h.temp)}</b><div class="fpp">${h.pp?h.pp+" %":""}</div></div>`}).join("");
- const lo=Math.min(...fc.daily.map(d=>d.tmin)),hi=Math.max(...fc.daily.map(d=>d.tmax)),sp=Math.max(1,hi-lo),today=new Date().toDateString();
- const dd=fc.daily.map(d=>{const w=wmo(d.code,1),dt=new Date(d.ts*1000),name=dt.toDateString()===today?"Dnes":dt.toLocaleDateString("cs-CZ",{weekday:"short"})+" "+dt.getDate()+".";
-  return `<div class="fday" title="${esc(w[1])}${d.rain?", "+String(d.rain).replace(".",",")+" mm":""}${d.wind!=null?", vítr až "+Math.round(d.wind)+" km/h":""}"><span>${esc(name)}</span><span class="fi">${w[0]}</span><span class="tmin">${fmtD(d.tmin)}</span><div class="fbar"><i style="left:${(d.tmin-lo)/sp*100}%;right:${(hi-d.tmax)/sp*100}%"></i></div><b>${fmtD(d.tmax)}</b><span class="fpp">${d.pp?d.pp+" %":""}${d.rain>=0.1?"<br>"+String(Math.round(d.rain*10)/10).replace(".",",")+" mm":""}</span></div>`}).join("");
- b.innerHTML=`<div class="lbl" style="margin-top:6px">Po hodinách</div><div class="fch">${hh}</div><div class="lbl" style="margin-top:8px">Na ${fc.daily.length} dní</div><div>${dd}</div><div class="hint" style="margin-top:6px">Předpověď Open-Meteo pro polohu domu; modře pravděpodobnost srážek.</div>`}
+ const src=fc.source||fcSource(),tabs=`<div class="seg fcsrc">${(fc.sources||[]).map(x=>`<button class="b sm ${x.id===src?"sel":""}" data-fcsrc="${x.id}">${esc(x.name)}</button>`).join("")}</div>`;
+ if(fc.hourly==null){b.innerHTML=tabs+'<div class="hint" style="text-align:center;padding:30px 0">Načítám…</div>';return}
+ if(!fc.hourly.length){b.innerHTML=tabs+`<div class="hint" style="text-align:center;padding:20px 0">Předpověď se nepodařilo načíst.${fc.error?"<br>"+esc(fc.error):""}</div>`;return}
+ const hh=fc.hourly.filter(h=>h.h===1).slice(0,36).map(h=>`<div>${new Date(h.ts*1000).getHours()}:00${wicon(h.code,isDayAt(h),"fi")}<b>${fmtD(h.temp)}</b><div class="fpp">${h.pp?h.pp+" %":h.rain>=0.1?String(Math.round(h.rain*10)/10).replace(".",",")+" mm":""}</div></div>`).join("");
+ const days=fcDays(fc.hourly),lo=Math.min(...days.map(d=>d.tmin)),hi=Math.max(...days.map(d=>d.tmax)),sp=Math.max(1,hi-lo),today=new Date().toDateString();
+ const dd=days.map(d=>{const dt=new Date(d.ts*1000),name=d.k===today?"Dnes":dt.toLocaleDateString("cs-CZ",{weekday:"short"})+" "+dt.getDate()+".";
+  return `<div class="fday"><span>${esc(name)}</span>${wicon(d.code<0?null:d.code,1,"fi")}<span class="tmin">${fmtD(d.tmin)}</span><div class="fbar"><i style="left:${(d.tmin-lo)/sp*100}%;right:${(hi-d.tmax)/sp*100}%"></i></div><b>${fmtD(d.tmax)}</b><span class="fpp">${d.pp?d.pp+" %":""}${d.rain>=0.1?(d.pp?"<br>":"")+String(Math.round(d.rain*10)/10).replace(".",",")+" mm":""}</span></div>`}).join("");
+ b.innerHTML=`${tabs}<div class="lbl" style="margin-top:8px">Po hodinách</div><div class="fch">${hh}</div><div class="lbl" style="margin-top:8px">Na ${days.length} ${days.length<5?"dny":"dní"}</div><div>${dd}</div><div class="hint" style="margin-top:6px">${esc((fc.sources||[]).find(x=>x.id===src)?.name||src)} – ${src==="yr"?"MET Norway (Yr)":"přes Open-Meteo"}; modře pravděpodobnost nebo množství srážek.${fc.error?" Poslední načtení selhalo, zobrazuji starší data.":""}</div>`}
+$("fcBox").addEventListener("click",e=>{const t=e.target.closest("button[data-fcsrc]");if(!t)return;try{localStorage.setItem("hcFcSrc",t.dataset.fcsrc)}catch(err){}loadFc(true)});
 function renderOutVal(){const o=outdoorValue(outSel);$("outVal").textContent=fmtT(o.t);
  $("outSub").textContent=[o.h!=null?"vlhkost "+Math.round(o.h)+" %":"",outSel.length>1?`průměr (${o.have} z ${outSel.length})`:""].filter(Boolean).join(" · ")}
 function renderOut(){const list=outdoorSources();
@@ -554,7 +587,10 @@ function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function applyCols(){const c=lsGet("hcCols")||"";if(c)$("tiles").dataset.cols=c;else delete $("tiles").dataset.cols;
  document.querySelectorAll("#colSeg button").forEach(b=>b.classList.toggle("sel",b.dataset.cols===c))}
 $("colSeg").onclick=e=>{const b=e.target.closest("button[data-cols]");if(!b)return;try{b.dataset.cols?localStorage.setItem("hcCols",b.dataset.cols):localStorage.removeItem("hcCols")}catch(err){}applyCols()};
-applyCols();makeSortable($("ordList"),saveOrder);
+applyCols();
+function renderWsets(){const cur=wset();$("wsetBox").innerHTML=Object.keys(WSETS).map(k=>`<button class="${k===cur?"sel":""}" data-wset="${k}">${wicon(2,1,"",k)}<span class="row1">${wicon(63,1,"",k)}${wicon(73,1,"",k)}</span>${WSETS[k]}</button>`).join("")}
+$("wsetBox").onclick=e=>{const b=e.target.closest("button[data-wset]");if(!b)return;try{localStorage.setItem("hcWIcons",b.dataset.wset)}catch(err){}renderWsets();renderTiles();if($("outDlg").open)renderFc()};
+renderWsets();makeSortable($("ordList"),saveOrder);
 // ---------- ovládací okno ----------
 function openCtl(id){ctlRoom=id;renderCtl();$("ctl").showModal()}
 $("c_close").onclick=()=>$("ctl").close();
@@ -660,12 +696,15 @@ function renderModules(){if(!ov)return;const rows=moduleRows();
   :'<tr><td class="hint">Zatím žádný modul. Klikni na Hledat moduly.</td></tr>'}
 $("acTable").addEventListener("click",e=>{const mo=e.target.closest("button[data-mopen]");if(mo)return openModule(mo.dataset.mopen);const c=e.target.closest("button[data-cfg]");if(c)return configure(c.dataset.cfg);
  const f=e.target.closest("button[data-fw]");if(f)fwUpdate(f.dataset.fw)});
-async function fwUpdate(ip){const m=moduleRows().find(x=>x.ip===ip);if(!m||!confirm(`Aktualizovat firmware modulu ${m.name} z ${m.fw} na ${fwi.latest}? Modul se dvakrát restartuje, klimatizace mezitím běží dál.`))return;
+async function fwUpdate(ip){const m=moduleRows().find(x=>x.ip===ip);if(!m||!confirm(`Aktualizovat firmware modulu ${m.name} z ${m.fw} na ${fwi.latest}? Modul si nejdřív ověří novou verzi a pak se aktualizuje (několikrát se restartuje), klimatizace mezitím běží dál.`))return;
  try{await api(`/api/modules/${encodeURIComponent(ip)}/firmware-update`,"POST",{})}catch(e){msg("Chyba: "+e.message,7000);return}
  const from=m.fw,t0=Date.now();fwBusy[ip]={text:"aktualizuji…"};renderModules();
  const poll=async()=>{await load();const cur=moduleRows().find(x=>x.ip===ip);
   if(cur&&cur.fw&&cur.fw!==from&&cur.online){delete fwBusy[ip];renderModules();msg(`${cur.name}: firmware ${cur.fw}`,5000);return}
-  if(Date.now()-t0>180000){delete fwBusy[ip];let err="";try{const st=await api(`/api/modules/${encodeURIComponent(ip)}/status`);err=st.update&&st.update.error||""}catch(e){err=e.message}
+  let job={};try{job=await api(`/api/modules/${encodeURIComponent(ip)}/firmware-update`)}catch(e){}
+  if(job.state==="error"){delete fwBusy[ip];renderModules();msg(`${m.name}: ${job.error}`,12000);return}
+  fwBusy[ip]={text:job.state==="checking"?"ověřuje verzi…":"aktualizuji…"};renderModules();
+  if(Date.now()-t0>360000){delete fwBusy[ip];let err="";try{const st=await api(`/api/modules/${encodeURIComponent(ip)}/status`);err=st.update&&st.update.error||""}catch(e){err=e.message}
    renderModules();msg(`${m.name}: aktualizace se nedokončila${err?" – "+err:""}`,9000);return}
   setTimeout(poll,5000)};
  setTimeout(poll,8000)}
@@ -804,7 +843,7 @@ let lmap=null,lmark=null,lcirc=null,locPos=null,locR={v:300,dirty:false};
 function loadLeaflet(){return window.L?Promise.resolve():new Promise((ok,err)=>{const c=document.createElement("link");c.rel="stylesheet";c.href="vendor/leaflet/leaflet.css";document.head.append(c);
  const sc=document.createElement("script");sc.src="vendor/leaflet/leaflet.js";sc.onload=ok;sc.onerror=err;document.head.append(sc)})}
 function setRadiusUI(r){locR.v=r;$("loc_r").value=r;$("loc_rl").textContent=r>=1000?(r/1000).toFixed(r%1000?2:0).replace(".",",")+" km":r+" m";if(lcirc)lcirc.setRadius(r)}
-function locAdminUI(){const a=isAdmin();["loc_q","loc_find"].forEach(id=>$(id).parentElement.style.display=a?"":"none");$("loc_here").style.display=a&&!window.HCApp?"":"none";
+function locAdminUI(){const a=isAdmin();$("loc_q").parentElement.style.display=a?"":"none";$("loc_here").style.display=a&&!window.HCApp?"":"none";
  $("locCard").querySelector("details").style.display=a?"":"none";$("locCard").querySelector(".lbl").textContent=a?"Poloha domu a můj okruh":"Můj okruh kolem domu";
  $("loc_hint").textContent=a?"Špendlík můžeš přetáhnout nebo klepnout jinam do mapy. Kruh je tvůj okruh pro nepřítomnost.":"Kruh je tvůj okruh pro nepřítomnost. Polohu domu mění administrátor."}
 function setPos(lat,lon,zoom){locPos={lat:+(+lat).toFixed(5),lon:+(+lon).toFixed(5)};$("loc_lat").value=locPos.lat;$("loc_lon").value=locPos.lon;
@@ -826,11 +865,18 @@ async function loadLoc(){locAdminUI();try{const l=await api("/api/location");
 $("loc_r").addEventListener("input",e=>{locR.dirty=true;setRadiusUI(+e.target.value)});
 const fitCircle=()=>{if(lmap&&lcirc)lmap.fitBounds(lcirc.getBounds(),{padding:[16,16]})};
 $("loc_r").addEventListener("change",fitCircle);
-$("loc_find").onclick=async()=>{const q=$("loc_q").value.trim();if(q.length<3)return;$("loc_res").innerHTML='<div class="hint">Hledám…</div>';
- try{const r=await api("/api/geocode?q="+encodeURIComponent(q));
-  $("loc_res").innerHTML=r.length?r.map((x,i)=>`<button class="b sm" style="display:block;width:100%;text-align:left;margin-top:6px;white-space:normal" data-geo="${i}">${esc(x.name)}</button>`).join(""):'<div class="hint">Nic nenalezeno.</div>';
-  $("loc_res").onclick=e=>{const b=e.target.closest("button[data-geo]");if(!b)return;const x=r[+b.dataset.geo];setPos(x.lat,x.lon,17);$("loc_res").innerHTML=""}}catch(e){$("loc_res").innerHTML=`<div class="err">${esc(e.message)}</div>`}};
-$("loc_q").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();$("loc_find").click()}});
+// našeptávání adres při psaní (Photon / OpenStreetMap přes backend)
+let acSeq=0,acTimer=null,acItems=[],acAct=-1;
+function acClose(){$("loc_res").classList.remove("open");acItems=[];acAct=-1}
+function acRender(){const r=$("loc_res");r.innerHTML=acItems.length?acItems.map((x,i)=>`<button type="button" role="option" class="${i===acAct?"act":""}" data-ac="${i}">${esc(x.name)}${x.detail?`<small>${esc(x.detail)}</small>`:""}</button>`).join(""):'<div class="hint">Nic nenalezeno</div>';r.classList.add("open")}
+function acPick(i){const x=acItems[i];if(!x)return;$("loc_q").value=[x.name,x.detail].filter(Boolean).join(", ");acClose();setPos(x.lat,x.lon,17)}
+$("loc_q").addEventListener("input",()=>{clearTimeout(acTimer);const q=$("loc_q").value.trim();if(q.length<3){acClose();return}
+ acTimer=setTimeout(async()=>{const n=++acSeq;try{const r=await api("/api/geocode?q="+encodeURIComponent(q));if(n!==acSeq)return;acItems=r;acAct=-1;acRender()}catch(e){if(n===acSeq){$("loc_res").innerHTML=`<div class="hint">${esc(e.message)}</div>`;$("loc_res").classList.add("open")}}},300)});
+$("loc_q").addEventListener("keydown",e=>{if(!acItems.length)return;
+ if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();acAct=(acAct+(e.key==="ArrowDown"?1:-1)+acItems.length)%acItems.length;acRender()}
+ else if(e.key==="Enter"){e.preventDefault();acPick(acAct<0?0:acAct)}else if(e.key==="Escape")acClose()});
+$("loc_res").addEventListener("pointerdown",e=>{const b=e.target.closest("button[data-ac]");if(b){e.preventDefault();acPick(+b.dataset.ac)}});
+$("loc_q").addEventListener("blur",()=>setTimeout(acClose,150));
 ["loc_lat","loc_lon"].forEach(id=>$(id).addEventListener("change",()=>{const a=+$("loc_lat").value.replace(",","."),b=+$("loc_lon").value.replace(",",".");if(a&&b)setPos(a,b,16)}));
 $("loc_here").onclick=()=>{if(!navigator.geolocation){msg("Zařízení polohu nepodporuje",5000);return}
  navigator.geolocation.getCurrentPosition(p=>{setPos(p.coords.latitude,p.coords.longitude,17);msg("Poloha načtena – zkontroluj špendlík a ulož")},e=>msg("Polohu se nepodařilo zjistit: "+e.message,6000),{enableHighAccuracy:true,timeout:15000})};

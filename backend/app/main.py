@@ -24,7 +24,7 @@ from .registry import Registry
 from .selfupdate import SelfUpdate
 from .store import Store, new_id
 from .tapo import TapoPlugs
-from .weather import Weather
+from .weather import SOURCES, Weather
 from .presence import Presence
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -393,28 +393,47 @@ _geo_lock = asyncio.Lock()
 
 @app.get("/api/geocode", dependencies=[Depends(auth)])
 async def geocode(q: str) -> list[dict[str, Any]]:
-    """Address search for the house location (OpenStreetMap Nominatim, max. 1 request per second)."""
+    """Address suggestions while typing (Photon by komoot, OpenStreetMap data, built for search-as-you-type)."""
     q = q.strip()
     if not 3 <= len(q) <= 200:
-        raise HTTPException(400, "Zadej adresu")
+        return []
+    loc = weather.location or {"lat": 49.8, "lon": 15.5}
     async with _geo_lock:
         try:
-            async with httpx.AsyncClient(timeout=10, headers={
+            async with httpx.AsyncClient(timeout=8, headers={
                     "User-Agent": f"housecontrol/{cfg.version} (+https://github.com/tlkounev/housecontrol)"}) as c:
-                r = await c.get("https://nominatim.openstreetmap.org/search",
-                                params={"q": q, "format": "jsonv2", "limit": 5, "accept-language": "cs"})
+                r = await c.get("https://photon.komoot.io/api/", params={
+                    "q": q, "limit": 7, "lat": round(loc["lat"], 1), "lon": round(loc["lon"], 1), "location_bias_scale": 0.3})
                 r.raise_for_status()
                 data = r.json()
         except (httpx.HTTPError, ValueError) as e:
             raise HTTPException(502, f"Vyhledání adresy selhalo: {e}")
-        finally:
-            await asyncio.sleep(1)  # Nominatim usage policy: at most one request per second
-    return [{"name": d.get("display_name"), "lat": float(d["lat"]), "lon": float(d["lon"])} for d in data if "lat" in d]
+    return [x for x in (photon_item(f) for f in data.get("features") or []) if x]
+
+
+def photon_item(f: dict[str, Any]) -> dict[str, Any] | None:
+    p, g = f.get("properties") or {}, (f.get("geometry") or {}).get("coordinates") or []
+    if len(g) != 2:
+        return None
+    street = " ".join(x for x in (p.get("street"), p.get("housenumber")) if x)
+    first = p.get("name") if p.get("name") and p.get("name") != street else None
+    line1 = ", ".join(x for x in (first, street) if x) or p.get("city") or p.get("name") or ""
+    line2 = ", ".join(x for x in (" ".join(x for x in (p.get("postcode"), p.get("city") or p.get("town") or p.get("village")) if x),
+                                  p.get("country")) if x and x not in line1)
+    return {"name": line1, "detail": line2, "lat": g[1], "lon": g[0]}
 
 
 @app.get("/api/weather/forecast", dependencies=[Depends(auth)])
-async def weather_forecast() -> dict[str, Any]:
-    return {"location": weather.location is not None, **weather.forecast_public()}
+async def weather_forecast(source: str = "ecmwf") -> dict[str, Any]:
+    try:
+        f = await weather.forecast_of(source, cfg.version)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    now = time.time()
+    return {"location": weather.location is not None, "source": source,
+            "sources": [{"id": k, "name": v[0]} for k, v in SOURCES.items()],
+            "hourly": [h for h in f["hourly"] if h["ts"] > now - 3600], "error": f.get("error"),
+            "age": round(now - f["ts"]) if f.get("ts") else None}
 
 
 @app.get("/api/location", dependencies=[Depends(auth)])
@@ -799,16 +818,63 @@ def known_module_ips() -> set[str]:
     return {i for i in ips if i}
 
 
+fw_jobs: dict[str, dict[str, Any]] = {}
+
+
+async def module_status(ip: str) -> dict[str, Any] | None:
+    try:
+        return (await discovery.module_request(ip, "GET", "/api/status", timeout=5)).json()
+    except Exception:
+        return None
+
+
+async def run_fw_update(ip: str) -> None:
+    """The module installs only what its own last check found. When that check is old (it runs once a day), ask the module
+    to check now (it restarts into its update mode, ~15-60 s), wait for the result and then start the installation."""
+    job = fw_jobs[ip]
+    try:
+        st = await module_status(ip) or {}
+        u = st.get("update") or {}
+        if not u.get("available"):
+            job["state"] = "checking"
+            old_ts = u.get("ts")
+            await discovery.module_request(ip, "POST", "/api/update/check")
+            await asyncio.sleep(10)
+            for _ in range(36):  # up to ~3 min
+                st = await module_status(ip)
+                if st and (st.get("update") or {}).get("ts") != old_ts:
+                    break
+                await asyncio.sleep(5)
+            else:
+                raise RuntimeError("modul se po kontrole aktualizací neozval")
+            u = st.get("update") or {}
+            if u.get("error"):
+                raise RuntimeError(f"kontrola aktualizací v modulu selhala: {u['error']}")
+            if not u.get("available"):
+                raise RuntimeError(f"modul na GitHubu zatím vidí verzi {u.get('latest') or '?'} – GitHub ji může pár minut "
+                                   "držet v mezipaměti, zkus to za chvíli znovu")
+        job["state"] = "installing"
+        await discovery.module_request(ip, "POST", "/api/update/install")
+        log.info("Modul %s: spuštěna aktualizace firmwaru z GitHubu", ip)
+    except (PermissionError, RuntimeError, httpx.HTTPError) as e:
+        job.update(state="error", error=str(e) or type(e).__name__)
+        log.warning("Modul %s: aktualizace firmwaru: %s", ip, job["error"])
+
+
 @app.post("/api/modules/{ip}/firmware-update", dependencies=[Depends(auth)])
 async def module_fw_update(ip: str) -> dict[str, Any]:
     if ip not in known_module_ips():
         raise HTTPException(404, "Neznámý modul")
-    try:
-        await discovery.module_request(ip, "POST", "/api/update/install")
-    except (PermissionError, RuntimeError, httpx.HTTPError) as e:
-        raise HTTPException(502, str(e) or type(e).__name__)
-    log.info("Modul %s: spuštěna aktualizace firmwaru z GitHubu", ip)
-    return {"ok": True}
+    if (fw_jobs.get(ip) or {}).get("state") in ("checking", "installing") and time.time() - fw_jobs[ip]["ts"] < 300:
+        return {"ok": True, **fw_jobs[ip]}
+    fw_jobs[ip] = {"state": "starting", "ts": time.time()}
+    asyncio.create_task(run_fw_update(ip))
+    return {"ok": True, **fw_jobs[ip]}
+
+
+@app.get("/api/modules/{ip}/firmware-update", dependencies=[Depends(auth)])
+async def module_fw_job(ip: str) -> dict[str, Any]:
+    return fw_jobs.get(ip) or {"state": "idle"}
 
 
 MODULE_SETTING_KEYS = {"display_name", "hostname", "mqtt_host", "mqtt_port", "mqtt_user", "mqtt_pass", "mqtt_topic",

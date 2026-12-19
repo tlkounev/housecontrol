@@ -17,11 +17,59 @@ INTERVAL = 900
 FORECAST_DAYS = 14
 
 
-def _rows(block: dict[str, Any], names: dict[str, str]) -> list[dict[str, Any]]:
-    """Open-Meteo column arrays → list of rows {ts, ...} (ts = unix time of the hour / local midnight)."""
-    times = block.get("time") or []
-    return [{"ts": t, **{short: (block.get(k) or [None] * len(times))[i] for k, short in names.items()}}
-            for i, t in enumerate(times)]
+FORECAST_TTL = 1800
+MET_URL = "https://api.met.no/weatherapi/locationforecast/2.0/compact"
+# id -> (name, Open-Meteo model); "yr" comes from MET Norway directly
+SOURCES: dict[str, tuple[str, str | None]] = {
+    "ecmwf": ("ECMWF", "ecmwf_ifs"),
+    "icon": ("ICON", "icon_seamless"),
+    "aladin": ("ALADIN", "chmi_aladin_seamless"),
+    "gfs": ("GFS", "gfs_seamless"),
+    "yr": ("Yr.no", None),
+}
+
+
+def parse_open_meteo(j: dict[str, Any]) -> list[dict[str, Any]]:
+    """Open-Meteo hourly column arrays -> rows {ts, temp, code, day, rain, pp}; hours past the model's range are dropped."""
+    h = j.get("hourly") or {}
+    times = h.get("time") or []
+    col = lambda k: h.get(k) or [None] * len(times)  # noqa: E731
+    t, code, day, rain, pp = (col(k) for k in ("temperature_2m", "weather_code", "is_day", "precipitation", "precipitation_probability"))
+    return [{"ts": ts, "temp": t[i], "code": code[i], "day": day[i], "rain": rain[i], "pp": pp[i], "h": 1}
+            for i, ts in enumerate(times) if t[i] is not None]
+
+
+# MET Norway symbol (without _day/_night) -> WMO weather code, so all sources share one icon mapping
+MET_CODES = {"clearsky": 0, "fair": 1, "partlycloudy": 2, "cloudy": 3, "fog": 45,
+             "lightrain": 61, "rain": 63, "heavyrain": 65, "lightrainshowers": 80, "rainshowers": 81, "heavyrainshowers": 82,
+             "lightsleet": 66, "sleet": 66, "heavysleet": 67, "lightsleetshowers": 66, "sleetshowers": 66, "heavysleetshowers": 67,
+             "lightsnow": 71, "snow": 73, "heavysnow": 75, "lightsnowshowers": 85, "snowshowers": 85, "heavysnowshowers": 86}
+
+
+def met_code(symbol: str | None) -> tuple[int | None, int | None]:
+    if not symbol:
+        return None, None
+    base, _, part = symbol.partition("_")
+    day = 0 if part == "night" else 1 if part in ("day", "polartwilight") else None
+    if "thunder" in base:
+        return (96 if any(w in base for w in ("rain", "sleet", "snow")) else 95), day
+    return MET_CODES.get(base), day
+
+
+def parse_met(j: dict[str, Any]) -> list[dict[str, Any]]:
+    """MET Norway locationforecast/compact -> rows; hourly for ~2.5 days, then 6-hour steps (h = hours the row covers)."""
+    from datetime import datetime
+    out = []
+    for e in (j.get("properties") or {}).get("timeseries") or []:
+        d = e.get("data") or {}
+        temp = ((d.get("instant") or {}).get("details") or {}).get("air_temperature")
+        nxt, hrs = (d.get("next_1_hours"), 1) if d.get("next_1_hours") else (d.get("next_6_hours"), 6)
+        if temp is None or not nxt:
+            continue
+        code, day = met_code((nxt.get("summary") or {}).get("symbol_code"))
+        out.append({"ts": int(datetime.fromisoformat(e["time"].replace("Z", "+00:00")).timestamp()), "temp": temp,
+                    "code": code, "day": day, "rain": (nxt.get("details") or {}).get("precipitation_amount"), "pp": None, "h": hrs})
+    return out
 
 
 class Weather:
@@ -29,7 +77,8 @@ class Weather:
         self.store = store
         self.current: dict[str, Any] | None = None
         self.error: str | None = None
-        self.forecast: dict[str, Any] | None = None
+        self.fc_cache: dict[tuple, dict[str, Any]] = {}
+        self.fc_locks: dict[str, asyncio.Lock] = {}
 
     @property
     def location(self) -> dict[str, Any] | None:
@@ -40,7 +89,6 @@ class Weather:
         if lat is None or lon is None:
             self.store.data["location"] = None
             self.current = None
-            self.forecast = None
         else:
             if not (-90 <= lat <= 90 and -180 <= lon <= 180):
                 raise ValueError("Neplatné souřadnice")
@@ -55,39 +103,60 @@ class Weather:
             async with httpx.AsyncClient(timeout=15) as c:
                 r = await c.get(URL, params={"latitude": round(loc["lat"], 2), "longitude": round(loc["lon"], 2),
                                              "current": "temperature_2m,relative_humidity_2m,weather_code,is_day",
-                                             "hourly": "temperature_2m,precipitation_probability,precipitation,weather_code,is_day",
-                                             "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,"
-                                                      "precipitation_probability_max,wind_speed_10m_max",
-                                             "forecast_days": FORECAST_DAYS, "timezone": "auto", "timeformat": "unixtime"})
+                                             "timezone": "UTC"})
                 r.raise_for_status()
-                j = r.json()
-            cur = j["current"]
+                cur = r.json()["current"]
             self.current = {"temp": cur["temperature_2m"], "hum": cur.get("relative_humidity_2m"),
                             "code": cur.get("weather_code"), "day": cur.get("is_day"), "ts": time.time()}
-            self.forecast = {"hourly": _rows(j.get("hourly") or {}, {"temperature_2m": "temp", "precipitation_probability": "pp",
-                                                                      "precipitation": "rain", "weather_code": "code", "is_day": "day"}),
-                             "daily": _rows(j.get("daily") or {}, {"temperature_2m_max": "tmax", "temperature_2m_min": "tmin",
-                                                                    "weather_code": "code", "precipitation_sum": "rain",
-                                                                    "precipitation_probability_max": "pp", "wind_speed_10m_max": "wind"}),
-                             "ts": time.time()}
             self.error = None
         except Exception as e:
             self.error = f"{type(e).__name__}: {e}"
             log.warning("Open-Meteo: %s", self.error)
+
+    # --- forecasts from several sources, fetched on demand and cached --------------------------
+    async def forecast_of(self, source: str, version: str) -> dict[str, Any]:
+        if source not in SOURCES:
+            raise ValueError("Neznámý zdroj předpovědi")
+        loc = self.location
+        if not loc:
+            return {"hourly": [], "error": None}
+        key = (source, round(loc["lat"], 2), round(loc["lon"], 2))
+        hit = self.fc_cache.get(key)
+        if hit and time.time() - hit["ts"] < FORECAST_TTL:
+            return hit
+        lock = self.fc_locks.setdefault(source, asyncio.Lock())
+        async with lock:
+            hit = self.fc_cache.get(key)
+            if hit and time.time() - hit["ts"] < FORECAST_TTL:
+                return hit
+            try:
+                async with httpx.AsyncClient(timeout=20, headers={
+                        "User-Agent": f"housecontrol/{version} github.com/tlkounev/housecontrol"}) as c:
+                    if source == "yr":
+                        r = await c.get(MET_URL, params={"lat": key[1], "lon": key[2]})
+                        r.raise_for_status()
+                        rows = parse_met(r.json())
+                    else:
+                        r = await c.get(URL, params={"latitude": key[1], "longitude": key[2], "models": SOURCES[source][1],
+                                                     "hourly": "temperature_2m,precipitation_probability,precipitation,weather_code,is_day",
+                                                     "forecast_days": FORECAST_DAYS, "timezone": "UTC", "timeformat": "unixtime"})
+                        r.raise_for_status()
+                        rows = parse_open_meteo(r.json())
+                res = {"hourly": rows, "error": None, "ts": time.time()}
+                self.fc_cache[key] = res
+                return res
+            except Exception as e:
+                err = f"{type(e).__name__}: {e}"
+                log.warning("Forecast %s: %s", source, err)
+                if hit:  # keep showing the last good forecast
+                    return {**hit, "error": err}
+                return {"hourly": [], "error": err}
 
     def public(self) -> dict[str, Any] | None:
         c = self.current
         if not c or time.time() - c["ts"] > 3 * INTERVAL:
             return None
         return {"temp": c["temp"], "hum": c["hum"], "code": c.get("code"), "day": c.get("day"), "age": round(time.time() - c["ts"])}
-
-    def forecast_public(self) -> dict[str, Any]:
-        f = self.forecast
-        if not f or time.time() - f["ts"] > 6 * 3600:
-            return {"hourly": [], "daily": [], "error": self.error}
-        now = time.time()
-        return {"hourly": [h for h in f["hourly"] if h["ts"] > now - 3600][:48], "daily": f["daily"],
-                "age": round(now - f["ts"]), "error": self.error}
 
     async def loop(self) -> None:
         while True:
