@@ -132,8 +132,9 @@ static ESP8266WebServer server(80);
 static BearSSL::PublicKey signPubKey(SIGNING_PUBKEY_PEM);
 static BearSSL::HashSHA256 signHash;
 static BearSSL::SigningVerifier signVerifier(&signPubKey);
+static HeaderFixHash signHashFixed(&signHash);
 static constexpr bool SIGNING = true;
-#define SIGNING_HASH (&signHash)
+#define SIGNING_HASH (&signHashFixed)
 #define SIGNING_VERIFY (&signVerifier)
 #else
 static constexpr bool SIGNING = false;
@@ -1083,17 +1084,20 @@ static void handleHello() {
   d["fw"] = FW_VERSION;
   d["hostname"] = cfg.hostname;
   d["auth"] = cfg.webPass.length() > 0;
+  d["flash_mode"] = (int)ESP.getFlashChipMode();  // 0 QIO, 1 QOUT, 2 DIO, 3 DOUT
   sendJson(200, d);
 }
 
 // Nahrání firmwaru z webu: POST /update (multipart, pole "firmware"). S klíčem jen podepsaný soubor.
 static String uploadError;
 static bool uploadAuthorized = false;
+static bool uploadFirst = false;
 
 static void handleUpload() {
   HTTPUpload &up = server.upload();
   if (up.status == UPLOAD_FILE_START) {
     uploadError = "";
+    uploadFirst = true;
     uploadAuthorized = hostAllowed() && originAllowed() &&
                        (cfg.webPass.length() == 0 || server.authenticate("admin", cfg.webPass.c_str()));
     if (!uploadAuthorized)
@@ -1110,6 +1114,10 @@ static void handleUpload() {
     if ((up.status == UPLOAD_FILE_ABORTED || up.status == UPLOAD_FILE_END) && Update.isRunning())
       Update.end(false);
   } else if (up.status == UPLOAD_FILE_WRITE) {
+    if (uploadFirst) {
+      uploadFirst = false;
+      updNoteHeader(up.buf, up.currentSize);
+    }
     if (Update.write(up.buf, up.currentSize) != up.currentSize)
       uploadError = Update.getErrorString();
   } else if (up.status == UPLOAD_FILE_END) {

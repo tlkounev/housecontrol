@@ -1,6 +1,7 @@
 #pragma once
 #include <Arduino.h>
 #include <ArduinoJson.h>
+#include <Updater.h>
 
 // Aktualizace firmwaru z GitHubu.
 //
@@ -23,6 +24,25 @@ struct UpdateInfo {
 };
 
 extern UpdateInfo upd;
+
+// Ověření podpisu: Updater při zápisu přepíše v hlavičce obrazu bajt režimu flash (offset 2) na režim čipu, pokud
+// se liší, a hash pak počítá z flash – s přepsaným bajtem podpis nesedí (Arduino core 3.1.2). Původní bajt se
+// proto zaznamená z prvních dat (updNoteHeader) a HeaderFixHash ho při hashování vrátí.
+void updNoteHeader(const uint8_t *data, size_t len);
+class HeaderFixHash : public UpdaterHashClass {
+public:
+  explicit HeaderFixHash(UpdaterHashClass *inner) : inner_(inner) {}
+  void begin() override;
+  void add(const void *data, uint32_t len) override;
+  void end() override { inner_->end(); }
+  int len() override { return inner_->len(); }
+  const void *hash() override { return inner_->hash(); }
+  const unsigned char *oid() override { return inner_->oid(); }
+
+private:
+  UpdaterHashClass *inner_;
+  bool first_ = true;
+};
 
 int compareVersions(const String &a, const String &b);
 

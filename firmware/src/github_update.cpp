@@ -21,6 +21,33 @@ extern "C" {
 
 UpdateInfo upd;
 
+static int16_t imageModeByte = -1;  // bajt režimu flash z hlavičky právě nahrávaného obrazu (-1 = neznámý)
+
+void updNoteHeader(const uint8_t *data, size_t len) {
+  imageModeByte = (len > 2 && data[0] == 0xE9) ? data[2] : -1;
+}
+
+void HeaderFixHash::begin() {
+  first_ = true;
+  inner_->begin();
+}
+
+void HeaderFixHash::add(const void *data, uint32_t len) {
+  if (first_) {
+    first_ = false;
+    const uint8_t *p = static_cast<const uint8_t *>(data);
+    if (imageModeByte >= 0 && len > 2 && p[0] == 0xE9 && p[2] != imageModeByte) {
+      uint8_t head[4] = {p[0], p[1], (uint8_t)imageModeByte, len > 3 ? p[3] : (uint8_t)0};
+      const uint32_t n = len < 4 ? len : 4;
+      inner_->add(head, n);
+      if (len > n)
+        inner_->add(p + n, len - n);
+      return;
+    }
+  }
+  inner_->add(data, len);
+}
+
 namespace {
 
 const char *TAG = "update";
@@ -202,7 +229,29 @@ bool doInstall() {
         upd.error = String(F("nelze začít zápis: ")) + Update.getErrorString();
       } else {
         Update.setMD5(upd.md5.c_str());
-        const size_t written = Update.writeStream(*http.getStreamPtr());
+        WiFiClient *s = http.getStreamPtr();
+        uint8_t buf[1024];
+        size_t written = 0;
+        uint32_t lastData = millis();
+        while (written < (size_t)len && millis() - lastData < 20000) {
+          const size_t avail = s->available();
+          if (!avail) {
+            if (!s->connected())
+              break;
+            delay(2);
+            continue;
+          }
+          const int n = s->readBytes(buf, avail < sizeof(buf) ? avail : sizeof(buf));
+          if (n <= 0)
+            continue;
+          if (written == 0)
+            updNoteHeader(buf, n);
+          if (Update.write(buf, n) != (size_t)n)
+            break;
+          written += n;
+          lastData = millis();
+          yield();
+        }
         if (written != (size_t)len) {
           upd.error = String(F("staženo jen ")) + written + F(" z ") + len + F(" B");
           Update.end(true);

@@ -85,7 +85,6 @@ jobs:
           printf '%s\n' "$FW_SIGNING_KEY" > "$RUNNER_TEMP/key.pem"
           python3 ~/.platformio/packages/framework-arduinoespressif8266/tools/signing.py \
             --mode sign --privatekey "$RUNNER_TEMP/key.pem" --bin "$BIN" --out "$RUNNER_TEMP/signed.bin"
-          rm -f "$RUNNER_TEMP/key.pem"
           # kontrola: podpis sedí na veřejný klíč ve firmwaru (data + podpis + u32 délka podpisu)
           python3 - "$RUNNER_TEMP/signed.bin" "$RUNNER_TEMP" <<'PY'
           import struct, sys
@@ -96,12 +95,26 @@ jobs:
           PY
           openssl dgst -sha256 -verify signing/public.pem -signature "$RUNNER_TEMP/sig.bin" "$RUNNER_TEMP/data.bin"
           cmp "$RUNNER_TEMP/data.bin" "$BIN"
+          # Varianty s jiným bajtem režimu flash v hlavičce (QIO/QOUT/DOUT): firmware 0.1.10 při ověření podpisu
+          # hashuje hlavičku tak, jak ji zapsal (s režimem čipu), takže přijme jen obraz se shodným režimem.
+          mkdir -p "$RUNNER_TEMP/variants"
+          for m in qio:0 qout:1 dout:3; do
+            n=${m%%:*}; b=${m#*:}
+            cp "$BIN" "$RUNNER_TEMP/u-$n.bin"
+            printf "\\x0$b" | dd of="$RUNNER_TEMP/u-$n.bin" bs=1 seek=2 count=1 conv=notrunc status=none
+            python3 ~/.platformio/packages/framework-arduinoespressif8266/tools/signing.py \
+              --mode sign --privatekey "$RUNNER_TEMP/key.pem" --bin "$RUNNER_TEMP/u-$n.bin" --out "$RUNNER_TEMP/variants/$n.bin"
+          done
+          rm -f "$RUNNER_TEMP/key.pem"
           mv "$RUNNER_TEMP/signed.bin" "$BIN"
 
       - name: Příprava souborů
         run: |
           mkdir -p out
           cp .pio/build/slwf01pro/firmware.bin "out/slwf01pro-${{ steps.ver.outputs.version }}.bin"
+          for f in "$RUNNER_TEMP"/variants/*.bin; do
+            [ -f "$f" ] && cp "$f" "out/slwf01pro-${{ steps.ver.outputs.version }}-flash-$(basename "$f")"
+          done
           (cd out && sha256sum *.bin > SHA256SUMS)
 
       - uses: actions/upload-artifact@v4
