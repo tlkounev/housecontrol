@@ -187,7 +187,10 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
   <div class="hint" style="margin:6px 0">Zásuvky Tapo se ovládají přímo v síti, ale vyžadují přihlašovací údaje k účtu Tapo. Heslo se uloží jen v backendu a nikdy se nezobrazí.</div>
   <div class="row" style="align-items:flex-end"><div style="flex:2;min-width:160px"><label>E-mail účtu Tapo</label><input type="text" id="tp_user" autocomplete="off"></div>
    <div style="flex:2;min-width:140px"><label>Heslo</label><input type="password" id="tp_pass" autocomplete="new-password"></div></div>
-  <div class="row" style="margin-top:10px"><button class="b sm p" id="tp_save">Uložit</button><span class="hint">Zásuvku přiřadíš místnosti v jejím nastavení (IP adresa).</span></div></div>
+  <div class="row" style="margin-top:10px"><button class="b sm p" id="tp_save">Uložit</button><span id="tp_state" style="font-size:14px"></span></div>
+  <label style="margin-top:12px">Vyzkoušet zásuvku (IP adresa)</label><div class="row" style="flex-wrap:nowrap"><input type="text" id="tp_host" placeholder="např. 10.0.0.50" autocomplete="off" inputmode="decimal"><button class="b sm" id="tp_test">Vyzkoušet</button></div>
+  <div id="tp_res" style="font-size:14px;margin-top:6px"></div>
+  <div class="hint" style="margin-top:6px">Zásuvku přiřadíš místnosti v jejím nastavení (Místnosti → upravit → Topení přes zásuvku Tapo).</div></div>
  <div class="card"><div class="row"><div class="lbl sp">Jednotky teploty</div><div class="seg" id="unitSeg" style="margin:0"><button class="b sm" data-unit="C">°C</button><button class="b sm" data-unit="F">°F</button></div></div></div>
  <div class="card" id="accCard"><div class="lbl">Účet</div><div class="row" style="margin-top:8px"><span class="sp" id="accUser"></span><button class="b sm" id="accPass">Změnit heslo</button><button class="b sm d" id="accOut">Odhlásit</button></div></div>
  <div class="card" id="usersCard" style="display:none"><div class="lbl">Uživatelé</div><div class="wide"><table id="usersTable"></table></div>
@@ -229,7 +232,7 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
   <option value="ir">čidla v místnosti – Follow Me přes IR</option>
   <option value="ac">vlastního čidla klimatizace</option></select>
   <div class="hint" id="r_regHint"></div></div>
- <label>Topení přes zásuvku Tapo (IP adresa)</label><div class="row" style="flex-wrap:nowrap"><input type="text" id="r_heater" placeholder="např. 10.0.0.50 – prázdné = bez topení" autocomplete="off"><button class="b sm" type="button" id="r_heaterTest">Test</button></div>
+ <label>Topení přes zásuvku Tapo (IP adresa)</label><div class="row" style="flex-wrap:nowrap"><input type="text" id="r_heater" placeholder="např. 10.0.0.50 – prázdné = bez topení" autocomplete="off"><button class="b sm" type="button" id="r_heaterTest">Test</button></div><div id="r_heaterRes" style="font-size:14px;margin-top:4px"></div>
  <div class="hint">Zásuvka se zapíná a vypíná podle čidla v místnosti (±0,2° kolem požadované teploty). Bez aktuální teploty z čidla zůstane vypnutá.</div>
  <div class="row" style="margin-top:16px"><button class="b p" value="save" id="r_save">Uložit</button><button class="b" value="cancel" formnovalidate>Zrušit</button><span class="sp"></span><button class="b" type="button" id="r_hist">Graf</button><button class="b d" type="button" id="r_delete">Smazat</button></div>
 </form></dialog>
@@ -623,7 +626,7 @@ function renderCtl(){const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r){$("ctl").cl
  $("c_tbox").style.display=a||r.heater?"":"none";
  $("c_heat").style.display=r.heater?"":"none";
  if(r.heater){const h=c.heater||{};$("c_heatPw").classList.toggle("on",!!r.heater.enabled);
-  $("c_heatInfo").textContent=h.error?"chyba zásuvky":!r.heater.enabled?"":h.on?"topí":"teplota dosažena"}
+  $("c_heatInfo").textContent=h.error?"chyba zásuvky: "+h.error:!r.heater.enabled?"vypnuto":rt.t==null||rt.src!=="čidlo"?"čeká na teplotu z čidla":dispTarget(r)==null?"nastav teplotu":h.on?"topí":"teplota dosažena"}
  $("c_ac").style.display=a?"":"none";$("c_pw").style.display=a?"":"none";
  $("c_noac").textContent=r.ac&&!a?"Klimatizace zatím neposlala stav.":a&&!a.online?"Klimatizace je offline.":!r.ac&&!r.heater?"V této místnosti není klimatizace ani topení.":"";
  if(!a){$("c_info").textContent="";return}
@@ -672,13 +675,13 @@ let vsKeyT=null;
 function opts(list,cur,empty){return `<option value="">${empty}</option>`+list.map(x=>`<option value="${esc(x.v)}" ${x.v===cur?"selected":""}>${esc(x.t)}</option>`).join("")}
 const REGHINT={offset:"Funguje bez úprav hardwaru: backend jako termostat podle čidla v místnosti nastavuje klimatizaci vysokou cílovou teplotu (topí) nebo nízkou (odpočívá).",ir:"Jen s připájeným padem FOLLOW ME na modulu. Backend Follow Me v modulu zapne sám.",ac:"Zobrazuje se teplota z čidla klimatizace (u jednotky bývá vyšší než v místnosti)."};
 function openRoom(id){editId=id||null;const r=id?ov.rooms.find(x=>x.id===id):{};$("dlgTitle").textContent=id?"Upravit místnost":"Nová místnost";
- $("r_name").value=r.name||"";$("r_reg").value=r.regulation||"offset";$("r_heater").value=(r.heater&&r.heater.host)||"";$("r_delete").style.display=id?"":"none";$("r_hist").style.display=id?"":"none";
+ $("r_name").value=r.name||"";$("r_reg").value=r.regulation||"offset";$("r_heater").value=(r.heater&&r.heater.host)||"";$("r_heaterRes").innerHTML="";$("r_delete").style.display=id?"":"none";$("r_hist").style.display=id?"":"none";
  $("r_ac").innerHTML=opts(ov.acs.map(a=>({v:a.id,t:a.name+" ("+a.id+")"})),r.ac,"— bez klimatizace —");
  $("r_sensor").innerHTML=opts(ov.sensors.filter(s=>s.values.temperature!=null||s.name===r.sensor).map(s=>({v:s.name,t:s.name+(s.values.temperature!=null?" · "+fmtT(s.values.temperature):"")})),r.sensor,"— bez čidla —");
  srcVis();$("dlg").showModal()}
 function srcVis(){$("r_regBox").style.display=$("r_sensor").value&&$("r_ac").value?"":"none";$("r_regHint").textContent=REGHINT[$("r_reg").value]||""}
 $("r_sensor").onchange=srcVis;$("r_ac").onchange=srcVis;$("r_reg").onchange=srcVis;
-$("r_heaterTest").onclick=async()=>{const h=$("r_heater").value.trim();if(!h)return;msg("Zkouším zásuvku…");try{const r=await api("/api/tapo/test","POST",{host:h});msg(`Zásuvka ${r.alias||r.model||h}: ${r.on?"zapnutá":"vypnutá"}`,5000)}catch(e){msg("Chyba: "+e.message,8000)}};
+$("r_heaterTest").onclick=()=>tapoTest($("r_heater").value.trim(),$("r_heaterRes"));
 $("addRoom").onclick=()=>openRoom(null);
 $("roomForm").addEventListener("submit",async e=>{if(e.submitter&&e.submitter.value!=="save")return;e.preventDefault();
  const old=editId?ov.rooms.find(x=>x.id===editId):null,hh=$("r_heater").value.trim();
@@ -956,8 +959,15 @@ $("loc_here").onclick=()=>{if(!navigator.geolocation){msg("Zařízení polohu ne
  navigator.geolocation.getCurrentPosition(p=>{setPos(p.coords.latitude,p.coords.longitude,17);msg("Poloha načtena – zkontroluj špendlík a ulož")},e=>msg("Polohu se nepodařilo zjistit: "+e.message,6000),{enableHighAccuracy:true,timeout:15000})};
 $("loc_save").onclick=async()=>{try{if(locPos&&isAdmin())await api("/api/location","PUT",{lat:locPos.lat,lon:locPos.lon});
  if(locR.dirty){await api("/api/presence","PUT",{my_radius:locR.v});locR.dirty=false}msg("Uloženo");loadLoc();loadPres();setTimeout(load,1500)}catch(e){msg("Chyba: "+e.message,6000)}};
-async function loadTapo(){try{const t=await api("/api/tapo");$("tp_user").value=t.username||"";$("tp_pass").value="";$("tp_pass").placeholder=t.password_set?"(uloženo)":""}catch(e){}}
-$("tp_save").onclick=async()=>{const b={username:$("tp_user").value};if($("tp_pass").value)b.password=$("tp_pass").value;try{await api("/api/tapo","PUT",b);msg("Uloženo");loadTapo()}catch(e){msg("Chyba: "+e.message,6000)}};
+async function loadTapo(){try{const t=await api("/api/tapo");if(document.activeElement!==$("tp_user"))$("tp_user").value=t.username||"";$("tp_pass").value="";$("tp_pass").placeholder=t.password_set?"•••••• (uloženo)":"";
+ $("tp_state").innerHTML=t.username&&t.password_set?`<span class="ok">✓ Účet ${esc(t.username)} a heslo jsou uložené</span>`:t.username?'<span class="warn">Chybí heslo</span>':'<span class="hint">Zatím neuloženo</span>'}catch(e){$("tp_state").innerHTML=`<span class="err">${esc(e.message)}</span>`}}
+$("tp_save").onclick=async()=>{const b={username:$("tp_user").value.trim()};if($("tp_pass").value)b.password=$("tp_pass").value;$("tp_state").textContent="Ukládám…";
+ try{const t=await api("/api/tapo","PUT",b);if(b.password&&!t.password_set)throw new Error("backend heslo neuložil");await loadTapo()}catch(e){$("tp_state").innerHTML=`<span class="err">Chyba: ${esc(e.message)}</span>`}};
+async function tapoTest(host,out){if(!host){out.innerHTML='<span class="warn">Zadej IP adresu zásuvky</span>';return}const t0=Date.now();
+ out.innerHTML='<span class="hint">Připojuji se k zásuvce… (může trvat až 30 s)</span>';
+ try{const r=await api("/api/tapo/test","POST",{host});out.innerHTML=`<span class="ok">✓ ${esc(r.alias||r.model||host)}${r.model&&r.alias?" ("+esc(r.model)+")":""}: ${r.on?"zapnutá":"vypnutá"}</span> <span class="hint">${((Date.now()-t0)/1000).toFixed(1)} s</span>`}
+ catch(e){out.innerHTML=`<span class="err">✗ ${esc(e.message)}</span>`}}
+$("tp_test").onclick=()=>tapoTest($("tp_host").value.trim(),$("tp_res"));
 // ---------- nepřítomnost ----------
 let pres=null;
 async function loadPres(){try{pres=await api("/api/presence");renderPres()}catch(e){}}

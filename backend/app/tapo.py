@@ -10,6 +10,7 @@ from typing import Any
 from .store import Store
 
 log = logging.getLogger("tapo")
+AUTH_ERROR = "Zásuvka odmítla přihlášení – zkontroluj e-mail a heslo účtu Tapo (stejné jako v aplikaci Tapo)"
 
 
 class TapoPlugs:
@@ -34,16 +35,31 @@ class TapoPlugs:
         self.devices.clear()
 
     async def _device(self, host: str):
-        from kasa import Credentials, Discover  # imported lazily: only needed when a plug is configured
+        from kasa import AuthenticationError, Credentials, Discover  # imported lazily: only needed when a plug is configured
 
         dev = self.devices.get(host)
         if dev is None:
             s = self.settings
             if not s.get("username") or not s.get("password"):
                 raise RuntimeError("Chybí přihlášení k účtu Tapo (Nastavení → Zásuvky Tapo)")
-            dev = await Discover.discover_single(host, credentials=Credentials(s["username"], s["password"]), discovery_timeout=5)
+            creds = Credentials(s["username"], s["password"])
+            first: Exception | None = None
+            try:  # UDP discovery first (tells the protocol), then a direct connection – some networks drop the UDP reply
+                dev = await Discover.discover_single(host, credentials=creds, discovery_timeout=5, timeout=10)
+            except AuthenticationError as e:
+                raise RuntimeError(AUTH_ERROR) from e
+            except Exception as e:
+                first = e
+                dev = None
             if dev is None:
-                raise RuntimeError(f"Zásuvka {host} neodpovídá")
+                log.info("Zásuvka %s: hledání bez odpovědi (%s), zkouším přímé připojení", host, first)
+                try:
+                    dev = await Discover.try_connect_all(host, credentials=creds, timeout=10)
+                except AuthenticationError as e:
+                    raise RuntimeError(AUTH_ERROR) from e
+            if dev is None:
+                raise RuntimeError(f"Zásuvka {host} neodpovídá – zkontroluj IP adresu a že je backend ve stejné síti"
+                                   + (f" ({first})" if first else ""))
             self.devices[host] = dev
         return dev
 
@@ -57,6 +73,10 @@ class TapoPlugs:
                 except RuntimeError:
                     raise
                 except Exception as e:
+                    from kasa import AuthenticationError
+                    if isinstance(e, AuthenticationError):
+                        self.devices.pop(host, None)
+                        raise RuntimeError(AUTH_ERROR) from e
                     old = self.devices.pop(host, None)
                     if old is not None:
                         try:

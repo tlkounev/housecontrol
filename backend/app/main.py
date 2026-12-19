@@ -560,7 +560,9 @@ async def tapo_test(body: dict[str, Any]) -> dict[str, Any]:
     if not host:
         raise HTTPException(400, "Zadej IP adresu zásuvky")
     try:
-        return {"ok": True, **(await plugs.state(host))}
+        return {"ok": True, **(await asyncio.wait_for(plugs.state(host), 40))}
+    except asyncio.TimeoutError:
+        raise HTTPException(504, f"Zásuvka {host} neodpověděla do 40 s")
     except RuntimeError as e:
         raise HTTPException(502, str(e))
 
