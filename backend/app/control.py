@@ -2,9 +2,10 @@
 
 Room fields used here:
   target      desired room temperature (°C)
-  regulation  "offset" – regulate by the room sensor without any hardware change: the AC's target is shifted by
-                         the difference between the AC's own sensor and the room sensor (plus a proportional term),
-                         so the AC stops heating/cooling only when the ROOM reaches the desired temperature
+  regulation  "offset" – regulate by the room sensor without any hardware change: a thermostat with hysteresis on
+                         the ROOM temperature switches the AC between "work" (target well above the desired
+                         temperature when heating, below when cooling) and "rest" (target on the other side), so the
+                         AC's own sensor under the ceiling no longer decides when to stop
               "ir"     – Follow Me over IR (needs the soldered FOLLOW ME pad); the AC gets the desired target as is
               "ac"     – the AC regulates by its own sensor; desired target is sent as is
   heater      {"host": "<plug IP>", "enabled": bool} – Tapo plug switching a heater by the room sensor
@@ -23,11 +24,15 @@ from .store import Store
 log = logging.getLogger("control")
 
 REGULATIONS = ("offset", "ir", "ac")
-OFFSET_MODES = ("heat", "cool", "auto")
+OFFSET_MODES = ("heat", "cool")
 TARGET_MIN, TARGET_MAX = 16.0, 30.0
-GAIN = 0.5            # extra target shift per °C the room is away from the desired temperature
-EMA = 0.3             # smoothing of the AC-vs-room sensor difference
-MIN_RESEND = 120      # s between automatic target changes
+HYST = 0.2            # °C around the desired room temperature
+BOOST = 5.0           # "work": target this far beyond the desired temperature (the AC's sensor reads 4–6 °C warmer when heating)
+GAIN = 1.0            # … plus this much per °C the room is still missing
+SETBACK = 3.0         # "rest": target this far on the other side, so the AC stops
+MIN_WORK = 480        # s the AC keeps working before it may rest (inverter: avoid short cycles)
+MIN_REST = 300        # s the AC rests before it may work again
+MIN_RESEND = 120      # s between automatic target changes within one phase
 HEATER_HYST = 0.2     # °C below/above the desired temperature to switch the heater on/off
 HEATER_MIN_SWITCH = 120
 HEATER_REASSERT = 600
@@ -53,7 +58,7 @@ class RoomControl:
         self.away_applied: dict[str, bool] = {}
         self.plugs = plugs          # TapoPlugs
         self.modules = modules      # Discovery (module HTTP API)
-        self.offset: dict[str, float] = {}
+        self.phase: dict[str, dict[str, Any]] = {}      # room -> {"work": bool, "ts"} sensor thermostat
         self.sent: dict[str, dict[str, Any]] = {}       # room -> {"target", "ts"} last automatic AC target
         self.heater: dict[str, dict[str, Any]] = {}     # room -> {"on", "ts", "error"}
         self.fm_sync: dict[str, float] = {}             # ac -> last attempt
@@ -91,8 +96,8 @@ class RoomControl:
             out["effective_target"] = eff
         if room["id"] in self.sent:
             out["ac_target"] = self.sent[room["id"]]["target"]
-        if room["id"] in self.offset:
-            out["offset"] = round(self.offset[room["id"]], 1)
+        if room["id"] in self.phase:
+            out["working"] = self.phase[room["id"]]["work"]
         if room.get("heater"):
             out["heater"] = self.heater.get(room["id"], {})
         return out
@@ -123,6 +128,8 @@ class RoomControl:
                 await self.mqtt.publish(f"{room['ac']}/set", ac_cmd)
         if regulation_of(room) == "offset":
             self.sent.pop(room["id"], None)  # recompute right away (also after a mode/power change)
+            if "target" in cmd:
+                self.phase.pop(room["id"], None)  # a new desired temperature may switch work/rest at once
             asyncio.get_running_loop().call_later(3, lambda: asyncio.ensure_future(self.tick_room(room)))
         if room.get("heater"):
             await self.tick_heater(room, force=True)
@@ -154,25 +161,47 @@ class RoomControl:
         r, d = self.room_temp(room), self.effective_target(room, st.get("mode") == "heat")
         if r is None or d is None:
             return
-        u = st.get("indoor")
-        if not st.get("power") or st.get("mode") not in OFFSET_MODES or not isinstance(u, (int, float)):
+        mode = st.get("mode")
+        if not st.get("power"):
+            self.phase.pop(room["id"], None)
             return
-        diff = float(u) - r
-        prev = self.offset.get(room["id"])
-        off = diff if prev is None else prev + EMA * (diff - prev)
-        self.offset[room["id"]] = off
-        target = max(TARGET_MIN, min(TARGET_MAX, half(d + off + GAIN * (d - r))))
+        if mode not in OFFSET_MODES:  # auto / dry / fan: the AC gets the desired temperature as is
+            self.phase.pop(room["id"], None)
+            cur = st.get("target")
+            last = self.sent.get(room["id"])
+            if isinstance(cur, (int, float)) and abs(float(cur) - d) >= 0.5 and (not last or time.time() - last["ts"] >= MIN_RESEND):
+                await self.mqtt.publish(f"{room['ac']}/set", {"target": half(d)})
+                self.sent[room["id"]] = {"target": half(d), "ts": time.time()}
+            return
+        heat = mode == "heat"
+        missing = (d - r) if heat else (r - d)   # > 0: the room still needs heating/cooling
+        now = time.time()
+        ph = self.phase.get(room["id"])
+        if ph is None or ph.get("mode") != mode:
+            ph = {"work": missing > 0, "ts": now, "mode": mode}
+        elif ph["work"] and missing <= -HYST and now - ph["ts"] >= MIN_WORK:
+            ph = {"work": False, "ts": now, "mode": mode}
+        elif not ph["work"] and missing >= HYST and now - ph["ts"] >= MIN_REST:
+            ph = {"work": True, "ts": now, "mode": mode}
+        switched = self.phase.get(room["id"]) is not ph
+        self.phase[room["id"]] = ph
+        if ph["work"]:
+            shift = BOOST + GAIN * max(0.0, missing)
+            target = d + shift if heat else d - shift
+        else:
+            target = d - SETBACK if heat else d + SETBACK
+        target = max(TARGET_MIN, min(TARGET_MAX, half(target)))
         last = self.sent.get(room["id"])
         cur = st.get("target")
         if isinstance(cur, (int, float)) and abs(float(cur) - target) < 0.5:
-            self.sent[room["id"]] = {"target": target, "ts": last["ts"] if last else time.time()}
+            self.sent[room["id"]] = {"target": target, "ts": last["ts"] if last else now}
             return
-        if last and time.time() - last["ts"] < MIN_RESEND:
+        if last and not switched and now - last["ts"] < MIN_RESEND:
             return
         await self.mqtt.publish(f"{room['ac']}/set", {"target": target})
-        self.sent[room["id"]] = {"target": target, "ts": time.time()}
-        log.info("%s: místnost %.1f °C, chci %.1f °C, jednotka %.1f °C -> cílová na klimatizaci %.1f °C",
-                 room["name"], r, d, u, target)
+        self.sent[room["id"]] = {"target": target, "ts": now}
+        log.info("%s: místnost %.1f °C, chci %.1f °C -> %s, klimatizace %.1f °C",
+                 room["name"], r, d, "pracuje" if ph["work"] else "odpočívá", target)
 
     async def tick_away(self, room: dict[str, Any]) -> None:
         """Rooms whose AC gets the desired temperature as is (Follow Me / own sensor): switch it on presence changes."""

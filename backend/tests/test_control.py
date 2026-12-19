@@ -37,25 +37,53 @@ def set_state(reg, room_t, unit_t, target, power=True, mode="heat"):
     ac.state, ac.online, ac.last_seen = {"power": power, "mode": mode, "target": target, "indoor": unit_t}, True, time.time()
 
 
-def test_offset_raises_ac_target_when_unit_reads_warmer(tmp_path):
+def test_thermostat_works_until_room_reaches_target(tmp_path):
     ctl, reg, room, mqtt, _ = setup(tmp_path)
-    set_state(reg, room_t=20.5, unit_t=24.6, target=21.5)   # the situation from the screenshot
+    set_state(reg, room_t=20.5, unit_t=24.6, target=21.5)   # cold room, warm unit (screenshot of 18 Dec)
     asyncio.run(ctl.tick_room(room))
-    # 21.5 + (24.6-20.5) + 0.5*(21.5-20.5) = 26.1 -> 26.0
-    assert mqtt.sent == [("klima/set", {"target": 26.0})]
-    # inside the resend interval nothing more is sent
-    asyncio.run(ctl.tick_room(room))
+    # work: 21.5 + 5 + 1*(21.5-20.5) = 27.5
+    assert mqtt.sent == [("klima/set", {"target": 27.5})]
+    asyncio.run(ctl.tick_room(room))                         # nothing new within the resend interval
     assert len(mqtt.sent) == 1
 
 
-def test_offset_stops_when_room_is_warm_and_respects_limits(tmp_path):
-    ctl, reg, room, mqtt, _ = setup(tmp_path)
-    set_state(reg, room_t=22.5, unit_t=23.0, target=26.0)    # room above desired -> target below unit temperature
+def test_thermostat_rests_when_room_is_warm(tmp_path):
+    ctl, reg, room, mqtt, _ = setup(tmp_path, {"target": 21.0})
+    set_state(reg, room_t=22.2, unit_t=27.0, target=25.5)   # screenshot of 19 Dec: overshoot
     asyncio.run(ctl.tick_room(room))
-    t = mqtt.sent[-1][1]["target"]
-    assert t < 23.0
-    ctl2, reg2, room2, mqtt2, _ = setup(tmp_path / "b")
-    set_state(reg2, room_t=15.0, unit_t=28.0, target=21.5)
+    assert mqtt.sent == [("klima/set", {"target": 18.0})]    # rest: 21 - 3
+    assert ctl.status(room)["working"] is False
+
+
+def test_thermostat_hysteresis_and_dwell(tmp_path):
+    ctl, reg, room, mqtt, _ = setup(tmp_path, {"target": 21.0})
+    set_state(reg, room_t=20.0, unit_t=24.0, target=21.0)
+    asyncio.run(ctl.tick_room(room))
+    assert mqtt.sent[-1][1]["target"] == 27.0                # work: 21 + 5 + 1
+    # room reaches 21.3 (>= target + 0.2) but the minimum work time is not over -> keep working
+    set_state(reg, room_t=21.3, unit_t=26.0, target=27.0)
+    asyncio.run(ctl.tick_room(room))
+    assert ctl.phase[room["id"]]["work"] is True
+    ctl.phase[room["id"]]["ts"] -= 600
+    asyncio.run(ctl.tick_room(room))
+    assert mqtt.sent[-1] == ("klima/set", {"target": 18.0}) and ctl.phase[room["id"]]["work"] is False
+    # inside the band (20.9): keep resting
+    set_state(reg, room_t=20.9, unit_t=22.0, target=18.0)
+    ctl.phase[room["id"]]["ts"] -= 600
+    asyncio.run(ctl.tick_room(room))
+    assert ctl.phase[room["id"]]["work"] is False
+    set_state(reg, room_t=20.7, unit_t=22.0, target=18.0)
+    asyncio.run(ctl.tick_room(room))
+    assert ctl.phase[room["id"]]["work"] is True and mqtt.sent[-1][1]["target"] == 26.5
+
+
+def test_thermostat_cooling_and_limits(tmp_path):
+    ctl, reg, room, mqtt, _ = setup(tmp_path, {"target": 24.0})
+    set_state(reg, room_t=27.0, unit_t=25.0, target=24.0, mode="cool")
+    asyncio.run(ctl.tick_room(room))
+    assert mqtt.sent[-1][1]["target"] == 16.0                # 24 - 5 - 3 = 16 (limit)
+    ctl2, reg2, room2, mqtt2, _ = setup(tmp_path / "b", {"target": 26.0})
+    set_state(reg2, room_t=15.0, unit_t=20.0, target=21.5)
     asyncio.run(ctl2.tick_room(room2))
     assert mqtt2.sent[-1][1]["target"] == 30.0
 
@@ -64,7 +92,7 @@ def test_no_regulation_without_fresh_sensor_or_when_off(tmp_path):
     ctl, reg, room, mqtt, _ = setup(tmp_path)
     set_state(reg, room_t=20.0, unit_t=24.0, target=21.5, power=False)
     asyncio.run(ctl.tick_room(room))
-    set_state(reg, room_t=20.0, unit_t=24.0, target=21.5, mode="fan_only")
+    set_state(reg, room_t=20.0, unit_t=24.0, target=21.5, mode="fan_only")   # target already = desired
     asyncio.run(ctl.tick_room(room))
     set_state(reg, room_t=20.0, unit_t=24.0, target=21.5)
     reg.sensors["t"].last_seen = time.time() - 7200
@@ -118,8 +146,8 @@ def test_away_lowers_heated_rooms(tmp_path):
     assert pres.away
     assert ctl.effective_target(off, True) == 17.0 and ctl.effective_target(off, False) == 21.5
     asyncio.run(ctl.tick_room(off))
-    # 17 + (22-19) + 0.5*(17-19) = 19.0
-    assert mqtt.sent[-1] == ("klima/set", {"target": 19.0})
+    # away: 19 °C in the room is above 17 -> rest at 17 - 3 = 14 -> limit 16
+    assert mqtt.sent[-1] == ("klima/set", {"target": 16.0})
     asyncio.run(ctl.tick_heater(heat))
     assert plugs.calls[-1] == ("10.0.0.50", False)   # 19 °C >= 17 + 0.2 -> heater off
     pres.report(b, True)

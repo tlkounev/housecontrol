@@ -368,7 +368,8 @@ function renderCtl(){const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r){$("ctl").cl
  $("c_fans").innerHTML=Object.keys(FANS).map(f=>`<button class="b sm ${st.fan===f?"sel":""}" data-fan="${f}">${FANS[f]}</button>`).join("");
  const reg=r.regulation||"ac";let info;
  const away=r.control&&r.control.effective_target!=null?`Nikdo doma: teď ${fmtT(r.control.effective_target)} · `:"";
- if(reg==="offset")info=rt.src==="čidlo"?`Řízeno podle čidla v místnosti · klimatizace nastavena na ${fmtT(st.target)}`:"Čidlo v místnosti nemá aktuální teplotu – klimatizace řídí sama";
+ if(reg==="offset"){const w=r.control&&r.control.working,cool=st.mode==="cool";
+  info=rt.src!=="čidlo"?"Čidlo v místnosti nemá aktuální teplotu – klimatizace řídí sama":w===true?`${cool?"Chladí":"Topí"}, dokud čidlo neukáže požadovanou teplotu · klimatizace nastavena na ${fmtT(st.target)}`:w===false?`Teplota dosažena – klimatizace odpočívá (nastavena na ${fmtT(st.target)})`:`Řízeno podle čidla v místnosti · klimatizace nastavena na ${fmtT(st.target)}`}
  else if(reg==="ir")info=r.followme_status?`Follow Me přes IR: ${fmtT(r.followme_status.value)} (před ${ago(r.followme_status.age)})`:"Follow Me přes IR: čeká na teplotu z čidla";
  else info=`Řídí čidlo klimatizace`;
  $("c_info").textContent=away+info}
@@ -389,7 +390,7 @@ $("c_slider").addEventListener("input",e=>{sliding=true;$("c_tval").textContent=
 $("c_slider").addEventListener("change",e=>{const v=+e.target.value;clearTimeout(tTimer);tTimer=setTimeout(()=>{sliding=false},1500);send({target:v})});
 // ---------- nastavení: místnosti ----------
 function opts(list,cur,empty){return `<option value="">${empty}</option>`+list.map(x=>`<option value="${esc(x.v)}" ${x.v===cur?"selected":""}>${esc(x.t)}</option>`).join("")}
-const REGHINT={offset:"Funguje bez úprav hardwaru: backend posouvá cílovou teplotu klimatizace, takže topí, dokud čidlo v místnosti nemá požadovanou teplotu.",ir:"Jen s připájeným padem FOLLOW ME na modulu. Backend Follow Me v modulu zapne sám.",ac:"Zobrazuje se teplota z čidla klimatizace (u jednotky bývá vyšší než v místnosti)."};
+const REGHINT={offset:"Funguje bez úprav hardwaru: backend jako termostat podle čidla v místnosti nastavuje klimatizaci vysokou cílovou teplotu (topí) nebo nízkou (odpočívá).",ir:"Jen s připájeným padem FOLLOW ME na modulu. Backend Follow Me v modulu zapne sám.",ac:"Zobrazuje se teplota z čidla klimatizace (u jednotky bývá vyšší než v místnosti)."};
 function openRoom(id){editId=id||null;const r=id?ov.rooms.find(x=>x.id===id):{};$("dlgTitle").textContent=id?"Upravit místnost":"Nová místnost";
  $("r_name").value=r.name||"";$("r_reg").value=r.regulation||"offset";$("r_heater").value=(r.heater&&r.heater.host)||"";$("r_delete").style.display=id?"":"none";$("r_hist").style.display=id?"":"none";
  $("r_ac").innerHTML=opts(ov.acs.map(a=>({v:a.id,t:a.name+" ("+a.id+")"})),r.ac,"— bez klimatizace —");
