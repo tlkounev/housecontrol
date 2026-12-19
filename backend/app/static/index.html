@@ -70,8 +70,9 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .tiles .thum,.tiles .chip.ic{font-size:clamp(10px,7cqw,13px)}.tiles .thum svg,.tiles .chip.ic svg{width:clamp(10px,7.5cqw,15px);height:clamp(10px,7.5cqw,15px)}
 .tiles .tbot{min-height:clamp(14px,11cqw,22px)}.tiles .chip{padding:clamp(1px,1.2cqw,2px) clamp(4px,4cqw,8px)}
 @container (max-width:120px){.tiles .thum{display:none}.tiles .tbot{justify-content:flex-end}}
-.tname.tw{overflow:visible;position:relative;z-index:1}.tname.tw::after{content:"\00a0"}
+.tname.tw{overflow:visible;position:relative;z-index:1}.tname.tw .tplace{min-height:1.25em}
 .tiles .wtile{position:absolute;left:clamp(-6px,-2cqw,-2px);top:50%;transform:translateY(-50%);width:clamp(30px,27cqw,56px);height:clamp(30px,27cqw,56px)}
+.tname.tw{display:block}.tname.tw .tplace{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tname.tw .wtile+.tplace{padding-left:clamp(30px,28cqw,58px)}
 .tile{display:flex;flex-direction:column;align-items:center;aspect-ratio:1;overflow:hidden;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:14px;transition:transform .1s}
 .tile:hover{transform:translateY(-1px)}.tile:active{transform:scale(.98)}
 .tile,.ord{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
@@ -89,6 +90,12 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .otog{display:flex;gap:16px;flex-wrap:wrap}.otb{background:none;border:0;padding:6px 0;color:var(--acc);font:inherit;font-size:15px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px}
 .otb::before{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .15s;margin:0 4px 0 2px}.otb.open::before{transform:rotate(45deg)}
 .opanel{margin-bottom:6px}
+details.card.cf>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px}details.card.cf>summary::-webkit-details-marker{display:none}
+details.card.cf>summary::after{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin-left:auto;margin-right:4px;transition:transform .15s}
+details.card.cf[open]>summary::after{transform:rotate(-135deg)}details.card.cf[open]>summary{margin-bottom:8px}
+details.hlp{margin:4px 0}details.hlp>summary{cursor:pointer;list-style:none;font-size:12px;color:var(--mut);display:inline-flex;align-items:center;gap:4px}details.hlp>summary::-webkit-details-marker{display:none}
+details.hlp>summary::before{content:"i";display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:50%;border:1px solid currentColor;font-size:10px;font-weight:700;font-style:italic}
+details.hlp .hint{margin-top:4px}
 .xsum{margin:6px 0 4px}.xsum>summary,details.x14>summary{cursor:pointer;color:var(--acc);font-size:15px;font-weight:600;padding:6px 0;list-style:none;display:flex;align-items:center;gap:6px}
 .xsum>summary::-webkit-details-marker,details.x14>summary::-webkit-details-marker{display:none}
 .xsum>summary::before,details.x14>summary::before{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .15s;margin:0 4px 0 2px}
@@ -100,7 +107,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .aclist.open{display:block}.aclist button{display:block;width:100%;text-align:left;padding:9px 12px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--fg);font:inherit;cursor:pointer}
 .aclist button:last-child{border:0}.aclist button.act,.aclist button:hover{background:var(--bg)}.aclist small{display:block;color:var(--mut);font-size:12px;margin-top:1px}.aclist .hint{padding:9px 12px}
 .wsets{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}.wsets button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 2px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:inherit;font-size:12px;cursor:pointer}
-.wsets button.sel{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}.wsets .wi{width:40px;height:40px}.wsets .row1{display:flex;gap:2px}.wsets .row1 .wi{width:28px;height:28px}.fch b{display:block;font-size:14px}.fpp{color:#2563eb;font-size:11px;min-height:14px}
+.wsets button.sel{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}.wsets .wi{width:40px;height:40px}.wsets .row1{display:flex;gap:2px}.wsets .row1 .wi{width:24px;height:24px}.fch b{display:block;font-size:14px}.fpp{color:#2563eb;font-size:11px;min-height:14px}
 .fday{display:grid;grid-template-columns:54px 30px 38px 1fr 38px 52px;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
 .fday:last-child{border:0}.fday .fi{font-size:20px;text-align:center}.fday .tmin{color:var(--mut);text-align:right}.fday .fpp{text-align:right;font-size:12px}
 .fbar{height:6px;border-radius:3px;background:var(--line);position:relative}.fbar i{position:absolute;top:0;bottom:0;border-radius:3px;background:linear-gradient(90deg,#3b82f6,#22c55e,#f97316)}
@@ -172,7 +179,8 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
  <div class="card"><div class="lbl">Dlaždice</div>
   <div class="row" style="margin-top:10px"><span class="sp">Dlaždic vedle sebe <span class="hint">(toto zařízení)</span></span><div class="seg" id="colSeg" style="margin:0"><button class="b sm" data-cols="">Auto</button><button class="b sm" data-cols="2">2</button><button class="b sm" data-cols="3">3</button><button class="b sm" data-cols="4">4</button></div></div>
   <div style="margin-top:12px"><span>Ikony počasí <span class="hint">(toto zařízení)</span></span><div class="wsets" id="wsetBox"></div></div>
-  <details class="xsum" style="margin-top:10px"><summary>Pořadí a skrytí dlaždic</summary><div class="hint" style="margin-top:4px">Pořadí změníš podržením a přetažením – tady nebo přímo na hlavní stránce. Okem dlaždici skryješ nebo zobrazíš.</div><div id="ordList" style="margin-top:6px"></div></details></div>
+  <details class="xsum" style="margin-top:10px"><summary>Pořadí a skrytí dlaždic</summary><details class="hlp"><summary>Nápověda</summary><div class="hint">Pořadí změníš podržením a přetažením – tady nebo přímo na hlavní stránce. Okem dlaždici skryješ nebo zobrazíš.</div></details><div id="ordList" style="margin-top:6px"></div></details></div>
+ <div class="card"><div class="row"><div class="lbl sp">Jednotky teploty</div><div class="seg" id="unitSeg" style="margin:0"><button class="b sm" data-unit="C">°C</button><button class="b sm" data-unit="F">°F</button></div></div></div>
  <div class="card"><div class="row"><div class="lbl sp">Klimatizace (moduly SLWF-01pro)</div><button class="b sm" id="d_scan">Hledat moduly</button><button class="b sm p" id="d_all" style="display:none">Nastavit broker všem</button></div>
   <div class="hint" id="d_info" style="margin-top:4px"></div>
   <details class="xsum" id="modBox"><summary id="modSum">Seznam modulů</summary><div class="wide"><table id="acTable"></table></div></details>
@@ -187,13 +195,13 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
    <button class="b sm" id="d_save">Uložit</button>
   </details></div>
  <div class="card"><div class="row"><div class="lbl sp">Zigbee čidla</div><button class="b sm p" id="zAdd">+ Přidat čidlo</button></div><details class="xsum" id="senBox"><summary id="senSum">Seznam čidel</summary><div class="wide"><table id="sensorTable"></table></div></details></div>
- <div class="card" id="presCard"><div class="lbl">Nepřítomnost (poloha telefonů)</div>
-  <div class="hint" style="margin:6px 0">Svůj okruh nastavíš na mapě v Poloze domu. Když jsou všechny telefony mimo svůj okruh kolem domu, místnosti, které topí (klimatizací nebo zásuvkou), se sníží na nastavenou teplotu. Jakmile se někdo vrátí, vrátí se jejich vlastní teploty. Chlazení se nemění.</div>
+ <details class="card cf" id="presCard"><summary class="lbl">Nepřítomnost (poloha telefonů)</summary>
+  <details class="hlp"><summary>Nápověda</summary><div class="hint">Svůj okruh nastavíš na mapě v Poloze domu. Když jsou všechny telefony mimo svůj okruh kolem domu, místnosti, které topí (klimatizací nebo zásuvkou), se sníží na nastavenou teplotu. Jakmile se někdo vrátí, vrátí se jejich vlastní teploty. Chlazení se nemění.</div></details>
   <div class="ck"><input type="checkbox" id="pr_on"><span>Snižovat teplotu, když nikdo není doma</span></div>
   <div class="row" style="align-items:flex-end"><div style="flex:1;min-width:120px"><label>Teplota při nepřítomnosti</label><input type="number" id="pr_temp" min="5" max="30" step="0.5"></div></div>
   <div class="row" style="margin-top:10px"><button class="b sm p" id="pr_save">Uložit</button><span class="hint" id="pr_state"></span></div>
   <div id="pr_phone" style="display:none;margin-top:10px" class="row"><span class="sp" id="pr_phoneInfo"></span><button class="b sm" id="pr_phoneOn">Zapojit tento telefon</button></div>
-  <div class="wide" style="margin-top:10px"><table id="pr_devs"></table></div></div>
+  <div class="wide" style="margin-top:10px"><table id="pr_devs"></table></div></details>
  <div class="card" id="locCard"><div class="lbl">Poloha domu a můj okruh</div>
   <div class="acwrap" style="margin-top:8px"><input type="search" id="loc_q" placeholder="Začni psát adresu…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="loc_res"><div id="loc_res" class="aclist" role="listbox"></div></div>
   <div id="loc_map" style="height:300px;border-radius:10px;margin-top:10px;background:var(--bg)"></div>
@@ -204,22 +212,21 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
   <details style="margin-top:8px"><summary class="hint" style="cursor:pointer">Souřadnice</summary>
    <div class="row" style="align-items:flex-end"><div style="flex:1;min-width:110px"><label>Zeměpisná šířka</label><input type="text" id="loc_lat" inputmode="decimal"></div>
    <div style="flex:1;min-width:110px"><label>Zeměpisná délka</label><input type="text" id="loc_lon" inputmode="decimal"></div></div></details>
-  <div class="hint" style="margin-top:8px">Poloha slouží pro nepřítomnost a jako zdroj venkovní teploty (počasí z Open-Meteo). Zůstává jen v backendu; Open-Meteo dostane souřadnice zaokrouhlené na ~1 km, vyhledávání adresy jde přes OpenStreetMap.</div></div>
- <div class="card"><div class="lbl">Zásuvky Tapo</div>
-  <div class="hint" style="margin:6px 0">Zásuvky Tapo se ovládají přímo v síti, ale vyžadují přihlašovací údaje k účtu Tapo. Heslo se uloží jen v backendu a nikdy se nezobrazí.</div>
+  <details class="hlp"><summary>Nápověda</summary><div class="hint">Poloha slouží pro nepřítomnost a jako zdroj venkovní teploty (počasí z Open-Meteo). Zůstává jen v backendu; Open-Meteo dostane souřadnice zaokrouhlené na ~1 km, vyhledávání adresy jde přes OpenStreetMap.</div></details></div>
+ <details class="card cf"><summary class="lbl">Zásuvky Tapo</summary>
+  <details class="hlp"><summary>Nápověda</summary><div class="hint">Zásuvky Tapo se ovládají přímo v síti, ale vyžadují přihlašovací údaje k účtu Tapo. Heslo se uloží jen v backendu a nikdy se nezobrazí.</div></details>
   <div class="row" style="align-items:flex-end"><div style="flex:2;min-width:160px"><label>E-mail účtu Tapo</label><input type="text" id="tp_user" autocomplete="off"></div>
    <div style="flex:2;min-width:140px"><label>Heslo</label><input type="password" id="tp_pass" autocomplete="new-password"></div></div>
   <div class="row" style="margin-top:10px"><button class="b sm p" id="tp_save">Uložit</button><span id="tp_state" style="font-size:14px"></span></div>
   <label style="margin-top:12px">Vyzkoušet zásuvku (IP adresa)</label><div class="row" style="flex-wrap:nowrap"><input type="text" id="tp_host" placeholder="např. 10.0.0.50" autocomplete="off" inputmode="decimal"><button class="b sm" id="tp_test">Vyzkoušet</button></div>
   <div id="tp_res" style="font-size:14px;margin-top:6px"></div>
-  <div class="hint" style="margin-top:6px">Zásuvku přiřadíš místnosti v jejím nastavení (Místnosti → upravit → Topení přes zásuvku Tapo).</div></div>
- <div class="card"><div class="row"><div class="lbl sp">Jednotky teploty</div><div class="seg" id="unitSeg" style="margin:0"><button class="b sm" data-unit="C">°C</button><button class="b sm" data-unit="F">°F</button></div></div></div>
+  <details class="hlp"><summary>Nápověda</summary><div class="hint">Zásuvku přiřadíš místnosti v jejím nastavení (Místnosti → upravit → Topení přes zásuvku Tapo).</div></details></details>
  <div class="card" id="accCard"><div class="lbl">Účet</div><div class="row" style="margin-top:8px"><span class="sp" id="accUser"></span><button class="b sm" id="accPass">Změnit heslo</button><button class="b sm d" id="accOut">Odhlásit</button></div></div>
- <div class="card" id="usersCard" style="display:none"><div class="lbl">Uživatelé</div><div class="wide"><table id="usersTable"></table></div>
+ <details class="card cf" id="usersCard" style="display:none"><summary class="lbl">Uživatelé</summary><div class="wide"><table id="usersTable"></table></div>
   <form id="userForm" class="row" style="align-items:flex-end;margin-top:8px"><div style="flex:2;min-width:120px"><label>Jméno</label><input type="text" id="u_name" maxlength="40" required autocomplete="off"></div>
    <div style="flex:2;min-width:120px"><label>Heslo (min. 8 znaků)</label><input type="password" id="u_pass" minlength="8" required autocomplete="new-password"></div>
    <div style="flex:1;min-width:110px"><label>Role</label><select id="u_role"><option value="user">uživatel</option><option value="admin">administrátor</option></select></div>
-   <button class="b sm p">Přidat</button></form></div>
+   <button class="b sm p">Přidat</button></form></details>
  <div class="card"><div class="lbl">Aktualizace</div>
   <div style="margin:10px 0 4px"><b>Backend</b> · <span id="beInfo">…</span></div>
   <div class="row"><button class="b sm" id="beCheck">Zkontrolovat GitHub</button><button class="b sm p" id="beUpdate" style="display:none">Aktualizovat</button></div>
@@ -442,7 +449,7 @@ function tempClass(r,t){const d=r&&(r.control&&r.control.effective_target!=null?
 function tbot(h,chip){return `<div class="tbot"><span class="thum">${h!=null?DROP+Math.round(h)+" %":""}</span>${chip||""}</div>`}
 function renderTiles(){const g=$("tiles");if(sortActive)return;
  g.innerHTML=tileItems().map(k=>{
-  if(k==="outdoor"){const o=outdoorValue();const wc=ov.weather?ov.weather.code:null;return `<button class="tile" data-k="outdoor" data-key="outdoor" aria-label="Venku"><div class="tname tw">${wc!=null?wicon(wc,ov.weather.day,"wtile"):'<span class="tname">Venku</span>'}</div><div class="ttemp">${fmtD(o.t)}</div>${tbot(o.h,"")}</button>`}
+  if(k==="outdoor"){const o=outdoorValue();const wc=ov.weather?ov.weather.code:null;return `<button class="tile" data-k="outdoor" data-key="outdoor" aria-label="Venku"><div class="tname tw">${wc!=null?wicon(wc,ov.weather.day,"wtile"):""}<span class="tplace">${esc(ov.place||(wc==null?"Venku":""))}</span></div><div class="ttemp">${fmtD(o.t)}</div>${tbot(o.h!=null?o.h:(ov.weather?ov.weather.hum:null),"")}</button>`}
   if(k==="plans"||k==="settings")return `<button class="tile nav" data-k="${k}" data-key="${k}"><div class="tname">${k==="plans"?"Plány":"Nastavení"}</div>${ICONS[k]}</button>`;
   const r=ov.rooms.find(x=>"room:"+x.id===k);if(!r)return "";
   const a=r.ac&&acState(r.ac),st=a&&a.state||{},rt=roomTemp(r),tc=tempClass(r,rt.t);
@@ -555,7 +562,7 @@ function wkey(c,day,set){const d=day===0?"night":"day";
  if(c<66)return "rain";if(c<70)return "sleet";if(c<80)return "snow";if(c<85)return `partly-cloudy-${d}-rain`;if(c<90)return `partly-cloudy-${d}-snow`;
  return c===95?"thunderstorms-"+d:`thunderstorms-${d}-rain`}
 // „Jednoduché“: jednobarevné ikony obarvené podle počasí (slunce žlutě, déšť modře…), „Bílé“: celé bílé
-function wtint(k){return /thunder/.test(k)?"#8b5cf6":/snow|sleet/.test(k)?"#60a5fa":/rain|drizzle/.test(k)?"#3b82f6":/fog|overcast|thermometer/.test(k)?"#7489a8":/night/.test(k)?"#818cf8":"#f59e0b"}
+function wtint(k){return /thunder/.test(k)?"#e879f9":/snow|sleet/.test(k)?"#67e8f9":/rain|drizzle/.test(k)?"#3b82f6":/fog|overcast|thermometer/.test(k)?"#7dd3fc":/night/.test(k)?"#a78bfa":"#f59e0b"}
 function wicon(c,day,cls="",set){set=set||wset();const k=wkey(c,day,set),t=esc(c==null?"":wtxt(c));
  if(set==="color"||set==="line")return `<img class="wi ${cls}" src="vendor/meteocons/${set}/${k}.svg" alt="${t}" title="${t}" draggable="false">`;
  return `<span class="wi wim ${set==="white"?"wiw":""} ${cls}" style="${set==="simple"?"color:"+wtint(k):""}" role="img" aria-label="${t}" title="${t}"><i style="-webkit-mask-image:url(vendor/meteocons/mono/${k}.svg);mask-image:url(vendor/meteocons/mono/${k}.svg)"></i></span>`}
@@ -646,7 +653,7 @@ function applyCols(){const c=lsGet("hcCols")||"";if(c)$("tiles").dataset.cols=c;
  document.querySelectorAll("#colSeg button").forEach(b=>b.classList.toggle("sel",b.dataset.cols===c))}
 $("colSeg").onclick=e=>{const b=e.target.closest("button[data-cols]");if(!b)return;try{b.dataset.cols?localStorage.setItem("hcCols",b.dataset.cols):localStorage.removeItem("hcCols")}catch(err){}applyCols()};
 applyCols();
-function renderWsets(){const cur=wset();$("wsetBox").innerHTML=Object.keys(WSETS).map(k=>`<button class="${k===cur?"sel":""}" data-wset="${k}">${wicon(2,1,"",k)}<span class="row1">${wicon(63,1,"",k)}${wicon(73,1,"",k)}</span>${WSETS[k]}</button>`).join("")}
+function renderWsets(){const cur=wset();$("wsetBox").innerHTML=Object.keys(WSETS).map(k=>`<button class="${k===cur?"sel":""}" data-wset="${k}">${wicon(2,1,"",k)}<span class="row1">${wicon(3,1,"",k)}${wicon(63,1,"",k)}${wicon(73,1,"",k)}</span>${WSETS[k]}</button>`).join("")}
 $("wsetBox").onclick=e=>{const b=e.target.closest("button[data-wset]");if(!b)return;try{localStorage.setItem("hcWIcons",b.dataset.wset)}catch(err){}renderWsets();renderTiles();if($("outDlg").open)renderFc()};
 renderWsets();makeSortable($("ordList"),saveOrder);
 // ---------- ovládací okno ----------

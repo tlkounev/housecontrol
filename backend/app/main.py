@@ -290,6 +290,7 @@ async def overview() -> dict[str, Any]:
         "ui": ui_settings(),
         "weather": weather.public(),
         "location_set": weather.location is not None,
+        "place": (weather.location or {}).get("place") or None,
         "presence": {"enabled": presence.data["enabled"], "away": presence.away, "away_temp": presence.data["away_temp"]},
     }
 
@@ -504,6 +505,7 @@ async def location_put(body: dict[str, Any]) -> dict[str, Any]:
     except (TypeError, ValueError) as e:
         raise HTTPException(400, str(e) or "Neplatné souřadnice")
     await weather.fetch()
+    await weather.ensure_place(cfg.version)
     return await location_get()
 
 

@@ -104,6 +104,22 @@ class Weather:
             self.store.data["location"] = {"lat": round(lat, 4), "lon": round(lon, 4)}
         self.store.save()
 
+    async def ensure_place(self, version: str = "dev") -> None:
+        """Name of the town/village at the house location (for the outdoor tile), via Photon reverse geocoding."""
+        loc = self.location
+        if not loc or loc.get("place") is not None:
+            return
+        try:
+            async with httpx.AsyncClient(timeout=10, headers={"User-Agent": f"housecontrol/{version} github.com/tlkounev/housecontrol"}) as c:
+                r = await c.get("https://photon.komoot.io/reverse", params={"lat": loc["lat"], "lon": loc["lon"], "limit": 1})
+                r.raise_for_status()
+                feats = r.json().get("features") or []
+            p = (feats[0].get("properties") or {}) if feats else {}
+            loc["place"] = p.get("city") or p.get("town") or p.get("village") or p.get("locality") or p.get("district") or ""
+            self.store.save()
+        except Exception as e:
+            log.warning("Název místa: %s", e)
+
     async def fetch(self) -> None:
         loc = self.location
         if not loc:
@@ -186,6 +202,7 @@ class Weather:
     async def loop(self) -> None:
         while True:
             await self.fetch()
+            await self.ensure_place(self.version)
             if self.error and self.location:  # keep an outdoor value from a forecast when current conditions fail
                 for src in ("ecmwf", "icon", "yr"):
                     if not (await self.forecast_of(src, self.version)).get("error"):
