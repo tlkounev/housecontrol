@@ -63,6 +63,8 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .tname{font-weight:600;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;align-self:stretch;text-align:left}
 .ttemp{font-size:clamp(38px,12.5vw,62px);font-weight:600;line-height:1;margin:auto 0;white-space:nowrap;text-align:center;letter-spacing:-.02em}
 .tbot{align-self:stretch;display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:22px}
+.tc-cold{color:#2563eb}.tc-ok{color:#15803d}.tc-warm{color:#c2410c}.tc-hot{color:#dc2626}
+@media(prefers-color-scheme:dark){.tc-cold{color:#60a5fa}.tc-ok{color:#4ade80}.tc-warm{color:#fb923c}.tc-hot{color:#f87171}}
 .thum{color:var(--mut);font-size:13px;display:inline-flex;align-items:center;gap:3px;white-space:nowrap}.thum svg{width:14px;height:14px}
 .tile .chip{margin:0;overflow:hidden;text-overflow:ellipsis;min-width:0}.chip.ic{display:inline-flex;align-items:center;gap:4px;font-size:13px}.chip.ic svg{width:15px;height:15px}.tile .ticon{margin:auto 0!important;width:46%!important;height:46%!important}.tile.nav .tname{margin-bottom:2px}.tile .tsp{margin-top:auto}
 .chip{display:inline-block;margin-top:10px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;background:var(--line);color:var(--mut);white-space:nowrap}
@@ -314,19 +316,23 @@ function outdoorValue(sel){sel=sel||outdoorSelected();const src=outdoorSources()
  return {t:avg(ts.map(x=>x.t)),h:avg(hs.map(x=>x.h)),n:sel.length,have:ts.length,label:sel.length>1?`průměr (${ts.length} z ${sel.length})`:(src[0]?src[0].name:"bez zdroje")}}
 function fmtD(v,target){return v==null||v===""?"–":fmtNum(v,target)+"°"}
 const DROP='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c3.5 4.2 6 7.6 6 10.5a6 6 0 0 1-12 0C6 10.6 8.5 7.2 12 3z"/></svg>';
+// barva teploty podle požadované teploty místnosti: ±1 °C zelená, chladněji modrá, tepleji oranžová, o víc než 2 °C červená
+function tempClass(r,t){const d=r&&(r.control&&r.control.effective_target!=null?r.control.effective_target:r.target);if(t==null||d==null)return["",""];
+ const x=t-d,c=x<-1?"tc-cold":x<=1?"tc-ok":x<=2?"tc-warm":"tc-hot";
+ return [c,Math.abs(x)<0.05?"přesně podle požadavku":`o ${(Math.abs(x)*(isF()?9/5:1)).toFixed(1).replace(".",",")} ${UNIT()} ${x<0?"pod":"nad"} požadovanou ${fmtT(d,1)}`]}
 function tbot(h,chip){return `<div class="tbot"><span class="thum">${h!=null?DROP+Math.round(h)+" %":""}</span>${chip||""}</div>`}
 function renderTiles(){const g=$("tiles");
  g.innerHTML=tileItems().map(k=>{
   if(k==="outdoor"){const o=outdoorValue();return `<button class="tile" data-k="outdoor"><div class="tname">Venku</div><div class="ttemp">${fmtD(o.t)}</div>${tbot(o.h,"")}</button>`}
   if(k==="plans"||k==="settings")return `<button class="tile nav" data-k="${k}"><div class="tname">${k==="plans"?"Plány":"Nastavení"}</div>${ICONS[k]}</button>`;
   const r=ov.rooms.find(x=>"room:"+x.id===k);if(!r)return "";
-  const a=r.ac&&acState(r.ac),st=a&&a.state||{},rt=roomTemp(r);
+  const a=r.ac&&acState(r.ac),st=a&&a.state||{},rt=roomTemp(r),tc=tempClass(r,rt.t);
   const acOn=a&&a.online&&st.power,ht=heaterOn(r),on=acOn||ht,cls="tile"+(on?" on m-"+(acOn?st.mode:"heat"):"");
   let chip="";if(acOn)chip=`<span class="chip ic" title="${esc(MODES[st.mode]||st.mode)}">${MICON[st.mode]||""}${fmtD(dispTarget(r),1)}</span>`;
   else if(r.heater&&r.heater.enabled)chip=`<span class="chip ic" title="${ht?"Topí":"Termostat"}">${MICON.heat}${fmtD(dispTarget(r),1)}</span>`;
   else if(r.ac)chip=!a?'<span class="chip">Čeká na data</span>':!a.online?'<span class="chip offline">Offline</span>':'<span class="chip">Vypnuto</span>';
   else if(r.heater)chip='<span class="chip">Vypnuto</span>';
-  return `<button class="${cls}" data-room="${r.id}"><div class="tname">${esc(r.name)}</div><div class="ttemp">${fmtD(rt.t)}</div>${tbot(rt.h,chip)}</button>`}).join("")}
+  return `<button class="${cls}" data-room="${r.id}"><div class="tname">${esc(r.name)}</div><div class="ttemp ${tc[0]}" title="${esc(tc[1])}">${fmtD(rt.t)}</div>${tbot(rt.h,chip)}</button>`}).join("")}
 $("tiles").addEventListener("click",e=>{const t=e.target.closest(".tile");if(!t)return;if(t.dataset.room)return openCtl(t.dataset.room);
  const k=t.dataset.k;if(k==="outdoor")openOut();else if(k){fromHome=true;location.hash=k}});
 // ---------- graf historie místnosti ----------
@@ -433,7 +439,7 @@ $("c_close").onclick=()=>$("ctl").close();
 $("ctl").addEventListener("click",e=>{if(e.target===$("ctl"))$("ctl").close()});
 function renderCtl(){const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r){$("ctl").close();return}
  const a=r.ac&&acState(r.ac),st=a&&a.state||{},rt=roomTemp(r),dlg=$("ctl"),c=r.control||{};
- $("c_name").textContent=r.name;$("c_room").textContent=fmtT(rt.t);
+ $("c_name").textContent=r.name;$("c_room").textContent=fmtT(rt.t);$("c_room").className="big "+tempClass(r,rt.t)[0];
  $("c_sub").textContent=[rt.h!=null?"vlhkost "+Math.round(rt.h)+" %":"",rt.src==="jednotka"&&r.sensor?"(čidlo klimatizace)":""].filter(Boolean).join(" ");
  dlg.className=st.power?"m-"+st.mode:(heaterOn(r)?"m-heat":"");
  const l=localT[r.id],tgt=l&&l.until>Date.now()?l.v:(r.target??dispTarget(r));if(!sliding)setVS(tgt??22,tgt==null)
