@@ -226,8 +226,8 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
 </main>
 <dialog id="ctl">
  <div class="row"><h2 class="sp" id="c_name"></h2><button class="b sm ico" id="c_hist" title="Graf" aria-label="Graf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M4 4v16h16"/><path d="M7 15l4-5 3 3 5-6"/></svg></button><button class="b sm" id="c_close" aria-label="Zavřít">✕</button></div>
- <div class="row" style="margin-top:10px"><div><div class="big" id="c_room">–</div><div class="hint" id="c_sub"></div></div><span class="sp"></span><button class="pw" id="c_pw" aria-label="Zapnout/vypnout klimatizaci"></button></div>
- <div class="modes" id="c_modes" style="margin-top:12px"></div>
+ <div class="row" style="margin-top:10px"><div><div class="big" id="c_room">–</div><div class="hint" id="c_sub"></div></div><span class="sp"></span><button class="acb" id="c_modeB" aria-label="Režim" style="margin-right:10px"></button><button class="pw" id="c_pw" aria-label="Zapnout/vypnout"></button></div>
+ <div class="pop" id="c_mpop"></div>
  <div id="c_tbox" class="ctlmid">
   <div class="vs" id="c_vs" tabindex="0" role="slider" aria-label="Požadovaná teplota" aria-valuemin="16" aria-valuemax="30"><div class="tset" id="c_tval">–</div><div class="vf" id="c_vf"></div><div class="vk" id="c_vk"></div></div>
  </div>
@@ -669,17 +669,26 @@ function renderCtl(){const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r){$("ctl").cl
  const a=r.ac&&acState(r.ac),st=a&&a.state||{},rt=roomTemp(r),dlg=$("ctl"),c=r.control||{};
  $("c_name").textContent=r.name;$("c_room").textContent=fmtT(rt.t);$("c_room").className="big "+tempClass(r,rt.t)[0];
  $("c_sub").textContent=[rt.h!=null?"vlhkost "+Math.round(rt.h)+" %":"",rt.src==="jednotka"&&r.sensor?"(čidlo klimatizace)":""].filter(Boolean).join(" ");
- dlg.className=st.power?"m-"+st.mode:(heaterOn(r)?"m-heat":"");
+ dlg.className=st.power?"m-"+st.mode:(heaterOn(r)||(!r.ac&&r.heater&&r.heater.enabled)?"m-heat":"");
  const l=localT[r.id],tgt=l&&l.until>Date.now()?l.v:(r.target??dispTarget(r));if(!sliding)setVS(tgt??22,tgt==null)
  $("c_tbox").style.display=a||r.heater?"":"none";
- $("c_heat").style.display=r.heater?"":"none";
- if(r.heater){const h=c.heater||{};$("c_heatPw").classList.toggle("on",!!r.heater.enabled);
-  $("c_heatInfo").textContent=h.error?"chyba zásuvky: "+h.error:!r.heater.enabled?"vypnuto":rt.t==null||rt.src!=="čidlo"?"čeká na teplotu z čidla":dispTarget(r)==null?"nastav teplotu":h.on?"topí":"teplota dosažena"}
- $("c_ac").style.display=a?"":"none";$("c_pw").style.display=a?"":"none";
+ // jeden vypínač a jedna ikona režimu: klimatizace, nebo (bez klimatizace) topení zásuvkou
+ const heaterOnly=!r.ac&&!!r.heater,hs=c.heater||{};
+ $("c_heat").style.display=r.ac&&r.heater?"":"none";
+ if(r.heater){$("c_heatPw").classList.toggle("on",!!r.heater.enabled);$("c_heatInfo").textContent=heaterReason(r,rt,hs)}
+ $("c_pw").style.display=a||heaterOnly?"":"none";$("c_modeB").style.display=a||heaterOnly?"":"none";
+ $("c_ac").style.display=a||heaterOnly?"":"none";$("c_fanB").style.display=$("c_swB").style.display=a?"":"none";
  $("c_noac").textContent=r.ac&&!a?"Klimatizace zatím neposlala stav.":a&&!a.online?"Klimatizace je offline.":!r.ac&&!r.heater?"V této místnosti není klimatizace ani topení.":"";
- if(!a){$("c_info").textContent="";return}
+ if(heaterOnly){const on=!!r.heater.enabled;$("c_pw").classList.toggle("on",on);
+  $("c_modeB").className="acb m-heat"+(on?" sel":"");$("c_modeB").innerHTML=MICON.heat+"<small>Topení</small>";$("c_modeB").title="Topení zásuvkou";
+  const why=heaterReason(r,rt,hs),work=on&&hs.on;
+  $("c_act").innerHTML=on?`<span class="acact ${work?"on":""}" style="margin:0">${work?MICON.heat:PAUSE}${esc(why)}${dispTarget(r)!=null?" · "+fmtT(dispTarget(r),1):""}</span>`:"";
+  const away=r.control&&r.control.effective_target!=null?`Nikdo doma, sníženo na ${fmtT(r.control.effective_target,1)}`:"";$("c_info").innerHTML=away?`<div>${esc(away)}</div>`:"";return}
+ if(!a){$("c_info").textContent="";$("c_act").innerHTML="";return}
  $("c_pw").classList.toggle("on",!!st.power);
- $("c_modes").innerHTML=Object.keys(MODES).map(m=>`<button class="m-${m} ${st.power&&st.mode===m?"sel":""}" data-mode="${m}" title="${MODES[m]}" aria-label="${MODES[m]}">${MICON[m]}</button>`).join("");
+ const md=st.mode&&MODES[st.mode]?st.mode:"auto";
+ $("c_modeB").className="acb m-"+md+(st.power?" sel":"");$("c_modeB").innerHTML=(MICON[md]||"")+`<small>${esc(MODES[md]||md)}</small>`;$("c_modeB").title="Režim: "+(MODES[md]||md);
+ if($("c_mpop").classList.contains("open"))renderModePop(st);
  const away=r.control&&r.control.effective_target!=null?` · nikdo doma, sníženo na ${fmtT(r.control.effective_target,1)}`:"";
  const fan=st.fan||"auto",sw=st.swing||"off";
  $("c_fanB").className="acb"+(st.power?" on":"");$("c_fanB").innerHTML=fanSvg(fan)+`<small>${esc(FANS[fan]||fan)}</small>`;$("c_fanB").title="Ventilátor: "+(FANS[fan]||fan);
@@ -688,6 +697,14 @@ function renderCtl(){const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r){$("ctl").cl
  const act=a.online&&acActivity(r,a);
  $("c_act").innerHTML=act?`<span class="acact ${act.work!==false?"on":""}" style="margin:0" title="Teplota nastavená na klimatizaci">${act.icon}${esc(act.txt)}</span>`:"";
  $("c_info").innerHTML=away?`<div>${esc(away.slice(3))}</div>`:"";return}
+function heaterReason(r,rt,h){return h.error?"chyba zásuvky: "+h.error:!r.heater.enabled?"vypnuto":rt.t==null||rt.src!=="čidlo"?"čeká na teplotu z čidla":dispTarget(r)==null?"nastav teplotu":h.on?"topí":"netopí"}
+// režim: jedna ikona s aktuálním režimem, klepnutí otevře výběr
+function renderModePop(st){const caps=(st.caps&&st.caps.modes)||Object.keys(MODES);
+ $("c_mpop").innerHTML=Object.keys(MODES).filter(m=>caps.includes(m)).map(m=>`<button class="m-${m} ${st.power&&st.mode===m?"sel":""}" data-mode="${m}">${MICON[m]}${esc(MODES[m])}</button>`).join("")}
+$("c_modeB").onclick=()=>{const r=ov.rooms.find(x=>x.id===ctlRoom),a=r&&r.ac&&acState(r.ac);if(!a)return;const p=$("c_mpop"),open=p.classList.toggle("open");if(open)renderModePop(a.state||{})};
+$("c_mpop").onclick=e=>{const b=e.target.closest("button[data-mode]");if(!b)return;$("c_mpop").classList.remove("open");const r=ov.rooms.find(x=>x.id===ctlRoom),a=r&&acState(r.ac);
+ send(a&&a.state.power?{mode:b.dataset.mode}:{power:true,mode:b.dataset.mode})};
+$("ctl").addEventListener("close",()=>$("c_mpop").classList.remove("open"));
 // ventilátor a lamely: ikona ukazuje stav, klepnutí otevře výběr
 function fanSvg(f){const n={silent:1,low:2,medium:3,high:4,turbo:5}[f];
  if(!n)return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1.6"/><path d="M12 10.4c-1-3.4.2-6.4 2.6-6.4 2.3 0 2.6 3.6-1.2 6.9M13.6 12.3c3.4.8 5.5 3.3 4.3 5.4-1.2 2-4.4.4-5.6-4.3M10.5 12.8c-2.4 2.6-5.6 3-6.8 1-1.1-2 1.8-4.2 5.8-2.9"/></svg>';
@@ -711,9 +728,8 @@ async function send(cmd){const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r)return;
  try{const res=await api(`/api/rooms/${encodeURIComponent(r.id)}/control`,"POST",cmd);const i=ov.rooms.findIndex(x=>x.id===r.id);if(i>=0&&res.room)ov.rooms[i]=res.room}
  catch(e){if(r.ac)delete local[r.ac];delete localT[r.id];msg("Chyba: "+e.message,5000);renderCtl()}
  setTimeout(load,1500)}
-$("c_pw").onclick=()=>{const r=ov.rooms.find(x=>x.id===ctlRoom),a=r&&r.ac&&acState(r.ac);if(a)send({power:!a.state.power})};
+$("c_pw").onclick=()=>{const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r)return;const a=r.ac&&acState(r.ac);if(a)send({power:!a.state.power});else if(r.heater)send({heater:!r.heater.enabled})};
 $("c_heatPw").onclick=()=>{const r=ov.rooms.find(x=>x.id===ctlRoom);if(r&&r.heater)send({heater:!r.heater.enabled})};
-$("c_modes").onclick=e=>{const b=e.target.closest("button[data-mode]");if(!b)return;const r=ov.rooms.find(x=>x.id===ctlRoom),a=r&&acState(r.ac);send(a&&a.state.power?{mode:b.dataset.mode}:{power:true,mode:b.dataset.mode})};
 // ventilátor: vodorovný posuvník
 const FANK=Object.keys(FANS);
 // požadovaná teplota: svislý posuvník (16–30 °C po 0,5)
