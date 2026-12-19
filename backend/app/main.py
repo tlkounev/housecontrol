@@ -30,6 +30,7 @@ from .store import Store, new_id
 from .tapo import TapoPlugs
 from .geo import photon_item
 from .ghfetch import fetch_json
+from . import weather as weather_mod
 from .weather import SOURCES, Weather
 from .presence import Presence
 
@@ -568,7 +569,7 @@ async def geocode(q: str) -> list[dict[str, Any]]:
         try:
             async with httpx.AsyncClient(timeout=8, headers={
                     "User-Agent": f"housecontrol/{cfg.version} (+https://github.com/tlkounev/housecontrol)"}) as c:
-                r = await c.get("https://photon.komoot.io/api/", params={
+                r = await c.get(weather_mod.PHOTON_URL + "/api/", params={
                     "q": q, "limit": 7, "lat": round(loc["lat"], 1), "lon": round(loc["lon"], 1), "location_bias_scale": 0.3})
                 r.raise_for_status()
                 data = r.json()

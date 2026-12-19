@@ -12,8 +12,11 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write   # backend/manifest.json
-  packages: write
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false   # never cut a release in half; runs queue up
 
 env:
   IMAGE: ghcr.io/${{ github.repository_owner }}/housecontrol-backend
@@ -25,8 +28,8 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
       - name: Mosquitto pro test
@@ -48,20 +51,35 @@ jobs:
     needs: test
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # backend/manifest.json
+      packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Verze
         id: ver
         run: echo "version=$(tr -d '[:space:]' < backend/VERSION)" >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - name: Je to nová verze?
+        id: new
+        run: |
+          # obraz s číslem verze je neměnný: existuje-li, nic se nesestavuje ani nepublikuje (změna kódu = nová VERSION)
+          if docker manifest inspect "$IMAGE:${{ steps.ver.outputs.version }}" >/dev/null 2>&1; then
+            echo "new=false" >> "$GITHUB_OUTPUT"; echo "::notice::Verze ${{ steps.ver.outputs.version }} už existuje – obraz se nepublikuje"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.new.outputs.new == 'true'
+        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+      - if: steps.new.outputs.new == 'true'
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Sestavení a push (amd64 + arm64)
-        uses: docker/build-push-action@v6
+        if: steps.new.outputs.new == 'true'
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: backend
           platforms: linux/amd64,linux/arm64
@@ -76,6 +94,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Manifest (oznámí běžícím backendům novou verzi)
+        if: steps.new.outputs.new == 'true'
         run: |
           V="${{ steps.ver.outputs.version }}"
           printf '{"version":"%s","image":"%s:%s","revision":"%s"}\n' "$V" "$IMAGE" "$V" "$GITHUB_SHA" > /tmp/manifest.json

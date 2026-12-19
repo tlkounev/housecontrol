@@ -4,6 +4,7 @@ Only rounded coordinates leave the backend: ~1 km to Open-Meteo / MET Norway, ~1
 town or village for the outdoor tile). The exact location stays in /data/config.json.
 """
 import asyncio
+import os
 import logging
 import time
 from typing import Any
@@ -13,13 +14,14 @@ import httpx
 from .store import Store
 
 log = logging.getLogger("weather")
-URL = "https://api.open-meteo.com/v1/forecast"
+URL = os.environ.get("OPEN_METEO_URL", "https://api.open-meteo.com/v1/forecast")
 INTERVAL = 900
 FORECAST_DAYS = 14
 
 
 FORECAST_TTL = 1800
-MET_URL = "https://api.met.no/weatherapi/locationforecast/2.0/complete"
+PHOTON_URL = os.environ.get("PHOTON_URL", "https://photon.komoot.io")
+MET_URL = os.environ.get("MET_URL", "https://api.met.no/weatherapi/locationforecast/2.0/complete")
 # MET Norway terms: outside the Nordic region a forecast may be fetched at most every 3 hours
 TTL = {"yr": 3 * 3600}
 # id -> (name, Open-Meteo model); "yr" comes from MET Norway directly
@@ -119,7 +121,7 @@ class Weather:
             return
         try:
             async with httpx.AsyncClient(timeout=10, headers={"User-Agent": f"housecontrol/{version} github.com/tlkounev/housecontrol"}) as c:
-                r = await c.get("https://photon.komoot.io/reverse", params={"lat": round(loc["lat"], 3), "lon": round(loc["lon"], 3), "limit": 1})
+                r = await c.get(PHOTON_URL + "/reverse", params={"lat": round(loc["lat"], 3), "lon": round(loc["lon"], 3), "limit": 1})
                 r.raise_for_status()
                 feats = r.json().get("features") or []
             p = (feats[0].get("properties") or {}) if feats else {}

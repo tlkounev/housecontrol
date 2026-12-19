@@ -121,6 +121,7 @@ details.hlp .hint{margin-top:4px}
 @media(prefers-color-scheme:dark){.tc-cold{color:#2563eb}.tc-ok{color:#16a34a}.tc-warm{color:#ea580c}.tc-hot{color:#dc2626}}
 .thum{color:var(--mut);font-size:13px;display:inline-flex;align-items:center;gap:3px;white-space:nowrap}.thum svg{width:14px;height:14px}
 .tile .chip{margin:0;overflow:hidden;text-overflow:ellipsis;min-width:0}.chip.ic{display:inline-flex;align-items:center;gap:4px;font-size:13px}.chip.ic svg{width:15px;height:15px}.tile .ticon{margin:auto 0!important;width:46%!important;height:46%!important}.tile.nav .tname{margin-bottom:2px}.tile .tsp{margin-top:auto}
+.ohum{display:inline-flex;align-items:center;gap:4px}.ohum svg{width:15px;height:15px}.ohum svg+svg{opacity:.75;margin-left:2px}
 .chip .pres{display:inline-flex;opacity:.9}.chip .pres svg{width:15px;height:15px}.tiles .chip .pres svg{width:clamp(10px,7.5cqw,15px);height:clamp(10px,7.5cqw,15px)}
 .chip{display:inline-block;margin-top:10px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;background:var(--line);color:var(--mut);white-space:nowrap}
 .tile.on .chip{background:var(--mc);color:#fff}.chip.offline{background:color-mix(in srgb,var(--err) 20%,var(--card));color:var(--err)}
@@ -612,11 +613,13 @@ function renderFc(){const b=$("fcBox"),nb=$("fcNow"),sb=$("fcSrcBox");if(!fc){b.
  b.innerHTML=`<div class="lbl" style="margin-top:10px">Po hodinách</div><div class="fch">${hh}</div><div class="lbl" style="margin-top:10px">Na 5 dní</div><div class="f5">${f5}</div><details class="x14" id="fc14"${fcOpen?" open":""}><summary>Předpověď na ${days.length} ${days.length<5?"dny":"dní"}</summary><div>${dd}</div></details><div class="hint" style="margin-top:6px">${fc.error?"Poslední načtení selhalo, zobrazuji starší data.":""}</div>`}
 $("fcBox").addEventListener("toggle",e=>{if(e.target.id==="fc14")fcOpen=e.target.open},true);
 $("fcSrcBox").addEventListener("click",e=>{const t=e.target.closest("button[data-fcsrc]");if(!t)return;try{localStorage.setItem("hcFcSrc",t.dataset.fcsrc)}catch(err){}loadFc(true)});
-function outHum(o){if(o.h!=null)return{h:o.h,src:"ze zdrojů"};const n=fcNowRow&&fcNowRow();
- if(n&&n.hum!=null){const nm=(fc.sources||[]).find(x=>x.id===fc.source);return{h:n.hum,src:"předpověď "+(nm?nm.name:"")}}
- return ov.weather&&ov.weather.hum!=null?{h:ov.weather.hum,src:"počasí Open-Meteo"}:{h:null,src:""}}
+function outHum(o){if(o.h!=null)return{h:o.h,src:"ze zdrojů",fc:false};const n=fcNowRow&&fcNowRow();
+ if(n&&n.hum!=null){const nm=(fc.sources||[]).find(x=>x.id===fc.source);return{h:n.hum,src:"předpověď "+(nm?nm.name:""),fc:true}}
+ return ov.weather&&ov.weather.hum!=null?{h:ov.weather.hum,src:"počasí Open-Meteo",fc:true}:{h:null,src:"",fc:false}}
+// vlhkost z předpovědi (venkovní čidlo ji nehlásí): malý mrak vedle kapky
+const FCI='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.6 1.5A3.3 3.3 0 0 0 7 18z"/></svg>';
 function renderOutVal(){const o=outdoorValue(outSel),hu=outHum(o);$("outVal").textContent=fmtT(o.t);
- $("outSub").innerHTML=[outSel.length>1?`průměr (${o.have} z ${outSel.length})`:"",hu.h!=null?`vlhkost ${Math.round(hu.h)} %<br><span style="font-size:11px">(${esc(hu.src)})</span>`:""].filter(Boolean).join("<br>")}
+ $("outSub").innerHTML=hu.h!=null?`<span class="ohum" title="Vlhkost${hu.fc?" z předpovědi – "+esc(hu.src):""}">${DROP}${Math.round(hu.h)} %${hu.fc?FCI:""}</span>`:""}
 function renderOut(){const list=outdoorSources();
  $("outSrc").innerHTML=list.length?list.map(x=>`<label class="src"><input type="checkbox" data-src="${esc(x.key)}" ${outSel.includes(x.key)?"checked":""} ${x.off&&!outSel.includes(x.key)?"disabled":""}><span class="sp">${esc(x.name)}<div class="hint">${esc(x.kind)}</div></span><b>${fmtT(x.t)}</b></label>`).join(""):'<div class="hint">Žádný zdroj teploty.</div>';
  renderOutVal()}
