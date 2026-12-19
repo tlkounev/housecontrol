@@ -490,7 +490,7 @@ def test_forecast_parsers():
                                                   "next_6_hours": {"summary": {"symbol_code": "snow"}, "details": {"precipitation_amount": 2}}}}]}})
     assert [(r["code"], r["h"], r["rain"]) for r in rows] == [(63, 1, 0.4), (73, 6, 2)]
     assert parse_open_meteo({"hourly": {"time": [1, 2], "temperature_2m": [1, None], "weather_code": [3, 3]}}) == [
-        {"ts": 1, "temp": 1, "code": 3, "day": None, "rain": None, "pp": None, "h": 1}]
+        {"ts": 1, "temp": 1, "code": 3, "day": None, "rain": None, "pp": None, "hum": None, "h": 1}]
 
 
 def test_photon_item():

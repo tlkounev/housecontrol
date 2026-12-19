@@ -83,7 +83,13 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .wi{display:inline-block;flex:none;width:28px;height:28px;object-fit:contain;vertical-align:middle;-webkit-user-drag:none}
 .wim i{display:block;width:100%;height:100%;background:currentColor;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center}
 .wiw{color:#fff;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.45))}
-.fch .fi{width:34px;height:34px;display:block;margin:2px auto}.fday .fi{width:30px;height:30px;justify-self:center}.xsum{margin:6px 0 4px}.xsum>summary,details.x14>summary{cursor:pointer;color:var(--acc);font-size:15px;font-weight:600;padding:6px 0;list-style:none;display:flex;align-items:center;gap:6px}
+.fch .fi{width:34px;height:34px;display:block;margin:2px auto}.fday .fi{width:30px;height:30px;justify-self:center}.onow{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 6px}.ocard{background:var(--bg);border-radius:14px;padding:10px;text-align:center;min-width:0}
+.ocard .tbig{font-size:34px;margin:4px 0 2px}.ocard .lbl{margin:0}.fcn{display:flex;align-items:center;justify-content:center;gap:4px}.fcn .wi{width:48px;height:48px}.fcn b{font-size:28px;font-weight:600}
+.fcm{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 10px;font-size:13px;color:var(--mut);margin-top:2px}.fcm span{white-space:nowrap}.fcm .th{color:#8b5cf6;font-weight:600}
+.otog{display:flex;gap:16px;flex-wrap:wrap}.otb{background:none;border:0;padding:6px 0;color:var(--acc);font:inherit;font-size:15px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px}
+.otb::before{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .15s;margin:0 4px 0 2px}.otb.open::before{transform:rotate(45deg)}
+.opanel{margin-bottom:6px}
+.xsum{margin:6px 0 4px}.xsum>summary,details.x14>summary{cursor:pointer;color:var(--acc);font-size:15px;font-weight:600;padding:6px 0;list-style:none;display:flex;align-items:center;gap:6px}
 .xsum>summary::-webkit-details-marker,details.x14>summary::-webkit-details-marker{display:none}
 .xsum>summary::before,details.x14>summary::before{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .15s;margin:0 4px 0 2px}
 .xsum[open]>summary::before,details.x14[open]>summary::before{transform:rotate(45deg)}
@@ -265,12 +271,14 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
 </dialog>
 <dialog id="outDlg">
  <div class="row"><h2 class="sp">Venkovní teplota</h2><button class="b sm ico" id="outHist" title="Graf" aria-label="Graf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M4 4v16h16"/><path d="M7 15l4-5 3 3 5-6"/></svg></button><button class="b sm" onclick="$('outDlg').close()" aria-label="Zavřít">✕</button></div>
- <div class="tbig" id="outVal" style="margin:10px 0 2px">–</div><div class="hint" id="outSub" style="text-align:center;margin-bottom:10px"></div>
- <details id="outSrcBox" class="xsum"><summary>Zdroje teploty</summary>
+ <div class="onow"><div class="ocard"><div class="lbl">Venku</div><div class="tbig" id="outVal">–</div><div class="hint" id="outSub"></div></div><div class="ocard" id="fcNow"></div></div>
+ <div class="otog"><button class="otb" data-ot="outSrcBox">Zdroje teploty</button><button class="otb" data-ot="fcSrcBox" id="fcSrcBtn">Předpověď</button></div>
+ <div id="fcSrcBox" class="opanel" style="display:none"></div>
+ <div id="outSrcBox" class="opanel" style="display:none">
   <div class="hint" style="margin:6px 0">Vyber jeden zdroj, nebo víc – pak se zobrazí jejich průměr.</div>
   <div id="outSrc"></div>
   <div class="row" style="margin-top:12px"><button class="b sm" id="outAll">Vybrat vše</button><span class="sp"></span><button class="b p" id="outSave">Uložit</button></div>
- </details>
+ </div>
  <div id="fcBox"></div>
 
 </dialog>
@@ -530,7 +538,9 @@ function drawOutdoor(){const d=hist.data,box=$("h_chart"),now=Date.now()/1000,da
  hit.addEventListener("pointerleave",()=>{tip.style.display="none";xl.style.display="none"})}
 // ---------- venkovní teplota ----------
 let outSel=[];
-function openOut(){outSel=[...outdoorSelected()];$("outSrcBox").open=false;renderOut();renderFc();$("outDlg").showModal();loadFc()}
+document.querySelector(".otog").onclick=e=>{const b=e.target.closest(".otb");if(!b)return;const id=b.dataset.ot,open=$(id).style.display==="none";
+ document.querySelectorAll(".otb").forEach(x=>{x.classList.remove("open");$(x.dataset.ot).style.display="none"});if(open){b.classList.add("open");$(id).style.display=""}};
+function openOut(){outSel=[...outdoorSelected()];document.querySelectorAll(".otb").forEach(x=>{x.classList.remove("open");$(x.dataset.ot).style.display="none"});renderOut();renderFc();$("outDlg").showModal();loadFc()}
 // ---------- předpověď počasí (Open-Meteo) ----------
 let fc=null,fcAt=0;
 const WTXT=[[0,"Jasno"],[1,"Skoro jasno"],[2,"Polojasno"],[3,"Zataženo"],[45,"Mlha"],[51,"Mrholení"],[56,"Mrznoucí mrholení"],[61,"Déšť"],[66,"Mrznoucí déšť / déšť se sněhem"],
@@ -545,7 +555,7 @@ function wkey(c,day,set){const d=day===0?"night":"day";
  if(c<66)return "rain";if(c<70)return "sleet";if(c<80)return "snow";if(c<85)return `partly-cloudy-${d}-rain`;if(c<90)return `partly-cloudy-${d}-snow`;
  return c===95?"thunderstorms-"+d:`thunderstorms-${d}-rain`}
 // „Jednoduché“: jednobarevné ikony obarvené podle počasí (slunce žlutě, déšť modře…), „Bílé“: celé bílé
-function wtint(k){return /thunder/.test(k)?"#8b5cf6":/snow|sleet/.test(k)?"#60a5fa":/rain|drizzle/.test(k)?"#3b82f6":/fog|overcast|thermometer/.test(k)?"#94a3b8":/night/.test(k)?"#818cf8":"#f59e0b"}
+function wtint(k){return /thunder/.test(k)?"#8b5cf6":/snow|sleet/.test(k)?"#60a5fa":/rain|drizzle/.test(k)?"#3b82f6":/fog|overcast|thermometer/.test(k)?"#7489a8":/night/.test(k)?"#818cf8":"#f59e0b"}
 function wicon(c,day,cls="",set){set=set||wset();const k=wkey(c,day,set),t=esc(c==null?"":wtxt(c));
  if(set==="color"||set==="line")return `<img class="wi ${cls}" src="vendor/meteocons/${set}/${k}.svg" alt="${t}" title="${t}" draggable="false">`;
  return `<span class="wi wim ${set==="white"?"wiw":""} ${cls}" style="${set==="simple"?"color:"+wtint(k):""}" role="img" aria-label="${t}" title="${t}"><i style="-webkit-mask-image:url(vendor/meteocons/mono/${k}.svg);mask-image:url(vendor/meteocons/mono/${k}.svg)"></i></span>`}
@@ -564,20 +574,26 @@ function fcDays(rows){const m=new Map();
    pp:pps.length?Math.max(...pps):null,rain:rains.length?rains.reduce((a,b)=>a+b,0):null,span:(r[r.length-1].ts+(r[r.length-1].h||1)*3600-r[0].ts)/3600}});
  const today=new Date().toDateString();return out.filter(d=>d.k===today||d.span>=18)}
 function isDayAt(h){if(h.day!=null)return h.day;const hr=new Date(h.ts*1000).getHours();return hr>=7&&hr<19?1:0}
-function renderFc(){const b=$("fcBox");if(!fc){b.innerHTML="";return}
- if(!fc.location){b.innerHTML='<div class="hint" style="text-align:center">Předpověď počasí se zobrazí po nastavení polohy domu (Nastavení → Poloha domu).</div>';return}
- const src=fc.source||fcSource(),tabs=`<div class="seg fcsrc">${(fc.sources||[]).map(x=>`<button class="b sm ${x.id===src?"sel":""}" data-fcsrc="${x.id}">${esc(x.name)}</button>`).join("")}</div>`;
- if(fc.hourly==null){b.innerHTML=tabs+'<div class="hint" style="text-align:center;padding:30px 0">Načítám…</div>';return}
- if(!fc.hourly.length){b.innerHTML=tabs+`<div class="hint" style="text-align:center;padding:20px 0">Předpověď se nepodařilo načíst.${fc.error?"<br>"+esc(fc.error):""}</div>`;return}
- const hh=fc.hourly.filter(h=>h.h===1).slice(0,36).map(h=>`<div>${new Date(h.ts*1000).getHours()}:00${wicon(h.code,isDayAt(h),"fi")}<b>${fmtD(h.temp)}</b><div class="fpp">${h.pp?h.pp+" %":h.rain>=0.1?String(Math.round(h.rain*10)/10).replace(".",",")+" mm":""}</div></div>`).join("");
+function fcNowRow(){if(!fc||!fc.hourly||!fc.hourly.length)return null;const t=Date.now()/1000;return fc.hourly.find(h=>h.ts<=t&&t<h.ts+(h.h||1)*3600)||fc.hourly[0]}
+function renderFc(){const b=$("fcBox"),nb=$("fcNow"),sb=$("fcSrcBox");if(!fc){b.innerHTML=nb.innerHTML="";return}
+ const src=fc.source||fcSource(),srcName=(fc.sources||[]).find(x=>x.id===src)?.name||src;
+ $("fcSrcBtn").textContent="Předpověď: "+srcName;
+ sb.innerHTML=`<div class="seg fcsrc">${(fc.sources||[]).map(x=>`<button class="b sm ${x.id===src?"sel":""}" data-fcsrc="${x.id}">${esc(x.name)}</button>`).join("")}</div><div class="hint" style="margin-top:6px">${src==="yr"?"MET Norway (Yr)":"Model přes Open-Meteo"} · ${src==="aladin"?"ALADIN má předpověď jen na 3 dny":""}</div>`;
+ if(!fc.location){nb.innerHTML='<div class="lbl">Teď</div><div class="hint" style="margin-top:10px">Nastav polohu domu</div>';b.innerHTML='<div class="hint" style="text-align:center">Předpověď počasí se zobrazí po nastavení polohy domu (Nastavení → Poloha domu).</div>';return}
+ if(fc.hourly==null){nb.innerHTML='<div class="lbl">Teď</div><div class="hint" style="margin-top:10px">Načítám…</div>';b.innerHTML="";return}
+ if(!fc.hourly.length){nb.innerHTML=`<div class="lbl">Teď · ${esc(srcName)}</div><div class="hint" style="margin-top:10px">Nedostupné</div>`;b.innerHTML=`<div class="hint" style="text-align:center;padding:20px 0">Předpověď se nepodařilo načíst.${fc.error?"<br>"+esc(fc.error):""}</div>`;return}
+ const n=fcNowRow(),pct=v=>v==null?null:Math.round(v)+" %";
+ const thunder=n.thunder!=null?`<span class="th" title="Pravděpodobnost bouřky">⚡ ${Math.round(n.thunder)} %</span>`:n.code>=95?'<span class="th">⚡ bouřka</span>':"";
+ nb.innerHTML=`<div class="lbl">Teď · ${esc(srcName)}</div><div class="fcn">${wicon(n.code,isDayAt(n))}<b>${fmtD(n.temp)}</b></div><div class="fcm">${n.hum!=null?`<span title="Vlhkost">${DROP.replace("<svg",'<svg style="width:12px;height:12px;vertical-align:-1px"')} ${Math.round(n.hum)} %</span>`:""}${n.pp!=null?`<span title="Pravděpodobnost srážek">☂ ${pct(n.pp)}</span>`:n.rain>=0.1?`<span>☂ ${String(Math.round(n.rain*10)/10).replace(".",",")} mm</span>`:""}${thunder}</div><div class="hint" style="font-size:12px">${esc(wtxt(n.code))}</div>`;
+ const hh=fc.hourly.filter(h=>h.h===1).slice(0,36).map(h=>`<div>${new Date(h.ts*1000).getHours()}:00${wicon(h.code,isDayAt(h),"fi")}<b>${fmtD(h.temp)}</b><div class="fpp">${h.thunder>=10?"⚡"+Math.round(h.thunder)+" %":h.pp?h.pp+" %":h.rain>=0.1?String(Math.round(h.rain*10)/10).replace(".",",")+" mm":""}</div></div>`).join("");
  const days=fcDays(fc.hourly),lo=Math.min(...days.map(d=>d.tmin)),hi=Math.max(...days.map(d=>d.tmax)),sp=Math.max(1,hi-lo),today=new Date().toDateString();
  const dd=days.map(d=>{const dt=new Date(d.ts*1000),name=d.k===today?"Dnes":dt.toLocaleDateString("cs-CZ",{weekday:"short"})+" "+dt.getDate()+".";
   return `<div class="fday"><span>${esc(name)}</span>${wicon(d.code<0?null:d.code,1,"fi")}<span class="tmin">${fmtD(d.tmin)}</span><div class="fbar"><i style="left:${(d.tmin-lo)/sp*100}%;right:${(hi-d.tmax)/sp*100}%"></i></div><b>${fmtD(d.tmax)}</b><span class="fpp">${d.pp?d.pp+" %":""}${d.rain>=0.1?(d.pp?"<br>":"")+String(Math.round(d.rain*10)/10).replace(".",",")+" mm":""}</span></div>`}).join("");
  const f5=days.slice(0,5).map(d=>{const dt=new Date(d.ts*1000),name=d.k===today?"Dnes":dt.toLocaleDateString("cs-CZ",{weekday:"short"});
   return `<div><div>${esc(name)}</div>${wicon(d.code<0?null:d.code,1,"fi")}<b>${fmtD(d.tmax)}</b><span class="tmin">${fmtD(d.tmin)}</span><div class="fpp">${d.pp?d.pp+" %":d.rain>=0.1?String(Math.round(d.rain*10)/10).replace(".",",")+" mm":"&nbsp;"}</div></div>`}).join("");
- b.innerHTML=`${tabs}<div class="f5">${f5}</div><div class="lbl" style="margin-top:12px">Po hodinách</div><div class="fch">${hh}</div><details class="x14" id="fc14"${fcOpen?" open":""}><summary>Předpověď na ${days.length} ${days.length<5?"dny":"dní"}</summary><div>${dd}</div></details><div class="hint" style="margin-top:6px">${esc((fc.sources||[]).find(x=>x.id===src)?.name||src)} – ${src==="yr"?"MET Norway (Yr)":"přes Open-Meteo"}; modře pravděpodobnost nebo množství srážek.${fc.error?" Poslední načtení selhalo, zobrazuji starší data.":""}</div>`}
+ b.innerHTML=`<div class="lbl" style="margin-top:10px">Po hodinách</div><div class="fch">${hh}</div><div class="lbl" style="margin-top:10px">Na 5 dní</div><div class="f5">${f5}</div><details class="x14" id="fc14"${fcOpen?" open":""}><summary>Předpověď na ${days.length} ${days.length<5?"dny":"dní"}</summary><div>${dd}</div></details><div class="hint" style="margin-top:6px">${fc.error?"Poslední načtení selhalo, zobrazuji starší data.":""}</div>`}
 $("fcBox").addEventListener("toggle",e=>{if(e.target.id==="fc14")fcOpen=e.target.open},true);
-$("fcBox").addEventListener("click",e=>{const t=e.target.closest("button[data-fcsrc]");if(!t)return;try{localStorage.setItem("hcFcSrc",t.dataset.fcsrc)}catch(err){}loadFc(true)});
+$("fcSrcBox").addEventListener("click",e=>{const t=e.target.closest("button[data-fcsrc]");if(!t)return;try{localStorage.setItem("hcFcSrc",t.dataset.fcsrc)}catch(err){}loadFc(true)});
 function renderOutVal(){const o=outdoorValue(outSel);$("outVal").textContent=fmtT(o.t);
  $("outSub").textContent=[o.h!=null?"vlhkost "+Math.round(o.h)+" %":"",outSel.length>1?`průměr (${o.have} z ${outSel.length})`:""].filter(Boolean).join(" · ")}
 function renderOut(){const list=outdoorSources();

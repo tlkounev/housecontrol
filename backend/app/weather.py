@@ -18,7 +18,9 @@ FORECAST_DAYS = 14
 
 
 FORECAST_TTL = 1800
-MET_URL = "https://api.met.no/weatherapi/locationforecast/2.0/compact"
+MET_URL = "https://api.met.no/weatherapi/locationforecast/2.0/complete"
+# MET Norway terms: outside the Nordic region a forecast may be fetched at most every 3 hours
+TTL = {"yr": 3 * 3600}
 # id -> (name, Open-Meteo model); "yr" comes from MET Norway directly
 SOURCES: dict[str, tuple[str, str | None]] = {
     "ecmwf": ("ECMWF", "ecmwf_ifs"),
@@ -34,8 +36,9 @@ def parse_open_meteo(j: dict[str, Any]) -> list[dict[str, Any]]:
     h = j.get("hourly") or {}
     times = h.get("time") or []
     col = lambda k: h.get(k) or [None] * len(times)  # noqa: E731
-    t, code, day, rain, pp = (col(k) for k in ("temperature_2m", "weather_code", "is_day", "precipitation", "precipitation_probability"))
-    return [{"ts": ts, "temp": t[i], "code": code[i], "day": day[i], "rain": rain[i], "pp": pp[i], "h": 1}
+    t, code, day, rain, pp, hum = (col(k) for k in ("temperature_2m", "weather_code", "is_day", "precipitation",
+                                                    "precipitation_probability", "relative_humidity_2m"))
+    return [{"ts": ts, "temp": t[i], "code": code[i], "day": day[i], "rain": rain[i], "pp": pp[i], "hum": hum[i], "h": 1}
             for i, ts in enumerate(times) if t[i] is not None]
 
 
@@ -62,13 +65,19 @@ def parse_met(j: dict[str, Any]) -> list[dict[str, Any]]:
     out = []
     for e in (j.get("properties") or {}).get("timeseries") or []:
         d = e.get("data") or {}
-        temp = ((d.get("instant") or {}).get("details") or {}).get("air_temperature")
+        inst = (d.get("instant") or {}).get("details") or {}
+        temp = inst.get("air_temperature")
         nxt, hrs = (d.get("next_1_hours"), 1) if d.get("next_1_hours") else (d.get("next_6_hours"), 6)
         if temp is None or not nxt:
             continue
         code, day = met_code((nxt.get("summary") or {}).get("symbol_code"))
-        out.append({"ts": int(datetime.fromisoformat(e["time"].replace("Z", "+00:00")).timestamp()), "temp": temp,
-                    "code": code, "day": day, "rain": (nxt.get("details") or {}).get("precipitation_amount"), "pp": None, "h": hrs})
+        det = nxt.get("details") or {}
+        row = {"ts": int(datetime.fromisoformat(e["time"].replace("Z", "+00:00")).timestamp()), "temp": temp,
+               "code": code, "day": day, "rain": det.get("precipitation_amount"), "pp": det.get("probability_of_precipitation"),
+               "hum": inst.get("relative_humidity"), "h": hrs}
+        if det.get("probability_of_thunder") is not None:
+            row["thunder"] = det["probability_of_thunder"]
+        out.append(row)
     return out
 
 
@@ -122,12 +131,12 @@ class Weather:
             return {"hourly": [], "error": None}
         key = (source, round(loc["lat"], 2), round(loc["lon"], 2))
         hit = self.fc_cache.get(key)
-        if hit and time.time() - hit["ts"] < FORECAST_TTL:
+        if hit and time.time() - hit["ts"] < TTL.get(source, FORECAST_TTL):
             return hit
         lock = self.fc_locks.setdefault(source, asyncio.Lock())
         async with lock:
             hit = self.fc_cache.get(key)
-            if hit and time.time() - hit["ts"] < FORECAST_TTL:
+            if hit and time.time() - hit["ts"] < TTL.get(source, FORECAST_TTL):
                 return hit
             try:
                 async with httpx.AsyncClient(timeout=20, headers={
@@ -138,7 +147,7 @@ class Weather:
                         rows = parse_met(r.json())
                     else:
                         r = await c.get(URL, params={"latitude": key[1], "longitude": key[2], "models": SOURCES[source][1],
-                                                     "hourly": "temperature_2m,precipitation_probability,precipitation,weather_code,is_day",
+                                                     "hourly": "temperature_2m,relative_humidity_2m,precipitation_probability,precipitation,weather_code,is_day",
                                                      "forecast_days": FORECAST_DAYS, "timezone": "UTC", "timeformat": "unixtime"})
                         r.raise_for_status()
                         rows = parse_open_meteo(r.json())
