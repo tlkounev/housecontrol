@@ -316,7 +316,8 @@ bool updRequest(const char *action) {
 
 void updLoop() {
   static uint32_t lastTry = 0;
-  if (!cfg.updateCheck || millis() < 10UL * 60UL * 1000UL)
+  // S MQTT (backend) o kontrole rozhoduje backend – modul se kvůli ní sám nerestartuje
+  if (!cfg.updateCheck || cfg.mqttHost.length() || millis() < 10UL * 60UL * 1000UL)
     return;
   if (lastTry && millis() - lastTry < 60UL * 60UL * 1000UL)
     return;

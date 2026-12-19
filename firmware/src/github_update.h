@@ -31,7 +31,7 @@ int compareVersions(const String &a, const String &b);
 void updBootHook();
 // Zapíše požadavek ("check" nebo "install"); volající pak modul restartuje
 bool updRequest(const char *action);
-// Denní automatická kontrola (kolem 3:00, jen když je zapnutá); sama restartuje modul
+// Denní automatická kontrola (kolem 3:00, jen když je zapnutá a modul nemá MQTT); sama restartuje modul
 void updLoop();
 void updToJson(JsonObject o);
 // Text logu posledního aktualizačního režimu (prázdný, pokud ještě neproběhl)

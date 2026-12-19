@@ -75,7 +75,7 @@ progress{width:100%;height:14px}
    <div id="w_passBox"><label>Heslo</label><div class="row"><input type="password" id="w_pass" maxlength="64" style="flex:1" autocomplete="off"><button type="button" class="b" id="w_show">Zobrazit</button></div></div>
    <div class="row" style="margin-top:12px"><button type="button" class="b p" id="w_save">Připojit</button><button type="button" class="b" id="w_cancel">Zrušit</button></div>
   </div>
-  <div class="hint">Po uložení se modul restartuje a připojí. Když se připojit nepodaří, do 30 s se znovu spustí AP <b id="apName"></b> (heslo slwf01pro).</div>
+  <div class="hint">Po uložení se modul restartuje a připojí. Když uložená síť nebude 15 minut dostupná, spustí se AP <b id="apName"></b> s heslem <b id="apPass"></b> (ukazuje ho i backend). Podržení tlačítka na modulu 3 s spustí AP s heslem slwf01pro.</div>
  </div>
  <form id="fSet" autocomplete="off">
  <div class="card"><div class="lbl">Zařízení</div>
@@ -105,7 +105,7 @@ progress{width:100%;height:14px}
   <div class="hint" id="macInfo"></div>
  </div>
  <div class="card"><div class="lbl">Aktualizace</div>
-  <div class="ck"><input type="checkbox" id="s_update_check"><span>Jednou denně zkontrolovat novou verzi (jen oznámí, neinstaluje)</span></div>
+  <div class="ck"><input type="checkbox" id="s_update_check"><span>Jednou denně zkontrolovat novou verzi (jen oznámí, neinstaluje; s MQTT o kontrole rozhoduje backend)</span></div>
   <label>Zdroj aktualizací (manifest)</label><input type="text" id="s_update_url">
   <div class="hint">Prázdné = výchozí repozitář projektu na GitHubu.</div>
  </div>
@@ -169,14 +169,14 @@ async function loadSettings(){try{const s=settings=await api("/api/settings");F.
  $("s_mqtt_pass").value="";$("s_web_pass").value="";$("c_mqtt_pass").checked=false;$("c_web_pass").checked=false;
  $("s_mqtt_pass").placeholder=s.mqtt_pass_set?"(uloženo – prázdné = beze změny)":"";
  $("s_web_pass").placeholder=s.web_pass_set?"(nastaveno – prázdné = beze změny)":"(bez hesla)";$("s_mqtt_topic").placeholder=s.hostname;$("apName").textContent=s.hostname;
- $("topicHint").innerHTML=`Stav: <code>${s.mqtt_topic_effective}/state</code>, příkazy: <code>${s.mqtt_topic_effective}/set</code>, Follow Me: <code>${s.mqtt_topic_effective}/followme</code>`;
+ const tb=esc(s.mqtt_topic_effective);$("topicHint").innerHTML=`Stav: <code>${tb}/state</code>, příkazy: <code>${tb}/set</code>, Follow Me: <code>${tb}/followme</code>`;$("apPass").textContent=s.ap_pass||"";
  $("s_update_url").placeholder=s.update_url_default;$("macInfo").textContent="MAC "+s.mac;renderInfo()}catch(e){msg("Chyba: "+e.message)}}
 $("fSet").onsubmit=async e=>{e.preventDefault();const b={};F.forEach(k=>b[k]=$("s_"+k).value);b.mqtt_port=+b.mqtt_port;b.followme_timeout=+b.followme_timeout;C.forEach(k=>b[k]=$("s_"+k).checked);
  if($("c_mqtt_pass").checked)b.mqtt_pass="";else if($("s_mqtt_pass").value)b.mqtt_pass=$("s_mqtt_pass").value;
  if($("c_web_pass").checked)b.web_pass="";else if($("s_web_pass").value)b.web_pass=$("s_web_pass").value;
  try{const r=await api("/api/settings",b);if(r.reboot){const h=b.hostname;msg(`Uloženo, restartuji… Nová adresa: http://${h}.local`,8000);setTimeout(()=>location.href=(settings&&h!==settings.hostname)?`http://${h}.local/`:"/",9000)}else{msg("Uloženo");loadSettings();load()}}catch(e){msg("Chyba: "+e.message,5000)}};
 let nets=[],autoSet=false;
-function esc(x){return String(x).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+function esc(x){return String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function bars(r){const n=r>-55?4:r>-65?3:r>-75?2:1;return '<span class="sig">'+[1,2,3,4].map(i=>`<i class="${i<=n?"on":""}"></i>`).join("")+"</span>"}
 function renderWifiCur(){if(!st)return;const w=st.wifi;$("wifiCur").textContent=w.connected?`Připojeno k „${w.ssid}“ (${w.rssi} dBm, ${w.ip})`:"Nepřipojeno – vyber síť ze seznamu."}
 function renderNets(){const cur=st&&st.wifi.connected?st.wifi.ssid:"";
@@ -200,7 +200,7 @@ $("w_save").onclick=async()=>{const ssid=$("w_ssid").value.trim(),pass=$("w_pass
  else if(!(settings&&settings.wifi_pass_set&&ssid===settings.wifi_ssid))return msg("Zadej heslo");
  $("w_save").disabled=true;try{await api("/api/settings",b);const h=settings?settings.hostname:"";
   msg(`Uloženo. Modul se restartuje a připojí k „${ssid}“. Pak bude na http://${h}.local`,15000)}catch(e){msg("Chyba: "+e.message,5000)}$("w_save").disabled=false};
-function renderInfo(){if(!st)return;const u=st.uptime,h=st.heap||{},rows=[["Zařízení",esc(st.device||"SLWF-01pro")],["Firmware",esc(st.fw)],["Klimatizace","Midea (UART)"+(st.ac_sn?", SN "+esc(st.ac_sn):"")],["Hostname",st.hostname+".local"],["IP",st.wifi.ip],["Wi-Fi",st.wifi.ssid+" ("+st.wifi.rssi+" dBm)"],
+function renderInfo(){if(!st)return;const u=st.uptime,h=st.heap||{},rows=[["Zařízení",esc(st.device||"SLWF-01pro")],["Firmware",esc(st.fw)],["Klimatizace","Midea (UART)"+(st.ac_sn?", SN "+esc(st.ac_sn):"")],["Hostname",esc(st.hostname)+".local"],["IP",esc(st.wifi.ip)],["Wi-Fi",esc(st.wifi.ssid)+" ("+(+st.wifi.rssi)+" dBm)"],
  ["MQTT",{disabled:"vypnuto",connected:"připojeno",disconnected:"nepřipojeno"}[st.mqtt]],["Schopnosti jednotky",st.caps.ok?"načteny":"nenačteny (výchozí)"],["Rozsah teplot",st.caps.min+"–"+st.caps.max+" °C"],
  ["Poslední restart",esc(st.reset_reason||"–")],["Volná RAM",h.free!=null?`${(h.free/1024).toFixed(1)} kB (největší blok ${(h.max_block/1024).toFixed(1)} kB)`:"–"],["Uptime",Math.floor(u/86400)+" d "+String(Math.floor(u%86400/3600)).padStart(2,"0")+":"+String(Math.floor(u%3600/60)).padStart(2,"0")]];
  $("info").innerHTML=rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join("")}

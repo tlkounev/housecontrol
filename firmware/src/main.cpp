@@ -7,13 +7,15 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <DNSServer.h>
-#include <ESP8266HTTPUpdateServer.h>
 #include <ESP8266WebServer.h>
 #include <ESP8266WiFi.h>
 #include <ESP8266mDNS.h>
 #include <LittleFS.h>
 #include <PubSubClient.h>
 #include <SoftwareSerial.h>
+#include <Updater.h>
+#include <WiFiClientSecureBearSSL.h>
+#include <math.h>
 #include <time.h>
 
 #include <Appliance/AirConditioner/AirConditioner.h>
@@ -40,7 +42,9 @@ static constexpr uint8_t PIN_UART_TX = 12;
 static constexpr uint8_t PIN_IR = 13;
 static constexpr uint8_t PIN_BUTTON = 0;  // tlačítko FLH: podržet 10 s = tovární nastavení
 
-static const char *AP_PASSWORD = "slwf01pro";
+static const char *AP_PASSWORD = "slwf01pro";  // jen bez uložené Wi-Fi a po stisku tlačítka (výchozí, viz README)
+static const char *DEVICE = "SMLIGHT SLWF-01pro v2.1";
+static constexpr uint32_t AP_AFTER_OUTAGE = 15UL * 60UL * 1000UL;  // uložená Wi-Fi nedostupná tak dlouho -> AP s heslem zařízení
 static const char *TZ_INFO = "CET-1CEST,M3.5.0,M10.5.0/3";
 static const char *TAG = "main";
 
@@ -121,7 +125,22 @@ static CountingStream acStream(acSerial);
 static MideaAC aircon;  // ne "ac" – kolize s namespace dudanov::midea::ac
 
 static ESP8266WebServer server(80);
-static ESP8266HTTPUpdateServer updater;
+// Podepsané aktualizace: veřejný klíč v src/signing_key.h (vzniká v CI z firmware/signing/public.pem).
+// S klíčem modul přijme jen firmware podepsaný soukromým klíčem projektu – z webu i z GitHubu.
+#if __has_include("signing_key.h")
+#include "signing_key.h"
+static BearSSL::PublicKey signPubKey(SIGNING_PUBKEY_PEM);
+static BearSSL::HashSHA256 signHash;
+static BearSSL::SigningVerifier signVerifier(&signPubKey);
+static constexpr bool SIGNING = true;
+#define SIGNING_HASH (&signHash)
+#define SIGNING_VERIFY (&signVerifier)
+#else
+static constexpr bool SIGNING = false;
+#define SIGNING_HASH nullptr
+#define SIGNING_VERIFY nullptr
+#endif
+static bool unsignedAllowed = !SIGNING;  // tlačítkem (3–9 s) povoleno do restartu – záchrana bez USB
 static DNSServer dns;
 static WiFiClient mqttNet;
 static PubSubClient mqtt(mqttNet);
@@ -141,6 +160,8 @@ static uint32_t lastStatePublish = 0;
 static uint32_t mqttLastTry = 0;
 static uint8_t mqttFailures = 0;
 static uint32_t buttonPressed = 0;
+static uint32_t pubRetryAt = 0;
+static bool apDefaultPass = false;  // AP běží s výchozím heslem (bez uložené Wi-Fi / tlačítko)
 
 struct PendingCmd {
   bool has = false;
@@ -318,6 +339,10 @@ static void sendFollowMe() {
 }
 
 static void setFollowMe(float t) {
+  if (!isfinite(t) || t < 0 || t > 40) {  // nesmyslná teplota by jednotku rozjela naplno
+    LOGW(TAG, "Follow Me: teplota mimo rozsah 0–40 °C ignorována");
+    return;
+  }
   fmTemp = t;
   fmHave = true;
   fmUpdated = millis();
@@ -343,7 +368,7 @@ static void addFloat(JsonObject o, const char *key, float v) { o[key] = serializ
 static void buildState(JsonDocument &d) {
   JsonObject o = d.to<JsonObject>();
   o["name"] = cfg.displayName;
-  o["device"] = "SMLIGHT SLWF-01pro v2.1";
+  o["device"] = DEVICE;
   if (aircon.sn.length())
     o["ac_sn"] = aircon.sn;
   o["hostname"] = cfg.hostname;
@@ -506,8 +531,12 @@ static void publishState() {
   d.remove("caps");
   String out;
   serializeJson(d, out);
-  mqtt.publish(topic("state").c_str(), out.c_str(), true);
   lastStatePublish = millis();
+  if (!mqtt.publish(topic("state").c_str(), out.c_str(), true)) {
+    LOGW(TAG, "MQTT: odeslání stavu selhalo (%u B)", out.length());
+    pubRetryAt = millis() + 5000;  // stav zůstává neodeslaný, další pokus za 5 s
+    return;
+  }
   stateDirty = false;
 }
 
@@ -528,8 +557,12 @@ static void mqttCallback(char *t, uint8_t *payload, unsigned int len) {
       LOGW(TAG, "MQTT: %s", err.c_str());
   } else if (tp == topic("followme")) {
     body.trim();
-    if (body.length())
-      setFollowMe(body.toFloat());
+    char *end = nullptr;
+    const float v = strtof(body.c_str(), &end);
+    if (!body.length() || end == body.c_str() || *end)
+      LOGW(TAG, "MQTT: neplatná teplota ve followme");
+    else
+      setFollowMe(v);
   }
 }
 
@@ -561,30 +594,35 @@ static void mqttLoop() {
     }
     mqttFailures = 0;
     LOGI(TAG, "MQTT: připojeno k %s:%u", cfg.mqttHost.c_str(), cfg.mqttPort);
-    mqtt.publish(avail.c_str(), "online", true);
+    if (!mqtt.publish(avail.c_str(), "online", true))
+      LOGW(TAG, "MQTT: odeslání dostupnosti selhalo");
     mqtt.subscribe(topic("set").c_str());
     mqtt.subscribe(topic("followme").c_str());
     stateDirty = true;
   }
   mqtt.loop();
-  if (stateDirty || millis() - lastStatePublish > 60000UL)
+  if ((stateDirty && (int32_t)(millis() - pubRetryAt) >= 0) || millis() - lastStatePublish > 60000UL)
     publishState();
 }
 
 // ---------------------------------------------------------------------------
 // Wi-Fi, AP, mDNS
 // ---------------------------------------------------------------------------
-static void startAP() {
+// defaultPass: výchozí heslo (modul bez Wi-Fi, stisk tlačítka); jinak náhodné heslo zařízení (výpadek uložené Wi-Fi),
+// které ukazuje backend a nastavení modulu
+static void startAP(bool defaultPass) {
   if (apActive)
     return;
   const IPAddress ip(192, 168, 4, 1);
   WiFi.mode(cfg.wifiSsid.length() || legacyCreds ? WIFI_AP_STA : WIFI_AP);
   WiFi.softAPConfig(ip, ip, IPAddress(255, 255, 255, 0));
-  WiFi.softAP(cfg.hostname.c_str(), AP_PASSWORD);
+  WiFi.softAP(cfg.hostname.c_str(), defaultPass ? AP_PASSWORD : cfg.apPass.c_str());
   dns.start(53, "*", ip);
   apActive = true;
+  apDefaultPass = defaultPass;
   apStarted = millis();
-  LOGI(TAG, "AP spuštěn: %s (heslo %s), http://192.168.4.1", cfg.hostname.c_str(), AP_PASSWORD);
+  LOGI(TAG, "AP spuštěn: %s (%s), http://192.168.4.1", cfg.hostname.c_str(),
+       defaultPass ? "výchozí heslo" : "heslo zařízení z nastavení");
 }
 
 static void stopAP() {
@@ -617,7 +655,7 @@ static void setupWifi() {
     WiFi.begin();
     return;
   }
-  startAP();
+  startAP(true);
 }
 
 static void onConnected() {
@@ -652,10 +690,15 @@ static void wifiLoop() {
   } else {
     if (wasConnected)
       LOGW(TAG, "Wi-Fi odpojeno");
-    // Bez spojení 60 s (po startu 30 s) -> záložní AP, připojování k Wi-Fi běží dál
-    const uint32_t limit = lastConnected == 0 ? 30000UL : 60000UL;
-    if (!apActive && millis() - lastConnected > limit)
-      startAP();
+    // Záložní AP, připojování k Wi-Fi běží dál:
+    //  - Wi-Fi z ESPHome (zatím neuložená) nefunguje 30 s -> AP s výchozím heslem (první nastavení)
+    //  - uložená Wi-Fi nefunguje 15 min (změněné heslo, jiný router) -> AP s heslem zařízení
+    if (!apActive) {
+      if (!cfg.wifiSsid.length() && millis() - lastConnected > 30000UL)
+        startAP(true);
+      else if (cfg.wifiSsid.length() && millis() - lastConnected > AP_AFTER_OUTAGE)
+        startAP(false);
+    }
   }
   wasConnected = conn;
 }
@@ -663,7 +706,46 @@ static void wifiLoop() {
 // ---------------------------------------------------------------------------
 // Webový server
 // ---------------------------------------------------------------------------
-static bool checkAuth() {
+// Ochrana před DNS rebindingem: jen přístup přes IP, hostname modulu, nebo hostname v místní doméně
+static bool hostAllowed() {
+  String h = server.hostHeader();
+  const int colon = h.indexOf(':');
+  if (colon >= 0)
+    h = h.substring(0, colon);
+  h.toLowerCase();
+  if (h.length() == 0 || h == cfg.hostname)
+    return true;
+  IPAddress ip;
+  if (ip.fromString(h))
+    return true;
+  static const char *const DOMAINS[] = {".local", ".lan", ".home", ".localdomain", ".home.arpa", ".internal"};
+  for (const char *d : DOMAINS)
+    if (h == cfg.hostname + d)
+      return true;
+  return false;
+}
+
+// Zápis jen z vlastní stránky modulu nebo z backendu: prohlížeč u požadavku z cizí stránky pošle její Origin
+static bool originAllowed() {
+  const String o = server.header("Origin");
+  return o.length() == 0 || o == String("http://") + server.hostHeader();
+}
+
+static bool guard(bool write) {
+  if (!hostAllowed()) {
+    server.send(403, "text/plain", "Neplatný Host");
+    return false;
+  }
+  if (write && !originAllowed()) {
+    server.send(403, "text/plain", "Požadavek z cizí stránky");
+    return false;
+  }
+  return true;
+}
+
+static bool checkAuth(bool write = false) {
+  if (!guard(write))
+    return false;
   if (cfg.webPass.length() == 0)
     return true;
   if (server.authenticate("admin", cfg.webPass.c_str()))
@@ -727,7 +809,7 @@ static void handleStatus() {
 }
 
 static void handleControl() {
-  if (!checkAuth())
+  if (!checkAuth(true))
     return;
   JsonDocument d;
   if (deserializeJson(d, server.arg("plain")))
@@ -739,7 +821,7 @@ static void handleControl() {
 }
 
 static void handleFollowMe() {
-  if (!checkAuth())
+  if (!checkAuth(true))
     return;
   JsonDocument d;
   if (deserializeJson(d, server.arg("plain")) || !d["temp"].is<float>())
@@ -766,6 +848,8 @@ static void handleGetSettings() {
   d["mqtt_topic"] = cfg.mqttTopic;
   d["mqtt_topic_effective"] = baseTopic();
   d["web_pass_set"] = cfg.webPass.length() > 0;
+  d["ap_pass"] = cfg.apPass;
+  d["signed_updates"] = SIGNING;
   d["beeper"] = cfg.beeper;
   d["followme_enabled"] = cfg.followMeEnabled;
   d["followme_inverted"] = cfg.followMeInverted;
@@ -782,7 +866,7 @@ static void handleGetSettings() {
 static bool hasStr(JsonVariantConst v) { return v.is<const char *>(); }
 
 static void handleSetSettings() {
-  if (!checkAuth())
+  if (!checkAuth(true))
     return;
   JsonDocument d;
   if (deserializeJson(d, server.arg("plain")))
@@ -886,8 +970,6 @@ static void handleSetSettings() {
     aircon.setBeeper(cfg.beeper);
   if (irChanged)
     irInit(PIN_IR, cfg.followMeInverted);
-  if (passChanged)
-    updater.updateCredentials(cfg.webPass.length() ? "admin" : "", cfg.webPass);
   if (mqttChanged) {
     if (mqtt.connected())
       mqtt.disconnect();
@@ -946,14 +1028,14 @@ static void handleLogs() {
 }
 
 static void handleReboot() {
-  if (!checkAuth())
+  if (!checkAuth(true))
     return;
   sendOk();
   rebootAt = millis() + 800;
 }
 
 static void handleFactoryReset() {
-  if (!checkAuth())
+  if (!checkAuth(true))
     return;
   resetSettings();
   sendOk();
@@ -962,7 +1044,7 @@ static void handleFactoryReset() {
 
 // Kontrola i instalace běží po restartu v aktualizačním režimu (viz github_update.h)
 static void handleUpdateCheck() {
-  if (!checkAuth())
+  if (!checkAuth(true))
     return;
   if (!updRequest("check"))
     return sendError(500, "nelze zapsat požadavek");
@@ -971,13 +1053,80 @@ static void handleUpdateCheck() {
 }
 
 static void handleUpdateInstall() {
-  if (!checkAuth())
+  if (!checkAuth(true))
     return;
   if (!upd.checked || !upd.available)
     return sendError(400, "není k dispozici novější verze – nejdřív zkontroluj aktualizace");
   if (!updRequest("install"))
     return sendError(500, "nelze zapsat požadavek");
   sendOk();
+  rebootAt = millis() + 500;
+}
+
+// Identifikace bez přihlášení (backend při hledání v síti pozná modul dřív, než pošle heslo)
+static void handleHello() {
+  if (!guard(false))
+    return;
+  JsonDocument d;
+  d["device"] = DEVICE;
+  d["fw"] = FW_VERSION;
+  d["hostname"] = cfg.hostname;
+  d["auth"] = cfg.webPass.length() > 0;
+  sendJson(200, d);
+}
+
+// Nahrání firmwaru z webu: POST /update (multipart, pole "firmware"). S klíčem jen podepsaný soubor.
+static String uploadError;
+static bool uploadAuthorized = false;
+
+static void handleUpload() {
+  HTTPUpload &up = server.upload();
+  if (up.status == UPLOAD_FILE_START) {
+    uploadError = "";
+    uploadAuthorized = hostAllowed() && originAllowed() &&
+                       (cfg.webPass.length() == 0 || server.authenticate("admin", cfg.webPass.c_str()));
+    if (!uploadAuthorized)
+      return;
+    WiFiUDP::stopAll();
+    if (mqtt.connected())
+      mqtt.disconnect();
+    Update.installSignature(unsignedAllowed ? nullptr : SIGNING_HASH, unsignedAllowed ? nullptr : SIGNING_VERIFY);
+    const uint32_t space = (ESP.getFreeSketchSpace() - 0x1000) & 0xFFFFF000;
+    LOGI(TAG, "Nahrávání firmwaru %s%s", up.filename.c_str(), unsignedAllowed ? "" : " (ověřuji podpis)");
+    if (!Update.begin(space, U_FLASH))
+      uploadError = Update.getErrorString();
+  } else if (!uploadAuthorized || uploadError.length()) {
+    if ((up.status == UPLOAD_FILE_ABORTED || up.status == UPLOAD_FILE_END) && Update.isRunning())
+      Update.end(false);
+  } else if (up.status == UPLOAD_FILE_WRITE) {
+    if (Update.write(up.buf, up.currentSize) != up.currentSize)
+      uploadError = Update.getErrorString();
+  } else if (up.status == UPLOAD_FILE_END) {
+    if (!Update.end(true))
+      uploadError = Update.getErrorString();
+    else
+      LOGI(TAG, "Firmware nahrán (%u B)", up.totalSize);
+  } else if (up.status == UPLOAD_FILE_ABORTED) {
+    Update.end(false);
+    uploadError = "nahrávání přerušeno";
+  }
+  delay(0);
+}
+
+static void handleUploadDone() {
+  if (!uploadAuthorized) {
+    if (!hostAllowed() || !originAllowed())
+      return (void)server.send(403, "text/plain", "Odmítnuto");
+    return server.requestAuthentication(BASIC_AUTH, "SLWF", "Přihlášení vyžadováno");
+  }
+  if (uploadError.length() || Update.hasError()) {
+    if (!uploadError.length())
+      uploadError = Update.getErrorString();
+    LOGE(TAG, "Nahrání firmwaru selhalo: %s", uploadError.c_str());
+    server.send(400, "text/plain; charset=utf-8", String("Update error: ") + uploadError);
+    return;
+  }
+  server.send(200, "text/plain", "Update Success! Rebooting...");
   rebootAt = millis() + 500;
 }
 
@@ -988,7 +1137,10 @@ static void handleNotFound() {
 }
 
 static void setupWeb() {
+  static const char *HEADERS[] = {"Origin"};
+  server.collectHeaders(HEADERS, 1);
   server.on("/", HTTP_GET, handleRoot);
+  server.on("/api/hello", HTTP_GET, handleHello);
   server.on("/api/status", HTTP_GET, handleStatus);
   server.on("/api/control", HTTP_POST, handleControl);
   server.on("/api/followme", HTTP_POST, handleFollowMe);
@@ -1012,13 +1164,15 @@ static void setupWeb() {
   server.on("/connecttest.txt", HTTP_GET, handleRoot);
   server.onNotFound(handleNotFound);
   // OTA: POST /update (multipart, pole "firmware")
-  updater.setup(&server, "/update", cfg.webPass.length() ? "admin" : "", cfg.webPass);
+  server.on("/update", HTTP_POST, handleUploadDone, handleUpload);
   server.begin();
 }
 
 // ---------------------------------------------------------------------------
 // Tlačítko: podržení 10 s = tovární nastavení
 // ---------------------------------------------------------------------------
+// Tlačítko: podržení 3–9 s = záložní AP s výchozím heslem a do restartu i nepodepsaný firmware (záchrana bez USB),
+// podržení 10 s = tovární nastavení
 static void buttonLoop() {
   if (digitalRead(PIN_BUTTON) == LOW) {
     if (buttonPressed == 0)
@@ -1030,6 +1184,13 @@ static void buttonLoop() {
       ESP.restart();
     }
   } else {
+    if (buttonPressed && millis() - buttonPressed >= 3000UL) {
+      LOGW(TAG, "Tlačítko podrženo 3 s: záložní AP, nepodepsaný firmware povolen do restartu");
+      unsignedAllowed = true;
+      if (apActive && !apDefaultPass)
+        stopAP();
+      startAP(true);
+    }
     buttonPressed = 0;
   }
 }
@@ -1042,6 +1203,7 @@ void setup() {
   LittleFS.begin();
   loadSettings();
   LOGI(TAG, "Start, firmware %s, hostname %s", FW_VERSION, cfg.hostname.c_str());
+  Update.installSignature(SIGNING_HASH, SIGNING_VERIFY);  // platí i pro aktualizace z GitHubu níže
   // Čeká-li požadavek na aktualizaci, provede se teď v aktualizačním režimu a modul se restartuje
   updBootHook();
 

@@ -48,16 +48,31 @@ static T getNum(JsonVariantConst v, T def) {
   return v.is<T>() ? v.as<T>() : def;
 }
 
-bool loadSettings() {
-  applyDefaults();
-  File f = LittleFS.open(CFG_PATH, "r");
+static bool readJson(const char *path, JsonDocument &d) {
+  File f = LittleFS.open(path, "r");
   if (!f)
     return false;
-  JsonDocument d;
-  DeserializationError err = deserializeJson(d, f);
+  const DeserializationError err = deserializeJson(d, f);
   f.close();
-  if (err)
+  return !err && d.is<JsonObject>();
+}
+
+static String randomPass() {
+  static const char A[] = "abcdefghijkmnpqrstuvwxyz23456789";  // bez 0/o/1/l
+  String s;
+  for (int i = 0; i < 12; i++)
+    s += A[ESP.random() % (sizeof(A) - 1)];
+  return s;
+}
+
+bool loadSettings() {
+  applyDefaults();
+  JsonDocument d;
+  // Výpadek napájení během ukládání: platný zůstane buď starý soubor, nebo dokončený nový (CFG_TMP)
+  if (!readJson(CFG_PATH, d) && !readJson(CFG_TMP, d)) {
+    cfg.apPass = randomPass();
     return false;
+  }
   cfg.displayName = getStr(d["display_name"], cfg.displayName);
   cfg.hostname = getStr(d["hostname"], cfg.hostname);
   if (!isValidHostname(cfg.hostname))
@@ -70,6 +85,11 @@ bool loadSettings() {
   cfg.mqttPass = getStr(d["mqtt_pass"], "");
   cfg.mqttTopic = getStr(d["mqtt_topic"], "");
   cfg.webPass = getStr(d["web_pass"], "");
+  cfg.apPass = getStr(d["ap_pass"], "");
+  if (cfg.apPass.length() < 8) {
+    cfg.apPass = randomPass();
+    saveSettings();
+  }
   cfg.beeper = getNum<bool>(d["beeper"], false);
   cfg.followMeEnabled = getNum<bool>(d["followme_enabled"], false);
   cfg.followMeInverted = getNum<bool>(d["followme_inverted"], false);
@@ -92,6 +112,7 @@ bool saveSettings() {
   d["mqtt_pass"] = cfg.mqttPass;
   d["mqtt_topic"] = cfg.mqttTopic;
   d["web_pass"] = cfg.webPass;
+  d["ap_pass"] = cfg.apPass;
   d["beeper"] = cfg.beeper;
   d["followme_enabled"] = cfg.followMeEnabled;
   d["followme_inverted"] = cfg.followMeInverted;
@@ -102,13 +123,20 @@ bool saveSettings() {
   File f = LittleFS.open(CFG_TMP, "w");
   if (!f)
     return false;
-  serializeJson(d, f);
+  const size_t n = serializeJson(d, f);
   f.close();
+  if (n == 0)
+    return false;
+  // LittleFS přejmenuje přes existující soubor atomicky – starý soubor se předem nemaže
+  if (LittleFS.rename(CFG_TMP, CFG_PATH))
+    return true;
   LittleFS.remove(CFG_PATH);
   return LittleFS.rename(CFG_TMP, CFG_PATH);
 }
 
 void resetSettings() {
   LittleFS.remove(CFG_PATH);
+  LittleFS.remove(CFG_TMP);
   applyDefaults();
+  cfg.apPass = randomPass();
 }
