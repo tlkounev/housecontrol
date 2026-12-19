@@ -1,6 +1,6 @@
 fastapi==0.168.3
 uvicorn[standard]==0.58.0
-aiomqtt==2.3.2
-httpx==0.28.1
+aiomqtt==2.5.1
+httpx==0.29.0
 tzdata==2026.6
 python-kasa==0.13.0

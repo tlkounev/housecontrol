@@ -65,6 +65,8 @@ class MqttService:
                             log.exception("Error handling %s", message.topic.value)
             except aiomqtt.MqttError as e:
                 log.warning("MQTT %s:%s: %s – reconnecting in 5 s", self.cfg.mqtt_host, self.cfg.mqtt_port, e)
+            except Exception:  # aiomqtt 2.5+ lets errors from closing the client through; never end the loop
+                log.exception("MQTT: unexpected error – reconnecting in 5 s")
             finally:
                 self.connected = False
                 self.client = None
