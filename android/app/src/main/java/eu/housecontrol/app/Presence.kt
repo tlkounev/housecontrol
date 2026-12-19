@@ -275,9 +275,9 @@ object Presence {
         (android.os.SystemClock.elapsedRealtimeNanos() - loc.elapsedRealtimeNanos) / 1_000_000_000L
 
     /**
-     * Home / away from one position, or null when its accuracy does not allow a decision:
-     * home = inside the radius with an accuracy not worse than the radius; away = outside even after subtracting
-     * the accuracy. Anything in between (e.g. a rough Wi-Fi/cell position near the edge) decides nothing.
+     * Home / away from one position, or null when it does not allow a decision:
+     * away = the position is outside the radius (whatever its accuracy – at home the home network says "home");
+     * home = inside the radius with an accuracy not worse than the radius; a rough position inside decides nothing.
      */
     private fun decide(ctx: Context, loc: Location): Boolean? {
         val p = prefs(ctx)
@@ -286,8 +286,8 @@ object Presence {
         val acc = if (loc.hasAccuracy()) loc.accuracy else 50f
         val r = p.getInt("radius", 300)
         val home: Boolean? = when {
-            d[0] - acc > r -> false
-            d[0] <= r && acc <= maxOf(r, 25) -> true
+            d[0] > r -> false
+            acc <= maxOf(r, 25) -> true
             else -> null
         }
         p.edit().putFloat("fixLat", loc.latitude.toFloat()).putFloat("fixLon", loc.longitude.toFloat()).putFloat("fixAcc", acc)
