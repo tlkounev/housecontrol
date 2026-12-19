@@ -1,20 +1,27 @@
 # housecontrol – complete stack. Copy this folder to the Docker host and run: docker compose up -d
 # Works on amd64 and arm64 (Orange Pi, Raspberry Pi 4/5, x86 NAS ...).
+# On a host with systemd then run once: sudo ./hc-host.sh install   (updates from the web UI without the
+# Docker socket, own Mosquitto account for the backend, Zigbee2MQTT and every module) – see README.
+# The HC_* values come from .env, which hc-host.sh writes; without it everything works as before (no accounts).
 services:
   mosquitto:
     image: eclipse-mosquitto:2
     restart: unless-stopped
-    ports: ["1883:1883"]
+    ports: ["1883:1883"]           # the SLWF modules connect from the LAN
     volumes:
       - ./mosquitto/config:/mosquitto/config
       - ./mosquitto/data:/mosquitto/data
 
   zigbee2mqtt:
-    image: koenkk/zigbee2mqtt:latest
+    image: koenkk/zigbee2mqtt:2    # major version 2; a new major version is a conscious change
     restart: unless-stopped
     depends_on: [mosquitto]
-    ports: ["8080:8080"]
-    environment: [TZ=Europe/Prague]
+    ports: ["127.0.0.1:8080:8080"] # frontend only from the host itself (ssh -L 8080:127.0.0.1:8080 ...)
+    environment:
+      TZ: Europe/Prague
+      ZIGBEE2MQTT_CONFIG_MQTT_USER: ${HC_Z2M_MQTT_USER:-}
+      ZIGBEE2MQTT_CONFIG_MQTT_PASSWORD: ${HC_Z2M_MQTT_PASSWORD:-}
+      ZIGBEE2MQTT_CONFIG_FRONTEND_AUTH_TOKEN: ${HC_Z2M_FRONTEND_TOKEN:-}
     volumes:
       - ./z2m:/app/data
 
@@ -26,8 +33,11 @@ services:
     environment:
       TZ: Europe/Prague
       MQTT_HOST: mosquitto
+      MQTT_USER: ${HC_MQTT_USER:-}
+      MQTT_PASSWORD: ${HC_MQTT_PASSWORD:-}
       # API_TOKEN: change-me        # optional static token for scripts (the web UI has its own login)
     volumes:
       - ./backend:/data
-      # optional: lets the web UI update the backend with one click (gives the container control over Docker)
-      - /var/run/docker.sock:/var/run/docker.sock
+      # Hosts without systemd (no hc-host.sh): updates from the web UI need the Docker socket instead – it gives
+      # the container control over Docker, and the backend then runs as root:
+      # - /var/run/docker.sock:/var/run/docker.sock

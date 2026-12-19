@@ -11,8 +11,11 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY VERSION .
 COPY app ./app
+RUN groupadd -g 10001 hc && useradd -u 10001 -g 10001 -M -d /data -s /usr/sbin/nologin hc
 
 VOLUME /data
 EXPOSE 8000
 HEALTHCHECK --interval=60s --timeout=5s CMD python -c "import os,urllib.request;urllib.request.urlopen('http://127.0.0.1:%s/api/auth/status' % os.environ.get('HTTP_PORT','8000'),timeout=4)" || exit 1
+# starts as root only to hand /data over to the user hc, then drops privileges (see app/entrypoint.py)
+ENTRYPOINT ["python", "-m", "app.entrypoint"]
 CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${HTTP_PORT} --proxy-headers --forwarded-allow-ips=\"${TRUSTED_PROXIES}\""]

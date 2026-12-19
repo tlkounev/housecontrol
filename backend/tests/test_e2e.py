@@ -185,7 +185,8 @@ def env():
     threading.Thread(target=fake.serve_forever, daemon=True).start()
 
     envv = {**os.environ, "MODULE_HTTP_PORT": str(fake.server_address[1]), "MQTT_HOST": "127.0.0.1", "MQTT_PORT": str(mport), "DATA_DIR": str(tmp / "data"),
-            "FOLLOWME_INTERVAL": "2", "TZ": "Europe/Prague", "AUTH": "off", "BACKEND_MANIFEST_URL": "http://127.0.0.1:1/none"}
+            "FOLLOWME_INTERVAL": "2", "TZ": "Europe/Prague", "AUTH": "off", "BACKEND_MANIFEST_URL": "http://127.0.0.1:1/none",
+            "DOCKER_SOCKET": str(tmp / "no-docker.sock")}
     proxy_ca = "/root/.ccr/ca-bundle.crt"  # only in the development sandbox (TLS-intercepting proxy)
     if "SSL_CERT_FILE" not in envv and os.access(proxy_ca, os.R_OK):
         envv["SSL_CERT_FILE"] = proxy_ca
@@ -550,3 +551,25 @@ def test_target_clamped_to_unit_limits():
         state = {"caps": {"min": 17, "max": 30}}
     assert clamp_for(A(), 16) == 17 and clamp_for(A(), 31) == 30 and clamp_for(None, 15) == 16
     assert half(22.25) == 22.5 and half(22.75) == 23.0
+
+
+def test_backend_update_through_host_service(env):
+    base, host = env["base"], env["tmp"] / "data" / "host"
+    assert httpx.get(base + "/api/backend").json()["docker"]["ok"] is False  # neither host service nor socket
+    assert httpx.post(base + "/api/backend/update").status_code == 409
+    host.mkdir(parents=True, exist_ok=True)
+    (host / "hc-host.json").write_text(json.dumps({"version": 1, "ts": time.time(), "mqtt": False, "mqtt_mode": "none"}))
+    i = httpx.get(base + "/api/backend").json()
+    assert i["docker"] == {"ok": True, "method": "host"} and i["host"]["alive"] is True
+    assert httpx.post(base + "/api/backend/update").json()["state"] == "pulling"
+    req = wait_for(lambda: (host / "update-request.json").exists())
+    assert req
+    # the host takes the request, docker compose fails
+    (host / "update-request.json").unlink()
+    (host / "update.log").write_text("2026-12-19 aktualizace backendu\nError response from daemon: pull access denied\n")
+    (host / "update-result.json").write_text(json.dumps({"ok": False, "rc": 1, "ts": time.time()}))
+    i = wait_for(lambda: (lambda j: j if j["state"] == "error" else None)(httpx.get(base + "/api/backend").json()))
+    assert "pull access denied" in i["message"] and i["last"]["ok"] is False
+    for f in host.iterdir():
+        f.unlink()
+    assert httpx.get(base + "/api/mqtt-accounts").json()["enabled"] is False

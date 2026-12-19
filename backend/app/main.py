@@ -20,6 +20,7 @@ from .automation import FollowMe, Scheduler, clean_control, schedule_with_ends
 from .control import REGULATIONS, RoomControl, regulation_of
 from .config import cfg
 from .discovery import Discovery
+from .mqttaccounts import ModuleAccounts
 from .firmware import Firmware
 from .history import RETENTION_DAYS, History
 from .mqtt_service import MqttService
@@ -67,6 +68,7 @@ followme = FollowMe(cfg, registry, store, mqtt)
 firmware = Firmware(cfg)
 discovery = Discovery(store, cfg.module_http_port)
 selfupdate = SelfUpdate(cfg)
+mqtt_accounts = ModuleAccounts(store, registry, discovery, selfupdate.host)
 authm = Auth(cfg.data_dir, cfg.auth_enabled)
 registry.load_sensors(cfg.data_dir / "sensors.json")
 weather = Weather(store, cfg.version)
@@ -130,7 +132,7 @@ async def lifespan(_: FastAPI):
             changed = True
     if changed:
         store.save()
-    tasks = [asyncio.create_task(t) for t in (mqtt.run(), followme.loop(), scheduler.loop(), discovery.loop(cfg.discovery_interval), selfupdate.loop(cfg.update_check_interval), history.loop(), control.loop(), weather.loop(), housekeeping())]
+    tasks = [asyncio.create_task(t) for t in (mqtt.run(), followme.loop(), scheduler.loop(), discovery.loop(cfg.discovery_interval), selfupdate.loop(cfg.update_check_interval), history.loop(), control.loop(), weather.loop(), housekeeping(), mqtt_accounts.loop())]
     log.info("housecontrol backend %s, MQTT %s:%s, data %s", cfg.version, cfg.mqtt_host, cfg.mqtt_port, cfg.data_dir)
     yield
     for t in tasks:
@@ -1065,10 +1067,22 @@ async def module_settings_put(ip: str, body: dict[str, Any]) -> dict[str, Any]:
     data = {k: v for k, v in body.items() if k in MODULE_SETTING_KEYS}
     if not data:
         raise HTTPException(400, "Žádné nastavení")
+    if mqtt_accounts.enabled() and ({"hostname", "mqtt_topic"} & data.keys()):
+        # a new base topic needs its own Mosquitto account before the module reconnects under it
+        try:
+            extra = await mqtt_accounts.for_rename(ip, await module_call(ip, "GET", "/api/settings"), data)
+        except RuntimeError as e:
+            raise HTTPException(503, str(e))
+        data.update(extra)
     res = await module_call(ip, "POST", "/api/settings", json=data)
     if "web_pass" in data:  # remember the module's new web password for later calls
         discovery.set_module_password(ip, str(data["web_pass"]))
     return res
+
+
+@app.get("/api/mqtt-accounts", dependencies=[Depends(admin)])
+async def mqtt_accounts_status() -> dict[str, Any]:
+    return {**mqtt_accounts.status(), "host": selfupdate.host.status()}
 
 
 @app.post("/api/modules/{ip}/reboot", dependencies=[Depends(admin)])

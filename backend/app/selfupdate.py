@@ -1,7 +1,12 @@
 """Self-update of the backend container.
 
 The newest version comes from backend/manifest.json on GitHub (written by CI after the image is pushed).
-Updating needs the Docker socket mounted into the container (/var/run/docker.sock). The backend pulls
+
+Preferred: the host service (deploy/hc-host.sh, see hostlink.py) – the backend only writes a request file and
+the host runs `docker compose pull backend && docker compose up -d --no-deps backend`; no Docker socket in the
+container.
+
+Legacy, still supported (e.g. hosts without systemd): the Docker socket mounted into the container. The backend pulls
 the image tag it runs from, then starts a short-lived helper container from the new image
 (`python -m app.updater`), which replaces this container with an identical one on the new image
 (same name, ports, volumes, networks, environment and compose labels) and rolls back if it fails to start.
@@ -20,6 +25,7 @@ import httpx
 
 from .config import Config
 from .ghfetch import fetch_json
+from .hostlink import HostLink
 
 log = logging.getLogger("selfupdate")
 CID_RE = re.compile(r"/containers/([0-9a-f]{64})/")
@@ -78,6 +84,8 @@ class SelfUpdate:
         # config of the image this container runs from; the helper needs it after the image was replaced by a pull
         self.image_path = cfg.data_dir / "update-image.json"
         self._task: asyncio.Task | None = None
+        self.host = HostLink(cfg.data_dir)
+        self.pending_path = cfg.data_dir / "update-pending.json"  # {"from", "to", "ts"} of an update via the host
 
     # --- versions ------------------------------------------------------------------
     async def get_manifest(self, force: bool = False) -> dict[str, Any] | None:
@@ -117,13 +125,23 @@ class SelfUpdate:
         r.raise_for_status()
         return r.json()
 
+    def method(self) -> str | None:
+        if self.host.alive():
+            return "host"
+        return "docker" if Path(self.sock).exists() else None
+
     async def docker_status(self) -> dict[str, Any]:
+        if self.host.alive():
+            return {"ok": True, "method": "host"}
         if not Path(self.sock).exists():
-            return {"ok": False, "error": f"Docker socket {self.sock} není do kontejneru připojený"}
+            hs = self.host.status()
+            why = ("služba na hostiteli se přes hodinu neozvala (systemctl status housecontrol-host.timer)" if hs["installed"]
+                   else "služba na hostiteli není nainstalovaná (deploy/hc-host.sh install)")
+            return {"ok": False, "error": why}
         try:
             async with docker_client(self.sock, 5) as c:
                 me = await self._me(c)
-            return {"ok": True, "container": me["Name"].lstrip("/"), "image": me["Config"]["Image"]}
+            return {"ok": True, "method": "docker", "container": me["Name"].lstrip("/"), "image": me["Config"]["Image"]}
         except Exception as e:
             return {"ok": False, "error": f"Docker API: {e}"}
 
@@ -141,6 +159,7 @@ class SelfUpdate:
             "message": self.message,
             "last": self.last_result(),
             "command": COMMAND,
+            "host": self.host.status(),
         }
 
     async def cache_image(self, c: httpx.AsyncClient, me: dict[str, Any]) -> None:
@@ -151,8 +170,20 @@ class SelfUpdate:
             except OSError as e:
                 log.warning("update-image.json: %s", e)
 
+    def finish_pending(self) -> None:
+        """After a restart: an update requested from the host succeeded when this process runs another version."""
+        try:
+            p = json.loads(self.pending_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        if p.get("from") != self.cfg.version:
+            self._save_result({"ok": True, "from": p.get("from"), "to": self.cfg.version, "ts": time.time()})
+            log.info("Aktualizace přes službu na hostiteli: %s -> %s", p.get("from"), self.cfg.version)
+        self.pending_path.unlink(missing_ok=True)
+
     async def loop(self, interval: int) -> None:
-        if Path(self.sock).exists():
+        self.finish_pending()
+        if Path(self.sock).exists() and not self.host.alive():
             try:
                 async with docker_client(self.sock, 10) as c:
                     await self.cache_image(c, await self._me(c))
@@ -166,10 +197,49 @@ class SelfUpdate:
     def start(self) -> None:
         if self.state in ("pulling", "restarting"):
             raise RuntimeError("Aktualizace už běží")
-        if not Path(self.sock).exists():
-            raise RuntimeError(f"Docker socket {self.sock} není do kontejneru připojený – aktualizuj příkazem: {COMMAND}")
+        method = self.method()
+        if not method:
+            why = "služba na hostiteli neběží" if self.host.status()["installed"] else "chybí služba na hostiteli"
+            raise RuntimeError(f"Aktualizace tlačítkem není dostupná ({why}) – aktualizuj příkazem: {COMMAND}")
+        if method == "host":
+            self.state, self.message = "pulling", "Služba na hostiteli stahuje novou image…"
+            self._task = asyncio.create_task(self._run_host())
+            return
         self.state, self.message = "pulling", "Stahuji novou image…"
         self._task = asyncio.create_task(self._run())
+
+    def _fail(self, msg: str) -> None:
+        self.state, self.message = "error", msg
+        log.error("Aktualizace selhala: %s", msg)
+        self._save_result({"ok": False, "from": self.cfg.version, "error": msg, "ts": time.time()})
+        self.pending_path.unlink(missing_ok=True)
+
+    async def _run_host(self) -> None:
+        """The host pulls the image and recreates this container; this process simply ends when it works."""
+        try:
+            t0 = time.time()
+            latest = (self.manifest or {}).get("version")
+            self.pending_path.write_text(json.dumps({"from": self.cfg.version, "to": latest, "ts": t0}), encoding="utf-8")
+            self.host.request_update({"from": self.cfg.version, "to": latest, "ts": t0})
+            for _ in range(60):  # the path unit reacts within a second
+                await asyncio.sleep(1)
+                if not self.host.update_pending():
+                    break
+            else:
+                self.host.cancel_update()
+                return self._fail("Služba na hostiteli nereaguje – zkontroluj na hostiteli: systemctl status housecontrol-host.path")
+            for _ in range(900):
+                await asyncio.sleep(1)
+                r = self.host.update_result()
+                if r and float(r.get("ts", 0)) >= t0 - 5:
+                    if not r.get("ok"):
+                        tail = self.host.update_log()
+                        return self._fail(f"docker compose na hostiteli skončil chybou {r.get('rc')}" + (f": {tail}" if tail else ""))
+                    await asyncio.sleep(20)  # compose replaces this container a moment after pulling
+                    return self._fail(f"Image se nezměnila (běží {self.cfg.version}) – nová verze zřejmě ještě není v registru")
+            self._fail("Služba na hostiteli nedokončila aktualizaci do 15 minut")
+        except Exception as e:
+            self._fail(str(e) or type(e).__name__)
 
     async def _pull(self, c: httpx.AsyncClient, ref: str) -> None:
         frm, tag = split_ref(ref)
