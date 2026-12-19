@@ -44,11 +44,13 @@ class Discovery:
         d.setdefault("port", 1883)
         d.setdefault("password", "")
         d.setdefault("auto", True)
+        d.setdefault("module_passwords", {})  # ip -> web password changed for that module from the backend
         return d
 
     def public_settings(self) -> dict[str, Any]:
         s = dict(self.settings)
         s["password_set"] = bool(s.pop("password"))
+        s.pop("module_passwords", None)
         return s
 
     def update_settings(self, body: dict[str, Any]) -> None:
@@ -78,8 +80,16 @@ class Discovery:
         self.store.save()
 
     # --- scanning -----------------------------------------------------------------
-    def _client(self, timeout: float) -> httpx.AsyncClient:
-        pw = self.settings["password"]
+    def password_for(self, ip: str | None) -> str:
+        mp = self.settings["module_passwords"]
+        return mp[ip] if ip and ip in mp else self.settings["password"]
+
+    def set_module_password(self, ip: str, pw: str) -> None:
+        self.settings["module_passwords"][ip] = pw
+        self.store.save()
+
+    def _client(self, timeout: float, ip: str | None = None) -> httpx.AsyncClient:
+        pw = self.password_for(ip)
         return httpx.AsyncClient(timeout=timeout, auth=("admin", pw) if pw else None, trust_env=False)
 
     def _url(self, ip: str, path: str) -> str:
@@ -146,7 +156,7 @@ class Discovery:
         broker = self.settings["broker"]
         if not broker:
             raise ValueError("Neznám adresu brokeru – zadej ji, nebo moduly nejdřív vyhledej (firmware 0.1.6+ ji zjistí sám)")
-        async with self._client(timeout=5.0) as c:
+        async with self._client(timeout=5.0, ip=ip) as c:
             r = await c.post(self._url(ip, "/api/settings"), json={"mqtt_host": broker, "mqtt_port": self.settings["port"]})
         if r.status_code == 401:
             raise PermissionError("Modul vyžaduje heslo webu – zadej ho v nastavení hledání")
@@ -161,7 +171,7 @@ class Discovery:
 
     async def module_request(self, ip: str, method: str, path: str, timeout: float = 8.0, json: Any = None) -> httpx.Response:
         """Request to a module's web API (with the saved web password)."""
-        async with self._client(timeout=timeout) as c:
+        async with self._client(timeout=timeout, ip=ip) as c:
             r = await c.request(method, self._url(ip, path), json=json)
         if r.status_code == 401:
             raise PermissionError("Modul vyžaduje heslo webu – zadej ho v Nastavení u hledání modulů")

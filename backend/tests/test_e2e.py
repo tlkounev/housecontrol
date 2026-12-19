@@ -64,15 +64,23 @@ class FakeModule(BaseHTTPRequestHandler):
                              "power": False, "mode": "off", "target": 22, "wifi": {"ip": "127.0.0.1"},
                              "mqtt": "connected" if FakeModule.mqtt_host else "disabled",
                              "mqtt_host": FakeModule.mqtt_host, "mqtt_port": 1883, "client_ip": self.client_address[0]})
+        elif self.path == "/api/settings":
+            self._json(200, {"display_name": "Ložnice", "hostname": "klima-loznice", "beeper": False, "mqtt_host": FakeModule.mqtt_host,
+                             "auth": self.headers.get("Authorization")})
+        elif self.path.startswith("/api/logs"):
+            self._json(200, {"last": 2, "lines": [{"seq": 1, "t": 5, "l": "I", "tag": "wifi", "msg": "Připojeno"}]})
         else:
             self._json(404, {})
 
     def do_POST(self):
-        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        n = int(self.headers.get("Content-Length") or 0)
+        body = json.loads(self.rfile.read(n)) if n else {}
         if self.path == "/api/settings":
             FakeModule.settings_posts.append(body)
             FakeModule.mqtt_host = body.get("mqtt_host", FakeModule.mqtt_host)
             self._json(200, {"ok": True, "reboot": False})
+        elif self.path == "/api/reboot":
+            self._json(200, {"ok": True})
         else:
             self._json(404, {})
 
@@ -108,7 +116,11 @@ def env():
     z2m_devices = [
         {"type": "Coordinator", "friendly_name": "Coordinator", "ieee_address": "0x0"},
         {"type": "EndDevice", "friendly_name": "obyvak/teplota", "ieee_address": "0xa4c138",
-         "definition": {"model": "MHO-C401N", "vendor": "Custom devices (DiY)", "description": "E-Ink thermometer"}},
+         "definition": {"model": "MHO-C401N", "vendor": "Custom devices (DiY)", "description": "E-Ink thermometer",
+                        "exposes": [{"type": "numeric", "property": "temperature", "access": 1, "unit": "°C"},
+                                    {"type": "numeric", "property": "temperature_calibration", "access": 7, "value_min": -5, "value_max": 5, "unit": "°C"},
+                                    {"type": "binary", "property": "show_smiley", "access": 7, "value_on": "SHOW", "value_off": "HIDE"}],
+                        "options": [{"type": "numeric", "property": "temperature_precision", "access": 2, "value_min": 0, "value_max": 3}]}},
     ]
 
     def on_message(c, u, m):
@@ -132,6 +144,9 @@ def env():
             else:
                 d["friendly_name"] = req["to"]
                 c.publish("zigbee2mqtt/bridge/devices", json.dumps(z2m_devices), retain=True)
+        elif path == "device/options":
+            if req["id"] != "obyvak/teplota":
+                resp = {"status": "error", "error": "Device not found", "transaction": req.get("transaction")}
         elif path == "device/remove":
             z2m_devices[:] = [d for d in z2m_devices if d["friendly_name"] != req["id"]]
             c.publish("zigbee2mqtt/bridge/devices", json.dumps(z2m_devices), retain=True)
@@ -375,3 +390,35 @@ def test_presence_api(env):
     assert httpx.delete(f"{base}/api/presence/devices/{d['id']}").status_code == 200
     assert httpx.post(base + "/api/presence/report", headers=h, json={"home": False}).status_code == 401
     httpx.put(base + "/api/presence", json={"enabled": False})
+
+
+def test_module_settings_proxy(env):
+    base = env["base"]
+    assert httpx.get(base + "/api/modules/192.0.2.1/settings").status_code == 404
+    st = httpx.get(base + "/api/modules/127.0.0.1/settings").json()
+    assert st["hostname"] == "klima-loznice"
+    FakeModule.settings_posts.clear()
+    r = httpx.put(base + "/api/modules/127.0.0.1/settings", json={"beeper": True, "wifi_ssid": "evil", "web_pass": "abc"})
+    assert r.status_code == 200 and FakeModule.settings_posts[-1] == {"beeper": True, "web_pass": "abc"}
+    # the new web password is used for this module from now on
+    assert httpx.get(base + "/api/modules/127.0.0.1/settings").json()["auth"].startswith("Basic ")
+    assert httpx.get(base + "/api/modules/127.0.0.1/logs").json()["lines"][0]["msg"] == "Připojeno"
+    assert httpx.post(base + "/api/modules/127.0.0.1/reboot").json() == {"ok": True}
+    httpx.put(base + "/api/modules/127.0.0.1/settings", json={"web_pass": ""})
+
+
+def test_sensor_features_and_options(env):
+    base = env["base"]
+    env["dev"].subscribe("zigbee2mqtt/obyvak/teplota/set")
+    s = wait_for(lambda: {x["name"]: x for x in httpx.get(base + "/api/sensors").json()}.get("obyvak/teplota"))
+    assert [f["property"] for f in s["features"]] == ["temperature_calibration", "show_smiley"]
+    assert [o["property"] for o in s["options"]] == ["temperature_precision"]
+    env["received"].clear()
+    assert httpx.post(base + "/api/sensors/obyvak%2Fteplota/set", json={"temperature_calibration": 9}).status_code == 400
+    assert httpx.post(base + "/api/sensors/obyvak%2Fteplota/set", json={"temperature": 1}).status_code == 400
+    assert httpx.post(base + "/api/sensors/obyvak%2Fteplota/set", json={"show_smiley": "SHOW"}).status_code == 200
+    wait_for(lambda: ("zigbee2mqtt/obyvak/teplota/set", '{"show_smiley": "SHOW"}') in env["received"])
+    r = httpx.post(base + "/api/sensors/obyvak%2Fteplota/options", json={"temperature_precision": 1})
+    assert r.status_code == 200, r.text
+    s = {x["name"]: x for x in httpx.get(base + "/api/sensors").json()}["obyvak/teplota"]
+    assert s["options"][0]["value"] == 1

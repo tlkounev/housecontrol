@@ -33,6 +33,9 @@ class Sensor:
     description: str | None = None
     data: dict[str, Any] = field(default_factory=dict)
     last_seen: float = 0.0
+    features: list[dict[str, Any]] = field(default_factory=list)   # settable device features (Zigbee2MQTT exposes)
+    options: list[dict[str, Any]] = field(default_factory=list)    # Zigbee2MQTT device options (calibration, precision …)
+    option_values: dict[str, Any] = field(default_factory=dict)
 
     @property
     def temperature(self) -> float | None:
@@ -52,7 +55,30 @@ class Sensor:
             "description": self.description,
             "values": {k: self.data[k] for k in keys if k in self.data},
             "age": round(self.age()) if self.last_seen else None,
+            "features": [{**f, "value": self.data.get(f["property"])} for f in self.features],
+            "options": [{**o, "value": self.option_values.get(o["property"])} for o in self.options],
         }
+
+
+FIELD_KEYS = ("property", "name", "label", "type", "unit", "value_min", "value_max", "value_step", "values",
+              "value_on", "value_off", "description")
+
+
+def settable(exposes: list[Any] | None, need_access: bool = True) -> list[dict[str, Any]]:
+    """Flatten Zigbee2MQTT exposes into simple fields (numeric / binary / enum) that can be set."""
+    out: list[dict[str, Any]] = []
+    for e in exposes or []:
+        if not isinstance(e, dict):
+            continue
+        if e.get("features"):
+            out += settable(e["features"], need_access)
+            continue
+        if e.get("type") not in ("numeric", "binary", "enum") or not e.get("property"):
+            continue
+        if need_access and not (int(e.get("access", 0)) & 2):
+            continue
+        out.append({k: e[k] for k in FIELD_KEYS if k in e})
+    return out
 
 
 log = logging.getLogger("registry")

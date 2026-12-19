@@ -11,7 +11,7 @@ from typing import Any
 import aiomqtt
 
 from .config import Config
-from .registry import Registry
+from .registry import Registry, settable
 
 log = logging.getLogger("mqtt")
 
@@ -88,6 +88,13 @@ class MqttService:
             raise RuntimeError(f"Zigbee2MQTT: {resp.get('error') or 'chyba'}")
         return resp.get("data") or {}
 
+    def _apply_device_config(self) -> None:
+        """Current device options (calibration …) from bridge/info config.devices, keyed by IEEE address."""
+        for s in self.reg.sensors.values():
+            cfg = getattr(self, "z2m_device_config", {}).get(s.ieee or "")
+            if isinstance(cfg, dict):
+                s.option_values = cfg
+
     def permit_join_left(self) -> int:
         """Seconds of pairing left (Zigbee2MQTT 2.x: permit_join_end in ms, 1.x: permit_join_timeout in s)."""
         i = self.z2m_info
@@ -135,6 +142,8 @@ class MqttService:
             if isinstance(info, dict):
                 self.z2m_info = {k: info.get(k) for k in ("version", "permit_join", "permit_join_end", "permit_join_timeout")}
                 self.z2m_info["_received"] = time.time()
+                self.z2m_device_config = (info.get("config") or {}).get("devices") or {}
+                self._apply_device_config()
             return
         if sub.startswith("bridge/response/"):
             data = _json(payload)
@@ -185,6 +194,9 @@ class MqttService:
             s.model = definition.get("model") or d.get("model_id")
             s.vendor = definition.get("vendor") or d.get("manufacturer")
             s.description = definition.get("description")
+            s.features = settable(definition.get("exposes"))
+            s.options = settable(definition.get("options"), need_access=False)
+        self._apply_device_config()
         removed = [n for n in self.reg.sensors if n not in names]
         for name in removed:
             del self.reg.sensors[name]

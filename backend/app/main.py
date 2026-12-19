@@ -590,6 +590,61 @@ async def sensor_rename(name: str, body: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "name": new}
 
 
+def check_value(field: dict[str, Any], value: Any) -> Any:
+    t = field.get("type")
+    if t == "binary":
+        if value not in (field.get("value_on", True), field.get("value_off", False)):
+            raise HTTPException(400, "Neplatná hodnota")
+    elif t == "enum":
+        if value not in (field.get("values") or []):
+            raise HTTPException(400, "Neplatná hodnota")
+    elif t == "numeric":
+        try:
+            value = float(value)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "Zadej číslo")
+        if value.is_integer():
+            value = int(value)
+        if field.get("value_min") is not None and value < field["value_min"] or field.get("value_max") is not None and value > field["value_max"]:
+            raise HTTPException(400, f"Hodnota musí být {field.get('value_min')}–{field.get('value_max')}")
+    return value
+
+
+@app.post("/api/sensors/{name:path}/set", dependencies=[Depends(auth)])
+async def sensor_set(name: str, body: dict[str, Any]) -> dict[str, Any]:
+    s = registry.sensors.get(name)
+    if not s:
+        raise HTTPException(404, "Čidlo nenalezeno")
+    fields = {f["property"]: f for f in s.features}
+    if len(body) != 1 or next(iter(body)) not in fields:
+        raise HTTPException(400, "Neznámé nastavení")
+    prop, value = next(iter(body.items()))
+    value = check_value(fields[prop], value)
+    try:
+        await mqtt.publish(f"{cfg.z2m_topic}/{name}/set", {prop: value})
+    except RuntimeError as e:
+        raise HTTPException(503, str(e))
+    return {"ok": True, "sent": {prop: value}}
+
+
+@app.post("/api/sensors/{name:path}/options", dependencies=[Depends(auth)])
+async def sensor_options(name: str, body: dict[str, Any]) -> dict[str, Any]:
+    s = registry.sensors.get(name)
+    if not s:
+        raise HTTPException(404, "Čidlo nenalezeno")
+    fields = {f["property"]: f for f in s.options}
+    if len(body) != 1 or next(iter(body)) not in fields:
+        raise HTTPException(400, "Neznámé nastavení")
+    prop, value = next(iter(body.items()))
+    value = check_value(fields[prop], value)
+    try:
+        await mqtt.z2m_request("device/options", {"id": name, "options": {prop: value}})
+    except RuntimeError as e:
+        raise HTTPException(502, str(e))
+    s.option_values[prop] = value
+    return {"ok": True, "options": {prop: value}}
+
+
 @app.post("/api/sensors/{name:path}/remove", dependencies=[Depends(auth)])
 async def sensor_remove(name: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
     if name not in registry.sensors:
@@ -626,6 +681,50 @@ async def module_fw_update(ip: str) -> dict[str, Any]:
         raise HTTPException(502, str(e) or type(e).__name__)
     log.info("Modul %s: spuštěna aktualizace firmwaru z GitHubu", ip)
     return {"ok": True}
+
+
+MODULE_SETTING_KEYS = {"display_name", "hostname", "mqtt_host", "mqtt_port", "mqtt_user", "mqtt_pass", "mqtt_topic",
+                       "web_pass", "beeper", "followme_inverted", "followme_timeout", "debug_log", "update_check", "update_url"}
+
+
+def module_ip(ip: str) -> str:
+    if ip not in known_module_ips():
+        raise HTTPException(404, "Neznámý modul")
+    return ip
+
+
+async def module_call(ip: str, method: str, path: str, json: Any = None, timeout: float = 8.0) -> Any:
+    try:
+        r = await discovery.module_request(module_ip(ip), method, path, timeout=timeout, json=json)
+        return r.json()
+    except (PermissionError, RuntimeError, httpx.HTTPError, ValueError) as e:
+        raise HTTPException(502, str(e) or type(e).__name__)
+
+
+@app.get("/api/modules/{ip}/settings", dependencies=[Depends(auth)])
+async def module_settings_get(ip: str) -> dict[str, Any]:
+    return await module_call(ip, "GET", "/api/settings")
+
+
+@app.put("/api/modules/{ip}/settings", dependencies=[Depends(auth)])
+async def module_settings_put(ip: str, body: dict[str, Any]) -> dict[str, Any]:
+    data = {k: v for k, v in body.items() if k in MODULE_SETTING_KEYS}
+    if not data:
+        raise HTTPException(400, "Žádné nastavení")
+    res = await module_call(ip, "POST", "/api/settings", json=data)
+    if "web_pass" in data:  # remember the module's new web password for later calls
+        discovery.set_module_password(ip, str(data["web_pass"]))
+    return res
+
+
+@app.post("/api/modules/{ip}/reboot", dependencies=[Depends(auth)])
+async def module_reboot(ip: str) -> dict[str, Any]:
+    return await module_call(ip, "POST", "/api/reboot")
+
+
+@app.get("/api/modules/{ip}/logs", dependencies=[Depends(auth)])
+async def module_logs(ip: str, since: int = 0) -> dict[str, Any]:
+    return await module_call(ip, "GET", f"/api/logs?since={max(0, since)}")
 
 
 @app.get("/api/modules/{ip}/status", dependencies=[Depends(auth)])
