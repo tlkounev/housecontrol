@@ -25,6 +25,7 @@ from .selfupdate import SelfUpdate
 from .store import Store, new_id
 from .tapo import TapoPlugs
 from .geo import photon_item
+from .ghfetch import fetch_json
 from .weather import SOURCES, Weather
 from .presence import Presence
 
@@ -923,6 +924,35 @@ async def module_status(ip: str) -> dict[str, Any]:
 
 
 # --- backend self-update -------------------------------------------------------------
+_app_manifest: dict[str, Any] = {"m": None, "ts": 0.0, "error": None}
+_updates_refreshed = 0.0
+
+
+async def android_manifest(force: bool) -> dict[str, Any]:
+    if force or not _app_manifest["m"] or time.time() - _app_manifest["ts"] > cfg.update_check_interval:
+        try:
+            m = await fetch_json(cfg.android_manifest_url)
+            if not isinstance(m, dict) or "version" not in m:
+                raise ValueError("neplatný manifest")
+            _app_manifest.update(m=m, ts=time.time(), error=None)
+        except Exception as e:
+            _app_manifest["error"] = f"{type(e).__name__}: {e}"
+    m = _app_manifest["m"] or {}
+    return {"latest": m.get("version"), "versionCode": m.get("versionCode"), "error": _app_manifest["error"]}
+
+
+@app.get("/api/updates", dependencies=[Depends(auth)])
+async def updates(refresh: bool = False) -> dict[str, Any]:
+    """Backend, module firmware and Android app versions in one call. The web UI asks with refresh=1 whenever the app
+    is opened or the home page is shown; GitHub is then asked at most once a minute (API rate limit)."""
+    global _updates_refreshed
+    force = refresh and time.time() - _updates_refreshed >= 60
+    if force:
+        _updates_refreshed = time.time()
+    be, fw, am = await asyncio.gather(selfupdate.info(force), firmware.get_manifest(force=force), android_manifest(force))
+    return {"backend": be, "firmware": {"latest": fw.get("version") if fw else None}, "app": am}
+
+
 @app.get("/api/backend", dependencies=[Depends(auth)])
 async def backend_info(refresh: bool = False) -> dict[str, Any]:
     return await selfupdate.info(refresh)

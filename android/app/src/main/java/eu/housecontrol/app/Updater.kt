@@ -42,7 +42,7 @@ class Updater(private val act: MainActivity) {
         checking = true
         thread {
             try {
-                val m = JSONObject(httpText("$MANIFEST_URL?t=$now"))
+                val m = JSONObject(manifestText())
                 prefs.edit().putLong(KEY_LAST_CHECK, now).apply()
                 act.runOnUiThread {
                     checking = false
@@ -184,19 +184,29 @@ class Updater(private val act: MainActivity) {
         }
     }
 
-    private fun httpText(url: String): String {
+    /** GitHub contents API first (fresh), the raw CDN (cached ~5 min) as a fallback, e.g. when the API rate limit is hit. */
+    private fun manifestText(): String = try {
+        httpText(API_MANIFEST_URL, "application/vnd.github.raw+json")
+    } catch (_: Exception) {
+        httpText("$MANIFEST_URL?t=${System.currentTimeMillis()}")
+    }
+
+    private fun httpText(url: String, accept: String? = null): String {
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 10000
         conn.readTimeout = 15000
         conn.setRequestProperty("Cache-Control", "no-cache")
+        if (accept != null) conn.setRequestProperty("Accept", accept)
         if (conn.responseCode != 200) throw Exception("HTTP ${conn.responseCode}")
         return conn.inputStream.bufferedReader().use { it.readText() }
     }
 
     companion object {
         const val MANIFEST_URL = "https://raw.githubusercontent.com/tlkounev/housecontrol/main/android/manifest.json"
+        const val API_MANIFEST_URL = "https://api.github.com/repos/tlkounev/housecontrol/contents/android/manifest.json?ref=main"
         const val ACTION_INSTALL_STATUS = "eu.housecontrol.app.INSTALL_STATUS"
         private const val KEY_LAST_CHECK = "lastUpdateCheck"
-        private const val CHECK_INTERVAL = 6 * 3600 * 1000L
+        // checked every time the app is opened or comes back to the foreground (at most once a minute)
+        private const val CHECK_INTERVAL = 60 * 1000L
     }
 }

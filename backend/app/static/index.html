@@ -49,7 +49,7 @@ table{width:100%;border-collapse:collapse}th,td{padding:7px 6px;border-bottom:1p
 .days{display:flex;gap:3px}.days button{width:30px;padding:4px 0;font-size:12px}
 .banner{max-width:960px;margin:10px auto 0;padding:0 16px;display:none}
 #updBanner{position:fixed;left:0;right:0;top:0;margin:8px auto 0;z-index:40}#updBanner .card{box-shadow:0 4px 16px rgba(0,0,0,.25)}
-.ord.hid span{color:var(--mut);text-decoration:line-through}.banner .card{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0;border-color:var(--acc)}
+.ord.hid span{color:var(--mut);text-decoration:line-through}#updBanner .card+.card{margin-top:6px}.banner .card{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0;border-color:var(--acc)}
 code.cmd{display:block;padding:6px 8px;background:var(--bg);border-radius:6px;margin-top:6px;overflow-x:auto;white-space:nowrap}
 #msg{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:9px 14px;border-radius:8px;display:none;max-width:90%;z-index:20}
 dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);padding:18px;width:min(440px,94vw)}
@@ -66,7 +66,8 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .tiles .thum,.tiles .chip.ic{font-size:clamp(10px,7cqw,13px)}.tiles .thum svg,.tiles .chip.ic svg{width:clamp(10px,7.5cqw,15px);height:clamp(10px,7.5cqw,15px)}
 .tiles .tbot{min-height:clamp(14px,11cqw,22px)}.tiles .chip{padding:clamp(1px,1.2cqw,2px) clamp(4px,4cqw,8px)}
 @container (max-width:120px){.tiles .thum{display:none}.tiles .tbot{justify-content:flex-end}}
-.tname.tw{display:flex;align-items:flex-start;overflow:visible;height:0;position:relative;z-index:1}.tiles .wtile{width:clamp(30px,27cqw,56px);height:clamp(30px,27cqw,56px);margin:clamp(-8px,-3cqw,-4px) 0 0 clamp(-6px,-2cqw,-2px)}
+.tname.tw{overflow:visible;position:relative;z-index:1}.tname.tw::after{content:"\00a0"}
+.tiles .wtile{position:absolute;left:clamp(-6px,-2cqw,-2px);top:50%;transform:translateY(-50%);width:clamp(30px,27cqw,56px);height:clamp(30px,27cqw,56px)}
 .tile{display:flex;flex-direction:column;align-items:center;aspect-ratio:1;overflow:hidden;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:14px;transition:transform .1s}
 .tile:hover{transform:translateY(-1px)}.tile:active{transform:scale(.98)}
 .tile,.ord{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
@@ -133,7 +134,9 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
 @media (prefers-reduced-motion:reduce){.swrow .sel .av,.swrow .sel .ah,.acact.on svg{animation:none}}
 .tbig{font-size:40px;font-weight:600;text-align:center;margin:4px 0}
 </style></head><body>
-<div class="banner" id="updBanner"><div class="card"><span class="sp" id="updText"></span><button class="b p sm" id="updGo">Aktualizovat</button></div></div>
+<div class="banner" id="updBanner"><div class="card" id="updBe" style="display:none"><span class="sp" id="updText"></span><button class="b p sm" id="updGo">Aktualizovat</button></div>
+ <div class="card" id="updApp" style="display:none"><span class="sp" id="updAppText"></span><button class="b p sm" id="updAppGo">Aktualizovat</button></div>
+ <div class="card" id="updFw" style="display:none"><span class="sp" id="updFwText"></span><button class="b sm" id="updFwGo">Zobrazit</button></div></div>
 <div id="errBar"><div id="errText"></div></div>
 <div class="banner" id="awayBar"><div class="card" style="border-color:var(--warn)"><span class="sp" id="awayText"></span></div></div>
 <main>
@@ -362,7 +365,7 @@ async function api(path,method,body){const o={method:method||"GET",headers:{}};i
  const r=await fetch(path,o);if(r.status===401&&!path.startsWith("/api/auth/")){showLogin();throw new Error("Nepřihlášeno")}
  let j=null;try{j=await r.json()}catch(e){}if(!r.ok)throw new Error((j&&(j.error||(typeof j.detail==="string"?j.detail:null)))||("HTTP "+r.status));return j}
 async function load(){try{ov=await api("/api/overview");$("errBar").style.display="none";render()}catch(e){if(e.message!=="Nepřihlášeno"){$("errText").textContent="Backend je nedostupný: "+e.message;$("errBar").style.display="block"}}}
-function render(){if(!ov)return;const pa=ov.presence||{};$("awayBar").style.display=pa.enabled&&pa.away?"block":"none";
+function render(){if(!ov)return;renderUpdExtra();const pa=ov.presence||{};$("awayBar").style.display=pa.enabled&&pa.away?"block":"none";
  if(pa.away)$("awayText").textContent=`Nikdo není doma – místnosti, které topí, jsou snížené na ${fmtT(pa.away_temp,1)}.`;
  if(view==="home")renderTiles();if(view==="settings"){renderSettings();renderStatus();renderOrder();renderUnit()}if(view==="plans")renderPlans();if($("ctl").open)renderCtl();if($("outDlg").open)renderOutVal();if($("sDlg").open)renderSensorDlg();if($("mDlg").open)renderModuleDlg()}
 function renderUnit(){document.querySelectorAll("#unitSeg button").forEach(b=>b.classList.toggle("sel",b.dataset.unit===(isF()?"F":"C")));document.querySelectorAll(".unitl").forEach(e=>e.textContent=UNIT())}
@@ -951,7 +954,7 @@ function renderBe(){if(!be)return;const d=be.docker||{},busy=beBusy||be.state===
  else if(be.last&&be.last.ok&&be.last.to)note=`Poslední aktualizace: ${esc(be.last.from||"?")} → ${esc(be.last.to)} (${new Date(be.last.ts*1000).toLocaleString("cs-CZ")})`;
  if(!d.ok)note+=(note?"<br>":"")+`Aktualizace tlačítkem není dostupná: ${esc(d.error||"")}. Připoj do kontejneru <code>/var/run/docker.sock</code>, nebo aktualizuj na Docker hostu:<code class="cmd">${esc(be.command)}</code>`;
  $("beNote").innerHTML=note;
- const show=be.available||busy;$("updBanner").style.display=show?"block":"none";
+ const show=be.available||busy;$("updBe").style.display=show?"":"none";updBannerVis();
  if(show)$("updText").innerHTML=busy?esc(be.message||"Aktualizuji backend…"):d.ok?`Je k dispozici nová verze backendu <b>${esc(be.latest)}</b> (běží ${esc(be.current)}).`:`Je k dispozici nová verze backendu <b>${esc(be.latest)}</b> (běží ${esc(be.current)}). Aktualizuj na Docker hostu: <code>${esc(be.command)}</code>`;
  $("updGo").style.display=d.ok&&!busy&&isAdmin()?"":"none"}
 async function beUpdate(){if(!be||!confirm(`Aktualizovat backend na ${be.latest}? Backend se na chvíli restartuje.`))return;
@@ -964,6 +967,22 @@ async function beUpdate(){if(!be||!confirm(`Aktualizovat backend na ${be.latest}
   if(Date.now()-t0>240000){beBusy=false;msg("Aktualizace trvá příliš dlouho – zkontroluj kontejner na Docker hostu",8000);loadBe();return}
   setTimeout(poll,2500)};
  setTimeout(poll,2500)}
+// kontrola aktualizací (backend, aplikace, firmware modulů) při každém otevření aplikace a návratu na hlavní stránku
+let updAt=0,updInfo=null;
+function vgt(a,b){const x=String(a||"").split(".").map(Number),y=String(b||"").split(".").map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0}return false}
+function updBannerVis(){$("updBanner").style.display=["updBe","updApp","updFw"].some(id=>$(id).style.display!=="none")?"block":"none"}
+async function checkUpdates(){if(Date.now()-updAt<20000||beBusy)return;updAt=Date.now();
+ try{const r=await api("/api/updates?refresh=1");updInfo=r;be=r.backend;renderBe();renderUpdExtra()}catch(e){}}
+function renderUpdExtra(){const u=updInfo;if(!u)return;let av=null;try{av=window.HCApp&&window.HCApp.version()}catch(e){}
+ const appNew=!!(av&&u.app&&u.app.latest&&vgt(u.app.latest,av));$("updApp").style.display=appNew?"":"none";
+ if(appNew)$("updAppText").innerHTML=`Je k dispozici nová verze aplikace <b>${esc(u.app.latest)}</b> (máš ${esc(av)}).`;
+ const fl=u.firmware&&u.firmware.latest,old=fl&&ov?ov.acs.filter(a=>a.online&&a.state&&a.state.fw&&vgt(fl,a.state.fw)):[];
+ const fwShow=old.length>0&&isAdmin();$("updFw").style.display=fwShow?"":"none";
+ if(fwShow)$("updFwText").innerHTML=`Je k dispozici nový firmware modulů <b>${esc(fl)}</b> (${old.map(a=>esc(a.name)).join(", ")}).`;
+ updBannerVis()}
+$("updAppGo").onclick=()=>{try{window.HCApp.checkUpdate()}catch(e){}};
+$("updFwGo").onclick=()=>{location.hash="settings";setTimeout(()=>$("acTable").scrollIntoView({block:"center"}),300)};
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&started)checkUpdates()});
 $("beCheck").onclick=()=>loadBe(true);$("beUpdate").onclick=beUpdate;$("updGo").onclick=beUpdate;
 // ---------- přihlášení ----------
 let authSt=null,started=false;
@@ -982,14 +1001,14 @@ async function loadAcc(){try{authSt=await api("/api/auth/status")}catch(e){retur
 $("accOut").onclick=async()=>{await api("/api/auth/logout","POST",{});location.reload()};
 $("accPass").onclick=()=>{$("pw_err").textContent="";$("pwDlg").showModal()};
 $("pwForm").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/auth/password","POST",{old:$("pw_old").value,new:$("pw_new").value});$("pw_old").value=$("pw_new").value="";$("pwDlg").close();msg("Heslo změněno")}catch(err){$("pw_err").textContent=err.message}});
-function start(){if(started){load();loadBe();return}started=true;load();loadBe();if(view==="settings")setView();setTimeout(checkPhone,1500);
+function start(){if(started){load();checkUpdates();return}started=true;load();checkUpdates();if(view==="settings")setView();setTimeout(checkPhone,1500);
  setInterval(()=>{if(!document.hidden&&!$("dlg").open&&!$("login").open&&!sliding)load()},5000);
  setInterval(()=>{if(!document.hidden&&!beBusy&&!$("login").open)loadBe()},600000)}
 (async()=>{try{authSt=await api("/api/auth/status")}catch(e){authSt={logged_in:true}}if(authSt.logged_in)start();else showLogin()})();
 // ---------- záložky ----------
 function setView(){const v=(location.hash||"").slice(1);view=["plans","settings"].includes(v)?v:"home";
  document.querySelectorAll("main>section").forEach(x=>x.classList.toggle("a",x.id===view));window.scrollTo(0,0);
- render();if(view==="settings"&&started){loadDisc();loadBe();loadFwInfo();loadAcc();renderApp();loadLoc();loadTapo();loadPres()}}
+ render();if(view==="home"&&started)checkUpdates();if(view==="settings"&&started){loadDisc();loadBe();loadFwInfo();loadAcc();renderApp();loadLoc();loadTapo();loadPres()}}
 window.addEventListener("hashchange",setView);
 let fromHome=false;
 document.querySelectorAll("[data-back]").forEach(b=>b.onclick=()=>{if(fromHome){fromHome=false;history.back()}else location.hash=""});
