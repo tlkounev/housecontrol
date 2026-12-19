@@ -58,7 +58,14 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 /* barvy režimů */
 .m-heat{--mc:#f97316}.m-cool{--mc:#3b82f6}.m-dry{--mc:#14b8a6}.m-fan_only{--mc:#64748b}.m-auto{--mc:#8b5cf6}
 /* dlaždice místností */
-.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}@media(min-width:600px){.tiles{grid-template-columns:repeat(3,1fr);gap:16px}}
+.tiles{--cols:2;--gap:12px;display:grid;grid-template-columns:repeat(var(--cols),1fr);gap:var(--gap);container-type:inline-size}@media(min-width:600px){.tiles{--cols:3;--gap:16px}}
+.tiles[data-cols="2"]{--cols:2}.tiles[data-cols="3"]{--cols:3}.tiles[data-cols="4"]{--cols:4;--gap:10px}
+.tiles .tile{container-type:inline-size;padding:clamp(6px,calc((100cqw - (var(--cols) - 1)*var(--gap))/var(--cols)*.075),14px);border-radius:clamp(10px,calc(100cqw/var(--cols)*.075),14px)}
+.tiles .tname{font-size:clamp(11px,8cqw,15px)}.tiles .ttemp{font-size:clamp(20px,30cqw,62px)}
+.tiles .thum,.tiles .chip.ic{font-size:clamp(10px,7cqw,13px)}.tiles .thum svg,.tiles .chip.ic svg{width:clamp(10px,7.5cqw,15px);height:clamp(10px,7.5cqw,15px)}
+.tiles .tbot{min-height:clamp(14px,11cqw,22px)}.tiles .chip{padding:clamp(1px,1.2cqw,2px) clamp(4px,4cqw,8px)}
+@container (max-width:120px){.tiles .thum{display:none}.tiles .tbot{justify-content:flex-end}}
+.tname .wico{font-size:clamp(16px,13cqw,24px);line-height:1}.tname svg.wico{width:clamp(16px,13cqw,24px);height:clamp(16px,13cqw,24px);color:var(--mut)}
 .tile{display:flex;flex-direction:column;align-items:center;aspect-ratio:1;overflow:hidden;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:14px;transition:transform .1s}
 .tile:hover{transform:translateY(-1px)}.tile:active{transform:scale(.98)}
 .tile,.ord{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
@@ -119,7 +126,8 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
 <section id="plans"><div class="top"><button class="b sm" data-back>‹ Zpět</button><h2>Plány</h2></div><div id="planList"></div></section>
 <section id="settings"><div class="top"><button class="b sm" data-back>‹ Zpět</button><h2>Nastavení</h2></div>
  <div class="card"><div class="row"><div class="lbl sp">Místnosti</div><button class="b sm p" id="addRoom">+ Přidat místnost</button></div><div class="wide"><table id="roomTable"></table></div></div>
- <div class="card"><div class="lbl">Dlaždice</div><div class="hint" style="margin-top:4px">Pořadí změníš podržením a přetažením – tady nebo přímo na hlavní stránce. Okem dlaždici skryješ nebo zobrazíš.</div><div id="ordList" style="margin-top:6px"></div></div>
+ <div class="card"><div class="lbl">Dlaždice</div><div class="hint" style="margin-top:4px">Pořadí změníš podržením a přetažením – tady nebo přímo na hlavní stránce. Okem dlaždici skryješ nebo zobrazíš.</div><div id="ordList" style="margin-top:6px"></div>
+  <div class="row" style="margin-top:10px"><span class="sp">Dlaždic vedle sebe <span class="hint">(toto zařízení)</span></span><div class="seg" id="colSeg" style="margin:0"><button class="b sm" data-cols="">Auto</button><button class="b sm" data-cols="2">2</button><button class="b sm" data-cols="3">3</button><button class="b sm" data-cols="4">4</button></div></div></div>
  <div class="card"><div class="row"><div class="lbl sp">Klimatizace (moduly SLWF-01pro)</div><button class="b sm" id="d_scan">Hledat moduly</button><button class="b sm p" id="d_all" style="display:none">Nastavit broker všem</button></div>
   <div class="hint" id="d_info" style="margin-top:4px"></div>
   <div class="wide"><table id="acTable"></table></div>
@@ -374,6 +382,7 @@ function outdoorValue(sel){sel=sel||outdoorSelected();const src=outdoorSources()
  const avg=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null;
  return {t:avg(ts.map(x=>x.t)),h:avg(hs.map(x=>x.h)),n:sel.length,have:ts.length,label:sel.length>1?`průměr (${ts.length} z ${sel.length})`:(src[0]?src[0].name:"bez zdroje")}}
 function fmtD(v,target){return v==null||v===""?"–":fmtNum(v,target)+"°"}
+const OUTICON='<svg class="wico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21v-5M12 3l-5 7h3l-4 6h12l-4-6h3z"/></svg>';
 const DROP='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c3.5 4.2 6 7.6 6 10.5a6 6 0 0 1-12 0C6 10.6 8.5 7.2 12 3z"/></svg>';
 // barva teploty podle požadované teploty místnosti: ±1 °C zelená, chladněji modrá, tepleji oranžová, o víc než 2 °C červená
 function tempClass(r,t){const d=r&&(r.control&&r.control.effective_target!=null?r.control.effective_target:r.target);if(t==null||d==null)return["",""];
@@ -382,7 +391,7 @@ function tempClass(r,t){const d=r&&(r.control&&r.control.effective_target!=null?
 function tbot(h,chip){return `<div class="tbot"><span class="thum">${h!=null?DROP+Math.round(h)+" %":""}</span>${chip||""}</div>`}
 function renderTiles(){const g=$("tiles");if(sortActive)return;
  g.innerHTML=tileItems().map(k=>{
-  if(k==="outdoor"){const o=outdoorValue();return `<button class="tile" data-k="outdoor" data-key="outdoor"><div class="tname">Venku</div><div class="ttemp">${fmtD(o.t)}</div>${tbot(o.h,"")}</button>`}
+  if(k==="outdoor"){const o=outdoorValue();const w=ov.weather&&wmo(ov.weather.code,ov.weather.day);return `<button class="tile" data-k="outdoor" data-key="outdoor" aria-label="Venku"><div class="tname" title="${esc(w&&w[1]?"Venku – "+w[1].toLowerCase():"Venku")}">${w&&w[0]?`<span class="wico">${w[0]}</span>`:OUTICON}</div><div class="ttemp">${fmtD(o.t)}</div>${tbot(o.h,"")}</button>`}
   if(k==="plans"||k==="settings")return `<button class="tile nav" data-k="${k}" data-key="${k}"><div class="tname">${k==="plans"?"Plány":"Nastavení"}</div>${ICONS[k]}</button>`;
   const r=ov.rooms.find(x=>"room:"+x.id===k);if(!r)return "";
   const a=r.ac&&acState(r.ac),st=a&&a.state||{},rt=roomTemp(r),tc=tempClass(r,rt.t);
@@ -539,7 +548,13 @@ function makeSortable(box,onDrop){box.classList.add("sortable");let pend=null;
 // nové pořadí viditelných položek vloží zpět do celého pořadí (skryté dlaždice zůstanou na svých místech)
 async function saveOrder(keys){const all=tileOrder(),set=new Set(keys);let i=0;const it=all.map(k=>set.has(k)?keys[i++]:k);
  ov.ui.tile_order=it;try{ov.ui=await api("/api/ui","PUT",{tile_order:it})}catch(err){msg("Chyba: "+err.message,6000)}render()}
-makeSortable($("tiles"),saveOrder);makeSortable($("ordList"),saveOrder);
+makeSortable($("tiles"),saveOrder);
+// počet dlaždic vedle sebe – nastavení jen pro toto zařízení (telefon / tablet / počítač)
+function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function applyCols(){const c=lsGet("hcCols")||"";if(c)$("tiles").dataset.cols=c;else delete $("tiles").dataset.cols;
+ document.querySelectorAll("#colSeg button").forEach(b=>b.classList.toggle("sel",b.dataset.cols===c))}
+$("colSeg").onclick=e=>{const b=e.target.closest("button[data-cols]");if(!b)return;try{b.dataset.cols?localStorage.setItem("hcCols",b.dataset.cols):localStorage.removeItem("hcCols")}catch(err){}applyCols()};
+applyCols();makeSortable($("ordList"),saveOrder);
 // ---------- ovládací okno ----------
 function openCtl(id){ctlRoom=id;renderCtl();$("ctl").showModal()}
 $("c_close").onclick=()=>$("ctl").close();

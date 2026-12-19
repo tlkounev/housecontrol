@@ -565,7 +565,7 @@ async def ui_put(body: dict[str, Any]) -> dict[str, Any]:
     if "outdoor_sources" in body:
         src = body["outdoor_sources"]
         if src is not None and (not isinstance(src, list) or len(src) > 50
-                                or not all(isinstance(x, str) and x.split(":", 1)[0] in ("ac", "sensor") for x in src)):
+                                or not all(isinstance(x, str) and (x == "weather" or x.split(":", 1)[0] in ("ac", "sensor")) for x in src)):
             raise HTTPException(400, "Neplatné zdroje venkovní teploty")
         ui["outdoor_sources"] = src
     store.save()
