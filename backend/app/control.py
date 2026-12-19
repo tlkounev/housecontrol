@@ -11,6 +11,7 @@ Room fields used here:
   heater      {"host": "<plug IP>", "enabled": bool} – Tapo plug switching a heater by the room sensor
 """
 import asyncio
+import math
 import logging
 import time
 from typing import Any
@@ -48,7 +49,22 @@ def regulation_of(room: dict[str, Any]) -> str:
 
 
 def half(v: float) -> float:
-    return round(v * 2) / 2
+    """Nearest 0.5 °C, halves rounded up (like the UI; Python's round() rounds halves to even)."""
+    return math.floor(v * 2 + 0.5) / 2
+
+
+def ac_limits(ac) -> tuple[float, float]:
+    """Target range the unit accepts (caps.min/max from the module, e.g. 17–30 °C), within 16–30 °C."""
+    caps = (ac.state.get("caps") or {}) if ac else {}
+    lo, hi = caps.get("min"), caps.get("max")
+    lo = float(lo) if isinstance(lo, (int, float)) else TARGET_MIN
+    hi = float(hi) if isinstance(hi, (int, float)) else TARGET_MAX
+    return max(TARGET_MIN, lo), min(TARGET_MAX, hi) if hi > lo else TARGET_MAX
+
+
+def clamp_for(ac, t: float) -> float:
+    lo, hi = ac_limits(ac)
+    return max(lo, min(hi, half(t)))
 
 
 class RoomControl:
@@ -62,6 +78,17 @@ class RoomControl:
         self.sent: dict[str, dict[str, Any]] = {}       # room -> {"target", "ts"} last automatic AC target
         self.heater: dict[str, dict[str, Any]] = {}     # room -> {"on", "ts", "error"}
         self.fm_sync: dict[str, float] = {}             # ac -> last attempt
+        self._tasks: set[asyncio.Task] = set()
+
+    def _later(self, delay: float, coro) -> None:
+        """Run a coroutine a bit later, keeping a reference and logging its errors."""
+        async def run():
+            await asyncio.sleep(delay)
+            await coro
+        t = asyncio.create_task(run())
+        self._tasks.add(t)
+        t.add_done_callback(lambda task: (self._tasks.discard(task),
+                                          task.cancelled() or not task.exception() or log.error("control: %r", task.exception())))
 
     # --- helpers -------------------------------------------------------------------------
     def room_temp(self, room: dict[str, Any]) -> float | None:
@@ -123,14 +150,17 @@ class RoomControl:
             if "target" in cmd and regulation_of(room) != "offset":
                 ac = self.ac_of(room)
                 mode = cmd.get("mode") or (ac.state.get("mode") if ac else None)
-                ac_cmd["target"] = self.effective_target(room, mode == "heat")
+                eff = self.effective_target(room, mode == "heat")
+                ac_cmd["target"] = clamp_for(ac, eff) if eff is not None else None
+                if ac_cmd["target"] is None:
+                    del ac_cmd["target"]
             if ac_cmd:
                 await self.mqtt.publish(f"{room['ac']}/set", ac_cmd)
         if regulation_of(room) == "offset":
             self.sent.pop(room["id"], None)  # recompute right away (also after a mode/power change)
             if "target" in cmd:
                 self.phase.pop(room["id"], None)  # a new desired temperature may switch work/rest at once
-            asyncio.get_running_loop().call_later(3, lambda: asyncio.ensure_future(self.tick_room(room)))
+            self._later(3, self.tick_room(room))
         if room.get("heater"):
             await self.tick_heater(room, force=True)
         return {"target": room.get("target"), "ac": ac_cmd}
@@ -169,9 +199,10 @@ class RoomControl:
             self.phase.pop(room["id"], None)
             cur = st.get("target")
             last = self.sent.get(room["id"])
-            if isinstance(cur, (int, float)) and abs(float(cur) - d) >= 0.5 and (not last or time.time() - last["ts"] >= MIN_RESEND):
-                await self.mqtt.publish(f"{room['ac']}/set", {"target": half(d)})
-                self.sent[room["id"]] = {"target": half(d), "ts": time.time()}
+            want = clamp_for(ac, d)
+            if isinstance(cur, (int, float)) and abs(float(cur) - want) >= 0.5 and (not last or time.time() - last["ts"] >= MIN_RESEND):
+                await self.mqtt.publish(f"{room['ac']}/set", {"target": want})
+                self.sent[room["id"]] = {"target": want, "ts": time.time()}
             return
         heat = mode == "heat"
         missing = (d - r) if heat else (r - d)   # > 0: the room still needs heating/cooling
@@ -190,7 +221,7 @@ class RoomControl:
             target = d + shift if heat else d - shift
         else:
             target = d - SETBACK if heat else d + SETBACK
-        target = max(TARGET_MIN, min(TARGET_MAX, half(target)))
+        target = clamp_for(ac, target)  # within what the unit accepts, otherwise it would be resent forever
         last = self.sent.get(room["id"])
         cur = st.get("target")
         if isinstance(cur, (int, float)) and abs(float(cur) - target) < 0.5:
@@ -217,6 +248,8 @@ class RoomControl:
             self.away_applied[room["id"]] = away
             return
         want = self.effective_target(room, True)
+        if want is not None:
+            want = clamp_for(ac, want)
         cur = ac.state.get("target")
         if want is not None and (not isinstance(cur, (int, float)) or abs(float(cur) - want) >= 0.5):
             await self.mqtt.publish(f"{room['ac']}/set", {"target": want})
@@ -260,6 +293,8 @@ class RoomControl:
         else:
             want = bool(st["on"])  # inside the hysteresis band: keep
         now = time.time()
+        if not h.get("enabled") and st["on"] is False and not force:
+            return  # thermostat off: switched off once, a manual switch-on in the Tapo app is left alone
         if st["on"] == want and not force and now - st["ts"] < HEATER_REASSERT:
             return
         if st["on"] is not None and st["on"] != want and not force and now - st["ts"] < HEATER_MIN_SWITCH:
@@ -275,7 +310,7 @@ class RoomControl:
 
     async def loop(self) -> None:
         while True:
-            for room in list(self.store.rooms):
+            async def one(room: dict[str, Any]) -> None:
                 try:
                     await self.tick_room(room)
                     await self.tick_away(room)
@@ -283,4 +318,6 @@ class RoomControl:
                     await self.tick_heater(room)
                 except Exception:
                     log.exception("control %s", room.get("id"))
+            # rooms in parallel: a slow or unreachable heater plug does not delay the others
+            await asyncio.gather(*(one(r) for r in list(self.store.rooms)))
             await asyncio.sleep(30)

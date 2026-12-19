@@ -17,7 +17,7 @@ class TapoPlugs:
     def __init__(self, store: Store) -> None:
         self.store = store
         self.devices: dict[str, Any] = {}
-        self.lock = asyncio.Lock()
+        self.locks: dict[str, asyncio.Lock] = {}  # one per plug: an unreachable plug does not hold up the others
 
     @property
     def settings(self) -> dict[str, Any]:
@@ -67,7 +67,7 @@ class TapoPlugs:
         return dev
 
     async def _call(self, host: str, fn):
-        async with self.lock:
+        async with self.locks.setdefault(host, asyncio.Lock()):
             for attempt in (1, 2):
                 try:
                     dev = await self._device(host)

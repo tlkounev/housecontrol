@@ -16,7 +16,8 @@ def srv():
     tmp = Path(tempfile.mkdtemp())
     port = free_port()
     env = {**os.environ, "DATA_DIR": str(tmp), "MQTT_HOST": "127.0.0.1", "MQTT_PORT": str(free_port()), "API_TOKEN": "tok-123",
-           "BACKEND_MANIFEST_URL": "http://127.0.0.1:1/none", "FIRMWARE_MANIFEST_URL": "http://127.0.0.1:1/none"}
+           "BACKEND_MANIFEST_URL": "http://127.0.0.1:1/none", "FIRMWARE_MANIFEST_URL": "http://127.0.0.1:1/none",
+           "TRUSTED_PROXIES": "192.0.2.1/32"}  # loopback is not the tunnel here: CF-Connecting-IP must be ignored
     env.pop("AUTH", None)
     p = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(port)],
                          cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -79,6 +80,15 @@ def test_users_admin(srv):
     # each user has his own geofence radius
     assert j.put("/api/presence", json={"my_radius": 800}).json()["my_radius"] == 800
     assert a.get("/api/presence").json()["my_radius"] == 300
+    # audit S3: a plain user controls rooms and plans, not devices, network, accounts or the house-wide presence
+    for method, path, body in (("put", "/api/tapo", {"username": "x"}), ("post", "/api/tapo/test", {"host": "10.0.0.1"}),
+                               ("get", "/api/discovery", None), ("put", "/api/discovery", {"password": "x"}),
+                               ("post", "/api/rooms", {"name": "x"}), ("delete", "/api/rooms/x", None),
+                               ("get", "/api/modules/10.0.0.1/settings", None), ("post", "/api/zigbee/permit_join", {"time": 10}),
+                               ("post", "/api/sensors/x/remove", None), ("put", "/api/location", {"lat": 1, "lon": 1})):
+        r = getattr(j, method)(path, **({"json": body} if body is not None else {}))
+        assert r.status_code == 403, (path, r.status_code)
+    assert j.put("/api/presence", json={"away_temp": 10}).status_code == 403
     # admin resets Jana's password -> her sessions end; admin cannot delete himself; delete Jana
     assert a.put("/api/users/jana", json={"password": "jinéheslo12"}).status_code == 200
     assert j.get("/api/overview").status_code == 401
@@ -101,3 +111,31 @@ def test_bruteforce_lock(srv):
     base, _ = srv
     codes = [httpx.post(base + "/api/auth/login", json={"username": "ondra", "password": f"spatne{i}"}).status_code for i in range(6)]
     assert codes[0] == 401 and codes[-1] == 429 and set(codes) <= {401, 429}
+
+
+
+def test_docs_hidden_and_files_private(srv):
+    base, tmp = srv
+    assert httpx.get(base + "/docs").status_code in (401, 404) and httpx.get(base + "/openapi.json").status_code in (401, 404)
+    cfg = tmp / "config.json"
+    if cfg.exists():
+        assert oct(cfg.stat().st_mode & 0o777) == "0o600"
+
+
+def test_bruteforce_lock_not_bypassed(srv):
+    """Audit S4: a fake CF-Connecting-IP from a direct client and parallel attempts do not avoid the lock."""
+    base, _ = srv
+    codes = [httpx.post(base + "/api/auth/login", json={"username": "nikdo", "password": "x"},
+                        headers={"CF-Connecting-IP": f"203.0.113.{i}"}).status_code for i in range(8)]
+    assert 429 in codes
+
+
+def test_parallel_attempts_counted(tmp_path):
+    """Attempts are counted before the (slow) password check, so 12 parallel ones cannot all get through."""
+    from app.auth import Auth
+    a = Auth(tmp_path)
+    waits = [a.begin_attempt("10.0.0.9", f"u{i}") for i in range(12)]  # none finished yet
+    assert waits[:5] == [0] * 5 and all(w > 0 for w in waits[5:])
+    b = Auth(tmp_path)
+    assert all(b.begin_attempt(f"10.0.0.{i}", "admin") == 0 for i in range(10))
+    assert b.begin_attempt("10.0.0.99", "Admin") > 0  # 10 failures for one user name lock it from any address

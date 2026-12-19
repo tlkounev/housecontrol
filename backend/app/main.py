@@ -1,6 +1,8 @@
 """housecontrol backend – REST API + web UI."""
 import asyncio
 import collections
+import ipaddress
+import hmac
 import logging
 import re
 import time
@@ -9,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -37,6 +39,26 @@ STATIC = Path(__file__).parent / "static"
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 MODES = {"off", "auto", "cool", "dry", "heat", "fan_only"}
 FANS = {"auto", "silent", "low", "medium", "high", "turbo"}
+SWINGS = {"off", "vertical", "horizontal", "both"}
+PRESETS = {"none", "sleep", "eco", "turbo", "freeze_protection"}
+
+
+def check_control(body: dict[str, Any], target_required: bool = False) -> dict[str, Any]:
+    """Validate an AC / room command; wrong values are a 400, never a 500."""
+    if not isinstance(body, dict):
+        raise HTTPException(400, "Očekávám objekt")
+    for key, allowed, msg in (("mode", MODES, "Neplatný režim"), ("fan", FANS, "Neplatný ventilátor"),
+                              ("swing", SWINGS, "Neplatné lamely"), ("preset", PRESETS, "Neplatná předvolba")):
+        if body.get(key) is not None and body[key] not in allowed:
+            raise HTTPException(400, msg)
+    for key in ("power", "heater", "display_toggle"):
+        if body.get(key) is not None and not isinstance(body[key], bool):
+            raise HTTPException(400, f"{key} musí být true/false")
+    if body.get("target") is not None:
+        t = body["target"]
+        if isinstance(t, bool) or not isinstance(t, (int, float)) or not 16 <= float(t) <= 30:
+            raise HTTPException(400, "Teplota musí být číslo 16–30 °C")
+    return body
 
 registry = Registry()
 store = Store(cfg.data_dir / "config.json")
@@ -52,7 +74,7 @@ history = History(cfg.data_dir / "history.db", registry, store, cfg.sensor_max_a
 plugs = TapoPlugs(store)
 presence = Presence(store)
 control = RoomControl(cfg, registry, store, mqtt, plugs, discovery, presence)
-scheduler = Scheduler(cfg, store, mqtt, apply=control.apply)
+scheduler = Scheduler(cfg, store, mqtt, apply=control.apply, reg=registry)
 history.heater_state = lambda rid: control.heater.get(rid, {}).get("on")
 
 
@@ -101,13 +123,51 @@ async def lifespan(_: FastAPI):
         if room.get("schedule") and not all(e.get("end") for e in room["schedule"]):
             room["schedule"] = schedule_with_ends(room["schedule"])
             changed = True
+    for room in store.rooms:  # upgrade to the level-triggered plan: what is active now counts as already applied
+        if "plan_applied" not in room:
+            seg = scheduler.active_segment(room)
+            room["plan_applied"] = scheduler.seg_key(seg, scheduler.now()) if seg else ""
+            changed = True
     if changed:
         store.save()
-    tasks = [asyncio.create_task(t) for t in (mqtt.run(), followme.loop(), scheduler.loop(), discovery.loop(cfg.discovery_interval), selfupdate.loop(cfg.update_check_interval), history.loop(), control.loop(), weather.loop())]
+    tasks = [asyncio.create_task(t) for t in (mqtt.run(), followme.loop(), scheduler.loop(), discovery.loop(cfg.discovery_interval), selfupdate.loop(cfg.update_check_interval), history.loop(), control.loop(), weather.loop(), housekeeping())]
     log.info("housecontrol backend %s, MQTT %s:%s, data %s", cfg.version, cfg.mqtt_host, cfg.mqtt_port, cfg.data_dir)
     yield
     for t in tasks:
         t.cancel()
+    registry.flush_sensors()
+
+
+async def housekeeping() -> None:
+    """Sensor values to disk at most once a minute; forget air conditioners gone for a week."""
+    n = 0
+    while True:
+        await asyncio.sleep(60)
+        try:
+            registry.flush_sensors()
+            n += 1
+            if n % 60 == 0:
+                gone = registry.prune_acs({r.get("ac") for r in store.rooms if r.get("ac")})
+                if gone:
+                    log.info("Odebrány klimatizace bez zpráv přes týden: %s", ", ".join(gone))
+        except Exception:
+            log.exception("housekeeping")
+
+
+bg_tasks: set[asyncio.Task] = set()
+
+
+def spawn(coro) -> asyncio.Task:
+    """Background task with a kept reference (not collected mid-run) and its exception logged."""
+    t = asyncio.create_task(coro)
+    bg_tasks.add(t)
+
+    def done(task: asyncio.Task) -> None:
+        bg_tasks.discard(task)
+        if not task.cancelled() and task.exception():
+            log.error("Úloha na pozadí selhala: %r", task.exception())
+    t.add_done_callback(done)
+    return t
 
 
 class RingLog(logging.Handler):
@@ -128,7 +188,7 @@ ring_log = RingLog()
 logging.getLogger().addHandler(ring_log)
 STARTED = time.time()
 
-app = FastAPI(title="housecontrol", version=cfg.version, lifespan=lifespan)
+app = FastAPI(title="housecontrol", version=cfg.version, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
 
 def bearer(request: Request) -> str | None:
@@ -141,11 +201,11 @@ def session_token(request: Request) -> str | None:
 
 
 def auth(request: Request) -> None:
-    """Session cookie / session token from the login, or the optional shared API_TOKEN (Bearer or cookie hc_token).
+    """Session cookie / session token from the login, or the optional shared API_TOKEN (Bearer).
     Sets request.state.user and request.state.role."""
     request.state.user, request.state.role = None, None
     tok = bearer(request)
-    if cfg.api_token and cfg.api_token in (tok, request.cookies.get("hc_token")):
+    if cfg.api_token and tok and hmac.compare_digest(cfg.api_token.encode(), tok.encode()):
         request.state.user, request.state.role = "api", "admin"
         return
     if not authm.enabled:
@@ -172,8 +232,31 @@ def admin(request: Request) -> None:
         raise HTTPException(403, "Jen pro administrátora")
 
 
+def from_proxy(request: Request) -> bool:
+    """The connection comes from a trusted reverse proxy (cloudflared): loopback or TRUSTED_PROXIES."""
+    host = request.client.host if request.client else ""
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return any(ip in net for net in cfg.trusted_proxies)
+
+
 def client_addr(request: Request) -> str:
-    return request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "?")
+    """Real client address; CF-Connecting-IP is believed only when the connection comes from the proxy."""
+    peer = request.client.host if request.client else "?"
+    cf = request.headers.get("cf-connecting-ip")
+    return cf.strip()[:64] if cf and from_proxy(request) else peer
+
+
+def from_lan(request: Request) -> bool:
+    """Direct connection from a private address (not through the tunnel)."""
+    if request.headers.get("cf-connecting-ip") or request.headers.get("cf-ray"):
+        return False
+    try:
+        return ipaddress.ip_address(request.client.host if request.client else "").is_private
+    except ValueError:
+        return False
 
 
 def login_response(request: Request, user: str, remember: bool) -> JSONResponse:
@@ -243,8 +326,10 @@ def validate_schedule(entries: Any) -> list[dict[str, Any]]:
         raise HTTPException(400, "Plán musí být seznam (max. 80 úseků)")
     out = []
     for e in entries:
+        if not isinstance(e, dict):
+            raise HTTPException(400, "Úsek plánu musí být objekt")
         t = str(e.get("time", ""))
-        days = sorted({int(d) for d in e.get("days", []) if str(d).isdigit() and 0 <= int(d) <= 6})
+        days = sorted({int(d) for d in (e.get("days") or []) if str(d).isdigit() and 0 <= int(d) <= 6})
         if not TIME_RE.match(t):
             raise HTTPException(400, f"Neplatný čas '{t}' (HH:MM)")
         end = str(e.get("end") or "24:00")
@@ -252,17 +337,18 @@ def validate_schedule(entries: Any) -> list[dict[str, Any]]:
             raise HTTPException(400, f"Úsek {t}–{end}: konec musí být po začátku")
         if not days:
             raise HTTPException(400, "Každá položka plánu musí mít aspoň jeden den")
-        action = clean_control(e.get("action", {}))
-        if action.get("mode") is not None and action["mode"] not in MODES:
-            raise HTTPException(400, "Neplatný režim")
-        if action.get("fan") is not None and action["fan"] not in FANS:
-            raise HTTPException(400, "Neplatný ventilátor")
+        action = check_control(clean_control(e.get("action") or {}))
         if "target" in action:
             action["target"] = float(action["target"])
         if not action:
             raise HTTPException(400, "Položka plánu nemá žádnou akci")
-        out.append({"id": e.get("id") or new_id(), "enabled": bool(e.get("enabled", True)), "days": days, "time": t, "end": end,
-                    "action": action})
+        out.append({"id": str(e.get("id") or new_id())[:40], "enabled": bool(e.get("enabled", True)), "days": days, "time": t,
+                    "end": end, "action": action})
+    on = [x for x in out if x["enabled"]]
+    for i, a in enumerate(on):  # two enabled segments must not overlap on the same day
+        for b in on[i + 1:]:
+            if set(a["days"]) & set(b["days"]) and a["time"] < b["end"] and b["time"] < a["end"]:
+                raise HTTPException(400, f"Úseky {a['time']}–{a['end']} a {b['time']}–{b['end']} se překrývají")
     return sorted(out, key=lambda x: (x["days"][:1], x["time"]))
 
 
@@ -304,7 +390,7 @@ async def acs() -> list[dict[str, Any]]:
 async def ac_control(ac_id: str, body: dict[str, Any]) -> dict[str, Any]:
     if ac_id not in registry.acs:
         raise HTTPException(404, "Klimatizace nenalezena")
-    cmd = clean_control(body)
+    cmd = check_control(clean_control(body))
     if not cmd:
         raise HTTPException(400, "Žádný platný příkaz")
     try:
@@ -324,14 +410,14 @@ async def rooms() -> list[dict[str, Any]]:
     return [room_view(r) for r in store.rooms]
 
 
-@app.post("/api/rooms", dependencies=[Depends(auth)])
+@app.post("/api/rooms", dependencies=[Depends(admin)])
 async def room_create(body: dict[str, Any]) -> dict[str, Any]:
     room = store.upsert_room(validate_room(body))
     await followme.send(room)
     return room_view(room)
 
 
-@app.put("/api/rooms/{room_id}", dependencies=[Depends(auth)])
+@app.put("/api/rooms/{room_id}", dependencies=[Depends(admin)])
 async def room_update(room_id: str, body: dict[str, Any]) -> dict[str, Any]:
     if not store.room(room_id):
         raise HTTPException(404, "Místnost nenalezena")
@@ -340,7 +426,7 @@ async def room_update(room_id: str, body: dict[str, Any]) -> dict[str, Any]:
     return room_view(room)
 
 
-@app.delete("/api/rooms/{room_id}", dependencies=[Depends(auth)])
+@app.delete("/api/rooms/{room_id}", dependencies=[Depends(admin)])
 async def room_delete(room_id: str) -> dict[str, Any]:
     if not store.delete_room(room_id):
         raise HTTPException(404, "Místnost nenalezena")
@@ -402,10 +488,7 @@ async def room_control(room_id: str, body: dict[str, Any]) -> dict[str, Any]:
     room = store.room(room_id)
     if not room:
         raise HTTPException(404, "Místnost nenalezena")
-    if body.get("mode") is not None and body["mode"] not in MODES:
-        raise HTTPException(400, "Neplatný režim")
-    if body.get("fan") is not None and body["fan"] not in FANS:
-        raise HTTPException(400, "Neplatný ventilátor")
+    check_control(body)
     try:
         sent = await control.apply(room, body)
     except RuntimeError as e:
@@ -427,7 +510,7 @@ async def room_hold(room_id: str, body: dict[str, Any]) -> dict[str, Any]:
         room.pop("hold", None)
     elif h == "forever":
         room["hold"] = {"forever": True}
-    elif isinstance(h, (int, float)) and 1 <= h <= 1440:
+    elif isinstance(h, (int, float)) and not isinstance(h, bool) and 1 <= h <= 1440:
         room["hold"] = {"until": time.time() + float(h) * 60, "minutes": int(h)}
     else:
         raise HTTPException(400, "hold: next | forever | resume | minuty 1–1440")
@@ -543,6 +626,8 @@ async def presence_put(body: dict[str, Any], request: Request) -> dict[str, Any]
     try:
         if "my_radius" in body:  # every user sets the radius for his own phones
             presence.set_user_radius(request.state.user, body.pop("my_radius"))
+        if body and request.state.role != "admin":
+            raise HTTPException(403, "Nepřítomnost pro celý dům nastavuje administrátor")
         presence.update_settings(body)
     except (TypeError, ValueError) as e:
         raise HTTPException(400, str(e))
@@ -598,18 +683,18 @@ async def presence_report(request: Request, body: dict[str, Any]) -> dict[str, A
 
 
 # --- Tapo plugs --------------------------------------------------------------------------
-@app.get("/api/tapo", dependencies=[Depends(auth)])
+@app.get("/api/tapo", dependencies=[Depends(admin)])
 async def tapo_get() -> dict[str, Any]:
     return plugs.public_settings()
 
 
-@app.put("/api/tapo", dependencies=[Depends(auth)])
+@app.put("/api/tapo", dependencies=[Depends(admin)])
 async def tapo_put(body: dict[str, Any]) -> dict[str, Any]:
     plugs.update_settings(body)
     return plugs.public_settings()
 
 
-@app.post("/api/tapo/test", dependencies=[Depends(auth)])
+@app.post("/api/tapo/test", dependencies=[Depends(admin)])
 async def tapo_test(body: dict[str, Any]) -> dict[str, Any]:
     host = str(body.get("host", "")).strip()
     if not host:
@@ -668,26 +753,36 @@ async def auth_status(request: Request) -> dict[str, Any]:
 async def auth_setup(request: Request, body: dict[str, Any]) -> JSONResponse:
     if not authm.setup_required():
         raise HTTPException(409, "Účet už existuje")
+    if not from_lan(request) and not cfg.allow_remote_setup:
+        raise HTTPException(403, "První účet jde vytvořit jen z domácí sítě (přímo na adrese backendu, ne přes tunel)")
     try:
-        user = authm.add_user(str(body.get("username", "")), str(body.get("password", "")), "admin")
+        user = await asyncio.to_thread(authm.add_user, str(body.get("username", "")), str(body.get("password", "")), "admin")
     except ValueError as e:
         raise HTTPException(400, str(e))
     log.info("Účet %s (administrátor) vytvořen", user)
     return login_response(request, user, True)
 
 
+_hash_slots = asyncio.Semaphore(2)  # scrypt is slow on purpose: at most two at once and off the event loop
+
+
+async def check_password(username: str, password: str) -> str | None:
+    async with _hash_slots:
+        return await asyncio.to_thread(authm.check_password, username, password)
+
+
 @app.post("/api/auth/login")
 async def auth_login(request: Request, body: dict[str, Any]) -> JSONResponse:
-    client = client_addr(request)
-    wait = authm.locked(client)
+    client, username = client_addr(request), str(body.get("username", ""))[:80]
+    wait = authm.begin_attempt(client, username)  # counted before the check, so parallel attempts count too
     if wait:
         raise HTTPException(429, f"Příliš mnoho pokusů – zkus to za {wait} s")
     await asyncio.sleep(0.5)
-    user = authm.check_password(str(body.get("username", "")), str(body.get("password", "")))
+    user = await check_password(username, str(body.get("password", ""))[:200])
     if not user:
-        authm.failed(client)
         log.warning("Neúspěšné přihlášení z %s", client)
         raise HTTPException(401, "Špatné jméno nebo heslo")
+    authm.attempt_ok(client, username)
     return login_response(request, user, bool(body.get("remember", True)))
 
 
@@ -702,7 +797,7 @@ async def auth_logout(request: Request) -> JSONResponse:
 @app.post("/api/auth/password", dependencies=[Depends(auth)])
 async def auth_password(request: Request, body: dict[str, Any]) -> JSONResponse:
     user = request.state.user
-    if not authm.find(user or "") or not authm.check_password(user, str(body.get("old", ""))):
+    if not authm.find(user or "") or not await check_password(user, str(body.get("old", ""))):
         raise HTTPException(400, "Současné heslo nesouhlasí")
     try:
         authm.set_password(user, str(body.get("new", "")))
@@ -765,9 +860,12 @@ async def zigbee_info() -> dict[str, Any]:
             "events": list(mqtt.z2m_events)}
 
 
-@app.post("/api/zigbee/permit_join", dependencies=[Depends(auth)])
+@app.post("/api/zigbee/permit_join", dependencies=[Depends(admin)])
 async def zigbee_permit_join(body: dict[str, Any]) -> dict[str, Any]:
-    t = max(0, min(254, int(body.get("time", 254))))
+    try:
+        t = max(0, min(254, int(body.get("time", 254))))
+    except (TypeError, ValueError):
+        raise HTTPException(400, "time musí být počet sekund 0–254")
     try:
         await mqtt.z2m_request("permit_join", {"time": t, "value": t > 0})
     except RuntimeError as e:
@@ -776,7 +874,7 @@ async def zigbee_permit_join(body: dict[str, Any]) -> dict[str, Any]:
     return await zigbee_info()
 
 
-@app.post("/api/sensors/{name:path}/rename", dependencies=[Depends(auth)])
+@app.post("/api/sensors/{name:path}/rename", dependencies=[Depends(admin)])
 async def sensor_rename(name: str, body: dict[str, Any]) -> dict[str, Any]:
     new = str(body.get("name", "")).strip().strip("/")
     if not new or len(new) > 60 or "#" in new or "+" in new:
@@ -818,7 +916,7 @@ def check_value(field: dict[str, Any], value: Any) -> Any:
     return value
 
 
-@app.post("/api/sensors/{name:path}/set", dependencies=[Depends(auth)])
+@app.post("/api/sensors/{name:path}/set", dependencies=[Depends(admin)])
 async def sensor_set(name: str, body: dict[str, Any]) -> dict[str, Any]:
     s = registry.sensors.get(name)
     if not s:
@@ -835,7 +933,7 @@ async def sensor_set(name: str, body: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "sent": {prop: value}}
 
 
-@app.post("/api/sensors/{name:path}/options", dependencies=[Depends(auth)])
+@app.post("/api/sensors/{name:path}/options", dependencies=[Depends(admin)])
 async def sensor_options(name: str, body: dict[str, Any]) -> dict[str, Any]:
     s = registry.sensors.get(name)
     if not s:
@@ -853,7 +951,7 @@ async def sensor_options(name: str, body: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "options": {prop: value}}
 
 
-@app.post("/api/sensors/{name:path}/remove", dependencies=[Depends(auth)])
+@app.post("/api/sensors/{name:path}/remove", dependencies=[Depends(admin)])
 async def sensor_remove(name: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
     if name not in registry.sensors:
         raise HTTPException(404, "Čidlo nenalezeno")
@@ -923,18 +1021,18 @@ async def run_fw_update(ip: str) -> None:
         log.warning("Modul %s: aktualizace firmwaru: %s", ip, job["error"])
 
 
-@app.post("/api/modules/{ip}/firmware-update", dependencies=[Depends(auth)])
+@app.post("/api/modules/{ip}/firmware-update", dependencies=[Depends(admin)])
 async def module_fw_update(ip: str) -> dict[str, Any]:
     if ip not in known_module_ips():
         raise HTTPException(404, "Neznámý modul")
     if (fw_jobs.get(ip) or {}).get("state") in ("checking", "installing") and time.time() - fw_jobs[ip]["ts"] < 300:
         return {"ok": True, **fw_jobs[ip]}
     fw_jobs[ip] = {"state": "starting", "ts": time.time()}
-    asyncio.create_task(run_fw_update(ip))
+    spawn(run_fw_update(ip))
     return {"ok": True, **fw_jobs[ip]}
 
 
-@app.get("/api/modules/{ip}/firmware-update", dependencies=[Depends(auth)])
+@app.get("/api/modules/{ip}/firmware-update", dependencies=[Depends(admin)])
 async def module_fw_job(ip: str) -> dict[str, Any]:
     return fw_jobs.get(ip) or {"state": "idle"}
 
@@ -957,12 +1055,12 @@ async def module_call(ip: str, method: str, path: str, json: Any = None, timeout
         raise HTTPException(502, str(e) or type(e).__name__)
 
 
-@app.get("/api/modules/{ip}/settings", dependencies=[Depends(auth)])
+@app.get("/api/modules/{ip}/settings", dependencies=[Depends(admin)])
 async def module_settings_get(ip: str) -> dict[str, Any]:
     return await module_call(ip, "GET", "/api/settings")
 
 
-@app.put("/api/modules/{ip}/settings", dependencies=[Depends(auth)])
+@app.put("/api/modules/{ip}/settings", dependencies=[Depends(admin)])
 async def module_settings_put(ip: str, body: dict[str, Any]) -> dict[str, Any]:
     data = {k: v for k, v in body.items() if k in MODULE_SETTING_KEYS}
     if not data:
@@ -973,17 +1071,17 @@ async def module_settings_put(ip: str, body: dict[str, Any]) -> dict[str, Any]:
     return res
 
 
-@app.post("/api/modules/{ip}/reboot", dependencies=[Depends(auth)])
+@app.post("/api/modules/{ip}/reboot", dependencies=[Depends(admin)])
 async def module_reboot(ip: str) -> dict[str, Any]:
     return await module_call(ip, "POST", "/api/reboot")
 
 
-@app.get("/api/modules/{ip}/logs", dependencies=[Depends(auth)])
+@app.get("/api/modules/{ip}/logs", dependencies=[Depends(admin)])
 async def module_logs(ip: str, since: int = 0) -> dict[str, Any]:
     return await module_call(ip, "GET", f"/api/logs?since={max(0, since)}")
 
 
-@app.get("/api/modules/{ip}/status", dependencies=[Depends(auth)])
+@app.get("/api/modules/{ip}/status", dependencies=[Depends(admin)])
 async def module_status(ip: str) -> dict[str, Any]:
     if ip not in known_module_ips():
         raise HTTPException(404, "Neznámý modul")
@@ -1013,11 +1111,13 @@ async def android_manifest(force: bool) -> dict[str, Any]:
 
 
 @app.get("/api/updates", dependencies=[Depends(auth)])
-async def updates(refresh: bool = False) -> dict[str, Any]:
-    """Backend, module firmware and Android app versions in one call. The web UI asks with refresh=1 whenever the app
-    is opened or the home page is shown; GitHub is then asked at most once a minute (API rate limit)."""
+async def updates(refresh: str = "") -> dict[str, Any]:
+    """Backend, module firmware and Android app versions in one call. The web UI asks with refresh=1 when the app
+    is opened or the home page is shown (GitHub asked at most every 10 min – the API allows 60 requests an hour),
+    refresh=force comes from the "check now" button (at most every 30 s)."""
     global _updates_refreshed
-    force = refresh and time.time() - _updates_refreshed >= 60
+    gap = 30 if refresh == "force" else 600
+    force = refresh in ("1", "true", "force") and time.time() - _updates_refreshed >= gap
     if force:
         _updates_refreshed = time.time()
     be, fw, am = await asyncio.gather(selfupdate.info(force), firmware.get_manifest(force=force), android_manifest(force))
@@ -1044,7 +1144,7 @@ async def backend_update() -> dict[str, Any]:
 
 
 # --- discovery of SLWF modules -------------------------------------------------------
-@app.get("/api/discovery", dependencies=[Depends(auth)])
+@app.get("/api/discovery", dependencies=[Depends(admin)])
 async def discovery_get() -> dict[str, Any]:
     return {
         "settings": discovery.public_settings(),
@@ -1054,7 +1154,7 @@ async def discovery_get() -> dict[str, Any]:
     }
 
 
-@app.put("/api/discovery", dependencies=[Depends(auth)])
+@app.put("/api/discovery", dependencies=[Depends(admin)])
 async def discovery_put(body: dict[str, Any]) -> dict[str, Any]:
     try:
         discovery.update_settings(body)
@@ -1063,7 +1163,7 @@ async def discovery_put(body: dict[str, Any]) -> dict[str, Any]:
     return await discovery_get()
 
 
-@app.post("/api/discovery/scan", dependencies=[Depends(auth)])
+@app.post("/api/discovery/scan", dependencies=[Depends(admin)])
 async def discovery_scan() -> dict[str, Any]:
     if discovery.running:
         raise HTTPException(409, "Hledání už běží")
@@ -1074,7 +1174,7 @@ async def discovery_scan() -> dict[str, Any]:
     return await discovery_get()
 
 
-@app.post("/api/discovery/configure", dependencies=[Depends(auth)])
+@app.post("/api/discovery/configure", dependencies=[Depends(admin)])
 async def discovery_configure(body: dict[str, Any]) -> dict[str, Any]:
     try:
         if body.get("ip"):

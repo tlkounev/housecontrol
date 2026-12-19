@@ -18,6 +18,8 @@ SESSION_COOKIE = "hc_session"
 SESSION_DAYS = 30
 SHORT_SESSION = 12 * 3600          # without "remember me"
 MAX_FAILS, LOCK_SECONDS = 5, 300   # per client address
+MAX_USER_FAILS = 10                # per user name (from all addresses together)
+MAX_TRACKED = 5000                 # bounded table of addresses/names
 ROLES = ("admin", "user")
 
 
@@ -33,11 +35,25 @@ def _write(path: Path, data: Any) -> None:
     os.replace(tmp, path)
 
 
+_cache: dict[Path, tuple[float, Any]] = {}
+
+
 def _read(path: Path, default: Any) -> Any:
+    """JSON file kept in memory and re-read only when it changes on disk (every API request asks for it)."""
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        mtime = path.stat().st_mtime_ns
+    except OSError:
+        _cache.pop(path, None)
+        return default
+    hit = _cache.get(path)
+    if hit and hit[0] == mtime:
+        return json.loads(json.dumps(hit[1]))  # callers may modify their copy
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return default
+    _cache[path] = (mtime, data)
+    return json.loads(json.dumps(data))
 
 
 class Auth:
@@ -137,14 +153,36 @@ class Auth:
         return [{"username": n, "role": u.get("role", "user")} for n, u in sorted(self.users.items(), key=lambda x: x[0].lower())]
 
     # --- brute-force protection ------------------------------------------------------
-    def locked(self, client: str) -> int:
-        now = time.time()
-        recent = [t for t in self.fails.get(client, []) if now - t < LOCK_SECONDS]
-        self.fails[client] = recent
-        return int(LOCK_SECONDS - (now - recent[0])) if len(recent) >= MAX_FAILS else 0
+    # A login attempt is counted *before* the password is checked, so parallel attempts are counted too;
+    # a successful login removes its own entry again. Locks per client address and per user name.
+    def _recent(self, key: str, now: float) -> list[float]:
+        r = [t for t in self.fails.get(key, []) if now - t < LOCK_SECONDS]
+        if r:
+            self.fails[key] = r
+        else:
+            self.fails.pop(key, None)
+        return r
 
-    def failed(self, client: str) -> None:
-        self.fails.setdefault(client, []).append(time.time())
+    def begin_attempt(self, client: str, username: str) -> int:
+        """Seconds to wait (locked) or 0 – then the attempt is already counted."""
+        now = time.time()
+        if len(self.fails) > MAX_TRACKED:
+            for k in list(self.fails):
+                self._recent(k, now)
+        ukey = "user:" + username.strip().lower()
+        for key, limit in ((client, MAX_FAILS), (ukey, MAX_USER_FAILS)):
+            r = self._recent(key, now)
+            if len(r) >= limit:
+                return int(LOCK_SECONDS - (now - r[0])) + 1
+        for key in (client, ukey):
+            self.fails.setdefault(key, []).append(now)
+        return 0
+
+    def attempt_ok(self, client: str, username: str) -> None:
+        for key in (client, "user:" + username.strip().lower()):
+            r = self.fails.get(key)
+            if r:
+                r.pop()
 
     # --- sessions --------------------------------------------------------------------
     def _sessions(self) -> dict[str, dict[str, Any]]:

@@ -32,6 +32,7 @@ class Store:
             tmp = self.path.with_suffix(".tmp")
             with tmp.open("w", encoding="utf-8") as f:
                 json.dump(self.data, f, ensure_ascii=False, indent=2)
+            os.chmod(tmp, 0o600)  # holds the Tapo account and the module passwords
             os.replace(tmp, self.path)
 
     # --- rooms ---------------------------------------------------------------

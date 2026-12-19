@@ -526,3 +526,27 @@ def test_hold(env):
     assert r["plan"]["hold"] is None
     wait_for(lambda: any(t == "klima-obyvak/set" and json.loads(p).get("mode") == "heat" for t, p in env["received"]), timeout=15)
     assert httpx.put(f"{base}/api/rooms/{rid}/schedule", json=[]).status_code == 200
+
+
+
+def test_bad_inputs_are_400(env):
+    base, rid = env["base"], env["room"]
+    assert httpx.post(f"{base}/api/rooms/{rid}/control", json={"target": "abc"}).status_code == 400
+    assert httpx.post(f"{base}/api/rooms/{rid}/control", json={"target": 99}).status_code == 400
+    assert httpx.post(f"{base}/api/rooms/{rid}/control", json={"swing": "wild"}).status_code == 400
+    assert httpx.post(f"{base}/api/rooms/{rid}/hold", json={"hold": True}).status_code == 400
+    assert httpx.post(f"{base}/api/zigbee/permit_join", json={"time": "abc"}).status_code == 400
+    bad = [{"time": "06:00", "end": "08:00", "days": [1], "action": {"target": "abc"}}]
+    assert httpx.put(f"{base}/api/rooms/{rid}/schedule", json=bad).status_code == 400
+    overlap = [{"time": "06:00", "end": "09:00", "days": [1], "action": {"power": True}},
+               {"time": "08:00", "end": "10:00", "days": [1, 2], "action": {"power": False}}]
+    assert httpx.put(f"{base}/api/rooms/{rid}/schedule", json=overlap).status_code == 400
+
+
+def test_target_clamped_to_unit_limits():
+    from app.control import clamp_for, half
+
+    class A:
+        state = {"caps": {"min": 17, "max": 30}}
+    assert clamp_for(A(), 16) == 17 and clamp_for(A(), 31) == 30 and clamp_for(None, 15) == 16
+    assert half(22.25) == 22.5 and half(22.75) == 23.0

@@ -29,6 +29,9 @@ class History:
         self.db = sqlite3.connect(str(path), check_same_thread=False)
         self.lock = threading.Lock()
         with self.lock:
+            # WAL + NORMAL: far fewer flushes on the SD card, still crash-safe for a history table
+            self.db.execute("PRAGMA journal_mode=WAL")
+            self.db.execute("PRAGMA synchronous=NORMAL")
             self.db.execute("""CREATE TABLE IF NOT EXISTS samples (
                 room TEXT NOT NULL, ts INTEGER NOT NULL, temp REAL, t_sensor REAL, t_ac REAL, hum REAL,
                 power INTEGER, mode TEXT, target REAL, outdoor REAL)""")
@@ -68,25 +71,36 @@ class History:
         }
 
     def record(self, room_id: str, row: dict[str, Any], ts: float | None = None) -> None:
+        self.record_many([(room_id, row)], ts)
+
+    def record_many(self, rows: list[tuple[str, dict[str, Any]]], ts: float | None = None) -> None:
+        """All samples of one round in one transaction (one write to the card instead of one per room)."""
+        t = int(ts or time.time())
         with self.lock:
-            self.db.execute(
+            self.db.executemany(
                 "INSERT INTO samples (room, ts, temp, t_sensor, t_ac, hum, power, mode, target, outdoor, ac_target)"
                 " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                (room_id, int(ts or time.time()), row["temp"], row["t_sensor"], row["t_ac"], row["hum"],
-                 row["power"], row["mode"], row["target"], row["outdoor"], row.get("ac_target")),
-            )
+                [(rid, t, r["temp"], r["t_sensor"], r["t_ac"], r["hum"], r["power"], r["mode"], r["target"], r["outdoor"],
+                  r.get("ac_target")) for rid, r in rows])
             self.db.commit()
-        self.last[room_id] = (row["power"], row["mode"], row["target"], row.get("ac_target"))
+        for rid, r in rows:
+            self.last[rid] = (r["power"], r["mode"], r["target"], r.get("ac_target"))
 
-    def sample_all(self) -> None:
+    def collect(self) -> list[tuple[str, dict[str, Any]]]:
+        """Snapshot of all rooms and temperature sources – runs in the event loop (the registry changes there)."""
+        rows = []
         for room in self.store.rooms:
             row = self.snapshot(room)
             if row["temp"] is not None or row["power"] is not None:
-                self.record(room["id"], row)
+                rows.append((room["id"], row))
         # temperature sources (outdoor chart): AC outdoor units, Zigbee sensors, weather
         for key, t, h in self.sources():
-            self.record(key, {"temp": t, "t_sensor": None, "t_ac": None, "hum": h, "power": None, "mode": None,
-                              "target": None, "outdoor": None})
+            rows.append((key, {"temp": t, "t_sensor": None, "t_ac": None, "hum": h, "power": None, "mode": None,
+                               "target": None, "outdoor": None}))
+        return rows
+
+    def sample_all(self) -> None:
+        self.record_many(self.collect())
 
     def sources(self) -> list[tuple[str, float, float | None]]:
         out = []
@@ -112,13 +126,16 @@ class History:
             row = self.snapshot(room)
             key = (row["power"], row["mode"], row["target"], row.get("ac_target"))
             if self.last.get(room["id"]) != key:
-                self.record(room["id"], row)
+                self.last[room["id"]] = key
+                await asyncio.to_thread(self.record, room["id"], row)
 
     async def loop(self) -> None:
         last_cleanup = 0.0
         while True:
             try:
-                await asyncio.to_thread(self.sample_all)
+                rows = self.collect()
+                if rows:
+                    await asyncio.to_thread(self.record_many, rows)
                 if time.time() - last_cleanup > 86400:
                     with self.lock:
                         self.db.execute("DELETE FROM samples WHERE ts < ?", (int(time.time()) - RETENTION_DAYS * 86400,))

@@ -32,7 +32,11 @@ jobs:
       - name: Mosquitto pro test
         run: sudo apt-get update -q && sudo apt-get install -y -q mosquitto
       - name: Závislosti
-        run: pip install -r requirements.txt pytest paho-mqtt
+        run: pip install -r requirements.txt pytest paho-mqtt ruff pip-audit
+      - name: Lint (pyflakes) a audit závislostí
+        run: |
+          ruff check app --select F,E9
+          pip-audit -r requirements.txt --progress-spinner off || echo "::warning::pip-audit našel zranitelnou závislost"
       - name: Testy
         env:
           TEST_MQTT_PORT: '1883'  # systémová služba Mosquitto (poslouchá na localhost)

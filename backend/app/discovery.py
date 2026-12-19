@@ -88,8 +88,9 @@ class Discovery:
         self.settings["module_passwords"][ip] = pw
         self.store.save()
 
-    def _client(self, timeout: float, ip: str | None = None) -> httpx.AsyncClient:
-        pw = self.password_for(ip)
+    def _client(self, timeout: float, ip: str | None = None, with_auth: bool = True) -> httpx.AsyncClient:
+        """with_auth=False for the LAN scan: the module password must not go to every address in the subnet."""
+        pw = self.password_for(ip) if with_auth else ""
         return httpx.AsyncClient(timeout=timeout, auth=("admin", pw) if pw else None, trust_env=False)
 
     def _url(self, ip: str, path: str) -> str:
@@ -105,7 +106,7 @@ class Discovery:
         sem = asyncio.Semaphore(64)
         self.running = True
         try:
-            async with self._client(timeout=2.0) as c:
+            async with self._client(timeout=2.0, with_auth=False) as c:
                 async def probe(ip: str) -> dict[str, Any] | None:
                     async with sem:
                         try:
@@ -113,7 +114,18 @@ class Discovery:
                         except httpx.HTTPError:
                             return None
                     if r.status_code == 401:
-                        return {"ip": ip, "auth_required": True}
+                        # firmware 0.1.9+: /api/hello identifies the module without credentials; only then the
+                        # password is sent (known modules from MQTT are asked directly elsewhere)
+                        try:
+                            h = (await c.get(self._url(ip, "/api/hello"))).json()
+                        except (httpx.HTTPError, ValueError):
+                            h = None
+                        if not (isinstance(h, dict) and is_slwf(h)):
+                            return {"ip": ip, "auth_required": True}
+                        try:
+                            r = await self.module_request(ip, "GET", "/api/status", timeout=3)
+                        except Exception:
+                            return {"ip": ip, "auth_required": True, "name": h.get("name"), "fw": h.get("fw")}
                     try:
                         st = r.json()
                     except ValueError:
@@ -205,4 +217,6 @@ class Discovery:
                                 log.warning("Auto-configure %s: %s", r["ip"], r.get("error"))
                 except Exception:
                     log.exception("Automatic discovery")
-            await asyncio.sleep(interval)
+            # once modules are found and set up, a full subnet scan every 6 hours is enough
+            settled = self.results and not any(self.needs_broker(m) for m in self.results)
+            await asyncio.sleep(6 * 3600 if settled else interval)

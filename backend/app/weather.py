@@ -1,6 +1,7 @@
 """Outdoor temperature and forecast from the internet (Open-Meteo, no API key) for the house location set in Settings.
 
-Only the rounded coordinates (~1 km) are sent to api.open-meteo.com; the location is stored in /data/config.json.
+Only rounded coordinates leave the backend: ~1 km to Open-Meteo / MET Norway, ~100 m to Photon (name of the
+town or village for the outdoor tile). The exact location stays in /data/config.json.
 """
 import asyncio
 import logging
@@ -31,6 +32,11 @@ SOURCES: dict[str, tuple[str, str | None]] = {
 }
 
 
+def fnum(v: Any) -> float | None:
+    """Only numbers from outside services (the UI puts them into the page)."""
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
 def parse_open_meteo(j: dict[str, Any]) -> list[dict[str, Any]]:
     """Open-Meteo hourly column arrays -> rows {ts, temp, code, day, rain, pp}; hours past the model's range are dropped."""
     h = j.get("hourly") or {}
@@ -38,8 +44,10 @@ def parse_open_meteo(j: dict[str, Any]) -> list[dict[str, Any]]:
     col = lambda k: h.get(k) or [None] * len(times)  # noqa: E731
     t, code, day, rain, pp, hum = (col(k) for k in ("temperature_2m", "weather_code", "is_day", "precipitation",
                                                     "precipitation_probability", "relative_humidity_2m"))
-    return [{"ts": ts, "temp": t[i], "code": code[i], "day": day[i], "rain": rain[i], "pp": pp[i], "hum": hum[i], "h": 1}
-            for i, ts in enumerate(times) if t[i] is not None]
+    return [{"ts": int(ts), "temp": fnum(t[i]), "code": int(code[i]) if fnum(code[i]) is not None else None,
+             "day": int(day[i]) if fnum(day[i]) is not None else None, "rain": fnum(rain[i]), "pp": fnum(pp[i]),
+             "hum": fnum(hum[i]), "h": 1}
+            for i, ts in enumerate(times) if fnum(t[i]) is not None and fnum(ts) is not None]
 
 
 # MET Norway symbol (without _day/_night) -> WMO weather code, so all sources share one icon mapping
@@ -60,7 +68,7 @@ def met_code(symbol: str | None) -> tuple[int | None, int | None]:
 
 
 def parse_met(j: dict[str, Any]) -> list[dict[str, Any]]:
-    """MET Norway locationforecast/compact -> rows; hourly for ~2.5 days, then 6-hour steps (h = hours the row covers)."""
+    """MET Norway locationforecast/complete -> rows; hourly for ~2.5 days, then 6-hour steps (h = hours the row covers)."""
     from datetime import datetime
     out = []
     for e in (j.get("properties") or {}).get("timeseries") or []:
@@ -68,15 +76,15 @@ def parse_met(j: dict[str, Any]) -> list[dict[str, Any]]:
         inst = (d.get("instant") or {}).get("details") or {}
         temp = inst.get("air_temperature")
         nxt, hrs = (d.get("next_1_hours"), 1) if d.get("next_1_hours") else (d.get("next_6_hours"), 6)
-        if temp is None or not nxt:
+        if fnum(temp) is None or not nxt:
             continue
         code, day = met_code((nxt.get("summary") or {}).get("symbol_code"))
         det = nxt.get("details") or {}
-        row = {"ts": int(datetime.fromisoformat(e["time"].replace("Z", "+00:00")).timestamp()), "temp": temp,
-               "code": code, "day": day, "rain": det.get("precipitation_amount"), "pp": det.get("probability_of_precipitation"),
-               "hum": inst.get("relative_humidity"), "h": hrs}
-        if det.get("probability_of_thunder") is not None:
-            row["thunder"] = det["probability_of_thunder"]
+        row = {"ts": int(datetime.fromisoformat(e["time"].replace("Z", "+00:00")).timestamp()), "temp": fnum(temp),
+               "code": code, "day": day, "rain": fnum(det.get("precipitation_amount")), "pp": fnum(det.get("probability_of_precipitation")),
+               "hum": fnum(inst.get("relative_humidity")), "h": hrs}
+        if fnum(det.get("probability_of_thunder")) is not None:
+            row["thunder"] = fnum(det["probability_of_thunder"])
         out.append(row)
     return out
 
@@ -111,7 +119,7 @@ class Weather:
             return
         try:
             async with httpx.AsyncClient(timeout=10, headers={"User-Agent": f"housecontrol/{version} github.com/tlkounev/housecontrol"}) as c:
-                r = await c.get("https://photon.komoot.io/reverse", params={"lat": loc["lat"], "lon": loc["lon"], "limit": 1})
+                r = await c.get("https://photon.komoot.io/reverse", params={"lat": round(loc["lat"], 3), "lon": round(loc["lon"], 3), "limit": 1})
                 r.raise_for_status()
                 feats = r.json().get("features") or []
             p = (feats[0].get("properties") or {}) if feats else {}

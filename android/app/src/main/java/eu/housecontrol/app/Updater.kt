@@ -16,7 +16,7 @@ import kotlin.concurrent.thread
 
 /**
  * Self-update from GitHub: CI publishes android/manifest.json (version, versionCode, url, size, sha256)
- * after every release. The app checks it on start (at most every 6 hours, or on demand from the web UI),
+ * after every release. The app checks it whenever it is opened or resumed (at most once a minute, or on demand from the web UI),
  * offers the update, downloads the APK, verifies SHA-256 and installs it with PackageInstaller.
  * The APK is signed with the same key, so it installs over the current version. On Android 12+ updates
  * after the first one usually install without a confirmation, because the app is then their installer.

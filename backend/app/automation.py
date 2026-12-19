@@ -89,11 +89,11 @@ class Scheduler:
     Segments cover the day; the action is applied at the start of a segment ("time") and holds until the next
     segment starts, so a manual change lasts until then. "end" is what the UI uses to keep the day covered."""
 
-    def __init__(self, cfg: Config, store: Store, mqtt: MqttService, apply=None) -> None:
-        self.cfg, self.store, self.mqtt = cfg, store, mqtt
+    def __init__(self, cfg: Config, store: Store, mqtt: MqttService, apply=None, reg: Registry | None = None) -> None:
+        self.cfg, self.store, self.mqtt, self.reg = cfg, store, mqtt, reg
         self.apply = apply  # async (room, cmd) -> Any; target = desired room temperature
         self.tz = ZoneInfo(cfg.timezone)
-        self.fired: set[str] = set()
+        self.retry_at: dict[str, float] = {}
         self.last_runs: list[dict[str, Any]] = []
 
     def now(self) -> datetime:
@@ -143,11 +143,11 @@ class Scheduler:
         del self.last_runs[20:]
         return result
 
-    async def resume(self, room: dict[str, Any]) -> str | None:
+    async def resume(self, room: dict[str, Any], now: datetime | None = None) -> str | None:
         """Back to the plan: clear the hold and apply the segment that is active now."""
         room.pop("hold", None)
         self.store.save()
-        now = self.now()
+        now = now or self.now()
         if not room.get("schedule"):  # no plan = the plan is "off": the manual time is over, switch off
             off: dict[str, Any] = {}
             if room.get("ac"):
@@ -155,16 +155,29 @@ class Scheduler:
             if room.get("heater"):
                 off["heater"] = False
             return await self.run_action(room, off, "ruční čas vypršel", now.strftime("%Y-%m-%d %H:%M")) if off else None
-        seg = self.active_segment(room)
+        seg = self.active_segment(room, now)
         if not seg:
             return None
+        room["plan_applied"] = self.seg_key(seg, now)
         return await self.run_action(room, seg.get("action", {}), f"obnovení plánu ({seg['time']}–{seg.get('end')})",
                                      now.strftime("%Y-%m-%d %H:%M"))
 
+    @staticmethod
+    def seg_key(seg: dict[str, Any], now: datetime) -> str:
+        return f"{now.strftime('%Y-%m-%d')}|{seg.get('id')}|{seg.get('time')}"
+
+    def ac_online(self, room: dict[str, Any]) -> bool:
+        if not room.get("ac") or not self.reg:
+            return True
+        ac = self.reg.acs.get(room["ac"])
+        return bool(ac and (ac.online if ac.online is not None else ac.last_seen))
+
     async def tick(self, now: datetime | None = None) -> list[str]:
+        """Level-triggered: the segment that should be active now is applied once – also when its start minute was
+        missed (backend restart, MQTT down, module restarting, daylight saving). The applied segment is remembered in
+        the room ("plan_applied"), so a manual change holds until the next segment, also across restarts."""
         now = now or self.now()
-        hhmm = now.strftime("%H:%M")
-        stamp = now.strftime("%Y-%m-%d ") + hhmm
+        stamp = now.strftime("%Y-%m-%d %H:%M")
         done = []
         for room in self.store.rooms:
             if not room.get("ac") and not room.get("heater"):
@@ -172,26 +185,30 @@ class Scheduler:
             h = room.get("hold")
             if h and not h.get("forever") and (h.get("until") or 0) <= now.timestamp():
                 log.info("%s: ruční nastavení vypršelo, zpět na plán", room["name"])
-                await self.resume(room)
-            for entry in room.get("schedule", []):
-                if not entry.get("enabled", True) or entry.get("time") != hhmm:
-                    continue
-                if now.weekday() not in entry.get("days", []):
-                    continue
-                key = f"{stamp}/{room['id']}/{entry.get('id')}"
-                if key in self.fired:
-                    continue
-                self.fired.add(key)
-                if self.held(room, now.timestamp()):
-                    self.last_runs.insert(0, {"time": stamp, "room": room["name"], "action": entry.get("action", {}),
+                await self.resume(room, now)
+                continue
+            seg = self.active_segment(room, now)
+            if not seg:
+                continue
+            key = self.seg_key(seg, now)
+            if room.get("plan_applied") == key:
+                continue
+            if self.held(room, now.timestamp()):
+                if room.get("plan_skipped") != key:
+                    room["plan_skipped"] = key
+                    self.last_runs.insert(0, {"time": stamp, "room": room["name"], "action": seg.get("action", {}),
                                               "result": "přeskočeno – ruční nastavení"})
                     del self.last_runs[20:]
-                    continue
-                if await self.run_action(room, entry.get("action", {}), hhmm, stamp) != "nic":
-                    done.append(key)
-        # forget keys from previous days
-        today = now.strftime("%Y-%m-%d")
-        self.fired = {k for k in self.fired if k.startswith(today)}
+                continue
+            if not self.ac_online(room) or self.retry_at.get(room["id"], 0) > now.timestamp():
+                continue  # the module is offline/restarting: apply when it is back
+            result = await self.run_action(room, seg.get("action", {}), f"úsek {seg.get('time')}–{seg.get('end')}", stamp)
+            if result in ("ok", "nic"):
+                room["plan_applied"] = key
+                self.store.save()
+                done.append(key)
+            else:
+                self.retry_at[room["id"]] = now.timestamp() + 60
         return done
 
     async def loop(self) -> None:

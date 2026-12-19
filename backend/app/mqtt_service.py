@@ -1,6 +1,7 @@
 """MQTT: discovers SLWF air conditioners and Zigbee2MQTT devices, publishes commands."""
 import asyncio
 import json
+import re
 import logging
 import time
 import uuid
@@ -20,6 +21,9 @@ AC_STATE_KEYS = {"power", "mode", "target", "hostname"}
 SKIP_SUFFIXES = ("/set", "/get", "/availability")
 
 
+BASE_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}(/[A-Za-z0-9_.-]{1,64})?$")  # module base topics, e.g. klima-obyvak
+
+
 class MqttService:
     def __init__(self, cfg: Config, registry: Registry) -> None:
         self.cfg = cfg
@@ -27,6 +31,7 @@ class MqttService:
         self.client: aiomqtt.Client | None = None
         self.connected = False
         self.z2m_seen = False
+        self.pending_avail: dict[str, bool] = {}
         self.on_sensor: Callable[[str], Awaitable[None]] | None = None
         self.on_ac: Callable[[str], Awaitable[None]] | None = None
         self.on_sensor_renamed: Callable[[str, str], Awaitable[None]] | None = None
@@ -117,16 +122,20 @@ class MqttService:
             if base == "housecontrol":
                 return
             text = payload.decode(errors="replace").strip().lower()
-            if base in self.reg.acs or text in ("online", "offline"):
+            if base in self.reg.acs:  # only modules that already sent a state (no phantoms from other devices)
                 self.reg.ac(base).online = text == "online"
+            elif text in ("online", "offline") and len(self.pending_avail) < 200:
+                self.pending_avail[base] = text == "online"  # retained availability may arrive before the state
             return
         if topic.endswith("/state"):
             data = _json(payload)
-            if isinstance(data, dict) and AC_STATE_KEYS <= data.keys():
+            if isinstance(data, dict) and AC_STATE_KEYS <= data.keys() and BASE_RE.match(topic[: -len("/state")]):
                 base = topic[: -len("/state")]
                 ac = self.reg.ac(base)
                 ac.state = data
                 ac.last_seen = time.time()
+                if base in self.pending_avail:
+                    ac.online = self.pending_avail.pop(base)
                 if ac.online is None:
                     ac.online = True
                 if self.on_ac:
@@ -171,7 +180,7 @@ class MqttService:
         s = self.reg.sensor(sub)
         s.data.update(data)
         s.last_seen = time.time()
-        self.reg.save_sensors()
+        self.reg.mark_sensors()
         if "temperature" in data and self.on_sensor:
             await self.on_sensor(sub)
 

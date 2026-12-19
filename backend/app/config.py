@@ -1,4 +1,5 @@
 """Configuration from environment variables (everything has a sensible default)."""
+import ipaddress
 import os
 from pathlib import Path
 
@@ -43,6 +44,11 @@ class Config:
             "https://raw.githubusercontent.com/tlkounev/housecontrol/main/android/manifest.json",
         )
         self.docker_socket = _env("DOCKER_SOCKET", "/var/run/docker.sock")
+        # reverse proxies whose CF-Connecting-IP / X-Forwarded-For are believed (cloudflared on the same host or
+        # in a docker network); a LAN client cannot fake its address any more
+        self.trusted_proxies = [ipaddress.ip_network(x.strip(), strict=False) for x in
+                                _env("TRUSTED_PROXIES", "127.0.0.0/8,::1,172.16.0.0/12").split(",") if x.strip()]
+        self.allow_remote_setup = (_env("ALLOW_REMOTE_SETUP", "") or "").lower() in ("1", "true", "yes", "on")
         self.update_check_interval = int(_env("UPDATE_CHECK_INTERVAL", "3600"))
         # Follow Me: how often the last room temperature is re-sent, and how old it may be
         self.followme_interval = int(_env("FOLLOWME_INTERVAL", "60"))

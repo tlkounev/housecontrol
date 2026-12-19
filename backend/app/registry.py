@@ -101,6 +101,23 @@ class Registry:
             s.ieee, s.model, s.vendor, s.description = d.get("ieee"), d.get("model"), d.get("vendor"), d.get("description")
             s.data, s.last_seen = d.get("data") or {}, d.get("last_seen") or 0.0
 
+    def mark_sensors(self) -> None:
+        """Sensor values changed: written by flush_sensors() at most once a minute (SD card wear)."""
+        self.sensors_dirty = True
+
+    def flush_sensors(self) -> None:
+        if getattr(self, "sensors_dirty", False):
+            self.sensors_dirty = False
+            self.save_sensors()
+
+    def prune_acs(self, keep: set[str], max_age: float = 7 * 86400) -> list[str]:
+        """Forget air conditioners not heard of for a week that no room uses (removed modules, fake topics)."""
+        now = time.time()
+        gone = [k for k, a in self.acs.items() if k not in keep and now - (a.last_seen or 0) > max_age]
+        for k in gone:
+            del self.acs[k]
+        return gone
+
     def save_sensors(self) -> None:
         if not self.sensor_path:
             return

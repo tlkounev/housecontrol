@@ -175,3 +175,32 @@ def test_away_switches_ac_regulated_room(tmp_path):
     pres.report(a, True)
     asyncio.run(ctl.tick_away(room))
     assert mqtt.sent[-1] == ("klima/set", {"target": 22.5})
+
+
+def test_scheduler_applies_missed_segment(tmp_path):
+    """F1: a segment whose start minute was missed (backend down at 06:00) is applied at 12:00, once."""
+    import asyncio
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from app.automation import Scheduler
+    from app.store import Store
+
+    class Cfg:
+        timezone = "Europe/Prague"
+    store = Store(tmp_path / "c.json")
+    room = {"id": "r", "name": "R", "ac": "ac1", "schedule": [
+        {"id": "s1", "enabled": True, "days": list(range(7)), "time": "06:00", "end": "22:00", "action": {"power": True, "mode": "heat", "target": 21}}]}
+    store.data["rooms"] = [room]
+    applied = []
+
+    async def apply(r, cmd):
+        applied.append(cmd)
+    sch = Scheduler(Cfg(), store, None, apply=apply)
+    noon = datetime(2026, 12, 21, 12, 0, tzinfo=ZoneInfo("Europe/Prague"))
+    asyncio.run(sch.tick(noon))
+    asyncio.run(sch.tick(noon))
+    assert applied == [{"power": True, "mode": "heat", "target": 21}]
+    room["hold"] = {"forever": True}
+    room["plan_applied"] = ""
+    asyncio.run(sch.tick(noon))
+    assert len(applied) == 1  # held: skipped
