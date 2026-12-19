@@ -1,5 +1,6 @@
 """housecontrol backend – REST API + web UI."""
 import asyncio
+import collections
 import logging
 import re
 import time
@@ -109,6 +110,24 @@ async def lifespan(_: FastAPI):
         t.cancel()
 
 
+class RingLog(logging.Handler):
+    """Last lines of the backend log for Settings → Stav (no need for docker logs when something fails)."""
+    def __init__(self, size: int = 400) -> None:
+        super().__init__(logging.INFO)
+        self.lines: collections.deque[str] = collections.deque(maxlen=size)
+        self.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s", "%Y-%m-%d %H:%M:%S"))
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            self.lines.append(self.format(record))
+        except Exception:
+            pass
+
+
+ring_log = RingLog()
+logging.getLogger().addHandler(ring_log)
+STARTED = time.time()
+
 app = FastAPI(title="housecontrol", version=cfg.version, lifespan=lifespan)
 
 
@@ -175,7 +194,18 @@ def room_view(room: dict[str, Any]) -> dict[str, Any]:
         "sensor_state": sensor.to_dict() if sensor else None,
         "followme_status": followme.status(room["id"]),
         "control": control.status(room),
+        "plan": plan_view(room),
     }
+
+
+def plan_view(room: dict[str, Any]) -> dict[str, Any] | None:
+    if not room.get("schedule"):
+        return None
+    seg = scheduler.active_segment(room)
+    h = room.get("hold") or {}
+    held = scheduler.held(room)
+    return {"segment": {k: seg.get(k) for k in ("time", "end", "action")} if seg else None, "next": scheduler.next_start(room),
+            "hold": ({"forever": True} if h.get("forever") else {"until": h.get("until")}) if held else None}
 
 
 def validate_room(body: dict[str, Any]) -> dict[str, Any]:
@@ -381,6 +411,28 @@ async def room_control(room_id: str, body: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, **sent, "room": room_view(room)}
 
 
+@app.post("/api/rooms/{room_id}/hold", dependencies=[Depends(auth)])
+async def room_hold(room_id: str, body: dict[str, Any]) -> dict[str, Any]:
+    """How long a manual setting lasts: "next" (until the next plan segment), minutes (30–1440), "forever",
+    or "resume" (back to the plan now)."""
+    room = store.room(room_id)
+    if not room:
+        raise HTTPException(404, "Místnost nenalezena")
+    h = body.get("hold")
+    if h == "resume":
+        await scheduler.resume(room)
+    elif h == "next":
+        room.pop("hold", None)
+    elif h == "forever":
+        room["hold"] = {"forever": True}
+    elif isinstance(h, (int, float)) and 1 <= h <= 1440:
+        room["hold"] = {"until": time.time() + float(h) * 60}
+    else:
+        raise HTTPException(400, "hold: next | forever | resume | minuty 1–1440")
+    store.save()
+    return {"ok": True, "room": room_view(room)}
+
+
 @app.get("/api/outdoor/history", dependencies=[Depends(auth)])
 async def outdoor_history(hours: int = 24, end: int | None = None) -> dict[str, Any]:
     hours = max(1, min(hours, RETENTION_DAYS * 24))
@@ -559,12 +611,14 @@ async def tapo_test(body: dict[str, Any]) -> dict[str, Any]:
     host = str(body.get("host", "")).strip()
     if not host:
         raise HTTPException(400, "Zadej IP adresu zásuvky")
+    # errors are returned as a normal answer: a 5xx status can be replaced by a proxy (Cloudflare) and the reason lost
     try:
         return {"ok": True, **(await asyncio.wait_for(plugs.state(host), 40))}
-    except asyncio.TimeoutError:
-        raise HTTPException(504, f"Zásuvka {host} neodpověděla do 40 s")
-    except RuntimeError as e:
-        raise HTTPException(502, str(e))
+    except (asyncio.TimeoutError, TimeoutError):
+        return {"ok": False, "error": f"Zásuvka {host} neodpověděla do 40 s"}
+    except Exception as e:
+        log.warning("Tapo test %s: %s", host, e)
+        return {"ok": False, "error": str(e) or type(e).__name__}
 
 
 # --- UI settings (tile order, outdoor temperature sources) ------------------------------
@@ -965,6 +1019,11 @@ async def updates(refresh: bool = False) -> dict[str, Any]:
         _updates_refreshed = time.time()
     be, fw, am = await asyncio.gather(selfupdate.info(force), firmware.get_manifest(force=force), android_manifest(force))
     return {"backend": be, "firmware": {"latest": fw.get("version") if fw else None}, "app": am}
+
+
+@app.get("/api/logs", dependencies=[Depends(admin)])
+async def backend_logs(n: int = 200) -> dict[str, Any]:
+    return {"uptime": round(time.time() - STARTED), "lines": list(ring_log.lines)[-max(1, min(n, 400)):]}
 
 
 @app.get("/api/backend", dependencies=[Depends(auth)])

@@ -408,7 +408,10 @@ def test_tapo_settings(env):
     r = httpx.put(base + "/api/tapo", json={"username": "a@b.cz", "password": "x"}).json()
     assert r == {"username": "a@b.cz", "password_set": True}
     assert "password" not in httpx.get(base + "/api/tapo").json()
-    assert httpx.post(base + "/api/tapo/test", json={"host": "127.0.0.1"}, timeout=30).status_code == 502
+    r = httpx.post(base + "/api/tapo/test", json={"host": "127.0.0.1"}, timeout=60)
+    assert r.status_code == 200 and r.json()["ok"] is False and r.json()["error"]
+    lg = httpx.get(base + "/api/logs").json()
+    assert lg["uptime"] >= 0 and isinstance(lg["lines"], list)
 
 
 def test_presence_api(env):
@@ -507,3 +510,19 @@ def test_module_firmware_update_checks_first(env):
             break
         time.sleep(0.5)
     assert job["state"] == "installing" and FakeModule.update_posts == ["check", "install"]
+
+
+def test_hold(env):
+    base, rid = env["base"], env["room"]
+    seg = {"time": "00:00", "end": "24:00", "days": list(range(7)), "action": {"power": True, "mode": "heat", "target": 21}}
+    assert httpx.put(f"{base}/api/rooms/{rid}/schedule", json=[seg]).status_code == 200
+    r = httpx.post(f"{base}/api/rooms/{rid}/hold", json={"hold": 30}).json()["room"]
+    assert r["plan"]["hold"]["until"] > time.time() + 1700 and r["plan"]["segment"]["time"] == "00:00"
+    r = httpx.post(f"{base}/api/rooms/{rid}/hold", json={"hold": "forever"}).json()["room"]
+    assert r["plan"]["hold"] == {"forever": True}
+    assert httpx.post(f"{base}/api/rooms/{rid}/hold", json={"hold": "bad"}).status_code == 400
+    env["received"].clear()
+    r = httpx.post(f"{base}/api/rooms/{rid}/hold", json={"hold": "resume"}).json()["room"]
+    assert r["plan"]["hold"] is None
+    wait_for(lambda: any(t == "klima-obyvak/set" and json.loads(p).get("mode") == "heat" for t, p in env["received"]), timeout=15)
+    assert httpx.put(f"{base}/api/rooms/{rid}/schedule", json=[]).status_code == 200

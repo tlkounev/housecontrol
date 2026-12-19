@@ -99,6 +99,61 @@ class Scheduler:
     def now(self) -> datetime:
         return datetime.now(self.tz)
 
+    # --- manual hold: a manual change can last 30 min … hours, until the next segment, or until resumed --------
+    @staticmethod
+    def held(room: dict[str, Any], ts: float | None = None) -> bool:
+        h = room.get("hold") or {}
+        return bool(h.get("forever")) or (h.get("until") or 0) > (ts or time.time())
+
+    def active_segment(self, room: dict[str, Any], now: datetime | None = None) -> dict[str, Any] | None:
+        now = now or self.now()
+        hhmm = now.strftime("%H:%M")
+        for e in room.get("schedule", []):
+            if e.get("enabled", True) and now.weekday() in e.get("days", []) and e.get("time", "") <= hhmm < (e.get("end") or "24:00"):
+                return e
+        return None
+
+    def next_start(self, room: dict[str, Any], now: datetime | None = None) -> str | None:
+        """Start of the next segment today ("HH:MM") or tomorrow ("zítra HH:MM")."""
+        now = now or self.now()
+        hhmm = now.strftime("%H:%M")
+        today = sorted(e["time"] for e in room.get("schedule", []) if e.get("enabled", True) and now.weekday() in e.get("days", []) and e["time"] > hhmm)
+        if today:
+            return today[0]
+        tw = (now.weekday() + 1) % 7
+        tomorrow = sorted(e["time"] for e in room.get("schedule", []) if e.get("enabled", True) and tw in e.get("days", []))
+        return f"zítra {tomorrow[0]}" if tomorrow else None
+
+    async def run_action(self, room: dict[str, Any], action: dict[str, Any], label: str, stamp: str) -> str:
+        cmd = clean_control(action)
+        if "heater" in action:
+            cmd["heater"] = bool(action["heater"])
+        if not cmd:
+            return "nic"
+        try:
+            if self.apply:
+                await self.apply(room, cmd)
+            else:
+                await self.mqtt.publish(f"{room['ac']}/set", cmd)
+            result = "ok"
+        except RuntimeError as e:
+            result = str(e)
+        log.info("Schedule %s %s -> %s: %s", room["name"], label, cmd, result)
+        self.last_runs.insert(0, {"time": stamp, "room": room["name"], "action": cmd, "result": result})
+        del self.last_runs[20:]
+        return result
+
+    async def resume(self, room: dict[str, Any]) -> str | None:
+        """Back to the plan: clear the hold and apply the segment that is active now."""
+        room.pop("hold", None)
+        self.store.save()
+        seg = self.active_segment(room)
+        if not seg:
+            return None
+        now = self.now()
+        return await self.run_action(room, seg.get("action", {}), f"obnovení plánu ({seg['time']}–{seg.get('end')})",
+                                     now.strftime("%Y-%m-%d %H:%M"))
+
     async def tick(self, now: datetime | None = None) -> list[str]:
         now = now or self.now()
         hhmm = now.strftime("%H:%M")
@@ -107,6 +162,10 @@ class Scheduler:
         for room in self.store.rooms:
             if not room.get("ac") and not room.get("heater"):
                 continue
+            h = room.get("hold")
+            if h and not h.get("forever") and (h.get("until") or 0) <= now.timestamp():
+                log.info("%s: ruční nastavení vypršelo, zpět na plán", room["name"])
+                await self.resume(room)
             for entry in room.get("schedule", []):
                 if not entry.get("enabled", True) or entry.get("time") != hhmm:
                     continue
@@ -116,24 +175,13 @@ class Scheduler:
                 if key in self.fired:
                     continue
                 self.fired.add(key)
-                action = entry.get("action", {})
-                cmd = clean_control(action)
-                if "heater" in action:
-                    cmd["heater"] = bool(action["heater"])
-                if not cmd:
+                if self.held(room, now.timestamp()):
+                    self.last_runs.insert(0, {"time": stamp, "room": room["name"], "action": entry.get("action", {}),
+                                              "result": "přeskočeno – ruční nastavení"})
+                    del self.last_runs[20:]
                     continue
-                try:
-                    if self.apply:
-                        await self.apply(room, cmd)
-                    else:
-                        await self.mqtt.publish(f"{room['ac']}/set", cmd)
-                    result = "ok"
-                except RuntimeError as e:
-                    result = str(e)
-                log.info("Schedule %s %s -> %s: %s", room["name"], hhmm, cmd, result)
-                self.last_runs.insert(0, {"time": stamp, "room": room["name"], "action": cmd, "result": result})
-                del self.last_runs[20:]
-                done.append(key)
+                if await self.run_action(room, entry.get("action", {}), hhmm, stamp) != "nic":
+                    done.append(key)
         # forget keys from previous days
         today = now.strftime("%Y-%m-%d")
         self.fired = {k for k in self.fired if k.startswith(today)}
