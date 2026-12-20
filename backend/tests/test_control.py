@@ -304,3 +304,89 @@ def test_presence_state_age_not_reset_by_reports(tmp_path):
     assert dev["state_age"] >= 1799 and dev["age"] < 5
     pres.report(a, True)
     assert pres.public()["devices"][0]["state_age"] < 5
+
+
+# --- N3: target range of the unit (the firmware sends caps only over HTTP, not in the MQTT state) -----------------
+class FakeModules:
+    def __init__(self, status):
+        self.status, self.calls = status, []
+
+    async def module_request(self, ip, method, path, timeout=8.0, json=None):
+        self.calls.append((ip, method, path))
+
+        class R:
+            def __init__(self, j):
+                self._j = j
+
+            def json(self):
+                return self._j
+        if isinstance(self.status, Exception):
+            raise self.status
+        return R(self.status)
+
+
+def _ticks(ctl, reg, room, n, unit_answer):
+    """n control ticks 150 s apart; the unit answers every target with unit_answer(sent) like the firmware."""
+    import app.control as C
+    now = [time.time()]
+    real = C.time.time
+    C.time.time = lambda: now[0]
+    try:
+        for _ in range(n):
+            asyncio.run(ctl.tick_room(room))
+            ac = reg.acs["klima"]
+            if ctl.sent.get(room["id"]):
+                ac.state["target"] = unit_answer(ctl.sent[room["id"]]["target"])
+            now[0] += 150
+            ac.last_seen = now[0] - 1
+    finally:
+        C.time.time = real
+
+
+def test_unit_limit_learned_from_its_answer(tmp_path):
+    """Room warm, heating at rest: 19 - 3 = 16 °C, but the unit takes 17 at least (state without caps)."""
+    ctl, reg, room, mqtt, _ = setup(tmp_path, {"target": 19.0})
+    set_state(reg, room_t=20.0, unit_t=24.0, target=17.0)
+    _ticks(ctl, reg, room, 10, lambda t: max(17.0, t))
+    assert len(mqtt.sent) <= 1  # before: a {"target": 16} every 2 minutes
+    assert ctl.limits["klima"]["heat"]["min"] == 17.0 and ctl.limits["klima"]["heat"]["src"] == "answer"
+    assert tmp_path.joinpath("c.json").read_text().count('"ac_limits"') == 1  # kept across restarts
+
+
+def test_unit_limit_read_from_module(tmp_path):
+    ctl, reg, room, mqtt, _ = setup(tmp_path, {"target": 19.0})
+    set_state(reg, room_t=20.0, unit_t=24.0, target=20.0)
+    reg.acs["klima"].state["wifi"] = {"ip": "10.0.0.202"}
+    ctl.modules = FakeModules({"mode": "heat", "caps": {"ok": True, "min": 17, "max": 30}})
+    asyncio.run(ctl.refresh_limits(reg.acs["klima"]))
+    assert ctl.limits["klima"]["heat"] == {**ctl.limits["klima"]["heat"], "min": 17.0, "max": 30.0, "src": "module"}
+    asyncio.run(ctl.tick_room(room))
+    assert mqtt.sent == [("klima/set", {"target": 17.0})]  # 17 at once, never 16
+    asyncio.run(ctl.refresh_limits(reg.acs["klima"]))
+    assert len(ctl.modules.calls) == 1  # read once, not every tick
+
+
+def test_unit_limit_not_from_defaults_or_unreachable_module(tmp_path):
+    ctl, reg, room, mqtt, _ = setup(tmp_path, {"target": 19.0})
+    set_state(reg, room_t=20.0, unit_t=24.0, target=20.0)
+    ac = reg.acs["klima"]
+    ac.state["wifi"] = {"ip": "10.0.0.202"}
+    ctl.modules = FakeModules({"mode": "heat", "caps": {"ok": False, "min": 17, "max": 30}})  # firmware defaults
+    asyncio.run(ctl.refresh_limits(ac))
+    ctl.modules = FakeModules(PermissionError("heslo"))
+    ctl.lim_try.clear()
+    asyncio.run(ctl.refresh_limits(ac))
+    assert "klima" not in ctl.limits
+    from app.control import ac_limits
+    ac.state["caps"] = {"ok": False, "min": 17, "max": 30}
+    assert ac_limits(ac) == (16.0, 30.0)
+    ac.state["caps"] = {"ok": True, "min": 17, "max": 30}
+    assert ac_limits(ac) == (17.0, 30.0) and ac_limits(ac, "cool") == (16.0, 30.0)  # caps are for the state's mode
+
+
+def test_unit_change_on_remote_is_not_a_limit(tmp_path):
+    """Someone sets 22 °C on the remote right after the backend sent 16: no lower limit 22."""
+    ctl, reg, room, mqtt, _ = setup(tmp_path, {"target": 19.0})
+    set_state(reg, room_t=20.0, unit_t=24.0, target=20.0)
+    _ticks(ctl, reg, room, 3, lambda t: 22.0)
+    assert "klima" not in ctl.limits

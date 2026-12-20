@@ -38,6 +38,9 @@ HEATER_HYST = 0.2     # °C below/above the desired temperature to switch the he
 HEATER_MIN_SWITCH = 120
 HEATER_REASSERT = 600
 HEATER_AUTO_OFF = 60  # min: the plug switches itself off unless the backend switches it on again (safety, F3)
+LIMITS_MAX_AGE = 7 * 86400  # s: limits read from the module are read again after a week
+LIMITS_RETRY = 600          # s between attempts to read them (module unreachable, wrong password ...)
+LEARN_MAX_MIN = 18.0        # °C: an answer above this is a change on the unit, not its lower limit
 
 
 def regulation_of(room: dict[str, Any]) -> str:
@@ -54,17 +57,34 @@ def half(v: float) -> float:
     return math.floor(v * 2 + 0.5) / 2
 
 
-def ac_limits(ac) -> tuple[float, float]:
-    """Target range the unit accepts (caps.min/max from the module, e.g. 17–30 °C), within 16–30 °C."""
-    caps = (ac.state.get("caps") or {}) if ac else {}
-    lo, hi = caps.get("min"), caps.get("max")
-    lo = float(lo) if isinstance(lo, (int, float)) else TARGET_MIN
-    hi = float(hi) if isinstance(hi, (int, float)) else TARGET_MAX
-    return max(TARGET_MIN, lo), min(TARGET_MAX, hi) if hi > lo else TARGET_MAX
+def _num(v: Any) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
-def clamp_for(ac, t: float) -> float:
-    lo, hi = ac_limits(ac)
+def ac_limits(ac, mode: str | None = None, known: dict[str, Any] | None = None) -> tuple[float, float]:
+    """Target range the unit accepts in a mode (e.g. heating 17–30 °C), within 16–30 °C.
+
+    The firmware sends caps.min/max only over HTTP (not in the MQTT state, which has a size limit), so the range
+    comes from, in this order: caps in the state (valid for the state's mode; caps.ok false = firmware defaults,
+    not the unit's), the range the backend read from the module's /api/status or learned from the unit's answers
+    (known[mode], RoomControl.limits), otherwise 16–30 °C."""
+    st = (ac.state or {}) if ac else {}
+    mode = mode or st.get("mode")
+    lo = hi = None
+    caps = st.get("caps")
+    if isinstance(caps, dict) and caps.get("ok") is not False and mode == st.get("mode"):
+        lo, hi = caps.get("min"), caps.get("max")
+    k = (known or {}).get(mode) if mode else None
+    if isinstance(k, dict):
+        lo = lo if _num(lo) else k.get("min")
+        hi = hi if _num(hi) else k.get("max")
+    lo = max(TARGET_MIN, float(lo)) if _num(lo) else TARGET_MIN
+    hi = min(TARGET_MAX, float(hi)) if _num(hi) else TARGET_MAX
+    return (lo, hi) if hi > lo else (TARGET_MIN, TARGET_MAX)
+
+
+def clamp_for(ac, t: float, mode: str | None = None, known: dict[str, Any] | None = None) -> float:
+    lo, hi = ac_limits(ac, mode, known)
     return max(lo, min(hi, half(t)))
 
 
@@ -79,6 +99,9 @@ class RoomControl:
         self.sent: dict[str, dict[str, Any]] = {}       # room -> {"target", "ts"} last automatic AC target
         self.heater: dict[str, dict[str, Any]] = {}     # room -> {"on", "ts", "error"}
         self.fm_sync: dict[str, float] = {}             # ac -> last attempt
+        # ac -> mode -> {"min", "max", "src": "module" | "answer", "ts"}: target range the unit accepts (N3)
+        self.limits: dict[str, dict[str, Any]] = store.data.setdefault("ac_limits", {})
+        self.lim_try: dict[tuple[str, str], float] = {}  # (ac, mode) -> last attempt to read the range
         self._tasks: set[asyncio.Task] = set()
 
     def _later(self, delay: float, coro) -> None:
@@ -92,6 +115,59 @@ class RoomControl:
                                           task.cancelled() or not task.exception() or log.error("control: %r", task.exception())))
 
     # --- helpers -------------------------------------------------------------------------
+    def clamp(self, ac, t: float, mode: str | None = None) -> float:
+        """t within the range the unit accepts, otherwise it would answer with another target and get it again."""
+        return clamp_for(ac, t, mode, self.limits.get(ac.id) if ac else None)
+
+    async def refresh_limits(self, ac) -> None:
+        """Read the unit's target range for its current mode from the module's /api/status (caps.min/max)."""
+        st = ac.state or {}
+        mode, ip = st.get("mode"), (st.get("wifi") or {}).get("ip")
+        if not self.modules or not mode or not ip:
+            return
+        k = (self.limits.get(ac.id) or {}).get(mode) or {}
+        now = time.time()
+        if k.get("src") == "module" and now - float(k.get("ts") or 0) < LIMITS_MAX_AGE:
+            return
+        if now - self.lim_try.get((ac.id, mode), 0) < LIMITS_RETRY:
+            return
+        self.lim_try[(ac.id, mode)] = now
+        try:
+            j = (await self.modules.module_request(ip, "GET", "/api/status", timeout=5)).json()
+        except Exception as e:
+            log.debug("%s: rozsah teplot z modulu: %s", ac.id, e)
+            return
+        caps = j.get("caps") if isinstance(j, dict) else None
+        if not isinstance(caps, dict) or caps.get("ok") is not True or j.get("mode") != mode:
+            return  # capabilities not read from the unit yet, or the mode changed meanwhile
+        lo, hi = caps.get("min"), caps.get("max")
+        if not (_num(lo) and _num(hi) and hi > lo):
+            return
+        new = {"min": float(lo), "max": float(hi), "src": "module", "ts": now}
+        if (k.get("min"), k.get("max"), k.get("src")) != (new["min"], new["max"], "module"):
+            log.info("%s: klimatizace v režimu %s přijímá %.1f–%.1f °C", ac.id, mode, new["min"], new["max"])
+        self.limits.setdefault(ac.id, {})[mode] = new
+        self.store.save()
+
+    def learn_limit(self, room: dict[str, Any], ac, target: float) -> float:
+        """The unit answered the target we sent last with a higher one: below its lower limit, which the firmware
+        enforces. Remember that limit (unless the module told it), so the same target is not sent every 2 minutes.
+        Fallback for modules whose /api/status the backend cannot read."""
+        last = self.sent.get(room["id"])
+        st = ac.state or {}
+        cur, mode = st.get("target"), st.get("mode")
+        if not (last and mode and last.get("mode") == mode and abs(float(last["target"]) - target) < 0.25
+                and _num(cur) and target < float(cur) <= LEARN_MAX_MIN and ac.last_seen > last["ts"] + 2):
+            return target
+        k = (self.limits.get(ac.id) or {}).get(mode) or {}
+        if k.get("src") != "module":
+            self.limits.setdefault(ac.id, {})[mode] = {"min": float(cur), "max": k.get("max", TARGET_MAX),
+                                                       "src": "answer", "ts": time.time()}
+            self.store.save()
+            log.info("%s: klimatizace nepřijala %.1f °C (drží %.1f °C) – v režimu %s beru %.1f °C jako minimum",
+                     ac.id, target, float(cur), mode, float(cur))
+        return self.clamp(ac, target, mode)
+
     def room_temp(self, room: dict[str, Any]) -> float | None:
         s = self.reg.sensors.get(room.get("sensor") or "")
         if s and s.temperature is not None and (s.age() or 1e9) <= self.cfg.sensor_max_age:
@@ -154,7 +230,7 @@ class RoomControl:
                 ac = self.ac_of(room)
                 mode = cmd.get("mode") or (ac.state.get("mode") if ac else None)
                 eff = self.effective_target(room, mode == "heat")
-                ac_cmd["target"] = clamp_for(ac, eff) if eff is not None else None
+                ac_cmd["target"] = self.clamp(ac, eff, mode) if eff is not None else None
                 if ac_cmd["target"] is None:
                     del ac_cmd["target"]
             if ac_cmd:
@@ -202,10 +278,10 @@ class RoomControl:
             self.phase.pop(room["id"], None)
             cur = st.get("target")
             last = self.sent.get(room["id"])
-            want = clamp_for(ac, d)
+            want = self.learn_limit(room, ac, self.clamp(ac, d, mode))
             if isinstance(cur, (int, float)) and abs(float(cur) - want) >= 0.5 and (not last or time.time() - last["ts"] >= MIN_RESEND):
                 await self.mqtt.publish(f"{room['ac']}/set", {"target": want})
-                self.sent[room["id"]] = {"target": want, "ts": time.time()}
+                self.sent[room["id"]] = {"target": want, "ts": time.time(), "mode": mode}
             return
         heat = mode == "heat"
         missing = (d - r) if heat else (r - d)   # > 0: the room still needs heating/cooling
@@ -224,16 +300,17 @@ class RoomControl:
             target = d + shift if heat else d - shift
         else:
             target = d - SETBACK if heat else d + SETBACK
-        target = clamp_for(ac, target)  # within what the unit accepts, otherwise it would be resent forever
+        # within what the unit accepts, otherwise it would answer with another target and get this one forever
+        target = self.learn_limit(room, ac, self.clamp(ac, target, mode))
         last = self.sent.get(room["id"])
         cur = st.get("target")
         if isinstance(cur, (int, float)) and abs(float(cur) - target) < 0.5:
-            self.sent[room["id"]] = {"target": target, "ts": last["ts"] if last else now}
+            self.sent[room["id"]] = {"target": target, "ts": last["ts"] if last else now, "mode": mode}
             return
         if last and not switched and now - last["ts"] < MIN_RESEND:
             return
         await self.mqtt.publish(f"{room['ac']}/set", {"target": target})
-        self.sent[room["id"]] = {"target": target, "ts": now}
+        self.sent[room["id"]] = {"target": target, "ts": now, "mode": mode}
         log.info("%s: místnost %.1f °C, chci %.1f °C -> %s, klimatizace %.1f °C",
                  room["name"], r, d, "pracuje" if ph["work"] else "odpočívá", target)
 
@@ -252,7 +329,7 @@ class RoomControl:
             return
         want = self.effective_target(room, True)
         if want is not None:
-            want = clamp_for(ac, want)
+            want = self.clamp(ac, want, "heat")
         cur = ac.state.get("target")
         if want is not None and (not isinstance(cur, (int, float)) or abs(float(cur) - want) >= 0.5):
             await self.mqtt.publish(f"{room['ac']}/set", {"target": want})
@@ -323,6 +400,9 @@ class RoomControl:
         while True:
             async def one(room: dict[str, Any]) -> None:
                 try:
+                    ac = self.ac_of(room)
+                    if ac:
+                        await self.refresh_limits(ac)
                     await self.tick_room(room)
                     await self.tick_away(room)
                     await self.sync_followme(room)
