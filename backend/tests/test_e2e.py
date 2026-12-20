@@ -401,9 +401,11 @@ def test_location_and_outdoor_history(env):
     r = httpx.put(base + "/api/location", json={"lat": 50.0755, "lon": 14.4378}, timeout=30).json()
     assert {k: r["location"][k] for k in ("lat", "lon")} == {"lat": 50.0755, "lon": 14.4378}  # + "place" when Photon is reachable
     assert httpx.put(base + "/api/location", json={"lat": None, "lon": None}, timeout=30).json()["location"] is None
-    h = wait_for(lambda: (lambda j: j if j["series"] else None)(httpx.get(base + "/api/outdoor/history?hours=24").json()), timeout=75)
-    keys = {s["key"] for s in h["series"]}
-    assert "ac:klima-obyvak" in keys and "sensor:obyvak/teplota" in keys
+    # samples are taken on the minute: the first one may still lack a source that came online just before it
+    want = {"ac:klima-obyvak", "sensor:obyvak/teplota"}
+    keys = wait_for(lambda: (lambda k: k if want <= k else None)(
+        {s["key"] for s in httpx.get(base + "/api/outdoor/history?hours=24").json()["series"]}), timeout=75)
+    assert want <= keys
 
 
 def test_tapo_settings(env):
