@@ -590,6 +590,9 @@ static void mqttLoop() {
       return;
     }
     mqtt.setServer(brokerIp, cfg.mqttPort);
+    // WiFiClient má jeden timeout pro TCP spojení i pro zápis: krátký pro spojení k nedostupnému brokeru (výchozí
+    // 5 s), po připojení delší, aby odeslání stavu na slabém Wi-Fi nerozpadlo spojení
+    mqttNet.setTimeout(1000);
     const String avail = topic("availability");
     bool ok;
     if (cfg.mqttUser.length())
@@ -604,6 +607,7 @@ static void mqttLoop() {
       return;
     }
     mqttFailures = 0;
+    mqttNet.setTimeout(3000);
     LOGI(TAG, "MQTT: připojeno k %s:%u", cfg.mqttHost.c_str(), cfg.mqttPort);
     if (!mqtt.publish(avail.c_str(), "online", true))
       LOGW(TAG, "MQTT: odeslání dostupnosti selhalo");
@@ -1102,6 +1106,7 @@ static void handleHello() {
 static String uploadError;
 static bool uploadAuthorized = false;
 static bool uploadFirst = false;
+static bool udpStopped = false;  // WiFiUDP::stopAll() při nahrávání zastavil DNS server AP (mDNS ne, má vlastní UDP)
 
 static void handleUpload() {
   HTTPUpload &up = server.upload();
@@ -1113,6 +1118,7 @@ static void handleUpload() {
     if (!uploadAuthorized)
       return;
     WiFiUDP::stopAll();
+    udpStopped = true;
     if (mqtt.connected())
       mqtt.disconnect();
     Update.installSignature(unsignedAllowed ? nullptr : SIGNING_HASH, unsignedAllowed ? nullptr : SIGNING_VERIFY);
@@ -1248,10 +1254,9 @@ void setup() {
   aircon.addOnStateCallback([]() { stateDirty = true; });
   aircon.setup();
 
-  mqttNet.setTimeout(2000);
   mqtt.setBufferSize(1024);
-  mqtt.setSocketTimeout(1);  // CONNACK v LAN přijde za pár ms; déle by blokovalo obsluhu klimatizace
-  mqttNet.setTimeout(1000);  // TCP spojení k nedostupnému brokeru (výchozí 5 s)
+  // Čekání na CONNACK a na zbytek rozpracovaného paketu; v LAN jde o milisekundy, víc by blokovalo obsluhu klimatizace
+  mqtt.setSocketTimeout(2);
   mqtt.setKeepAlive(30);
   mqtt.setCallback(mqttCallback);
 
@@ -1272,6 +1277,14 @@ void loop() {
   if (!aircon.snRequested && capsOk() && !aircon.isBusy())
     aircon.requestSerial();
   buttonLoop();
+  if (udpStopped && !Update.isRunning() && rebootAt == 0) {  // nahrání selhalo nebo bylo přerušeno, modul běží dál
+    udpStopped = false;
+    if (apActive) {
+      dns.stop();
+      dns.start(53, "*", WiFi.softAPIP());
+      LOGI(TAG, "DNS server AP po nepovedeném nahrání znovu spuštěn");
+    }
+  }
   if (rebootAt != 0 && (int32_t)(millis() - rebootAt) >= 0) {
     if (mqtt.connected()) {
       mqtt.publish(topic("availability").c_str(), "offline", true);
