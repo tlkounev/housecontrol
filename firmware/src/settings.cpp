@@ -86,10 +86,6 @@ bool loadSettings() {
   cfg.mqttTopic = getStr(d["mqtt_topic"], "");
   cfg.webPass = getStr(d["web_pass"], "");
   cfg.apPass = getStr(d["ap_pass"], "");
-  if (cfg.apPass.length() < 8) {
-    cfg.apPass = randomPass();
-    saveSettings();
-  }
   cfg.beeper = getNum<bool>(d["beeper"], false);
   cfg.followMeEnabled = getNum<bool>(d["followme_enabled"], false);
   cfg.followMeInverted = getNum<bool>(d["followme_inverted"], false);
@@ -97,6 +93,11 @@ bool loadSettings() {
   cfg.debugLog = getNum<bool>(d["debug_log"], false);
   cfg.updateUrl = getStr(d["update_url"], "");
   cfg.updateCheck = getNum<bool>(d["update_check"], true);
+  // Až po načtení všech položek: uložení uprostřed by zbytek souboru přepsalo výchozími hodnotami
+  if (cfg.apPass.length() < 8) {
+    cfg.apPass = randomPass();
+    saveSettings();
+  }
   return true;
 }
 
