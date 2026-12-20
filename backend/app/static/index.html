@@ -828,8 +828,12 @@ let fwi=null,fwBusy={},fwErr={};
 // vlastní MQTT účty modulů (služba na hostiteli, deploy/hc-host.sh)
 const HC_LEGACY="Služba na hostiteli je stará verze, která jako root zapisuje do <code>backend/host</code> (bezpečnostní riziko). Na hostiteli: aktualizuj <code>hc-host.sh</code> a <code>docker-compose.yml</code> z repozitáře (přibylo <code>./host-status:/host:ro</code>), spusť <code>sudo ./hc-host.sh install</code> a <code>docker compose up -d</code>.";
 let macc=null;const LOCK='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="vertical-align:-2px"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+async function confirmIp(base){if(!confirm(`Opravdu je modul ${base} na nové adrese? Backend mu tam pošle jeho hesla.`))return;
+ try{await api(`/api/modules/${encodeURIComponent(base)}/confirm-ip`,"POST");await loadMacc()}catch(e){alert(e.message)}}
 async function loadMacc(){if(!isAdmin())return;try{macc=await api("/api/mqtt-accounts");renderModules()}catch(e){}}
-function maccCell(m){const a=macc&&macc.enabled&&m.topic&&macc.modules[m.topic];if(!a)return"";
+function maccCell(m){const mv=macc&&m.topic&&macc.modules[m.topic];
+ if(mv&&mv.moved_from)return ` <span class="warn" title="Dokud adresu nepotvrdíš, backend modulu nepošle žádné heslo. Potvrď jen, pokud víš, že modul dostal novou adresu (DHCP).">nová adresa (dřív ${esc(mv.moved_from)})</span> <button class="b sm p" data-mip="${esc(m.topic)}">Potvrdit</button>`;
+ const a=macc&&macc.enabled&&m.topic&&macc.modules[m.topic];if(!a)return"";
  if(a.state==="ok")return ` <span class="ok" title="Vlastní MQTT účet">${LOCK}</span>`;
  if(a.state==="error")return ` <span class="warn" title="${esc(a.error||"")}">${LOCK} chyba účtu</span>`;return ` <span class="hint" title="${esc(a.error||"čeká")}">${LOCK}…</span>`}
 async function loadFwInfo(){try{fwi=await api("/api/firmware?refresh=1");renderModules()}catch(e){}}
@@ -858,7 +862,8 @@ function renderModules(){if(!ov)return;const rows=moduleRows();const upd=rows.fi
  const h=macc&&macc.host||{};$("maccNote").innerHTML=(h.legacy?HC_LEGACY+"<br>":"")+(!macc||!macc.enabled?"":h.mqtt_mode==="locked"?`${LOCK} MQTT: každý modul má vlastní účet, anonymní přístup je vypnutý.`
   :macc.all_ok?`${LOCK} Všechny moduly mají vlastní MQTT účet. Na hostiteli teď můžeš vypnout anonymní přístup:<code class="cmd">sudo ./hc-host.sh lock</code>`
   :`${LOCK} Backend zakládá modulům vlastní MQTT účty…`)}
-$("acTable").addEventListener("click",e=>{const mo=e.target.closest("button[data-mopen]");if(mo)return openModule(mo.dataset.mopen);const c=e.target.closest("button[data-cfg]");if(c)return configure(c.dataset.cfg);
+$("acTable").addEventListener("click",e=>{const mo=e.target.closest("button[data-mopen]");if(mo)return openModule(mo.dataset.mopen);
+ const mi=e.target.closest("button[data-mip]");if(mi)return confirmIp(mi.dataset.mip);const c=e.target.closest("button[data-cfg]");if(c)return configure(c.dataset.cfg);
  const f=e.target.closest("button[data-fw]");if(f)fwUpdate(f.dataset.fw)});
 async function fwUpdate(ip){const m=moduleRows().find(x=>x.ip===ip);if(!m||!confirm(`Aktualizovat firmware modulu ${m.name} z ${m.fw} na ${fwi.latest}? Modul si nejdřív ověří novou verzi a pak se aktualizuje (několikrát se restartuje), klimatizace mezitím běží dál.`))return;
  delete fwErr[ip];try{await api(`/api/modules/${encodeURIComponent(ip)}/firmware-update`,"POST",{})}catch(e){msg("Chyba: "+e.message,7000);return}

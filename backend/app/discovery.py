@@ -9,6 +9,7 @@ import asyncio
 import ipaddress
 import logging
 import time
+from collections.abc import Callable
 from typing import Any
 
 import httpx
@@ -34,7 +35,10 @@ class Discovery:
         self.results: list[dict[str, Any]] = []
         self.last_scan: float = 0.0
         self.running = False
-        self.base_for: Any = None  # ip -> MQTT base topic of the module there (set by main, from the registry)
+        # ip -> MQTT base topics whose last state reports that address (set by main, from the registry)
+        self.claims: Callable[[str], list[str]] = lambda ip: []
+        # Mosquitto with ACL (hc-host.sh lock): only the module itself can publish <base>/state (set by main)
+        self.locked: Callable[[], bool] = lambda: False
 
     # --- settings (stored in config.json under "discovery") ---------------------
     @property
@@ -86,16 +90,62 @@ class Discovery:
         """base topic -> web password of that module (survives a new IP from DHCP)."""
         return self.store.data.setdefault("module_web", {})
 
+    # --- which address belongs to which module (N2) ---------------------------------------
+    # Without the ACL anyone in the LAN can publish <base>/state with their own wifi.ip. The backend sends a
+    # module's web password and MQTT account only to the address it trusts for that base topic: the one it
+    # first saw (or the one from the authenticated state when Mosquitto is locked); a new address of a known
+    # module waits until an administrator confirms it.
+    @property
+    def pins(self) -> dict[str, str]:
+        """base topic -> address trusted for that module."""
+        return self.store.data.setdefault("module_ips", {})
+
+    def trusted(self, base: str, ip: str) -> bool:
+        pinned = self.pins.get(base)
+        if pinned == ip:
+            return True
+        if pinned is not None and not self.locked():
+            return False
+        self.pins[base] = ip
+        self.store.save()
+        if pinned:
+            log.info("Modul %s: nová adresa %s (dřív %s), stav z Mosquitta s ACL", base, ip, pinned)
+        return True
+
+    def confirm_ip(self, base: str, ip: str) -> None:
+        old = self.pins.get(base)
+        self.pins[base] = ip
+        self.store.save()
+        log.info("Modul %s: adresa %s potvrzena administrátorem (dřív %s)", base, ip, old)
+
+    def unconfirmed(self, base: str, ip: str | None) -> str | None:
+        """The trusted address when the module now reports another one that is not trusted yet, else None."""
+        pinned = self.pins.get(base)
+        return pinned if ip and pinned and pinned != ip and not self.locked() else None
+
+    def base_for(self, ip: str | None) -> str | None:
+        """The module (base topic) at `ip` – only when that address is trusted for it."""
+        if not ip:
+            return None
+        bases = self.claims(ip)
+        for b in sorted(bases, key=lambda b: self.pins.get(b) != ip):  # a module pinned to the address first
+            if self.trusted(b, ip):
+                return b
+        return None
+
     def password_for(self, ip: str | None) -> str:
-        base = self.base_for(ip) if ip and self.base_for else None
-        if base and base in self.web_passwords:
-            return self.web_passwords[base]
+        if ip and self.claims(ip):
+            base = self.base_for(ip)
+            if base is None:
+                return ""  # an address only claimed for a module gets no credentials, not even the shared password
+            if base in self.web_passwords:
+                return self.web_passwords[base]
         mp = self.settings["module_passwords"]
         return mp[ip] if ip and ip in mp else self.settings["password"]
 
     def set_module_password(self, ip: str, pw: str) -> None:
         self.settings["module_passwords"][ip] = pw
-        base = self.base_for(ip) if self.base_for else None
+        base = self.base_for(ip)
         if base:
             self.web_passwords[base] = pw
         self.store.save()

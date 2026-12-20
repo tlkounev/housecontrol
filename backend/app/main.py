@@ -70,7 +70,8 @@ firmware = Firmware(cfg)
 discovery = Discovery(store, cfg.module_http_port)
 selfupdate = SelfUpdate(cfg)
 mqtt_accounts = ModuleAccounts(store, registry, discovery, selfupdate.host)
-discovery.base_for = lambda ip: next((k for k, a in registry.acs.items() if (a.state.get("wifi") or {}).get("ip") == ip), None)
+discovery.locked = lambda: (selfupdate.host.info() or {}).get("mqtt_mode") == "locked"
+discovery.claims = lambda ip: [k for k, a in registry.acs.items() if (a.state.get("wifi") or {}).get("ip") == ip]
 authm = Auth(cfg.data_dir, cfg.auth_enabled)
 registry.load_sensors(cfg.data_dir / "sensors.json")
 weather = Weather(store, cfg.version)
@@ -1101,6 +1102,19 @@ async def module_settings_put(ip: str, body: dict[str, Any]) -> dict[str, Any]:
 @app.get("/api/mqtt-accounts", dependencies=[Depends(admin)])
 async def mqtt_accounts_status() -> dict[str, Any]:
     return {**mqtt_accounts.status(), "host": selfupdate.host.status()}
+
+
+@app.post("/api/modules/{base}/confirm-ip", dependencies=[Depends(admin)])
+async def module_confirm_ip(base: str) -> dict[str, Any]:
+    """The module moved to another address (DHCP): the administrator confirms it is really that module."""
+    ac = registry.acs.get(base)
+    ip = (ac.state.get("wifi") or {}).get("ip") if ac else None
+    if not ip:
+        raise HTTPException(404, "Neznámý modul")
+    discovery.confirm_ip(base, ip)
+    mqtt_accounts.state.pop(base, None)
+    mqtt_accounts.web_state.pop(base, None)
+    return {"ok": True, "ip": ip}
 
 
 @app.post("/api/modules/{ip}/reboot", dependencies=[Depends(admin)])

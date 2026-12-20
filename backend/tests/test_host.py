@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from app.discovery import Discovery
 from app.hostlink import HostLink
 from app import mqttaccounts
 from app.mqttaccounts import ModuleAccounts, mosquitto_hash, valid_user
@@ -35,8 +36,11 @@ class Resp:
 
 
 class FakeDiscovery:
+    pins, trusted, unconfirmed, confirm_ip = Discovery.pins, Discovery.trusted, Discovery.unconfirmed, Discovery.confirm_ip
+
     def __init__(self, settings: dict) -> None:
         self.settings, self.posts = settings, []
+        self.store, self.locked = FakeStore(), lambda: False
         self.broker: dict[str, str] = {}  # accounts Mosquitto accepts (user -> password)
 
     async def module_request(self, ip, method, path, timeout=8.0, json=None):
@@ -298,3 +302,52 @@ def test_host_script_applies_module_accounts():
     assert synced["sha"] == hashlib.sha256(text.encode()).hexdigest()
     assert HostLink(tmp / "backend", tmp / "host-status").mqtt_synced()
     assert "kill -s SIGHUP mosquitto" in (tmp / "docker.log").read_text()
+
+
+def test_spoofed_module_address_gets_no_credentials(monkeypatch):
+    """N2: Mosquitto without ACL – a fake <base>/state with another wifi.ip must not get the module's passwords."""
+    monkeypatch.setattr(mqttaccounts, "CONNECT_POLL", 0.01)
+    d = Path(tempfile.mkdtemp())
+    beat(d)
+    reg = Registry()
+    ac = reg.ac("klima-obyvak")
+    ac.state = {"wifi": {"ip": "10.0.0.202"}}
+    disc = FakeDiscovery({"hostname": "klima-obyvak", "mqtt_topic_effective": "klima-obyvak", "mqtt_user": "",
+                          "web_pass_set": True})
+    store = FakeStore()
+    disc.web_passwords = store.data.setdefault("module_web", {"klima-obyvak": "RealModuleWebPw"})
+    acc = ModuleAccounts(store, reg, disc, HostLink(d))
+
+    async def go():
+        assert await acc.ensure_web("klima-obyvak", "10.0.0.202") == "ok"  # first address: trusted
+        assert disc.pins == {"klima-obyvak": "10.0.0.202"}
+        ac.state = {"wifi": {"ip": "10.0.0.66"}}  # someone publishes klima-obyvak/state with their address
+        assert await acc.ensure_web("klima-obyvak", "10.0.0.66") == "error"
+        assert await acc.ensure("klima-obyvak", "10.0.0.66") == "error"
+        assert disc.posts == [] and "mqtt_accounts" not in store.data  # nothing sent, no account created
+        assert acc.status()["modules"]["klima-obyvak"]["moved_from"] == "10.0.0.202"
+        disc.locked = lambda: True  # with the ACL only the module itself can publish its state
+        assert disc.trusted("klima-obyvak", "10.0.0.66") and disc.pins["klima-obyvak"] == "10.0.0.66"
+        assert "moved_from" not in acc.status()["modules"]["klima-obyvak"]
+
+    asyncio.run(go())
+
+
+def test_discovery_password_only_for_trusted_address(tmp_path):
+    from app.store import Store
+    disc = Discovery(Store(tmp_path / "c.json"))
+    claims = {"10.0.0.202": ["klima-obyvak"]}
+    disc.claims = lambda ip: claims.get(ip, [])
+    disc.web_passwords["klima-obyvak"] = "RealModuleWebPw"
+    disc.settings["password"] = "shared"
+    assert disc.password_for("10.0.0.202") == "RealModuleWebPw"  # first seen: trusted
+    claims = {"10.0.0.66": ["klima-obyvak"]}  # the same module claims another address
+    assert disc.password_for("10.0.0.66") == "" and disc.base_for("10.0.0.66") is None  # not even the shared one
+    assert disc.unconfirmed("klima-obyvak", "10.0.0.66") == "10.0.0.202"
+    assert disc.password_for("10.0.0.50") == "shared"  # an address no module claims: as before (LAN scan)
+    # another module claims the address of the real one: the real one keeps its password
+    claims = {"10.0.0.202": ["fake", "klima-obyvak"], "10.0.0.66": ["klima-obyvak"]}
+    disc.confirm_ip("klima-obyvak", "10.0.0.202")
+    assert disc.base_for("10.0.0.202") == "klima-obyvak" and disc.password_for("10.0.0.202") == "RealModuleWebPw"
+    disc.confirm_ip("klima-obyvak", "10.0.0.66")
+    assert disc.password_for("10.0.0.66") == "RealModuleWebPw" and disc.unconfirmed("klima-obyvak", "10.0.0.66") is None

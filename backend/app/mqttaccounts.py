@@ -108,6 +108,8 @@ class ModuleAccounts:
 
         "ok" only once the module reports it is connected to Mosquitto: a module whose account the broker rejects
         (e.g. config.json restored from a backup, the host lost the passwd file) gets the account again."""
+        if not self.discovery.trusted(base, ip):
+            return self._set(base, "error", self.moved(base, ip))
         a = self.account(base)
         if not self.host.mqtt_synced():
             return self._set(base, "waiting", "služba na hostiteli účet ještě nepřevzala")
@@ -139,6 +141,8 @@ class ModuleAccounts:
         def done(state: str, error: str | None = None) -> str:
             self.web_state[base] = {"state": state, "error": error, "ts": time.time()}
             return state
+        if not self.discovery.trusted(base, ip):
+            return done("error", self.moved(base, ip))
         try:
             st = (await self.discovery.module_request(ip, "GET", "/api/settings", timeout=5)).json()
             if st.get("mqtt_topic_effective", st.get("hostname")) != base:
@@ -156,6 +160,10 @@ class ModuleAccounts:
         log.info("Modul %s (%s): nastaveno heslo webu", base, ip)
         return done("ok")
 
+    def moved(self, base: str, ip: str) -> str:
+        return (f"modul hlásí novou adresu {ip} (dřív {self.discovery.pins.get(base)}) – dokud ji nepotvrdíš, "
+                "backend mu nepošle žádné heslo")
+
     async def for_rename(self, ip: str, current: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
         """Settings change of a module that changes its base topic: the account for the new topic must exist
         before the module reconnects under it. Returns extra settings (user + password) to send along."""
@@ -165,6 +173,9 @@ class ModuleAccounts:
         new = topic or str(data.get("hostname", current.get("hostname")) or "").strip()
         if not new or new == current.get("mqtt_topic_effective") or not valid_user(new):
             return {}
+        old = str(current.get("mqtt_topic_effective") or "")
+        if not self.discovery.trusted(old, ip):
+            raise RuntimeError(f"Adresa {ip} není pro modul {old} potvrzená – potvrď ji v seznamu modulů")
         a = self.account(new)
         if not await self.wait_synced():
             raise RuntimeError("Služba na hostiteli nepřevzala MQTT účet pro nový topic – zkus to znovu za chvíli")
@@ -176,6 +187,10 @@ class ModuleAccounts:
         bases = {b for b in self.reg.acs if valid_user(b)}
         mods = {b: {"state": (self.state.get(b) or {}).get("state", "waiting"), "error": (self.state.get(b) or {}).get("error")}
                 for b in sorted(bases)}
+        for b in mods:  # a new address waiting for the administrator (also without own accounts)
+            pinned = self.discovery.unconfirmed(b, (self.reg.acs[b].state.get("wifi") or {}).get("ip"))
+            if pinned:
+                mods[b]["moved_from"] = pinned
         return {"enabled": self.enabled(), "modules": mods, "all_ok": bool(mods) and all(m["state"] == "ok" for m in mods.values())}
 
     @staticmethod
