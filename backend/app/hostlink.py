@@ -1,15 +1,21 @@
-"""Link to the host service (deploy/hc-host.sh) through files in /data/host.
+"""Link to the host service (deploy/hc-host.sh) through files.
 
 The backend container needs no Docker socket: it writes a request file, a systemd path unit on the Docker
 host notices it and runs the job there (pulling and restarting the backend, updating Mosquitto accounts).
 
-Files in /data/host:
-  hc-host.json          written by the host: {"version", "ts", "mqtt": accounts set up, "mqtt_mode": open|locked}
-  update-request.json   written by the backend: please update the backend (removed by the host when taken)
-  update-result.json    written by the host after an update attempt: {"ok", "ts", "rc"}
+Requests – /data/host (belongs to the container; the host service only reads it and never follows a symlink):
+  update-request.json   please update the backend (removed by the host when taken)
+  mqtt-modules.passwd   Mosquitto password lines of the module accounts (hashes only)
+
+Results – /host (host-status/ on the host: belongs to root, mounted read-only, so the container cannot point
+the root service at another file):
+  hc-host.json          {"version", "ts", "mqtt": accounts set up, "mqtt_mode": open|locked}
+  update-result.json    after an update attempt: {"ok", "ts", "rc", "rolled_back"}
   update.log            output of the last docker compose run
-  mqtt-modules.passwd   written by the backend: Mosquitto password lines of the module accounts (hashes only)
-  mqtt-synced.json      written by the host: {"sha": sha256 of mqtt-modules.passwd it has applied}
+  mqtt-synced.json      {"sha": sha256 of mqtt-modules.passwd it has applied}
+
+Version 1 of the host service wrote its results into /data/host as root. They are still read from there when
+/host has none, so updates keep working until the host service is reinstalled; status() then says "legacy".
 """
 import hashlib
 import json
@@ -23,12 +29,22 @@ ALIVE_SECONDS = 3600  # the host timer refreshes hc-host.json every 15 minutes
 
 
 class HostLink:
-    def __init__(self, data_dir: Path) -> None:
-        self.dir = data_dir / "host"
+    def __init__(self, data_dir: Path, status_dir: Path | None = None) -> None:
+        self.dir = data_dir / "host"  # requests (written by the backend)
+        self.status_dir = status_dir if status_dir is not None else data_dir / "host-status"  # results (host)
+
+    def _out(self) -> Path:
+        """Where the host service writes its results: /host, or /data/host for host service version 1."""
+        if (self.status_dir / "hc-host.json").is_file() or not (self.dir / "hc-host.json").is_file():
+            return self.status_dir
+        return self.dir
+
+    def legacy(self) -> bool:
+        return self._out() == self.dir
 
     def _read(self, name: str) -> dict[str, Any] | None:
         try:
-            d = json.loads((self.dir / name).read_text(encoding="utf-8"))
+            d = json.loads((self._out() / name).read_text(encoding="utf-8"))
             return d if isinstance(d, dict) else None
         except (OSError, ValueError):
             return None
@@ -55,7 +71,7 @@ class HostLink:
         if not i:
             return {"installed": False, "alive": False}
         return {"installed": True, "alive": self.alive(), "ts": i.get("ts"), "version": i.get("version"),
-                "mqtt": bool(i.get("mqtt")), "mqtt_mode": i.get("mqtt_mode")}
+                "mqtt": bool(i.get("mqtt")), "mqtt_mode": i.get("mqtt_mode"), "legacy": self.legacy()}
 
     def mqtt_enabled(self) -> bool:
         i = self.info()
@@ -76,7 +92,7 @@ class HostLink:
 
     def update_log(self, lines: int = 6) -> str:
         try:
-            text = (self.dir / "update.log").read_text(encoding="utf-8", errors="replace")
+            text = (self._out() / "update.log").read_text(encoding="utf-8", errors="replace")
         except OSError:
             return ""
         return "\n".join([ln for ln in text.splitlines() if ln.strip()][-lines:])

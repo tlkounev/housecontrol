@@ -51,13 +51,14 @@ def test_rollback_by_host_is_reported(tmp_path, monkeypatch):
     import json
     import time
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("HOST_STATUS_DIR", str(tmp_path / "host-status"))  # results of hc-host.sh (read-only /host)
     from app.config import Config
     from app.selfupdate import SelfUpdate
     cfg = Config()
     su = SelfUpdate(cfg)
     (tmp_path / "update-pending.json").write_text(json.dumps({"from": cfg.version, "to": "9.9.9", "ts": time.time()}))
-    (tmp_path / "host").mkdir()
-    (tmp_path / "host" / "update-result.json").write_text(json.dumps({"ok": False, "rc": 90, "rolled_back": True, "ts": time.time()}))
+    (tmp_path / "host-status").mkdir()
+    (tmp_path / "host-status" / "update-result.json").write_text(json.dumps({"ok": False, "rc": 90, "rolled_back": True, "ts": time.time()}))
     su.finish_pending()
     last = su.last_result()
     assert last["ok"] is False and "vrátila verzi" in last["error"]

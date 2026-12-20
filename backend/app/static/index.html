@@ -826,6 +826,7 @@ function renderSettings(){
 // ---------- moduly klimatizací (MQTT + hledání v síti + firmware) ----------
 let fwi=null,fwBusy={},fwErr={};
 // vlastní MQTT účty modulů (služba na hostiteli, deploy/hc-host.sh)
+const HC_LEGACY="Služba na hostiteli je stará verze, která jako root zapisuje do <code>backend/host</code> (bezpečnostní riziko). Na hostiteli: aktualizuj <code>hc-host.sh</code> a <code>docker-compose.yml</code> z repozitáře (přibylo <code>./host-status:/host:ro</code>), spusť <code>sudo ./hc-host.sh install</code> a <code>docker compose up -d</code>.";
 let macc=null;const LOCK='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="vertical-align:-2px"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 async function loadMacc(){if(!isAdmin())return;try{macc=await api("/api/mqtt-accounts");renderModules()}catch(e){}}
 function maccCell(m){const a=macc&&macc.enabled&&m.topic&&macc.modules[m.topic];if(!a)return"";
@@ -854,9 +855,9 @@ function renderModules(){if(!ov)return;const rows=moduleRows();const upd=rows.fi
   else st=`<span class="dot ${m.online?"ok":"bad"}"></span>${m.online?(m.s.power?esc(MODES[m.s.mode]||m.s.mode):"vypnuto"):"offline"}${maccCell(m)}${m.d&&m.d.needs_broker?` <button class="b sm" data-cfg="${esc(m.ip)}">Nastavit broker</button>`:""}`;
   return `<tr><td>${m.ip?`<button class="lnk mset" data-mopen="${esc(m.ip)}" title="Nastavení modulu">${esc(m.name)}${GEAR}</button>`:esc(m.name)}${link}${m.topic&&m.topic!==m.name?`<div class="hint">${esc(m.topic)}</div>`:""}</td><td>${st}</td><td>${m.noMqtt?"–":fmtT(m.s.indoor)}</td><td>${fwCell(m)}</td></tr>`}).join("")
   :'<tr><td class="hint">Zatím žádný modul. Klikni na Hledat moduly.</td></tr>';
- const h=macc&&macc.host||{};$("maccNote").innerHTML=!macc||!macc.enabled?"":h.mqtt_mode==="locked"?`${LOCK} MQTT: každý modul má vlastní účet, anonymní přístup je vypnutý.`
+ const h=macc&&macc.host||{};$("maccNote").innerHTML=(h.legacy?HC_LEGACY+"<br>":"")+(!macc||!macc.enabled?"":h.mqtt_mode==="locked"?`${LOCK} MQTT: každý modul má vlastní účet, anonymní přístup je vypnutý.`
   :macc.all_ok?`${LOCK} Všechny moduly mají vlastní MQTT účet. Na hostiteli teď můžeš vypnout anonymní přístup:<code class="cmd">sudo ./hc-host.sh lock</code>`
-  :`${LOCK} Backend zakládá modulům vlastní MQTT účty…`}
+  :`${LOCK} Backend zakládá modulům vlastní MQTT účty…`)}
 $("acTable").addEventListener("click",e=>{const mo=e.target.closest("button[data-mopen]");if(mo)return openModule(mo.dataset.mopen);const c=e.target.closest("button[data-cfg]");if(c)return configure(c.dataset.cfg);
  const f=e.target.closest("button[data-fw]");if(f)fwUpdate(f.dataset.fw)});
 async function fwUpdate(ip){const m=moduleRows().find(x=>x.ip===ip);if(!m||!confirm(`Aktualizovat firmware modulu ${m.name} z ${m.fw} na ${fwi.latest}? Modul si nejdřív ověří novou verzi a pak se aktualizuje (několikrát se restartuje), klimatizace mezitím běží dál.`))return;
@@ -1175,6 +1176,7 @@ function renderBe(){if(!be)return;const d=be.docker||{},busy=beBusy||be.state===
  else if(be.last&&be.last.ok&&be.last.to)note=`Poslední aktualizace: ${esc(be.last.from||"?")} → ${esc(be.last.to)} (${new Date(be.last.ts*1000).toLocaleString("cs-CZ")})`;
  if(!d.ok)note+=(note?"<br>":"")+`Aktualizace tlačítkem není dostupná: ${esc(d.error||"")}. Aktualizuj na Docker hostu:<code class="cmd">${esc(be.command)}</code>`;
  else if(d.method==="docker")note+=(note?"<br>":"")+"Aktualizace přes Docker socket (backend běží jako root). Bezpečnější je služba na hostiteli – <code>hc-host.sh install</code> a socket z docker-compose.yml odebrat.";
+ if(be.host&&be.host.legacy)note+=(note?"<br>":"")+HC_LEGACY;
  $("beNote").innerHTML=note;
  const show=be.available||busy;$("updBe").style.display=show?"":"none";updBannerVis();
  if(show)$("updText").innerHTML=busy?esc(be.message||"Aktualizuji backend…"):d.ok?`Je k dispozici nová verze backendu <b>${esc(be.latest)}</b> (běží ${esc(be.current)}).`:`Je k dispozici nová verze backendu <b>${esc(be.latest)}</b> (běží ${esc(be.current)}). Aktualizuj na Docker hostu: <code>${esc(be.command)}</code>`;

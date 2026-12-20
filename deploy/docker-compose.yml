@@ -38,6 +38,7 @@ services:
       # API_TOKEN: change-me        # optional static token for scripts (the web UI has its own login)
     volumes:
       - ./backend:/data
+      - ./host-status:/host:ro         # results of hc-host.sh (owned by root; the container may only read them)
       # Hosts without systemd (no hc-host.sh): updates from the web UI need the Docker socket instead – it gives
       # the container control over Docker, and the backend then runs as root:
       # - /var/run/docker.sock:/var/run/docker.sock

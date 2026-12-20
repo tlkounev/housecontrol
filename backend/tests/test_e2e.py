@@ -184,7 +184,7 @@ def env():
     fake = ThreadingHTTPServer(("127.0.0.1", 0), FakeModule)
     threading.Thread(target=fake.serve_forever, daemon=True).start()
 
-    envv = {**os.environ, "MODULE_HTTP_PORT": str(fake.server_address[1]), "MQTT_HOST": "127.0.0.1", "MQTT_PORT": str(mport), "DATA_DIR": str(tmp / "data"),
+    envv = {**os.environ, "MODULE_HTTP_PORT": str(fake.server_address[1]), "MQTT_HOST": "127.0.0.1", "MQTT_PORT": str(mport), "DATA_DIR": str(tmp / "data"), "HOST_STATUS_DIR": str(tmp / "host-status"),
             "FOLLOWME_INTERVAL": "2", "TZ": "Europe/Prague", "AUTH": "off", "BACKEND_MANIFEST_URL": "http://127.0.0.1:1/none", "FIRMWARE_MANIFEST_URL": "http://127.0.0.1:1/none",
             # no outside services in tests (audit Q1)
             "OPEN_METEO_URL": "http://127.0.0.1:1/om", "MET_URL": "http://127.0.0.1:1/met", "PHOTON_URL": "http://127.0.0.1:1",
@@ -562,24 +562,27 @@ def test_target_clamped_to_unit_limits():
 
 
 def test_backend_update_through_host_service(env):
-    base, host = env["base"], env["tmp"] / "data" / "host"
+    # requests from the backend in /data/host, results of hc-host.sh in host-status/ (read-only /host)
+    base, host, out = env["base"], env["tmp"] / "data" / "host", env["tmp"] / "host-status"
     assert httpx.get(base + "/api/backend").json()["docker"]["ok"] is False  # neither host service nor socket
     assert httpx.post(base + "/api/backend/update").status_code == 409
     host.mkdir(parents=True, exist_ok=True)
-    (host / "hc-host.json").write_text(json.dumps({"version": 1, "ts": time.time(), "mqtt": False, "mqtt_mode": "none"}))
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "hc-host.json").write_text(json.dumps({"version": 2, "ts": time.time(), "mqtt": False, "mqtt_mode": "none"}))
     i = httpx.get(base + "/api/backend").json()
-    assert i["docker"] == {"ok": True, "method": "host"} and i["host"]["alive"] is True
+    assert i["docker"] == {"ok": True, "method": "host"} and i["host"]["alive"] is True and i["host"]["legacy"] is False
     assert httpx.post(base + "/api/backend/update").json()["state"] == "pulling"
     req = wait_for(lambda: (host / "update-request.json").exists())
     assert req
     # the host takes the request, docker compose fails
     (host / "update-request.json").unlink()
-    (host / "update.log").write_text("2026-12-19 aktualizace backendu\nError response from daemon: pull access denied\n")
-    (host / "update-result.json").write_text(json.dumps({"ok": False, "rc": 1, "ts": time.time()}))
+    (out / "update.log").write_text("2026-12-19 aktualizace backendu\nError response from daemon: pull access denied\n")
+    (out / "update-result.json").write_text(json.dumps({"ok": False, "rc": 1, "ts": time.time()}))
     i = wait_for(lambda: (lambda j: j if j["state"] == "error" else None)(httpx.get(base + "/api/backend").json()))
     assert "pull access denied" in i["message"] and i["last"]["ok"] is False
-    for f in host.iterdir():
-        f.unlink()
+    for d in (host, out):
+        for f in d.iterdir():
+            f.unlink()
     assert httpx.get(base + "/api/mqtt-accounts").json()["enabled"] is False
 
 

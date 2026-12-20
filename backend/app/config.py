@@ -25,6 +25,8 @@ class Config:
         self.mqtt_password = _env("MQTT_PASSWORD")
         self.z2m_topic = _env("Z2M_BASE_TOPIC", "zigbee2mqtt").strip("/")
         self.data_dir = Path(_env("DATA_DIR", "/data"))
+        # results of the host service (deploy/hc-host.sh): host-status/ mounted read-only
+        self.host_status_dir = Path(_env("HOST_STATUS_DIR", "/host"))
         self.http_port = int(_env("HTTP_PORT", "8000"))
         self.timezone = _env("TZ", "Europe/Prague")
         self.api_token = _env("API_TOKEN")

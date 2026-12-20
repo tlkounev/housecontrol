@@ -48,15 +48,16 @@ class FakeDiscovery:
 
 
 def host_sync(d: Path) -> None:
-    """What hc-host.sh run does with the module accounts."""
+    """What hc-host.sh run does with the module accounts (results in host-status/)."""
     import hashlib
     sha = hashlib.sha256((d / "host" / "mqtt-modules.passwd").read_bytes()).hexdigest()
-    (d / "host" / "mqtt-synced.json").write_text(json.dumps({"sha": sha}))
+    (d / "host-status" / "mqtt-synced.json").write_text(json.dumps({"sha": sha}))
 
 
-def beat(d: Path, mqtt: bool = True, ts: float | None = None) -> None:
-    (d / "host").mkdir(parents=True, exist_ok=True)
-    (d / "host" / "hc-host.json").write_text(json.dumps({"version": 1, "ts": ts or time.time(), "mqtt": mqtt, "mqtt_mode": "open"}))
+def beat(d: Path, mqtt: bool = True, ts: float | None = None, out: str = "host-status", version: int = 2) -> None:
+    (d / out).mkdir(parents=True, exist_ok=True)
+    (d / out / "hc-host.json").write_text(json.dumps({"version": version, "ts": ts or time.time(), "mqtt": mqtt,
+                                                       "mqtt_mode": "open"}))
 
 
 def test_valid_user():
@@ -70,7 +71,19 @@ def test_host_alive_and_stale():
     beat(d, ts=time.time() - 7200)
     assert h.status()["installed"] and not h.alive() and not h.mqtt_enabled()
     beat(d)
-    assert h.alive() and h.mqtt_enabled()
+    assert h.alive() and h.mqtt_enabled() and not h.status()["legacy"]
+
+
+def test_host_legacy_results():
+    """Host service version 1 wrote its results into /data/host – still read until it is reinstalled."""
+    d = Path(tempfile.mkdtemp())
+    h = HostLink(d, d / "status")
+    beat(d, out="host", version=1)
+    (d / "host" / "update.log").write_text("stary log\n")
+    assert h.alive() and h.status()["legacy"] and h.update_log() == "stary log"
+    beat(d, out="status")  # version 2 installed: its directory wins
+    (d / "status" / "update.log").write_text("novy log\n")
+    assert h.alive() and not h.status()["legacy"] and h.update_log() == "novy log"
 
 
 def test_module_account_flow():
@@ -190,3 +203,82 @@ def test_mosquitto_accepts_hash_and_acl():
             c.loop_stop()
     finally:
         broker.terminate()
+
+
+# --- hc-host.sh itself (with stub docker/systemctl/sleep) ---------------------------------------------------------
+HC = Path(__file__).resolve().parents[2] / "deploy" / "hc-host.sh"
+
+
+def _host_env(tmp: Path) -> dict:
+    bin_ = tmp / "bin"
+    bin_.mkdir()
+    (bin_ / "docker").write_text("""#!/bin/sh
+echo "$*" >>"$HC_TEST_LOG"
+case "$*" in
+  "compose ps -q backend") echo cid1 ;;
+  "inspect -f {{.Config.Image}} cid1") echo ghcr.io/x/backend:latest ;;
+  "inspect -f {{.Image}} cid1") echo sha256:old ;;
+  "compose exec -T mosquitto id -u mosquitto") id -u ;;
+  "compose exec -T mosquitto id -g mosquitto") id -g ;;
+esac
+exit 0
+""")
+    (bin_ / "sleep").write_text("#!/bin/sh\nexit 0\n")
+    for f in bin_.iterdir():
+        f.chmod(0o755)
+    (tmp / "backend" / "host").mkdir(parents=True)
+    (tmp / "mosquitto" / "config").mkdir(parents=True)
+    return {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "HC_TEST_LOG": str(tmp / "docker.log"),
+            "HC_LOCK": str(tmp / "lock"), "HC_SD": str(tmp / "sd")}
+
+
+def _run_host(tmp: Path, env: dict) -> subprocess.CompletedProcess:
+    shutil.copy(HC, tmp / "hc-host.sh")
+    return subprocess.run(["sh", str(tmp / "hc-host.sh"), "run"], env=env, capture_output=True, text=True, timeout=60)
+
+
+@pytest.mark.skipif(not shutil.which("flock") or not shutil.which("dd"), reason="needs flock and GNU dd")
+def test_host_script_never_follows_symlinks_of_the_container():
+    """backend/host/ belongs to the container: the root service must not write there or through its symlinks."""
+    tmp = Path(tempfile.mkdtemp())
+    env = _host_env(tmp)
+    h = tmp / "backend" / "host"
+    victim = tmp / "victim"
+    victim.write_text("tajne\n")
+    victim.chmod(0o600)
+    for name in ("hc-host.json", "hc-host.json.tmp", "update-result.json", "update.log", "mqtt-synced.json", ".lock"):
+        (h / name).symlink_to(victim)
+    (tmp / "mosquitto" / "config" / "passwd.base").write_text("housecontrol:$7$101$abc$def\n")
+    # the module accounts file pointing at a root file with a line that would pass the filter
+    secret = tmp / "secret.passwd"
+    secret.write_text("klima-x:$7$101$c2FsdA==$aGFzaA==\n")
+    (h / "mqtt-modules.passwd").symlink_to(secret)
+    (h / "update-request.json").symlink_to(victim)
+    r = _run_host(tmp, env)
+    assert r.returncode == 0, r.stderr
+    assert victim.read_text() == "tajne\n" and (victim.stat().st_mode & 0o777) == 0o600
+    out = tmp / "host-status"
+    assert json.loads((out / "hc-host.json").read_text())["version"] == 2
+    assert json.loads((out / "update-result.json").read_text())["ok"] is True  # the request was taken ...
+    assert not (h / "update-request.json").is_symlink() and victim.exists()  # ... by removing the link only
+    assert "klima-x" not in (tmp / "mosquitto" / "config" / "passwd").read_text()  # symlink not read
+    assert not (out / "mqtt-synced.json").exists()
+
+
+@pytest.mark.skipif(not shutil.which("flock") or not shutil.which("dd"), reason="needs flock and GNU dd")
+def test_host_script_applies_module_accounts():
+    tmp = Path(tempfile.mkdtemp())
+    env = _host_env(tmp)
+    h = tmp / "backend" / "host"
+    (tmp / "mosquitto" / "config" / "passwd.base").write_text("housecontrol:$7$101$abc$def\n")
+    text = f"klima-obyvak:{mosquitto_hash('x')}\nhousecontrol:{mosquitto_hash('y')}\nspatne radek\n"
+    (h / "mqtt-modules.passwd").write_text(text)
+    r = _run_host(tmp, env)
+    assert r.returncode == 0, r.stderr
+    passwd = (tmp / "mosquitto" / "config" / "passwd").read_text().splitlines()
+    assert passwd[0] == "housecontrol:$7$101$abc$def" and passwd[1].startswith("klima-obyvak:$7$") and len(passwd) == 2
+    import hashlib
+    synced = json.loads((tmp / "host-status" / "mqtt-synced.json").read_text())
+    assert synced["sha"] == hashlib.sha256(text.encode()).hexdigest()
+    assert HostLink(tmp / "backend", tmp / "host-status").mqtt_synced()
+    assert "kill -s SIGHUP mosquitto" in (tmp / "docker.log").read_text()

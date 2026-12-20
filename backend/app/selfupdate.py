@@ -84,7 +84,7 @@ class SelfUpdate:
         # config of the image this container runs from; the helper needs it after the image was replaced by a pull
         self.image_path = cfg.data_dir / "update-image.json"
         self._task: asyncio.Task | None = None
-        self.host = HostLink(cfg.data_dir)
+        self.host = HostLink(cfg.data_dir, cfg.host_status_dir)
         self.pending_path = cfg.data_dir / "update-pending.json"  # {"from", "to", "ts"} of an update via the host
 
     # --- versions ------------------------------------------------------------------
