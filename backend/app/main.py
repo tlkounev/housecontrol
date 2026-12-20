@@ -344,7 +344,10 @@ def validate_schedule(entries: Any) -> list[dict[str, Any]]:
         if not isinstance(e, dict):
             raise HTTPException(400, "Úsek plánu musí být objekt")
         t = str(e.get("time", ""))
-        days = sorted({int(d) for d in (e.get("days") or []) if str(d).isdigit() and 0 <= int(d) <= 6})
+        raw_days = e.get("days")
+        if not isinstance(raw_days, list):
+            raise HTTPException(400, "Dny úseku plánu musí být seznam čísel 0–6 (0 = pondělí)")
+        days = sorted({int(d) for d in raw_days if str(d).isdigit() and 0 <= int(d) <= 6})
         if not TIME_RE.match(t):
             raise HTTPException(400, f"Neplatný čas '{t}' (HH:MM)")
         end = str(e.get("end") or "24:00")
@@ -1007,8 +1010,8 @@ async def fetch_module_status(ip: str) -> dict[str, Any] | None:
 
 
 async def run_fw_update(ip: str) -> None:
-    """The module installs only what its own last check found. When that check is old (it runs once a day), ask the module
-    to check now (it restarts into its update mode, ~15-60 s), wait for the result and then start the installation."""
+    """The backend downloads the newest firmware from GitHub and uploads it to the module (signed image, the module
+    verifies it). When GitHub cannot be reached the update fails; the module never downloads it itself over HTTPS."""
     job = fw_jobs[ip]
     try:
         st = await fetch_module_status(ip) or {}
@@ -1025,28 +1028,10 @@ async def run_fw_update(ip: str) -> None:
             await push_to_module(path, discovery._url(ip, "/update"), ("admin", pw) if pw else None)
             log.info("Modul %s: nahrán firmware %s, restartuje se", ip, m["version"])
             return
-        u = st.get("update") or {}
-        if not u.get("available"):
-            job["state"] = "checking"
-            old_ts = u.get("ts")
-            await discovery.module_request(ip, "POST", "/api/update/check")
-            await asyncio.sleep(10)
-            for _ in range(36):  # up to ~3 min
-                st = await fetch_module_status(ip)
-                if st and (st.get("update") or {}).get("ts") != old_ts:
-                    break
-                await asyncio.sleep(5)
-            else:
-                raise RuntimeError("modul se po kontrole aktualizací neozval")
-            u = st.get("update") or {}
-            if u.get("error"):
-                raise RuntimeError(f"kontrola aktualizací v modulu selhala: {u['error']}")
-            if not u.get("available"):
-                raise RuntimeError(f"modul na GitHubu zatím vidí verzi {u.get('latest') or '?'} – GitHub ji může pár minut "
-                                   "držet v mezipaměti, zkus to za chvíli znovu")
-        job["state"] = "installing"
-        await discovery.module_request(ip, "POST", "/api/update/install")
-        log.info("Modul %s: spuštěna aktualizace firmwaru z GitHubu", ip)
+        # No fallback to the module's own HTTPS download: TLS needs more memory than the ESP8266 has free (N9)
+        if not m or not m.get("md5"):
+            raise RuntimeError("údaje o nejnovějším firmwaru se nepodařilo načíst z GitHubu – zkus to za chvíli znovu")
+        raise RuntimeError(f"modul už má nejnovější firmware {st.get('fw') or m.get('version')}")
     except Exception as e:  # never leave the job hanging in "checking"
         job.update(state="error", error=str(e) or type(e).__name__)
         log.warning("Modul %s: aktualizace firmwaru: %s", ip, job["error"])

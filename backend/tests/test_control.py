@@ -390,3 +390,20 @@ def test_unit_change_on_remote_is_not_a_limit(tmp_path):
     set_state(reg, room_t=20.0, unit_t=24.0, target=20.0)
     _ticks(ctl, reg, room, 3, lambda t: 22.0)
     assert "klima" not in ctl.limits
+
+
+def test_unit_limit_only_for_modes_with_a_target(tmp_path):
+    ctl, reg, room, mqtt, _ = setup(tmp_path, {"target": 19.0})
+    set_state(reg, room_t=20.0, unit_t=24.0, target=20.0, power=False, mode="off")
+    ac = reg.acs["klima"]
+    ac.state["wifi"] = {"ip": "10.0.0.202"}
+    ctl.modules = FakeModules({"mode": "off", "caps": {"ok": True, "min": 16, "max": 30}})
+    asyncio.run(ctl.refresh_limits(ac))
+    ac.state["mode"] = "fan_only"
+    asyncio.run(ctl.refresh_limits(ac))
+    assert ctl.modules.calls == [] and "klima" not in ctl.limits
+    # a range stored by 0.1.63 for "off" is dropped on start, real modes are kept
+    ctl.store.data["ac_limits"] = {"klima": {"off": {"min": 16.0, "max": 30.0, "src": "module", "ts": 1},
+                                             "heat": {"min": 17.0, "max": 30.0, "src": "module", "ts": 1}}}
+    ctl2 = RoomControl(Config(), reg, ctl.store, mqtt, FakePlugs())
+    assert list(ctl2.limits["klima"]) == ["heat"]

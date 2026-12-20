@@ -26,6 +26,7 @@ log = logging.getLogger("control")
 
 REGULATIONS = ("offset", "ir", "ac")
 OFFSET_MODES = ("heat", "cool")
+TARGET_MODES = ("heat", "cool", "auto", "dry")  # modes with a target temperature (not off / fan_only)
 TARGET_MIN, TARGET_MAX = 16.0, 30.0
 HYST = 0.2            # °C around the desired room temperature
 BOOST = 5.0           # "work": target this far beyond the desired temperature (the AC's sensor reads 4–6 °C warmer when heating)
@@ -101,6 +102,9 @@ class RoomControl:
         self.fm_sync: dict[str, float] = {}             # ac -> last attempt
         # ac -> mode -> {"min", "max", "src": "module" | "answer", "ts"}: target range the unit accepts (N3)
         self.limits: dict[str, dict[str, Any]] = store.data.setdefault("ac_limits", {})
+        for per_mode in self.limits.values():  # 0.1.63 also stored a range for "off"
+            for m in [m for m in per_mode if m not in TARGET_MODES] if isinstance(per_mode, dict) else []:
+                del per_mode[m]
         self.lim_try: dict[tuple[str, str], float] = {}  # (ac, mode) -> last attempt to read the range
         self._tasks: set[asyncio.Task] = set()
 
@@ -123,7 +127,7 @@ class RoomControl:
         """Read the unit's target range for its current mode from the module's /api/status (caps.min/max)."""
         st = ac.state or {}
         mode, ip = st.get("mode"), (st.get("wifi") or {}).get("ip")
-        if not self.modules or not mode or not ip:
+        if not self.modules or mode not in TARGET_MODES or not ip:
             return
         k = (self.limits.get(ac.id) or {}).get(mode) or {}
         now = time.time()
@@ -156,7 +160,7 @@ class RoomControl:
         last = self.sent.get(room["id"])
         st = ac.state or {}
         cur, mode = st.get("target"), st.get("mode")
-        if not (last and mode and last.get("mode") == mode and abs(float(last["target"]) - target) < 0.25
+        if not (last and mode in TARGET_MODES and last.get("mode") == mode and abs(float(last["target"]) - target) < 0.25
                 and _num(cur) and target < float(cur) <= LEARN_MAX_MIN and ac.last_seen > last["ts"] + 2):
             return target
         k = (self.limits.get(ac.id) or {}).get(mode) or {}

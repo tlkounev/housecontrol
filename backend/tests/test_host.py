@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from app.hostlink import HostLink
+from app import mqttaccounts
 from app.mqttaccounts import ModuleAccounts, mosquitto_hash, valid_user
 from app.registry import Registry
 
@@ -36,6 +37,7 @@ class Resp:
 class FakeDiscovery:
     def __init__(self, settings: dict) -> None:
         self.settings, self.posts = settings, []
+        self.broker: dict[str, str] = {}  # accounts Mosquitto accepts (user -> password)
 
     async def module_request(self, ip, method, path, timeout=8.0, json=None):
         if method == "POST":
@@ -44,6 +46,9 @@ class FakeDiscovery:
             if "mqtt_pass" in (json or {}):
                 self.settings["mqtt_pass_set"] = True
             return Resp({"ok": True})
+        if path == "/api/status":
+            u, p = self.settings.get("mqtt_user"), self.settings.get("mqtt_pass")
+            return Resp({"mqtt": "connected" if u and self.broker.get(u) == p else "disconnected"})
         return Resp(dict(self.settings))
 
 
@@ -86,7 +91,9 @@ def test_host_legacy_results():
     assert h.alive() and not h.status()["legacy"] and h.update_log() == "novy log"
 
 
-def test_module_account_flow():
+def test_module_account_flow(monkeypatch):
+    monkeypatch.setattr(mqttaccounts, "CONNECT_POLL", 0.01)
+    monkeypatch.setattr(mqttaccounts, "CONNECT_WAIT", 0.2)
     d = Path(tempfile.mkdtemp())
     beat(d)
     reg = Registry()
@@ -101,13 +108,22 @@ def test_module_account_flow():
         line = (d / "host" / "mqtt-modules.passwd").read_text()
         assert line.startswith("klima-obyvak:$7$101$") and store.data["mqtt_accounts"]["klima-obyvak"]["pw"] not in line
         host_sync(d)
-        assert await acc.ensure("klima-obyvak", "10.0.0.202") == "ok"
         pw = store.data["mqtt_accounts"]["klima-obyvak"]["pw"]
-        assert disc.posts == [("10.0.0.202", {"mqtt_user": "klima-obyvak", "mqtt_pass": pw})]
-        assert await acc.ensure("klima-obyvak", "10.0.0.202") == "ok" and len(disc.posts) == 1  # nothing to do
+        # N4: the module took the account, but Mosquitto rejects it -> not "ok", and it is not taken as done
+        assert await acc.ensure("klima-obyvak", "10.0.0.202") == "error"
+        assert "nepřipojil" in acc.state["klima-obyvak"]["error"] and "pushed" not in store.data["mqtt_accounts"]["klima-obyvak"]
+        disc.broker["klima-obyvak"] = pw
+        assert await acc.ensure("klima-obyvak", "10.0.0.202") == "ok"
+        assert disc.posts == [("10.0.0.202", {"mqtt_user": "klima-obyvak", "mqtt_pass": pw})] * 2
+        assert await acc.ensure("klima-obyvak", "10.0.0.202") == "ok" and len(disc.posts) == 2  # nothing to do
+        # the broker stops accepting the account (passwd lost on the host) -> the module gets it again
+        disc.broker.clear()
+        assert await acc.ensure("klima-obyvak", "10.0.0.202") == "error" and len(disc.posts) == 3
+        disc.broker["klima-obyvak"] = pw
+        assert await acc.ensure("klima-obyvak", "10.0.0.202") == "ok" and len(disc.posts) == 4
         # another module answers on that address now (DHCP) -> nothing is sent to it
         disc.settings["mqtt_topic_effective"] = "klima-loznice"
-        assert await acc.ensure("klima-obyvak", "10.0.0.202") == "error" and len(disc.posts) == 1
+        assert await acc.ensure("klima-obyvak", "10.0.0.202") == "error" and len(disc.posts) == 4
         # renaming the base topic: the new account is prepared and sent along with the change
         disc.settings["mqtt_topic_effective"] = "klima-obyvak"
 

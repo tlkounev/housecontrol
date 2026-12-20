@@ -509,7 +509,8 @@ def test_photon_item():
     assert photon_item(f) == {"name": "Palackého náměstí 1", "detail": "284 01 Kutná Hora, Česko", "lat": 49.948, "lon": 15.268}
 
 
-def test_module_firmware_update_checks_first(env):
+def test_module_firmware_update_never_falls_back_to_module_https(env):
+    # no manifest (GitHub unreachable in the test): an error, the module is not asked to download it itself (N9)
     FakeModule.update_posts.clear()
     r = httpx.post(env["base"] + "/api/modules/127.0.0.1/firmware-update")
     assert r.status_code == 200
@@ -518,7 +519,7 @@ def test_module_firmware_update_checks_first(env):
         if job["state"] in ("installing", "error"):
             break
         time.sleep(0.5)
-    assert job["state"] == "installing" and FakeModule.update_posts == ["check", "install"]
+    assert job["state"] == "error" and "GitHub" in job["error"] and FakeModule.update_posts == []
 
 
 def test_hold(env):
@@ -550,6 +551,9 @@ def test_bad_inputs_are_400(env):
     overlap = [{"time": "06:00", "end": "09:00", "days": [1], "action": {"power": True}},
                {"time": "08:00", "end": "10:00", "days": [1, 2], "action": {"power": False}}]
     assert httpx.put(f"{base}/api/rooms/{rid}/schedule", json=overlap).status_code == 400
+    for days in (3, "135", None, {"0": 1}):  # N12: was HTTP 500 for a number
+        seg = [{"time": "06:00", "end": "08:00", "days": days, "action": {"power": True}}]
+        assert httpx.put(f"{base}/api/rooms/{rid}/schedule", json=seg).status_code == 400
 
 
 def test_target_clamped_to_unit_limits():

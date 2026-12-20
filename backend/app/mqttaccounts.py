@@ -30,6 +30,8 @@ USER_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 RESERVED = {"housecontrol", "zigbee2mqtt"}
 RETRY_SECONDS = 600
 CHECK_SECONDS = 6 * 3600
+CONNECT_WAIT = 30  # s for the module to reconnect to Mosquitto with its new account
+CONNECT_POLL = 3
 
 
 def mosquitto_hash(password: str, salt: bytes | None = None, iterations: int = 101) -> str:
@@ -83,8 +85,29 @@ class ModuleAccounts:
         self.state[base] = {"state": state, "error": error, "ts": time.time()}
         return state
 
+    async def mqtt_connected(self, ip: str) -> bool | None:
+        """The module's own report: is it connected to the broker? None = it does not say (or cannot be asked)."""
+        try:
+            st = (await self.discovery.module_request(ip, "GET", "/api/status", timeout=5)).json()
+        except Exception:
+            return None
+        m = st.get("mqtt") if isinstance(st, dict) else None
+        return None if m not in ("connected", "disconnected") else m == "connected"
+
+    async def wait_connected(self, ip: str) -> bool:
+        end = time.time() + CONNECT_WAIT
+        while True:
+            await asyncio.sleep(CONNECT_POLL)
+            if await self.mqtt_connected(ip):
+                return True
+            if time.time() > end:
+                return False
+
     async def ensure(self, base: str, ip: str) -> str:
-        """Gives the module at `ip` (base topic `base`) its own account. Returns ok | waiting | error."""
+        """Gives the module at `ip` (base topic `base`) its own account. Returns ok | waiting | error.
+
+        "ok" only once the module reports it is connected to Mosquitto: a module whose account the broker rejects
+        (e.g. config.json restored from a backup, the host lost the passwd file) gets the account again."""
         a = self.account(base)
         if not self.host.mqtt_synced():
             return self._set(base, "waiting", "služba na hostiteli účet ještě nepřevzala")
@@ -93,14 +116,22 @@ class ModuleAccounts:
             if st.get("mqtt_topic_effective", st.get("hostname")) != base:
                 return self._set(base, "error", f"na adrese {ip} je jiný modul")
             if st.get("mqtt_user") == base and st.get("mqtt_pass_set") and a.get("pushed") == ip:
-                return self._set(base, "ok")
+                if await self.mqtt_connected(ip) is not False:
+                    return self._set(base, "ok")
+                log.warning("Modul %s (%s): s vlastním MQTT účtem není připojen, nastavuji účet znovu", base, ip)
+            a.pop("pushed", None)
+            self.store.save()
             await self.discovery.module_request(ip, "POST", "/api/settings", timeout=8,
                                                 json={"mqtt_user": base, "mqtt_pass": a["pw"]})
         except Exception as e:
             return self._set(base, "error", str(e) or type(e).__name__)
+        if not await self.wait_connected(ip):
+            log.warning("Modul %s (%s): po nastavení vlastního MQTT účtu se k Mosquittu nepřipojil", base, ip)
+            return self._set(base, "error", "modul se s vlastním účtem k Mosquittu nepřipojil – zkontroluj službu na "
+                                            "hostiteli (hc-host.sh status) a log Mosquitta")
         a["pushed"] = ip
         self.store.save()
-        log.info("Modul %s (%s): nastaven vlastní MQTT účet", base, ip)
+        log.info("Modul %s (%s): nastaven vlastní MQTT účet, modul je připojen", base, ip)
         return self._set(base, "ok")
 
     async def ensure_web(self, base: str, ip: str) -> str:
@@ -148,8 +179,9 @@ class ModuleAccounts:
         return {"enabled": self.enabled(), "modules": mods, "all_ok": bool(mods) and all(m["state"] == "ok" for m in mods.values())}
 
     @staticmethod
-    def _due(s: dict[str, Any], now: float) -> bool:
-        wait = CHECK_SECONDS if s.get("state") == "ok" else RETRY_SECONDS if s.get("state") == "error" else 0
+    def _due(s: dict[str, Any], now: float, online: bool = True) -> bool:
+        state = s.get("state")
+        wait = (CHECK_SECONDS if online else RETRY_SECONDS) if state == "ok" else RETRY_SECONDS if state == "error" else 0
         return now - s.get("ts", 0) >= wait
 
     async def loop(self) -> None:
@@ -159,11 +191,13 @@ class ModuleAccounts:
                 now = time.time()
                 for base, ac in list(self.reg.acs.items()):
                     ip = (ac.state.get("wifi") or {}).get("ip")
-                    if not ip or not valid_user(base) or ac.online is False:
+                    if not ip or not valid_user(base):
                         continue
-                    if self._due(self.web_state.get(base) or {}, now):
+                    online = ac.online is not False
+                    if online and self._due(self.web_state.get(base) or {}, now):
                         await self.ensure_web(base, ip)
-                    if self.enabled() and self._due(self.state.get(base) or {}, now):
+                    # also offline modules: one whose account Mosquitto rejects is offline, but its web still answers
+                    if self.enabled() and self._due(self.state.get(base) or {}, now, online):
                         await self.ensure(base, ip)
             except Exception:
                 log.exception("Účty modulů")
