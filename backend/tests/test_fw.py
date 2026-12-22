@@ -97,3 +97,37 @@ def test_push_to_module_basic_firmware(tmp_path):
     asyncio.run(push_to_module(f, url, ModuleAuth("admin", "pw")))
     assert got["auth"].startswith("Basic ") and got["posts"] == 1
     srv.shutdown()
+
+
+def test_digest_nonce_replaced_by_others(monkeypatch):
+    """The module has one nonce and every 401 replaces it: parallel requests and another client must not end in 401."""
+    import itertools
+
+    import httpx
+
+    from app.discovery import Discovery
+    n, state = itertools.count(1), {"nonce": "n0", "steal": 1}
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        p = dict(re.findall(r'(\w+)="?([^",]+)"?', req.headers.get("Authorization", "")))
+        if p.get("nonce") == state["nonce"]:
+            if not state["steal"]:
+                return httpx.Response(200, json={})
+            state["steal"] -= 1  # a browser got its own 401 meanwhile
+        state["nonce"] = f"n{next(n)}"
+        return httpx.Response(401, headers={"WWW-Authenticate": f'Digest realm="SLWF", qop="auth", nonce="{state["nonce"]}", opaque="o"'})
+
+    class S:
+        data = {"discovery": {"password": "pw"}}
+
+        def save(self):
+            pass
+    d = Discovery(S())
+    real = httpx.AsyncClient
+    monkeypatch.setattr(d, "_client", lambda timeout, ip=None, with_auth=True: real(
+        auth=d.auth_for(ip, "pw"), transport=httpx.MockTransport(handler)))
+
+    async def go():
+        rs = await asyncio.gather(*(d.module_request("10.0.0.2", "GET", "/api/status") for _ in range(5)))
+        assert all(r.status_code == 200 for r in rs)
+    asyncio.run(go())

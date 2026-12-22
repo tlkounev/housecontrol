@@ -23,6 +23,8 @@ import secrets
 import time
 from typing import Any
 
+import httpx
+
 from .hostlink import HostLink
 
 log = logging.getLogger("mqttaccounts")
@@ -125,7 +127,10 @@ class ModuleAccounts:
             self.store.save()
             await self.discovery.module_request(ip, "POST", "/api/settings", timeout=8,
                                                 json={"mqtt_user": base, "mqtt_pass": a["pw"]})
+        except httpx.TransportError:  # restarting (e.g. after a firmware update) or off: no account error, ask again soon
+            return self._set(base, "waiting", "modul neodpovídá, zkouším to znovu")
         except Exception as e:
+            log.warning("Modul %s (%s): MQTT účet: %s", base, ip, str(e) or type(e).__name__)
             return self._set(base, "error", str(e) or type(e).__name__)
         if not await self.wait_connected(ip):
             log.warning("Modul %s (%s): po nastavení vlastního MQTT účtu se k Mosquittu nepřipojil", base, ip)

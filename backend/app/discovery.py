@@ -47,20 +47,25 @@ class ModuleAuth(httpx.DigestAuth):
         if self._last_challenge:
             request.headers["Authorization"] = self._build_auth_header(request, self._last_challenge)
         response = yield request
-        if response.status_code != 401:
-            return
-        www = response.headers.get_list("www-authenticate")
-        dig = next((h for h in www if h.lower().startswith("digest ")), None)
-        if dig:
-            self._last_challenge = self._parse_challenge(request, response, dig)
-            self._nonce_count = 1
-            request.headers["Authorization"] = self._build_auth_header(request, self._last_challenge)
-        elif any(h.lower().startswith("basic") for h in www):
-            self.basic = True
-            request.headers["Authorization"] = self._basic
-        else:
-            return
-        yield request
+        # The ESP8266 keeps a single nonce and every 401 (also one for somebody else, e.g. a browser on the module's
+        # page) replaces it, so a correct answer may come too late: try again with the new one, at most 3 times.
+        for _ in range(3):
+            if response.status_code != 401:
+                return
+            www = response.headers.get_list("www-authenticate")
+            dig = next((h for h in www if h.lower().startswith("digest ")), None)
+            if dig:
+                self._last_challenge = self._parse_challenge(request, response, dig)
+                self._nonce_count = 1
+                request.headers["Authorization"] = self._build_auth_header(request, self._last_challenge)
+            elif any(h.lower().startswith("basic") for h in www):
+                self.basic = True
+                request.headers["Authorization"] = self._basic
+                yield request
+                return
+            else:
+                return
+            response = yield request
 
 
 class Discovery:
@@ -71,6 +76,7 @@ class Discovery:
         self.last_scan: float = 0.0
         self.running = False
         self._auths: dict[tuple[str, str], ModuleAuth] = {}
+        self._locks: dict[str, asyncio.Lock] = {}  # one request at a time per module (its Digest has a single nonce)
         # ip -> MQTT base topics whose last state reports that address (set by main, from the registry)
         self.claims: Callable[[str], list[str]] = lambda ip: []
         # Mosquitto with ACL (hc-host.sh lock): only the module itself can publish <base>/state (set by main)
@@ -293,7 +299,7 @@ class Discovery:
 
     async def module_request(self, ip: str, method: str, path: str, timeout: float = 8.0, json: Any = None) -> httpx.Response:
         """Request to a module's web API (with the saved web password)."""
-        async with self._client(timeout=timeout, ip=ip) as c:
+        async with self._locks.setdefault(ip, asyncio.Lock()), self._client(timeout=timeout, ip=ip) as c:
             r = await c.request(method, self._url(ip, path), json=json)
         if r.status_code == 401:
             raise PermissionError("Modul vyžaduje heslo webu – zadej ho v Nastavení u hledání modulů")

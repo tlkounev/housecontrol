@@ -77,7 +77,8 @@ async def push_to_module(path: Path, url: str, auth: httpx.Auth | None) -> None:
     data = await asyncio.to_thread(path.read_bytes)
     async with httpx.AsyncClient(timeout=httpx.Timeout(180, connect=10), auth=auth, trust_env=False) as c:
         if auth is not None:  # get the Digest challenge first, so the ~600 kB file goes only once
-            await c.get(url.rsplit("/", 1)[0] + "/api/status")
+            if (await c.get(url.rsplit("/", 1)[0] + "/api/status")).status_code == 401:
+                raise PermissionError("Modul odmítl heslo webu")
         r = await c.post(url, files={"firmware": (path.name, data, "application/octet-stream")})
     if r.status_code == 401:
         raise PermissionError("Modul vyžaduje heslo webu")

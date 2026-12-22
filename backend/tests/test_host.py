@@ -375,3 +375,21 @@ def test_host_script_locks_after_the_transition_window():
     assert (mq / "hc-mode").read_text().strip() == "locked" and not (mq / "hc-lock-at").exists()
     assert "allow_anonymous false" in (mq / "mosquitto.conf").read_text() and "user zigbee2mqtt" in (mq / "acl").read_text()
     assert json.loads((tmp / "host-status" / "hc-host.json").read_text())["mqtt_mode"] == "locked"
+
+
+def test_restarting_module_is_not_an_account_error():
+    import httpx
+    d = Path(tempfile.mkdtemp())
+    beat(d)
+    reg = Registry()
+    reg.ac("klima-obyvak").state = {"wifi": {"ip": "10.0.0.202"}}
+    disc, store = FakeDiscovery({}), FakeStore()
+    acc = ModuleAccounts(store, reg, disc, HostLink(d))
+    acc.account("klima-obyvak")
+    host_sync(d)
+
+    async def down(*a, **k):
+        raise httpx.ConnectError("no route")
+    disc.module_request = down
+    assert asyncio.run(acc.ensure("klima-obyvak", "10.0.0.202")) == "waiting"
+    assert acc._due(acc.state["klima-obyvak"], time.time())  # asked again in the next round, not after 10 minutes

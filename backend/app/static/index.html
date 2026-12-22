@@ -315,6 +315,7 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
   <div class="fld"><span class="sp">Předvolba</span><select id="m_preset"></select></div>
  </div>
  <div class="lbl" style="margin-top:14px">Nastavení modulu</div><div id="m_load" class="hint">Načítám…</div>
+ <div id="m_secrets" style="margin:6px 0 10px"></div>
  <form id="m_form" style="display:none">
   <div class="row"><div style="flex:1;min-width:140px"><label>Název</label><input type="text" id="m_display_name" maxlength="40"></div><div style="flex:1;min-width:140px"><label>Hostname</label><input type="text" id="m_hostname" maxlength="32"></div></div>
   <div class="ck"><input type="checkbox" id="m_beeper"><span>Pípání klimatizace při příkazech</span></div>
@@ -327,7 +328,6 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
    <div class="ck"><input type="checkbox" id="m_followme_inverted"><span>Follow Me: obrácená logika výstupu (podle zapojení padu)</span></div>
    <label>Follow Me: přestat posílat po (s bez nové teploty)</label><input type="number" id="m_followme_timeout" min="60" max="3600">
    <label>Heslo webu modulu (uživatel admin)</label><input type="password" id="m_web_pass" autocomplete="new-password" placeholder="beze změny">
-   <div class="hint" id="m_secrets" style="margin-top:6px"></div>
    <div class="ck"><input type="checkbox" id="m_debug_log"><span>Podrobný log</span></div>
    <div class="ck"><input type="checkbox" id="m_update_check"><span>Jednou denně zkontrolovat nový firmware</span></div></details>
   <div class="row" style="margin-top:12px"><button class="b p" id="m_save">Uložit</button><span class="sp"></span><button class="b" type="button" id="m_logBtn">Log modulu</button><button class="b" type="button" id="m_reboot">Restart</button></div>
@@ -892,7 +892,7 @@ function maccCell(m){const mv=macc&&m.topic&&macc.modules[m.topic];
  if(mv&&mv.moved_from)return ` <span class="warn" title="Dokud adresu nepotvrdíš, backend modulu nepošle žádné heslo. Potvrď jen, pokud víš, že modul dostal novou adresu (DHCP).">nová adresa (dřív ${esc(mv.moved_from)})</span> <button class="b sm p" data-mip="${esc(m.topic)}">Potvrdit</button>`;
  const a=macc&&macc.enabled&&m.topic&&macc.modules[m.topic];if(!a)return"";
  if(a.state==="ok")return ` <span class="ok" title="Vlastní MQTT účet">${LOCK}</span>`;
- if(a.state==="error")return ` <span class="warn" title="${esc(a.error||"")}">${LOCK} chyba účtu</span>`;return ` <span class="hint" title="${esc(a.error||"čeká")}">${LOCK}…</span>`}
+ if(a.state==="error")return ` <span class="warn" title="${esc(a.error||"")}">${LOCK} chyba účtu</span><div class="err" style="font-size:12px">${esc(a.error||"")}</div>`;return ` <span class="hint" title="${esc(a.error||"čeká")}">${LOCK}…</span>`}
 async function loadFwInfo(){try{fwi=await api("/api/firmware?refresh=1");renderModules()}catch(e){}}
 function vcmp(a,b){a=String(a||"").split(".").map(Number);b=String(b||"").split(".").map(Number);for(let i=0;i<3;i++){if((a[i]||0)!==(b[i]||0))return (a[i]||0)-(b[i]||0)}return 0}
 function moduleRows(){const rows=[],seen=new Set();
@@ -974,7 +974,7 @@ $("s_del").onclick=()=>removeSensor(sCur);
 const SWING={off:"Stojí",vertical:"Svisle",horizontal:"Vodorovně",both:"Obojí"},PRESET={none:"Žádná",sleep:"Spánek",eco:"Eco",turbo:"Turbo",freeze_protection:"Ochrana proti mrazu"};
 const MKEYS=["display_name","hostname","mqtt_host","mqtt_port","mqtt_user","mqtt_topic","followme_timeout"],MBOOL=["beeper","followme_inverted","debug_log","update_check"];
 let mCur=null,mSet=null,mLogSeq=0;
-function openModule(ip){mCur=ip;mSet=null;mLogSeq=0;$("m_log").style.display="none";$("m_log").textContent="";$("m_form").style.display="none";$("m_load").style.display="";$("m_load").textContent="Načítám…";renderModuleDlg();$("mDlg").showModal();loadModuleSettings()}
+function openModule(ip){mCur=ip;mSet=null;mLogSeq=0;$("m_log").style.display="none";$("m_log").textContent="";$("m_form").style.display="none";$("m_secrets").innerHTML="";$("m_load").style.display="";$("m_load").textContent="Načítám…";renderModuleDlg();$("mDlg").showModal();loadModuleSettings()}
 function curModule(){return moduleRows().find(x=>x.ip===mCur)}
 function renderModuleDlg(){const m=curModule();if(!m)return;const st=m.s||{},w=st.wifi||{},caps=st.caps||{};
  $("m_title").textContent=m.name;
