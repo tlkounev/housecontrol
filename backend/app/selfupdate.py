@@ -130,10 +130,14 @@ class SelfUpdate:
             return "host"
         return "docker" if Path(self.sock).exists() else None
 
+    def has_socket(self) -> bool:
+        """The Docker socket is mounted (a stat of a local path, cheap enough for the event loop)."""
+        return Path(self.sock).exists()
+
     async def docker_status(self) -> dict[str, Any]:
         if self.host.alive():
             return {"ok": True, "method": "host"}
-        if not Path(self.sock).exists():
+        if not self.has_socket():
             hs = self.host.status()
             why = ("služba na hostiteli se přes hodinu neozvala (systemctl status housecontrol-host.timer)" if hs["installed"]
                    else "služba na hostiteli není nainstalovaná (deploy/hc-host.sh install)")
@@ -192,7 +196,7 @@ class SelfUpdate:
 
     async def loop(self, interval: int) -> None:
         self.finish_pending()
-        if Path(self.sock).exists() and not self.host.alive():
+        if self.has_socket() and not self.host.alive():
             try:
                 async with docker_client(self.sock, 10) as c:
                     await self.cache_image(c, await self._me(c))

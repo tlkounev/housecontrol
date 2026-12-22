@@ -49,6 +49,7 @@ class FakeModule(BaseHTTPRequestHandler):
     update = {"installed": "0.1.6", "checked": True, "latest": "0.1.6", "available": False, "ts": 100}
     update_posts: list = []
     down = 0  # number of /api/status requests to fail (module restarting)
+    web_pass = ""  # set through /api/settings; then requests without credentials get 401 (Basic, firmware <= 0.1.16)
 
     def log_message(self, *a):
         pass
@@ -61,7 +62,18 @@ class FakeModule(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _denied(self) -> bool:
+        if FakeModule.web_pass and not self.headers.get("Authorization"):
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", 'Basic realm="SLWF"')
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return True
+        return False
+
     def do_GET(self):
+        if self._denied():
+            return
         if self.path == "/api/status" and FakeModule.down > 0:
             FakeModule.down -= 1
             self._json(503, {"error": "restarting"})
@@ -82,8 +94,12 @@ class FakeModule(BaseHTTPRequestHandler):
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
         body = json.loads(self.rfile.read(n)) if n else {}
+        if self._denied():
+            return
         if self.path == "/api/settings":
             FakeModule.settings_posts.append(body)
+            if "web_pass" in body:
+                FakeModule.web_pass = body["web_pass"]
             FakeModule.mqtt_host = body.get("mqtt_host", FakeModule.mqtt_host)
             self._json(200, {"ok": True, "reboot": False})
         elif self.path == "/api/reboot":

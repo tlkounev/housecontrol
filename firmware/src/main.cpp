@@ -29,6 +29,9 @@
 #ifndef FW_VERSION
 #define FW_VERSION "dev"
 #endif
+// Značka verze v obrazu (N10): modul ji hledá v nahrávaném souboru a starší verzi odmítne. Používá se i ve výpisu
+// při startu, aby ji linker neodstranil.
+static const char FW_MARK[] = "HCFWVER:" FW_VERSION;
 
 using dudanov::Optional;
 using namespace dudanov::midea;
@@ -531,7 +534,11 @@ static void publishState() {
     return;
   JsonDocument d;
   buildState(d);
+  // N20: do MQTT jen provozní stav – schopnosti, stav aktualizace a info o pádu jsou v HTTP /api/status, aby se
+  // zpráva vešla do bufferu i s dlouhým jménem a chybou aktualizace
   d.remove("caps");
+  d.remove("update");
+  d.remove("reset_info");
   String out;
   serializeJson(d, out);
   lastStatePublish = millis();
@@ -758,14 +765,21 @@ static bool guard(bool write) {
   return true;
 }
 
+// N19: jen Digest – heslo nejde po síti čitelně (Basic je jen base64). Backend 0.1.71+ i prohlížeče Digest umí.
+static bool authOk() {
+  if (cfg.webPass.length() == 0)
+    return true;
+  if (server.header("Authorization").startsWith("Basic"))
+    return false;
+  return server.authenticate("admin", cfg.webPass.c_str());
+}
+
 static bool checkAuth(bool write = false) {
   if (!guard(write))
     return false;
-  if (cfg.webPass.length() == 0)
+  if (authOk())
     return true;
-  if (server.authenticate("admin", cfg.webPass.c_str()))
-    return true;
-  server.requestAuthentication(BASIC_AUTH, "SLWF", "Přihlášení vyžadováno");
+  server.requestAuthentication(DIGEST_AUTH, "SLWF", "Přihlášení vyžadováno");
   return false;
 }
 
@@ -1106,6 +1120,62 @@ static void handleHello() {
 static String uploadError;
 static bool uploadAuthorized = false;
 static bool uploadFirst = false;
+// N10 – ochrana proti návratu: verze nahrávaného obrazu ze značky "HCFWVER:<verze>" (hledá se během zápisu,
+// i přes hranice bloků). Starší verzi (nebo obraz bez značky, tj. starší než 0.1.17) modul nepřijme; v záchranném
+// režimu (tlačítko FLH 3–9 s, dovolí i nepodepsaný soubor) ano – návrat na starší verzi jen vědomě u modulu.
+static uint8_t markPos = 0;
+static char upVer[16];
+static uint8_t upVerLen = 0;
+static bool upVerDone = false;
+
+static void markReset() {
+  markPos = 0;
+  upVerLen = 0;
+  upVerDone = false;
+  upVer[0] = 0;
+}
+
+static void markScan(const uint8_t *buf, size_t n) {
+  // prefix složený za běhu, aby se v obrazu nenašel jako řetězec tohoto skeneru
+  const char pre[8] = {'H', 'C', 'F', 'W', 'V', 'E', 'R', ':'};
+  for (size_t i = 0; i < n && !upVerDone; i++) {
+    const char c = (char)buf[i];
+    if (markPos < 8) {
+      markPos = c == pre[markPos] ? markPos + 1 : (c == pre[0] ? 1 : 0);
+      continue;
+    }
+    if ((c >= '0' && c <= '9') || c == '.') {
+      if (upVerLen < sizeof(upVer) - 1)
+        upVer[upVerLen++] = c;
+      continue;
+    }
+    upVer[upVerLen] = 0;
+    if (upVerLen && upVer[0] >= '0' && upVer[0] <= '9')
+      upVerDone = true;  // platná verze
+    else {               // jiný výskyt (např. text), hledej dál
+      markPos = c == pre[0] ? 1 : 0;
+      upVerLen = 0;
+    }
+  }
+}
+
+// -1 / 0 / 1 pro "a.b.c"; nečíselná verze (dev) je nejstarší
+static int verCmp(const char *a, const char *b) {
+  for (int k = 0; k < 4; k++) {
+    long x = 0, y = 0;
+    bool ax = *a >= '0' && *a <= '9', bx = *b >= '0' && *b <= '9';
+    while (*a >= '0' && *a <= '9') x = x * 10 + (*a++ - '0');
+    while (*b >= '0' && *b <= '9') y = y * 10 + (*b++ - '0');
+    if (!ax) x = -1;
+    if (!bx) y = -1;
+    if (x != y) return x < y ? -1 : 1;
+    if (*a == '.') a++;
+    if (*b == '.') b++;
+    if (!*a && !*b) return 0;
+  }
+  return 0;
+}
+
 static bool udpStopped = false;  // WiFiUDP::stopAll() při nahrávání zastavil DNS server AP (mDNS ne, má vlastní UDP)
 
 static void handleUpload() {
@@ -1113,14 +1183,14 @@ static void handleUpload() {
   if (up.status == UPLOAD_FILE_START) {
     uploadError = "";
     uploadFirst = true;
-    uploadAuthorized = hostAllowed() && originAllowed() &&
-                       (cfg.webPass.length() == 0 || server.authenticate("admin", cfg.webPass.c_str()));
+    uploadAuthorized = hostAllowed() && originAllowed() && authOk();
     if (!uploadAuthorized)
       return;
     WiFiUDP::stopAll();
     udpStopped = true;
     if (mqtt.connected())
       mqtt.disconnect();
+    markReset();
     Update.installSignature(unsignedAllowed ? nullptr : SIGNING_HASH, unsignedAllowed ? nullptr : SIGNING_VERIFY);
     const uint32_t space = (ESP.getFreeSketchSpace() - 0x1000) & 0xFFFFF000;
     LOGI(TAG, "Nahrávání firmwaru %s%s", up.filename.c_str(), unsignedAllowed ? "" : " (ověřuji podpis)");
@@ -1134,10 +1204,17 @@ static void handleUpload() {
       uploadFirst = false;
       updNoteHeader(up.buf, up.currentSize);
     }
+    markScan(up.buf, up.currentSize);
     if (Update.write(up.buf, up.currentSize) != up.currentSize)
       uploadError = Update.getErrorString();
   } else if (up.status == UPLOAD_FILE_END) {
-    if (!Update.end(true))
+    const char *have = FW_MARK + 8;
+    if (!unsignedAllowed && verCmp(upVerDone ? upVer : "", have) < 0) {
+      Update.end(false);
+      uploadError = String("starší firmware ") + (upVerDone ? upVer : "(bez verze)") + " než běžící " + have +
+                    " – návrat jen v záchranném režimu (tlačítko FLH 3–9 s)";
+      LOGW(TAG, "Nahrání odmítnuto: %s", uploadError.c_str());
+    } else if (!Update.end(true))
       uploadError = Update.getErrorString();
     else
       LOGI(TAG, "Firmware nahrán (%u B)", up.totalSize);
@@ -1152,7 +1229,7 @@ static void handleUploadDone() {
   if (!uploadAuthorized) {
     if (!hostAllowed() || !originAllowed())
       return (void)server.send(403, "text/plain", "Odmítnuto");
-    return server.requestAuthentication(BASIC_AUTH, "SLWF", "Přihlášení vyžadováno");
+    return server.requestAuthentication(DIGEST_AUTH, "SLWF", "Přihlášení vyžadováno");
   }
   if (uploadError.length() || Update.hasError()) {
     if (!uploadError.length())
@@ -1236,7 +1313,7 @@ void setup() {
 
   LittleFS.begin();
   loadSettings();
-  LOGI(TAG, "Start, firmware %s, hostname %s", FW_VERSION, cfg.hostname.c_str());
+  LOGI(TAG, "Start, firmware %s, hostname %s", FW_MARK + 8, cfg.hostname.c_str());
   Update.installSignature(SIGNING_HASH, SIGNING_VERIFY);  // platí i pro aktualizace z GitHubu níže
   // Čeká-li požadavek na aktualizaci, provede se teď v aktualizačním režimu a modul se restartuje
   updBootHook();

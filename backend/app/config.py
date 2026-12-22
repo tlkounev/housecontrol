@@ -16,6 +16,24 @@ def _version() -> str:
     return "dev"
 
 
+
+def default_gateway() -> str | None:
+    """IPv4 default gateway of this container/host from /proc/net/route (None when unknown)."""
+    try:
+        for line in Path("/proc/net/route").read_text().splitlines()[1:]:
+            f = line.split()
+            if len(f) > 2 and f[1] == "00000000":
+                return str(ipaddress.IPv4Address(bytes.fromhex(f[2])[::-1]))
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def default_proxies() -> str:
+    gw = default_gateway()
+    return "127.0.0.0/8,::1" + (f",{gw}/32" if gw else "")
+
+
 class Config:
     def __init__(self) -> None:
         self.version = _version()
@@ -48,8 +66,11 @@ class Config:
         self.docker_socket = _env("DOCKER_SOCKET", "/var/run/docker.sock")
         # reverse proxies whose CF-Connecting-IP / X-Forwarded-For are believed (cloudflared on the same host or
         # in a docker network); a LAN client cannot fake its address any more
+        # reverse proxies whose CF-Connecting-IP is believed: loopback and the container's own gateway (cloudflared on the
+        # host reaches the backend through it), not the whole Docker range 172.16.0.0/12 (N11)
         self.trusted_proxies = [ipaddress.ip_network(x.strip(), strict=False) for x in
-                                _env("TRUSTED_PROXIES", "127.0.0.0/8,::1,172.16.0.0/12").split(",") if x.strip()]
+                                (_env("TRUSTED_PROXIES", "") or default_proxies()).split(",") if x.strip()]
+        self.home_nets = [ipaddress.ip_network(x.strip(), strict=False) for x in _env("HOME_NETS", "").split(",") if x.strip()]
         self.allow_remote_setup = (_env("ALLOW_REMOTE_SETUP", "") or "").lower() in ("1", "true", "yes", "on")
         self.update_check_interval = int(_env("UPDATE_CHECK_INTERVAL", "3600"))
         # Follow Me: how often the last room temperature is re-sent, and how old it may be
@@ -61,3 +82,4 @@ class Config:
 
 
 cfg = Config()
+

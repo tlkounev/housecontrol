@@ -65,7 +65,7 @@ object Presence {
                 .put("lat", p.getFloat("fixLat", 0f).toDouble()).put("lon", p.getFloat("fixLon", 0f).toDouble())
                 .put("acc", p.getFloat("fixAcc", 0f).toDouble()).put("ts", p.getLong("fixTs", 0))
                 .put("dist", p.getFloat("fixDist", 0f).toDouble())
-                .put("home", if (p.getBoolean("fixUnsure", false)) JSONObject.NULL else p.getBoolean("fixHome", false))
+                .put("home", p.getBoolean("fixHome", false))
                 .put("provider", p.getString("fixProvider", "")))
         }
         if (p.contains("radius")) o.put("radius", p.getInt("radius", 300))
@@ -78,11 +78,28 @@ object Presence {
         val e = prefs(ctx).edit()
             .putString("id", o.getString("id"))
             .putString("token", o.getString("token"))
-            .putString("origin", o.optString("server"))
+            .putString("origin", ownOrigin(ctx, o.optString("server")))
             .remove("lastHome")
         applyConfig(e, o)
         e.apply()
         AppIcon.refresh(ctx)
+    }
+
+    /** N14: the server sent from the page is kept only when it is one of the addresses set in the app (same scheme,
+     *  host and port); anything else would send this phone's reports and token elsewhere. */
+    private fun ownOrigin(ctx: Context, server: String): String {
+        fun origin(u: String): String? = try {
+            val x = android.net.Uri.parse(u.trim())
+            if (x.scheme.isNullOrEmpty() || x.host.isNullOrEmpty()) null
+            else "${x.scheme!!.lowercase()}://${x.host!!.lowercase()}${if (x.port > 0) ":" + x.port else ""}"
+        } catch (_: Exception) {
+            null
+        }
+        val want = origin(server) ?: return ""
+        val app = ctx.getSharedPreferences(WebActivity.PREFS, Context.MODE_PRIVATE)
+        val own = listOfNotNull(app.getString(WebActivity.KEY_LOCAL, ""), app.getString(WebActivity.KEY_SERVER, ""))
+            .filter { it.isNotEmpty() }.mapNotNull { origin(it) }
+        return if (want in own) want else ""
     }
 
     /** lat/lon may be missing until the house location is set in the web UI. */
@@ -243,8 +260,8 @@ object Presence {
                 val home = if (l != null) decide(ctx, l) else null
                 when {
                     home != null -> report(ctx, home)
-                    l == null && fallbackHome != null -> report(ctx, fallbackHome)
-                    // inaccurate position: keep the previous state, the next check decides
+                    fallbackHome != null -> report(ctx, fallbackHome)
+                    // no fresh position: keep the previous state, the next check decides
                 }
             } catch (e: Exception) {
                 android.util.Log.w("Presence", "check failed", e)
@@ -276,15 +293,15 @@ object Presence {
         (android.os.SystemClock.elapsedRealtimeNanos() - loc.elapsedRealtimeNanos) / 1_000_000_000L
 
     /** Home when the position is inside the radius, otherwise away (its accuracy is stored and shown on the map, not used). */
-    private fun decide(ctx: Context, loc: Location): Boolean? {
+    private fun decide(ctx: Context, loc: Location): Boolean {
         val p = prefs(ctx)
         val d = FloatArray(1)
         Location.distanceBetween(loc.latitude, loc.longitude, p.getFloat("lat", 0f).toDouble(), p.getFloat("lon", 0f).toDouble(), d)
         val acc = if (loc.hasAccuracy()) loc.accuracy else 0f
-        val home: Boolean? = d[0] <= p.getInt("radius", 300)
+        val home = d[0] <= p.getInt("radius", 300)
         p.edit().putFloat("fixLat", loc.latitude.toFloat()).putFloat("fixLon", loc.longitude.toFloat()).putFloat("fixAcc", acc)
-            .putLong("fixTs", System.currentTimeMillis()).putFloat("fixDist", d[0]).putBoolean("fixHome", home == true)
-            .putBoolean("fixUnsure", home == null).putString("fixProvider", loc.provider ?: "").apply()
+            .putLong("fixTs", System.currentTimeMillis()).putFloat("fixDist", d[0]).putBoolean("fixHome", home)
+            .remove("fixUnsure").putString("fixProvider", loc.provider ?: "").apply()
         return home
     }
 

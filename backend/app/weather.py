@@ -120,7 +120,8 @@ class Weather:
         if not loc or loc.get("place") is not None:
             return
         try:
-            async with httpx.AsyncClient(timeout=10, headers={"User-Agent": f"housecontrol/{version} github.com/tlkounev/housecontrol"}) as c:
+            ua = {"User-Agent": f"housecontrol/{version} github.com/tlkounev/housecontrol"}
+            async with httpx.AsyncClient(timeout=10, headers=ua) as c:
                 r = await c.get(PHOTON_URL + "/reverse", params={"lat": round(loc["lat"], 3), "lon": round(loc["lon"], 3), "limit": 1})
                 r.raise_for_status()
                 feats = r.json().get("features") or []
@@ -173,7 +174,8 @@ class Weather:
                         rows = parse_met(r.json())
                     else:
                         r = await c.get(URL, params={"latitude": key[1], "longitude": key[2], "models": SOURCES[source][1],
-                                                     "hourly": "temperature_2m,relative_humidity_2m,precipitation_probability,precipitation,weather_code,is_day",
+                                                     "hourly": "temperature_2m,relative_humidity_2m,precipitation_probability,"
+                                                               "precipitation,weather_code,is_day",
                                                      "forecast_days": FORECAST_DAYS, "timezone": "UTC", "timeformat": "unixtime"})
                         r.raise_for_status()
                         rows = parse_open_meteo(r.json())

@@ -40,7 +40,7 @@ jobs:
           key: pio-${{ runner.os }}-${{ hashFiles('firmware/platformio.ini') }}
 
       - name: Instalace PlatformIO
-        run: pip install --upgrade platformio
+        run: pip install platformio==6.2.0  # přesná verze (N16)
 
       - name: Verze
         id: ver
@@ -75,8 +75,9 @@ jobs:
 
       # S firmware/signing/public.pem modul (od 0.1.9) přijme jen podepsaný firmware: soukromý klíč je v secretu
       # FW_SIGNING_KEY. Podepsaný soubor jde nahrát i do starších verzí a přes USB.
+      # Podepisují se jen vydání (N10): testovací sestavení z artefaktů CI do modulu s klíčem nejde nahrát
       - name: Podpis
-        if: hashFiles('firmware/signing/public.pem') != ''
+        if: hashFiles('firmware/signing/public.pem') != '' && steps.ver.outputs.release == 'true'
         env:
           FW_SIGNING_KEY: ${{ secrets.FW_SIGNING_KEY }}
         run: |

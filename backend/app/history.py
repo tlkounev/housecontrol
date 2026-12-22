@@ -195,7 +195,8 @@ class History:
         last_b = None
         for b in sorted(acc):
             if last_b is not None and (b - last_b) * bucket > max(GAP, 2 * bucket):
-                points.append({"ts": (last_b + 1) * bucket, "temp": None, "target": None, "ac_target": None, "hum": None, "power": None, "mode": None})
+                points.append({"ts": (last_b + 1) * bucket, "temp": None, "target": None, "ac_target": None, "hum": None,
+                               "power": None, "mode": None})
             items = acc[b]
             temps = [x[1] for x in items if x[1] is not None]
             hums = [x[2] for x in items if x[2] is not None]

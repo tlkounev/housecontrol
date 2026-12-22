@@ -240,6 +240,7 @@ case "$*" in
   "inspect -f {{.Image}} cid1") echo sha256:old ;;
   "compose exec -T mosquitto id -u mosquitto") id -u ;;
   "compose exec -T mosquitto id -g mosquitto") id -g ;;
+  "compose logs --since 24h mosquitto") cat "$HC_TEST_MQLOG" 2>/dev/null ;;
 esac
 exit 0
 """)
@@ -249,7 +250,7 @@ exit 0
     (tmp / "backend" / "host").mkdir(parents=True)
     (tmp / "mosquitto" / "config").mkdir(parents=True)
     return {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "HC_TEST_LOG": str(tmp / "docker.log"),
-            "HC_LOCK": str(tmp / "lock"), "HC_SD": str(tmp / "sd")}
+            "HC_LOCK": str(tmp / "lock"), "HC_SD": str(tmp / "sd"), "HC_TEST_MQLOG": str(tmp / "mosquitto.log")}
 
 
 def _run_host(tmp: Path, env: dict) -> subprocess.CompletedProcess:
@@ -351,3 +352,26 @@ def test_discovery_password_only_for_trusted_address(tmp_path):
     assert disc.base_for("10.0.0.202") == "klima-obyvak" and disc.password_for("10.0.0.202") == "RealModuleWebPw"
     disc.confirm_ip("klima-obyvak", "10.0.0.66")
     assert disc.password_for("10.0.0.66") == "RealModuleWebPw" and disc.unconfirmed("klima-obyvak", "10.0.0.66") is None
+
+
+def test_host_script_locks_after_the_transition_window():
+    """N2: after install Mosquitto stays open only for a while; then "run" locks it, once the backend and
+    Zigbee2MQTT use their own accounts (otherwise it waits another 30 minutes)."""
+    import time as _t
+    tmp = Path(tempfile.mkdtemp())
+    env = _host_env(tmp)
+    mq = tmp / "mosquitto" / "config"
+    (mq / "passwd.base").write_text("housecontrol:$7$101$abc$def\n")
+    (mq / "hc-mode").write_text("open\n")
+    (mq / "hc-lock-at").write_text(str(int(_t.time()) - 5))
+    r = _run_host(tmp, env)  # nobody uses the accounts yet: postponed
+    assert r.returncode == 0, r.stderr
+    assert (mq / "hc-mode").read_text().strip() == "open" and int((mq / "hc-lock-at").read_text()) > _t.time() + 1700
+    (tmp / "mosquitto.log").write_text("New client connected as x (p4, c1, k60, u'housecontrol').\n"
+                                       "New client connected as y (p4, c1, k60, u'zigbee2mqtt').\n")
+    (mq / "hc-lock-at").write_text(str(int(_t.time()) - 5))
+    r = _run_host(tmp, env)
+    assert r.returncode == 0, r.stderr
+    assert (mq / "hc-mode").read_text().strip() == "locked" and not (mq / "hc-lock-at").exists()
+    assert "allow_anonymous false" in (mq / "mosquitto.conf").read_text() and "user zigbee2mqtt" in (mq / "acl").read_text()
+    assert json.loads((tmp / "host-status" / "hc-host.json").read_text())["mqtt_mode"] == "locked"

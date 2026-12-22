@@ -135,7 +135,10 @@ async def lifespan(_: FastAPI):
             changed = True
     if changed:
         store.save()
-    tasks = [asyncio.create_task(t) for t in (mqtt.run(), followme.loop(), scheduler.loop(), discovery.loop(cfg.discovery_interval), selfupdate.loop(cfg.update_check_interval), history.loop(), control.loop(), weather.loop(), housekeeping(), mqtt_accounts.loop())]
+    tasks = [asyncio.create_task(t) for t in (
+        mqtt.run(), followme.loop(), scheduler.loop(), discovery.loop(cfg.discovery_interval),
+        selfupdate.loop(cfg.update_check_interval), history.loop(), control.loop(), weather.loop(), housekeeping(),
+        mqtt_accounts.loop())]
     log.info("housecontrol backend %s, MQTT %s:%s, data %s", cfg.version, cfg.mqtt_host, cfg.mqtt_port, cfg.data_dir)
     yield
     for t in tasks:
@@ -254,14 +257,38 @@ def client_addr(request: Request) -> str:
     return cf.strip()[:64] if cf and from_proxy(request) else peer
 
 
+def home_nets() -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+    """The home network: HOME_NETS, else the subnet set for module search, else the networks of the known modules
+    (/24 around their addresses). Empty = unknown (then nothing counts as home)."""
+    if cfg.home_nets:
+        return cfg.home_nets
+    nets = []
+    if discovery.settings.get("subnet"):
+        try:
+            nets.append(ipaddress.ip_network(discovery.settings["subnet"], strict=False))
+        except ValueError:
+            pass
+    for ac in registry.acs.values():
+        ip = (ac.state.get("wifi") or {}).get("ip")
+        try:
+            n = ipaddress.ip_network(f"{ip}/24", strict=False)
+        except ValueError:
+            continue
+        if n.is_private and n not in nets:
+            nets.append(n)
+    return nets
+
+
 def from_lan(request: Request) -> bool:
-    """Direct connection from a private address (not through the tunnel)."""
+    """Direct connection from the home network (not through the tunnel, not from any other private address such as
+    a VPN or a Docker network)."""
     if request.headers.get("cf-connecting-ip") or request.headers.get("cf-ray"):
         return False
     try:
-        return ipaddress.ip_address(request.client.host if request.client else "").is_private
+        ip = ipaddress.ip_address(request.client.host if request.client else "")
     except ValueError:
         return False
+    return ip.is_loopback or any(ip in n for n in home_nets())
 
 
 def login_response(request: Request, user: str, remember: bool) -> JSONResponse:
@@ -330,7 +357,7 @@ def validate_room(body: dict[str, Any]) -> dict[str, Any]:
         try:
             t = float(away)
         except (TypeError, ValueError):
-            raise HTTPException(400, "Neplatná teplota při nepřítomnosti")
+            raise HTTPException(400, "Neplatná teplota při nepřítomnosti") from None
         if isinstance(away, bool) or not 5 <= t <= 30:
             raise HTTPException(400, "Teplota při nepřítomnosti musí být 5–30 °C")
         out["away_temp"] = round(t * 2) / 2
@@ -415,7 +442,7 @@ async def ac_control(ac_id: str, body: dict[str, Any]) -> dict[str, Any]:
     try:
         await mqtt.publish(f"{ac_id}/set", cmd)
     except RuntimeError as e:
-        raise HTTPException(503, str(e))
+        raise HTTPException(503, str(e)) from None
     return {"ok": True, "sent": cmd}
 
 
@@ -464,8 +491,8 @@ async def room_schedule(room_id: str, body: list[dict[str, Any]]) -> dict[str, A
 
 @app.get("/api/firmware", dependencies=[Depends(auth)])
 async def firmware_info(refresh: bool = False) -> dict[str, Any]:
-    # refresh=1 when Settings are opened: GitHub is asked at most every 30 s, otherwise the hourly cache
-    m = await firmware.get_manifest(force=refresh and time.time() - firmware.fetched > 30)
+    # refresh=1 when Settings are opened: GitHub is asked at most every 10 min (P6), otherwise the hourly cache
+    m = await firmware.get_manifest(force=refresh and time.time() - firmware.fetched > 600)
     modules = [
         {"id": a.id, "name": a.state.get("name") or a.id, "fw": a.state.get("fw"), "ip": (a.state.get("wifi") or {}).get("ip")}
         for a in registry.acs.values()
@@ -486,7 +513,7 @@ async def firmware_file(name: str) -> FileResponse:
     try:
         path = await firmware.file(name)
     except Exception as e:
-        raise HTTPException(502, f"Stažení z GitHubu selhalo: {e}")
+        raise HTTPException(502, f"Stažení z GitHubu selhalo: {e}") from None
     if not path:
         raise HTTPException(404, "Firmware nenalezen")
     return FileResponse(path, media_type="application/octet-stream", filename=name)
@@ -512,7 +539,7 @@ async def room_control(room_id: str, body: dict[str, Any]) -> dict[str, Any]:
     try:
         sent = await control.apply(room, body)
     except RuntimeError as e:
-        raise HTTPException(503, str(e))
+        raise HTTPException(503, str(e)) from None
     return {"ok": True, **sent, "room": room_view(room)}
 
 
@@ -578,7 +605,7 @@ async def geocode(q: str) -> list[dict[str, Any]]:
                 r.raise_for_status()
                 data = r.json()
         except (httpx.HTTPError, ValueError) as e:
-            raise HTTPException(502, f"Vyhledání adresy selhalo: {e}")
+            raise HTTPException(502, f"Vyhledání adresy selhalo: {e}") from None
     return [x for x in (photon_item(f) for f in data.get("features") or []) if x]
 
 
@@ -587,7 +614,7 @@ async def weather_forecast(source: str = "ecmwf") -> dict[str, Any]:
     try:
         f = await weather.forecast_of(source, cfg.version)
     except ValueError as e:
-        raise HTTPException(400, str(e))
+        raise HTTPException(400, str(e)) from None
     now = time.time()
     return {"location": weather.location is not None, "source": source,
             "sources": [{"id": k, "name": v[0]} for k, v in SOURCES.items()],
@@ -606,7 +633,7 @@ async def location_put(body: dict[str, Any]) -> dict[str, Any]:
         lat, lon = body.get("lat"), body.get("lon")
         weather.set_location(None if lat in (None, "") else float(lat), None if lon in (None, "") else float(lon))
     except (TypeError, ValueError) as e:
-        raise HTTPException(400, str(e) or "Neplatné souřadnice")
+        raise HTTPException(400, str(e) or "Neplatné souřadnice") from None
     await weather.fetch()
     await weather.ensure_place(cfg.version)
     return await location_get()
@@ -650,7 +677,7 @@ async def presence_put(body: dict[str, Any], request: Request) -> dict[str, Any]
             raise HTTPException(403, "Nepřítomnost pro celý dům nastavuje administrátor")
         presence.update_settings(body)
     except (TypeError, ValueError) as e:
-        raise HTTPException(400, str(e))
+        raise HTTPException(400, str(e)) from None
     return await presence_get(request)
 
 
@@ -693,7 +720,7 @@ def parse_loc(v: Any) -> dict[str, Any] | None:
         acc = max(0.0, min(float(v.get("acc") or 0), 100000.0))
         ts = min(float(v["ts"]) / 1000, time.time())  # the phone's fix time (ms)
     except (TypeError, KeyError, ValueError):
-        raise HTTPException(400, "Neplatná poloha")
+        raise HTTPException(400, "Neplatná poloha") from None
     if not (-90 <= lat <= 90 and -180 <= lon <= 180):
         raise HTTPException(400, "Neplatná poloha")
     return {"lat": round(lat, 6), "lon": round(lon, 6), "acc": round(acc), "ts": ts}
@@ -796,7 +823,7 @@ async def auth_setup(request: Request, body: dict[str, Any]) -> JSONResponse:
     try:
         user = await asyncio.to_thread(authm.add_user, str(body.get("username", "")), str(body.get("password", "")), "admin")
     except ValueError as e:
-        raise HTTPException(400, str(e))
+        raise HTTPException(400, str(e)) from None
     log.info("Účet %s (administrátor) vytvořen", user)
     return login_response(request, user, True)
 
@@ -809,14 +836,32 @@ async def check_password(username: str, password: str) -> str | None:
         return await asyncio.to_thread(authm.check_password, username, password)
 
 
+_user_gates: dict[str, asyncio.Lock] = {}
+
+
+def user_gate(username: str) -> asyncio.Lock:
+    """One login attempt at a time per user name from outside, so the growing delay also holds for parallel ones."""
+    key = username.strip().lower()
+    if len(_user_gates) > 1000:
+        for k in [k for k, g in _user_gates.items() if not g.locked()]:
+            del _user_gates[k]
+    return _user_gates.setdefault(key, asyncio.Lock())
+
+
 @app.post("/api/auth/login")
 async def auth_login(request: Request, body: dict[str, Any]) -> JSONResponse:
     client, username = client_addr(request), str(body.get("username", ""))[:80]
-    wait = authm.begin_attempt(client, username)  # counted before the check, so parallel attempts count too
+    lan = from_lan(request)
+    wait = authm.begin_attempt(client, username, count_user=not lan)  # counted before the check (parallel attempts)
     if wait:
         raise HTTPException(429, f"Příliš mnoho pokusů – zkus to za {wait} s")
     await asyncio.sleep(0.5)
-    user = await check_password(username, str(body.get("password", ""))[:200])
+    if lan:  # the home network is never slowed down by failures for this name from outside
+        user = await check_password(username, str(body.get("password", ""))[:200])
+    else:
+        async with user_gate(username):
+            await asyncio.sleep(authm.user_delay(username))
+            user = await check_password(username, str(body.get("password", ""))[:200])
     if not user:
         log.warning("Neúspěšné přihlášení z %s", client)
         raise HTTPException(401, "Špatné jméno nebo heslo")
@@ -840,7 +885,7 @@ async def auth_password(request: Request, body: dict[str, Any]) -> JSONResponse:
     try:
         authm.set_password(user, str(body.get("new", "")))
     except ValueError as e:
-        raise HTTPException(400, str(e))
+        raise HTTPException(400, str(e)) from None
     authm.drop_user_sessions(user)  # sign out everywhere else
     return login_response(request, user, True)
 
@@ -856,7 +901,7 @@ async def users_add(body: dict[str, Any]) -> list[dict[str, Any]]:
     try:
         name = authm.add_user(str(body.get("username", "")), str(body.get("password", "")), str(body.get("role", "user")))
     except ValueError as e:
-        raise HTTPException(400, str(e))
+        raise HTTPException(400, str(e)) from None
     log.info("Uživatel %s vytvořen", name)
     return authm.public_users()
 
@@ -868,9 +913,9 @@ async def users_delete(name: str, request: Request) -> list[dict[str, Any]]:
     try:
         authm.delete_user(name)
     except KeyError:
-        raise HTTPException(404, "Uživatel nenalezen")
+        raise HTTPException(404, "Uživatel nenalezen") from None
     except ValueError as e:
-        raise HTTPException(400, str(e))
+        raise HTTPException(400, str(e)) from None
     presence.remove_user(name)
     log.info("Uživatel %s smazán", name)
     return authm.public_users()
@@ -885,9 +930,9 @@ async def users_update(name: str, body: dict[str, Any]) -> list[dict[str, Any]]:
         if body.get("role"):
             authm.set_role(name, str(body["role"]))
     except KeyError:
-        raise HTTPException(404, "Uživatel nenalezen")
+        raise HTTPException(404, "Uživatel nenalezen") from None
     except ValueError as e:
-        raise HTTPException(400, str(e))
+        raise HTTPException(400, str(e)) from None
     return authm.public_users()
 
 
@@ -903,11 +948,11 @@ async def zigbee_permit_join(body: dict[str, Any]) -> dict[str, Any]:
     try:
         t = max(0, min(254, int(body.get("time", 254))))
     except (TypeError, ValueError):
-        raise HTTPException(400, "time musí být počet sekund 0–254")
+        raise HTTPException(400, "time musí být počet sekund 0–254") from None
     try:
         await mqtt.z2m_request("permit_join", {"time": t, "value": t > 0})
     except RuntimeError as e:
-        raise HTTPException(502, str(e))
+        raise HTTPException(502, str(e)) from None
     mqtt.z2m_info.update({"permit_join": t > 0, "permit_join_end": (time.time() + t) * 1000 if t else None})
     return await zigbee_info()
 
@@ -926,7 +971,7 @@ async def sensor_rename(name: str, body: dict[str, Any]) -> dict[str, Any]:
     try:
         await mqtt.z2m_request("device/rename", {"from": name, "to": new, "homeassistant_rename": False})
     except RuntimeError as e:
-        raise HTTPException(502, str(e))
+        raise HTTPException(502, str(e)) from None
     if name in registry.sensors:
         registry.rename_sensor(name, new)
         registry.save_sensors()
@@ -946,10 +991,11 @@ def check_value(field: dict[str, Any], value: Any) -> Any:
         try:
             value = float(value)
         except (TypeError, ValueError):
-            raise HTTPException(400, "Zadej číslo")
+            raise HTTPException(400, "Zadej číslo") from None
         if value.is_integer():
             value = int(value)
-        if field.get("value_min") is not None and value < field["value_min"] or field.get("value_max") is not None and value > field["value_max"]:
+        lo, hi = field.get("value_min"), field.get("value_max")
+        if (lo is not None and value < lo) or (hi is not None and value > hi):
             raise HTTPException(400, f"Hodnota musí být {field.get('value_min')}–{field.get('value_max')}")
     return value
 
@@ -967,7 +1013,7 @@ async def sensor_set(name: str, body: dict[str, Any]) -> dict[str, Any]:
     try:
         await mqtt.publish(f"{cfg.z2m_topic}/{name}/set", {prop: value})
     except RuntimeError as e:
-        raise HTTPException(503, str(e))
+        raise HTTPException(503, str(e)) from None
     return {"ok": True, "sent": {prop: value}}
 
 
@@ -984,7 +1030,7 @@ async def sensor_options(name: str, body: dict[str, Any]) -> dict[str, Any]:
     try:
         await mqtt.z2m_request("device/options", {"id": name, "options": {prop: value}})
     except RuntimeError as e:
-        raise HTTPException(502, str(e))
+        raise HTTPException(502, str(e)) from None
     s.option_values[prop] = value
     return {"ok": True, "options": {prop: value}}
 
@@ -996,7 +1042,7 @@ async def sensor_remove(name: str, body: dict[str, Any] | None = None) -> dict[s
     try:
         await mqtt.z2m_request("device/remove", {"id": name, "force": bool((body or {}).get("force"))}, timeout=30)
     except RuntimeError as e:
-        raise HTTPException(502, str(e))
+        raise HTTPException(502, str(e)) from None
     registry.sensors.pop(name, None)
     registry.save_sensors()
     changed = False
@@ -1032,7 +1078,7 @@ async def run_fw_update(ip: str) -> None:
     job = fw_jobs[ip]
     try:
         st = await fetch_module_status(ip) or {}
-        m = await firmware.get_manifest(force=True)
+        m = await firmware.get_manifest(force=time.time() - firmware.fetched > 30)
         if m and m.get("md5") and fw_tuple(m.get("version")) > fw_tuple(st.get("fw")):
             # The backend downloads the file from GitHub (MD5 from the manifest) and uploads it to the module over
             # the home network – the module needs no HTTPS, whose memory needs made the ESP8266 crash; the module
@@ -1042,7 +1088,7 @@ async def run_fw_update(ip: str) -> None:
             if not path:
                 raise RuntimeError("firmware se nepodařilo stáhnout z GitHubu")
             pw = discovery.password_for(ip)
-            await push_to_module(path, discovery._url(ip, "/update"), ("admin", pw) if pw else None)
+            await push_to_module(path, discovery._url(ip, "/update"), discovery.auth_for(ip, pw))
             log.info("Modul %s: nahrán firmware %s, restartuje se", ip, m["version"])
             return
         # No fallback to the module's own HTTPS download: TLS needs more memory than the ESP8266 has free (N9)
@@ -1085,7 +1131,7 @@ async def module_call(ip: str, method: str, path: str, json: Any = None, timeout
         r = await discovery.module_request(module_ip(ip), method, path, timeout=timeout, json=json)
         return r.json()
     except (PermissionError, RuntimeError, httpx.HTTPError, ValueError) as e:
-        raise HTTPException(502, str(e) or type(e).__name__)
+        raise HTTPException(502, str(e) or type(e).__name__) from None
 
 
 @app.get("/api/modules/{ip}/settings", dependencies=[Depends(admin)])
@@ -1108,7 +1154,7 @@ async def module_settings_put(ip: str, body: dict[str, Any]) -> dict[str, Any]:
         try:
             extra = await mqtt_accounts.for_rename(ip, await module_call(ip, "GET", "/api/settings"), data)
         except RuntimeError as e:
-            raise HTTPException(503, str(e))
+            raise HTTPException(503, str(e)) from None
         data.update(extra)
     res = await module_call(ip, "POST", "/api/settings", json=data)
     if "web_pass" in data:  # remember the module's new web password for later calls
@@ -1151,7 +1197,7 @@ async def module_status(ip: str) -> dict[str, Any]:
     try:
         st = (await discovery.module_request(ip, "GET", "/api/status", timeout=5)).json()
     except (PermissionError, RuntimeError, httpx.HTTPError, ValueError) as e:
-        raise HTTPException(502, str(e) or type(e).__name__)
+        raise HTTPException(502, str(e) or type(e).__name__) from None
     return {"fw": st.get("fw"), "update": st.get("update"), "reset_reason": st.get("reset_reason")}
 
 
@@ -1202,7 +1248,7 @@ async def backend_update() -> dict[str, Any]:
     try:
         selfupdate.start()
     except RuntimeError as e:
-        raise HTTPException(409, str(e))
+        raise HTTPException(409, str(e)) from None
     return await selfupdate.info()
 
 
@@ -1222,7 +1268,7 @@ async def discovery_put(body: dict[str, Any]) -> dict[str, Any]:
     try:
         discovery.update_settings(body)
     except ValueError as e:
-        raise HTTPException(400, str(e))
+        raise HTTPException(400, str(e)) from None
     return await discovery_get()
 
 
@@ -1233,7 +1279,7 @@ async def discovery_scan() -> dict[str, Any]:
     try:
         await discovery.scan()
     except ValueError as e:
-        raise HTTPException(400, str(e))
+        raise HTTPException(400, str(e)) from None
     return await discovery_get()
 
 
@@ -1245,7 +1291,7 @@ async def discovery_configure(body: dict[str, Any]) -> dict[str, Any]:
         else:
             done = await discovery.configure_all()
     except (ValueError, PermissionError, RuntimeError, httpx.HTTPError) as e:
-        raise HTTPException(400, str(e))
+        raise HTTPException(400, str(e)) from None
     return {**(await discovery_get()), "configured": done}
 
 
@@ -1261,7 +1307,21 @@ async def no_stale_ui(request: Request, call_next):
     resp = await call_next(request)
     if not request.url.path.startswith("/api/") and not request.url.path.startswith("/firmware/"):
         resp.headers["Cache-Control"] = "no-cache"
+    for k, v in SECURITY_HEADERS.items():
+        resp.headers.setdefault(k, v)
     return resp
+
+
+# N18: no framing, no MIME sniffing, no referrer to other sites. The UI still has inline scripts and handlers, so the
+# CSP allows them; everything else (scripts from other sites, objects, plugins, other connect targets) is blocked.
+SECURITY_HEADERS = {
+    "X-Frame-Options": "DENY",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "same-origin",
+    "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+                               "img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self'; "
+                               "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+}
 
 
 app.mount("/", StaticFiles(directory=STATIC, html=True), name="ui")

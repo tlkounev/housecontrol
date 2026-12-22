@@ -116,6 +116,9 @@ def test_bruteforce_lock(srv):
 
 def test_docs_hidden_and_files_private(srv):
     base, tmp = srv
+    h = httpx.get(base + "/").headers  # N18
+    assert h["x-frame-options"] == "DENY" and h["x-content-type-options"] == "nosniff"
+    assert "frame-ancestors 'none'" in h["content-security-policy"]
     assert httpx.get(base + "/docs").status_code in (401, 404) and httpx.get(base + "/openapi.json").status_code in (401, 404)
     cfg = tmp / "config.json"
     if cfg.exists():
@@ -137,5 +140,14 @@ def test_parallel_attempts_counted(tmp_path):
     waits = [a.begin_attempt("10.0.0.9", f"u{i}") for i in range(12)]  # none finished yet
     assert waits[:5] == [0] * 5 and all(w > 0 for w in waits[5:])
     b = Auth(tmp_path)
-    assert all(b.begin_attempt(f"10.0.0.{i}", "admin") == 0 for i in range(10))
-    assert b.begin_attempt("10.0.0.99", "Admin") > 0  # 10 failures for one user name lock it from any address
+    assert all(b.begin_attempt(f"10.0.0.{i}", "admin") == 0 for i in range(30))
+    # N6: failures for a user name from many addresses never lock it (that would keep the admin out) – they slow it
+    assert b.begin_attempt("10.0.0.99", "Admin") == 0
+    assert b.user_delay("admin") == 30 and b.user_delay("jana") == 0
+    c = Auth(tmp_path)
+    for i in range(5):
+        c.begin_attempt(f"10.0.1.{i}", "ondra")
+    assert c.user_delay("ondra") == 2
+    for i in range(5):  # logins from the home network are not counted for the name
+        c.begin_attempt(f"10.0.2.{i}", "eva", count_user=False)
+    assert c.user_delay("eva") == 0

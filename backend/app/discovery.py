@@ -6,6 +6,7 @@ module also reports `client_ip` – the address the request came from, i.e. the 
 IP – which is exactly the broker address the module should use.
 """
 import asyncio
+import base64
 import ipaddress
 import logging
 import time
@@ -28,6 +29,40 @@ def is_slwf(status: Any) -> bool:
     return {"hostname", "mode", "target", "wifi"} <= status.keys()  # firmware < 0.1.4
 
 
+class ModuleAuth(httpx.DigestAuth):
+    """Digest auth for a module's web API (firmware 0.1.17+, N19: the password never crosses the LAN readable);
+    older firmware asks for Basic, which this falls back to. Keeps the last challenge, so later requests (also the
+    firmware upload) are authenticated right away instead of being sent twice."""
+
+    def __init__(self, username: str, password: str) -> None:
+        super().__init__(username, password)
+        self._basic = "Basic " + base64.b64encode(f"{username}:{password}".encode()).decode()
+        self.basic = False  # the module asked for Basic
+
+    def auth_flow(self, request: httpx.Request):
+        if self.basic:
+            request.headers["Authorization"] = self._basic
+            yield request
+            return
+        if self._last_challenge:
+            request.headers["Authorization"] = self._build_auth_header(request, self._last_challenge)
+        response = yield request
+        if response.status_code != 401:
+            return
+        www = response.headers.get_list("www-authenticate")
+        dig = next((h for h in www if h.lower().startswith("digest ")), None)
+        if dig:
+            self._last_challenge = self._parse_challenge(request, response, dig)
+            self._nonce_count = 1
+            request.headers["Authorization"] = self._build_auth_header(request, self._last_challenge)
+        elif any(h.lower().startswith("basic") for h in www):
+            self.basic = True
+            request.headers["Authorization"] = self._basic
+        else:
+            return
+        yield request
+
+
 class Discovery:
     def __init__(self, store: Store, http_port: int = 80) -> None:
         self.store = store
@@ -35,6 +70,7 @@ class Discovery:
         self.results: list[dict[str, Any]] = []
         self.last_scan: float = 0.0
         self.running = False
+        self._auths: dict[tuple[str, str], ModuleAuth] = {}
         # ip -> MQTT base topics whose last state reports that address (set by main, from the registry)
         self.claims: Callable[[str], list[str]] = lambda ip: []
         # Mosquitto with ACL (hc-host.sh lock): only the module itself can publish <base>/state (set by main)
@@ -153,7 +189,19 @@ class Discovery:
     def _client(self, timeout: float, ip: str | None = None, with_auth: bool = True) -> httpx.AsyncClient:
         """with_auth=False for the LAN scan: the module password must not go to every address in the subnet."""
         pw = self.password_for(ip) if with_auth else ""
-        return httpx.AsyncClient(timeout=timeout, auth=("admin", pw) if pw else None, trust_env=False)
+        return httpx.AsyncClient(timeout=timeout, auth=self.auth_for(ip, pw), trust_env=False)
+
+    def auth_for(self, ip: str | None, pw: str) -> ModuleAuth | None:
+        """One auth object per module and password, so its Digest challenge is reused."""
+        if not pw:
+            return None
+        key = (ip or "", pw)
+        a = self._auths.get(key)
+        if a is None:
+            if len(self._auths) > 64:
+                self._auths.clear()
+            a = self._auths[key] = ModuleAuth("admin", pw)
+        return a
 
     def _url(self, ip: str, path: str) -> str:
         port = "" if self.http_port == 80 else f":{self.http_port}"

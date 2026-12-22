@@ -43,7 +43,8 @@ def check(r: httpx.Response, what: str) -> httpx.Response:
     return r
 
 
-def build_create(old: dict[str, Any], old_img: dict[str, Any], new_img: dict[str, Any], ref: str) -> tuple[dict[str, Any], list[tuple[str, dict]]]:
+def build_create(old: dict[str, Any], old_img: dict[str, Any], new_img: dict[str, Any],
+                 ref: str) -> tuple[dict[str, Any], list[tuple[str, dict]]]:
     """Body for POST /containers/create plus additional networks to connect afterwards."""
     c = dict(old["Config"])
     ic = old_img.get("Config") or {}

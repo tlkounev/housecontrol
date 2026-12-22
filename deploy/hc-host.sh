@@ -7,8 +7,9 @@
 # root and is mounted read-only into the container as /host.
 #
 # Put this file next to docker-compose.yml and run as root:
-#   ./hc-host.sh install   systemd units (backend updates from the web UI) + Mosquitto accounts
-#                          (anonymous access stays allowed until "lock")
+#   ./hc-host.sh install   systemd units (backend updates from the web UI) + Mosquitto accounts; anonymous
+#                          access stays allowed for 30 minutes (modules get their own accounts meanwhile),
+#                          then the service locks Mosquitto by itself (N2)
 #   ./hc-host.sh lock      Mosquitto: accounts only + ACL (each module may use only its own topics)
 #   ./hc-host.sh unlock    back to anonymous access (rescue)
 #   ./hc-host.sh status
@@ -233,8 +234,42 @@ mqtt_init() {
   set_env HC_Z2M_FRONTEND_TOKEN "$tok"
   sync_mqtt
   write_conf open
+  echo $(($(now) + 1800)) >"$MQ/hc-lock-at"  # transition window: then "run" locks Mosquitto by itself
   dc restart mosquitto >/dev/null
   say "MQTT účty housecontrol a zigbee2mqtt vytvořeny, hesla jsou v $DIR/.env"
+  say "Anonymní přístup zůstane povolený 30 minut, pak služba Mosquitto sama zamkne (dřív: $0 lock)."
+}
+
+# both own accounts in use = docker-compose.yml passes the passwords from .env (else locking would cut them off)
+accounts_used() {
+  for u in housecontrol zigbee2mqtt; do
+    dc logs --since 24h mosquitto 2>&1 | grep -q "u'$u'" || return 1
+  done
+}
+
+do_lock() {
+  sync_mqtt
+  write_acl
+  write_conf locked
+  rm -f "$MQ/hc-lock-at"
+  dc restart mosquitto
+  heartbeat
+}
+
+# end of the transition window after install: lock, or wait another 30 min while the backend or Zigbee2MQTT
+# do not use their accounts yet
+auto_lock() {
+  [ -f "$MQ/hc-lock-at" ] && [ "$(mode)" = open ] || return 0
+  at=$(cat "$MQ/hc-lock-at" 2>/dev/null || echo 0)
+  case "$at" in ''|*[!0-9]*) at=0 ;; esac
+  [ "$(now)" -ge "$at" ] || return 0
+  if accounts_used; then
+    say "Konec přechodného okna: zamykám Mosquitto"
+    do_lock
+  else
+    echo $(($(now) + 1800)) >"$MQ/hc-lock-at"
+    say "Přechodné okno prodlouženo o 30 min: backend nebo Zigbee2MQTT zatím nepoužívá svůj účet"
+  fi
 }
 
 # --- systemd -----------------------------------------------------------------------------------
@@ -299,6 +334,7 @@ case "$cmd" in
     prepare_out
     do_update
     sync_mqtt
+    auto_lock
     heartbeat
     ;;
   install)
@@ -312,26 +348,20 @@ case "$cmd" in
     say ""
     say "Hotovo. Služba: systemctl status $UNIT.path $UNIT.timer"
     say "Další krok: v docker-compose.yml použij proměnné z .env a připojení ./host-status:/host:ro, pak: docker compose up -d"
-    say "Až backend ukáže u všech modulů vlastní MQTT účet: sudo $0 lock"
+    [ "$(mode)" = locked ] || say "Mosquitto se zamkne samo po přechodném okně (nebo hned: sudo $0 lock)"
     ;;
   lock)
     need_root lock
     [ -f "$MQ/passwd.base" ] || die "nejdřív: $0 install"
-    if [ "${2:-}" != --force ]; then
-      for u in housecontrol zigbee2mqtt; do
-        dc logs --since 24h mosquitto 2>&1 | grep -q "u'$u'" \
-          || die "účtem $u se zatím nikdo nepřihlásil (proměnné z .env v docker-compose.yml a docker compose up -d?) – přesto: $0 lock --force"
-      done
+    if [ "${2:-}" != --force ] && ! accounts_used; then
+      die "účty housecontrol a zigbee2mqtt se zatím nepřihlásily (proměnné z .env v docker-compose.yml a docker compose up -d?) – přesto: $0 lock --force"
     fi
-    sync_mqtt
-    write_acl
-    write_conf locked
-    dc restart mosquitto
-    heartbeat
+    do_lock
     say "Mosquitto: jen účty + ACL. Zpět: sudo $0 unlock"
     ;;
   unlock)
     need_root unlock
+    rm -f "$MQ/hc-lock-at"  # stays open until "lock" (rescue)
     write_conf open
     dc restart mosquitto
     heartbeat
@@ -339,6 +369,7 @@ case "$cmd" in
     ;;
   status)
     say "Režim Mosquitta: $(mode)"
+    [ -f "$MQ/hc-lock-at" ] && [ "$(mode)" = open ] && say "Automatické zamčení: $(date -d "@$(cat "$MQ/hc-lock-at")" 2>/dev/null || cat "$MQ/hc-lock-at")"
     [ -f "$MQ/passwd" ] && say "MQTT účty: $(($(wc -l <"$MQ/passwd")))"
     [ -f "$OUT/hc-host.json" ] && say "Poslední běh: $(cat "$OUT/hc-host.json")"
     systemctl --no-pager status "$UNIT.path" "$UNIT.timer" 2>/dev/null | grep -E '●|Active:' || true

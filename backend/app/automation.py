@@ -117,7 +117,8 @@ class Scheduler:
         """Start of the next segment today ("HH:MM") or tomorrow ("zítra HH:MM")."""
         now = now or self.now()
         hhmm = now.strftime("%H:%M")
-        today = sorted(e["time"] for e in room.get("schedule", []) if e.get("enabled", True) and now.weekday() in e.get("days", []) and e["time"] > hhmm)
+        today = sorted(e["time"] for e in room.get("schedule", [])
+                       if e.get("enabled", True) and now.weekday() in e.get("days", []) and e["time"] > hhmm)
         if today:
             return today[0]
         tw = (now.weekday() + 1) % 7

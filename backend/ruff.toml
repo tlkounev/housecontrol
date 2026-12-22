@@ -1,0 +1,11 @@
+# N17 / Q6: lint in CI (backend.yml) – pyflakes, pycodestyle, bugbear and async rules
+line-length = 140
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "B", "ASYNC"]
+# timeout= parameters of module/HTTP helpers are passed on to httpx, not a hand-made timeout
+ignore = ["ASYNC109"]
+
+[lint.per-file-ignores]
+"tests/*" = ["E501"]  # test data (JSON payloads) reads better on one line

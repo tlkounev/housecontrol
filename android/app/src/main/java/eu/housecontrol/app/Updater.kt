@@ -208,7 +208,11 @@ class Updater(private val act: WebActivity) {
     }
 
     companion object {
-        @Volatile var current: Updater? = null
+        // N13: weak, so a closed or recreated activity (and its WebView) is not kept in memory
+        @Volatile private var ref: java.lang.ref.WeakReference<Updater>? = null
+        var current: Updater?
+            get() = ref?.get()?.takeUnless { it.act.isFinishing || it.act.isDestroyed }
+            set(v) { ref = v?.let { java.lang.ref.WeakReference(it) } }
         const val MANIFEST_URL = "https://raw.githubusercontent.com/tlkounev/housecontrol/main/android/manifest.json"
         const val API_MANIFEST_URL = "https://api.github.com/repos/tlkounev/housecontrol/contents/android/manifest.json?ref=main"
         const val ACTION_INSTALL_STATUS = "eu.housecontrol.app.INSTALL_STATUS"

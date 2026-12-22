@@ -18,7 +18,7 @@ SESSION_COOKIE = "hc_session"
 SESSION_DAYS = 30
 SHORT_SESSION = 12 * 3600          # without "remember me"
 MAX_FAILS, LOCK_SECONDS = 5, 300   # per client address
-MAX_USER_FAILS = 10                # per user name (from all addresses together)
+USER_DELAY_FROM, USER_DELAY_MAX = 3, 30  # per user name from outside: growing delay, never a lock (N6)
 MAX_TRACKED = 5000                 # bounded table of addresses/names
 ROLES = ("admin", "user")
 
@@ -163,20 +163,27 @@ class Auth:
             self.fails.pop(key, None)
         return r
 
-    def begin_attempt(self, client: str, username: str) -> int:
-        """Seconds to wait (locked) or 0 – then the attempt is already counted."""
+    def begin_attempt(self, client: str, username: str, count_user: bool = True) -> int:
+        """Seconds to wait (this address is locked) or 0 – then the attempt is already counted.
+
+        A user name is never locked (anyone could keep the administrator out that way); failures for it only make
+        the next attempts from outside slower ([user_delay]). count_user=False for logins from the home network."""
         now = time.time()
         if len(self.fails) > MAX_TRACKED:
             for k in list(self.fails):
                 self._recent(k, now)
-        ukey = "user:" + username.strip().lower()
-        for key, limit in ((client, MAX_FAILS), (ukey, MAX_USER_FAILS)):
-            r = self._recent(key, now)
-            if len(r) >= limit:
-                return int(LOCK_SECONDS - (now - r[0])) + 1
-        for key in (client, ukey):
-            self.fails.setdefault(key, []).append(now)
+        r = self._recent(client, now)
+        if len(r) >= MAX_FAILS:
+            return int(LOCK_SECONDS - (now - r[0])) + 1
+        self.fails.setdefault(client, []).append(now)
+        if count_user:
+            self.fails.setdefault("user:" + username.strip().lower(), []).append(now)
         return 0
+
+    def user_delay(self, username: str) -> float:
+        """Seconds before checking a password for this user name: 0 for the first failures, then 1, 2, 4 … 30 s."""
+        n = len(self._recent("user:" + username.strip().lower(), time.time()))
+        return 0.0 if n <= USER_DELAY_FROM else float(min(USER_DELAY_MAX, 2 ** (n - USER_DELAY_FROM - 1)))
 
     def attempt_ok(self, client: str, username: str) -> None:
         for key in (client, "user:" + username.strip().lower()):
@@ -195,7 +202,8 @@ class Auth:
         ttl = SESSION_DAYS * 86400 if remember else SHORT_SESSION
         with self._lock:
             s = self._sessions()
-            s[hashlib.sha256(token.encode()).hexdigest()] = {"user": user, "created": time.time(), "expires": time.time() + ttl, "agent": agent[:120]}
+            s[hashlib.sha256(token.encode()).hexdigest()] = {"user": user, "created": time.time(), "expires": time.time() + ttl,
+                                                             "agent": agent[:120]}
             _write(self.sess_path, s)
         return token, ttl
 

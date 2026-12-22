@@ -3,8 +3,7 @@ FROM python:3.12-slim
 LABEL org.opencontainers.image.source="https://github.com/tlkounev/housecontrol" \
       org.opencontainers.image.description="housecontrol backend – Midea ACs (SLWF-01pro) + Zigbee2MQTT sensors"
 
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 DATA_DIR=/data HTTP_PORT=8000 TZ=Europe/Prague \
-    TRUSTED_PROXIES=127.0.0.0/8,::1,172.16.0.0/12
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 DATA_DIR=/data HTTP_PORT=8000 TZ=Europe/Prague
 
 WORKDIR /app
 COPY requirements.txt .
@@ -18,4 +17,5 @@ EXPOSE 8000
 HEALTHCHECK --interval=60s --timeout=5s CMD python -c "import os,urllib.request;urllib.request.urlopen('http://127.0.0.1:%s/api/auth/status' % os.environ.get('HTTP_PORT','8000'),timeout=4)" || exit 1
 # starts as root only to hand /data over to the user hc, then drops privileges (see app/entrypoint.py)
 ENTRYPOINT ["python", "-m", "app.entrypoint"]
-CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${HTTP_PORT} --proxy-headers --forwarded-allow-ips=\"${TRUSTED_PROXIES}\""]
+# trusted proxies: TRUSTED_PROXIES, else loopback + this container's gateway (cloudflared on the host), see app/config.py
+CMD ["sh", "-c", "TP=\"${TRUSTED_PROXIES:-$(python -c 'from app.config import default_proxies; print(default_proxies())')}\"; exec uvicorn app.main:app --host 0.0.0.0 --port ${HTTP_PORT} --proxy-headers --forwarded-allow-ips=\"$TP\""]
