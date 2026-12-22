@@ -1312,12 +1312,13 @@ async def no_stale_ui(request: Request, call_next):
     return resp
 
 
-# N18: no framing, no MIME sniffing, no referrer to other sites. The UI still has inline scripts and handlers, so the
+# N18: no framing, no MIME sniffing, only the origin as referrer to other sites. The UI still has inline scripts and handlers, so the
 # CSP allows them; everything else (scripts from other sites, objects, plugins, other connect targets) is blocked.
 SECURITY_HEADERS = {
     "X-Frame-Options": "DENY",
     "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "same-origin",
+    # tile.openstreetmap.org requires a Referer (only the origin is sent to other sites, nothing over https -> http)
+    "Referrer-Policy": "strict-origin-when-cross-origin",
     "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
                                "img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self'; "
                                "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",

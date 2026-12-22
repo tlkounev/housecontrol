@@ -1149,7 +1149,7 @@ function setPos(lat,lon,zoom){locPos={lat:+(+lat).toFixed(5),lon:+(+lon).toFixed
 async function initMap(){if(lmap){setTimeout(()=>lmap.invalidateSize(),50);return}
  try{await loadLeaflet()}catch(e){$("loc_map").innerHTML='<div class="hint" style="padding:20px">Mapu se nepodařilo načíst.</div>';return}
  lmap=L.map("loc_map",{attributionControl:true}).setView([49.8,15.5],7);
- L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(lmap);
+ L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,referrerPolicy:"strict-origin-when-cross-origin",attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(lmap);
  lmap.on("click",e=>{if(isAdmin())setPos(e.latlng.lat,e.latlng.lng)});
  if(locPos){setPos(locPos.lat,locPos.lon);fitCircle()}setTimeout(()=>{lmap.invalidateSize();if(locPos)fitCircle()},100)}
 async function loadLoc(){locAdminUI();try{const l=await api("/api/location");

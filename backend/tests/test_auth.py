@@ -119,6 +119,7 @@ def test_docs_hidden_and_files_private(srv):
     h = httpx.get(base + "/").headers  # N18
     assert h["x-frame-options"] == "DENY" and h["x-content-type-options"] == "nosniff"
     assert "frame-ancestors 'none'" in h["content-security-policy"]
+    assert h["referrer-policy"] == "strict-origin-when-cross-origin"  # OSM tiles need a Referer
     assert httpx.get(base + "/docs").status_code in (401, 404) and httpx.get(base + "/openapi.json").status_code in (401, 404)
     cfg = tmp / "config.json"
     if cfg.exists():
