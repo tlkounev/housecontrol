@@ -96,8 +96,7 @@ object Presence {
             null
         }
         val want = origin(server) ?: return ""
-        val app = ctx.getSharedPreferences(WebActivity.PREFS, Context.MODE_PRIVATE)
-        val own = listOfNotNull(app.getString(WebActivity.KEY_LOCAL, ""), app.getString(WebActivity.KEY_SERVER, ""))
+        val own = listOf(ServerAddr.local(ctx), ServerAddr.publicUrl(ctx))
             .filter { it.isNotEmpty() }.mapNotNull { origin(it) }
         return if (want in own) want else ""
     }
@@ -111,14 +110,12 @@ object Presence {
         if (o.optInt("radius", 0) > 0) e.putInt("radius", o.getInt("radius"))
     }
 
-    private fun localBase(ctx: Context): String =
-        ctx.getSharedPreferences(WebActivity.PREFS, Context.MODE_PRIVATE).getString(WebActivity.KEY_LOCAL, "") ?: ""
+    private fun localBase(ctx: Context): String = ServerAddr.local(ctx)
 
     private fun bases(ctx: Context): List<String> {
-        val app = ctx.getSharedPreferences(WebActivity.PREFS, Context.MODE_PRIVATE)
         return listOfNotNull(
-            app.getString(WebActivity.KEY_LOCAL, "")?.takeIf { it.isNotEmpty() },
-            app.getString(WebActivity.KEY_SERVER, "")?.takeIf { it.isNotEmpty() },
+            ServerAddr.local(ctx).takeIf { it.isNotEmpty() },
+            ServerAddr.publicUrl(ctx).takeIf { it.isNotEmpty() },
             prefs(ctx).getString("origin", "")?.takeIf { it.isNotEmpty() },
         ).distinct()
     }
@@ -141,6 +138,7 @@ object Presence {
     private fun refreshConfig(ctx: Context): Boolean {
         val token = prefs(ctx).getString("token", null) ?: return false
         for (base in bases(ctx)) {
+            if (!ServerAddr.trusted(ctx, base)) continue
             try {
                 val c = open(base, "/api/presence/config", token)
                 val code = c.responseCode
@@ -345,6 +343,10 @@ object Presence {
         val local = localBase(ctx)
         var localFailed = false
         for (base in bases(ctx)) {
+            if (!ServerAddr.trusted(ctx, base)) {  // not our backend: another network with the same private address
+                if (base == local) localFailed = true
+                continue
+            }
             try {
                 // through the public address after the home one failed: tell the backend we are not on the home network
                 val o = JSONObject()

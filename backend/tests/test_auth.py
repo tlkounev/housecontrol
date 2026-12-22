@@ -1,4 +1,5 @@
 """Built-in login: first-run account setup, login/logout, sessions, brute-force lock, API_TOKEN."""
+import hmac
 import os
 import subprocess
 import sys
@@ -152,3 +153,35 @@ def test_parallel_attempts_counted(tmp_path):
     for i in range(5):  # logins from the home network are not counted for the name
         c.begin_attempt(f"10.0.2.{i}", "eva", count_user=False)
     assert c.user_delay("eva") == 0
+
+
+def test_lan_address_learned_and_proved(tmp_path):
+    import ipaddress
+
+    from app.lanaddr import LanAddress
+    from app.store import Store
+    st = Store(tmp_path / "c.json")
+    lan = LanAddress(st, lambda: [ipaddress.ip_network("10.0.0.0/24")])
+    for bad in (None, "", "evil.example.com", "127.0.0.1:8100", "8.8.8.8", "192.168.1.5:8100", "10.0.0.999:1", "10.0.0.5:8100/x"):
+        lan.learn(bad)
+    assert lan.public()["url"] is None
+    lan.learn("10.0.0.205:8100")
+    lan.learn("10.0.0.206:8100")  # second address of the same host: no flapping
+    assert lan.public()["url"] == "http://10.0.0.205:8100"
+    lan.seen -= 7200  # the old one not used for a while: the host has moved
+    lan.learn("10.0.0.206:8100")
+    again = LanAddress(Store(tmp_path / "c.json"), lambda: [])
+    assert again.public() == lan.public() and again.public()["url"].endswith(".206:8100")
+    n = "ab" * 16
+    assert lan.proof(n) == hmac.new(lan.public()["key"].encode(), b"lan:" + n.encode(), "sha256").hexdigest()
+
+
+def test_lan_endpoints(srv):
+    base, _ = srv
+    n = "ab" * 16
+    assert httpx.get(base + "/api/lan").status_code == 401  # the key only after login
+    key = httpx.get(base + "/api/lan", headers={"Authorization": "Bearer tok-123"}).json()["key"]
+    r = httpx.get(base + f"/api/lan/proof?n={n}")
+    assert r.json()["proof"] == hmac.new(key.encode(), b"lan:" + n.encode(), "sha256").hexdigest()
+    assert httpx.get(base + f"/api/lan/proof?n={n}", headers={"CF-Connecting-IP": "1.2.3.4"}).status_code == 403  # tunnel
+    assert httpx.get(base + "/api/lan/proof?n=x").status_code == 403

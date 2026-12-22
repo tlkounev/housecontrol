@@ -88,6 +88,7 @@ class WebActivity : Activity() {
                 if (!request.isForMainFrame) return
                 if (active == localUrl() && publicUrl().isNotEmpty()) {
                     active = publicUrl()  // home address not reachable (left the home network) -> public one
+                    ServerAddr.carryLogin(this@WebActivity, active)
                     view.loadUrl(active)
                 } else {
                     showError(error.description?.toString() ?: "chyba připojení")
@@ -163,11 +164,11 @@ class WebActivity : Activity() {
     }
 
     // --- server addresses -----------------------------------------------------------------
-    // Two optional addresses: one for the home network (e.g. http://192.168.1.10:8000) and a public one
+    // The address entered by the user (usually public) and the one in the home network, learned from the backend (ServerAddr)
     // (domain or public IP). At home the home address is used, elsewhere the public one, so routers
     // without NAT loopback / DNS doctoring are no problem.
-    fun publicUrl(): String = prefs.getString(KEY_SERVER, "") ?: ""
-    fun localUrl(): String = prefs.getString(KEY_LOCAL, "") ?: ""
+    fun publicUrl(): String = ServerAddr.publicUrl(this)
+    fun localUrl(): String = ServerAddr.local(this)
     fun server(): String = active.ifEmpty { localUrl().ifEmpty { publicUrl() } }
 
     private fun reachable(base: String): Boolean = try {
@@ -191,10 +192,11 @@ class WebActivity : Activity() {
         }
         lastPick = System.currentTimeMillis()
         thread {
-            val chosen = if (local.isNotEmpty() && (pub.isEmpty() || reachable(local))) local else pub
+            val chosen = if (local.isNotEmpty() && (pub.isEmpty() || (reachable(local) && ServerAddr.trusted(this, local)))) local else pub
             runOnUiThread {
                 if (force || chosen != active) {
                     active = chosen
+                    ServerAddr.carryLogin(this, chosen)
                     errorBox.visibility = View.GONE
                     web.clearHistory()
                     web.loadUrl(chosen)
@@ -268,11 +270,12 @@ class WebActivity : Activity() {
         val box = LinearLayout(this)
         box.orientation = LinearLayout.VERTICAL
         box.setPadding(dp(20), 0, dp(20), 0)
-        val local = field("V domácí síti (IP adresa, nepovinné)", localUrl(), "např. 192.168.1.10:8000", box)
-        val pub = field("Veřejná adresa (doména nebo veřejná IP, nepovinné)", publicUrl(), "např. https://example.com", box)
+        val pub = field("Adresa serveru", publicUrl(), "např. https://example.com", box)
+        val auto = ServerAddr.auto(this).removePrefix("http://")
+        val local = field("V domácí síti (nevyplňuj, zjistí se sama)", ServerAddr.manual(this), auto.ifEmpty { "zjistí se po přihlášení" }, box)
         val dlg = AlertDialog.Builder(this)
             .setTitle("Adresa serveru")
-            .setMessage("Doma se použije adresa v domácí síti, jinde veřejná. Stačí vyplnit jednu.")
+            .setMessage("Stačí jedna adresa, na které se k serveru dostaneš. Adresu v domácí síti pozná aplikace od serveru a doma ji použije sama.")
             .setView(box)
             .setPositiveButton("Uložit", null)
             .setCancelable(!first)
@@ -453,6 +456,22 @@ class WebActivity : Activity() {
         @JavascriptInterface
         fun presenceCheck() {
             if (ok()) runOnUiThread { Presence.checkNow(this@WebActivity) }
+        }
+
+        /** The backend's address in the home network and the key to recognize it ({"url", "key"} from /api/lan). */
+        @JavascriptInterface
+        fun setLan(json: String) {
+            if (!ok()) return
+            try {
+                if (!ServerAddr.setLan(applicationContext, json)) return
+            } catch (_: Exception) {
+                return
+            }
+            runOnUiThread {
+                watchNetwork()
+                pickAndLoad(force = false)
+            }
+            thread { try { Presence.beat(applicationContext) } catch (_: Exception) {} }
         }
 
         /** Share this phone's position with administrators (shown on the house map). */

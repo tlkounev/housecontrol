@@ -23,6 +23,7 @@ from .discovery import Discovery
 from .mqttaccounts import ModuleAccounts
 from .firmware import Firmware, fw_tuple, push_to_module
 from .history import RETENTION_DAYS, History
+from .lanaddr import LanAddress
 from .mqtt_service import MqttService
 from .registry import Registry
 from .selfupdate import SelfUpdate
@@ -75,6 +76,7 @@ discovery.claims = lambda ip: [k for k, a in registry.acs.items() if (a.state.ge
 authm = Auth(cfg.data_dir, cfg.auth_enabled)
 registry.load_sensors(cfg.data_dir / "sensors.json")
 weather = Weather(store, cfg.version)
+lan_address = LanAddress(store, lambda: home_nets())
 history = History(cfg.data_dir / "history.db", registry, store, cfg.sensor_max_age, weather)
 plugs = TapoPlugs(store)
 presence = Presence(store)
@@ -230,6 +232,8 @@ def auth(request: Request) -> None:
     user = authm.session_user(tok or request.cookies.get(SESSION_COOKIE))
     if user:
         request.state.user, request.state.role = user, authm.role(user)
+        if from_lan(request):
+            lan_address.learn(request.headers.get("host"))
         return
     raise HTTPException(401, "Nepřihlášeno")
 
@@ -704,7 +708,23 @@ def device_auth(request: Request) -> str:
     found = presence.device_for(bearer(request))
     if not found:
         raise HTTPException(401, "Neznámé zařízení")
+    if from_lan(request):
+        lan_address.learn(request.headers.get("host"))
     return found[0]
+
+
+@app.get("/api/lan", dependencies=[Depends(auth)])
+async def lan_info() -> dict[str, Any]:
+    """For the Android app: this backend's address in the home network and the key it proves itself with there."""
+    return lan_address.public()
+
+
+@app.get("/api/lan/proof")
+async def lan_proof(request: Request, n: str = "") -> dict[str, Any]:
+    """Only straight from the home network: otherwise a stranger's server could forward the app's challenge here."""
+    if not from_lan(request) or not re.fullmatch(r"[0-9a-f]{32}", n):
+        raise HTTPException(403, "Jen z domácí sítě")
+    return {"proof": lan_address.proof(n)}
 
 
 @app.get("/api/presence/config")
