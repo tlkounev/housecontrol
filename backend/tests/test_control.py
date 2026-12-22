@@ -421,3 +421,23 @@ def test_presence_away_delay_setting(tmp_path, monkeypatch):
     assert p.delay() == 90 and p.public()["away_delay"] == 1.5
     with pytest.raises(ValueError):
         p.update_settings({"away_delay": 500})
+
+
+def test_presence_home_network_beats_position(tmp_path, monkeypatch):
+    """At home on Wi-Fi, the position jumps out of a 50 m radius: home, also after the phone sleeps past LAN_TTL."""
+    from app import presence as pm
+    from app.store import Store
+    p = pm.Presence(Store(tmp_path / "c.json"))
+    p.away_delay = 0
+    p.update_settings({"enabled": True})
+    did, _ = p.register("S25")
+    now = [1_800_000_000.0]
+    monkeypatch.setattr(pm.time, "time", lambda: now[0])
+    p.report(did, False, lan=True)
+    assert p.away is False
+    now[0] += pm.LAN_TTL + 600  # Doze: no report for a while
+    assert p.device_state(p.data["devices"][did], now[0])[0] is True and p.away is False
+    p.report(did, False, lan=False)  # really left: reported from mobile data
+    assert p.away is True
+    p.report(did, None, lan=True)  # back on the home Wi-Fi, no position yet
+    assert p.away is False

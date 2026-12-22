@@ -121,6 +121,10 @@ class Presence:
         before = self.device_state(d, now)[0]
         if home is not None:  # None = only "still alive" / home-network ping, the position state stays
             d["home"] = bool(home)
+        if lan is True:
+            # On the home network = at home, even when the position jumped out of the radius. Stored as the state, so
+            # it also holds when the phone sleeps longer than LAN_TTL; only a report from elsewhere can say "away".
+            d["home"] = True
         d["ts"] = now
         if lan is True:
             d["lan_ts"] = now

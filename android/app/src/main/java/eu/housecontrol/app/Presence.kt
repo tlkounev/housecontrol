@@ -371,6 +371,7 @@ object Presence {
                     // reached the backend through the home address = on the home network (as the backend sees it)
                     p.edit().putLong("lanTs", if (base == local) System.currentTimeMillis() else 0L).apply()
                     if (!pingOnly) p.edit().putBoolean("pending", false).putBoolean("lastHome", home).apply()
+                    if (base == local) p.edit().putBoolean("lastHome", true).apply()  // whatever the position says, like the backend
                     AppIcon.refresh(ctx)
                     p.edit().putLong("lastSent", System.currentTimeMillis())
                         .putInt("radius", r.optInt("radius", p.getInt("radius", 300)))
