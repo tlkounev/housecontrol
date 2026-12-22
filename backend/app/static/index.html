@@ -77,8 +77,12 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .tname.tw{overflow:visible;position:relative;z-index:1}.tname.tw .tplace{min-height:1.25em}
 .tiles .wtile{position:absolute;left:clamp(-6px,-2cqw,-2px);top:50%;transform:translateY(-50%);width:clamp(30px,27cqw,56px);height:clamp(30px,27cqw,56px)}
 .tname.tw{display:block}.tname.tw .tplace{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tname.tw .wtile+.tplace{padding-left:clamp(30px,28cqw,58px)}
-.tile{display:flex;flex-direction:column;align-items:center;aspect-ratio:1;overflow:hidden;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:14px;transition:transform .1s}
-.tile:hover{transform:translateY(-1px)}.tile:active{transform:scale(.98)}
+.tile{display:flex;flex-direction:column;align-items:center;aspect-ratio:1;overflow:hidden;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:14px;transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}
+/* highlight under the mouse only: on touch screens :hover would stay on the last tapped tile */
+@media(hover:hover) and (pointer:fine){.tile:hover:not(.lift){transform:translateY(-4px) scale(1.02);box-shadow:0 10px 24px rgba(0,0,0,.35);border-color:color-mix(in srgb,var(--mc,var(--acc,#3b82f6)) 70%,var(--fg))}}
+.tile:focus-visible{outline:3px solid var(--acc,#3b82f6);outline-offset:2px}
+.tile:active:not(.lift){transform:scale(.98)}.sortable .lift{cursor:grabbing}
+@media(prefers-reduced-motion:reduce){.tile{transition:none}.tile:hover:not(.lift){transform:none}}
 .tile,.ord{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .sortable .lift{position:relative;z-index:20;transition:none!important;box-shadow:0 12px 28px rgba(0,0,0,.28);opacity:.96}
 .tile.lift{scale:1.06}.ord.lift{background:var(--card);border-radius:10px}
@@ -465,7 +469,7 @@ const AWAY_I='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 function presIcon(r){const p=ov&&ov.presence;if(!p||!p.enabled)return "";
  return p.away?`<span class="pres" title="Nikdo není doma – snížená teplota ${fmtT(r&&r.away_temp!=null?r.away_temp:p.away_temp,1)}">${AWAY_I}</span>`:`<span class="pres" title="Někdo je doma">${HOME_I}</span>`}
 function tbot(h,chip){return `<div class="tbot"><span class="thum">${h!=null?DROP+Math.round(h)+" %":""}</span>${chip||""}</div>`}
-function renderTiles(){const g=$("tiles");if(sortActive)return;
+function renderTiles(){const g=$("tiles");if(sortActive||sortHeld)return;
  g.innerHTML=tileItems().map(k=>{
   if(k==="outdoor"){const o=outdoorValue();const fn=fc&&fc.source===fcSource()?fcNowRow():null;
    // icon of the forecast model chosen in the outdoor window (its "Teď"), else the backend's current weather
@@ -689,20 +693,22 @@ $("outSave").onclick=async()=>{if(!outSel.length){msg("Vyber aspoň jeden zdroj"
 const EYE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
  EYEOFF='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M3 3l18 18M10.6 5.1A10.9 10.9 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
 function renderOrder(){const it=tileOrder(),h=new Set(ov.ui.hidden_tiles||[]);
- if(sortActive)return;$("ordList").innerHTML=it.map((k,i)=>`<div class="ord ${h.has(k)?"hid":""}" data-key="${esc(k)}"><span class="grip">${GRIP}</span><span class="sp">${esc(tileName(k))}</span>${k==="settings"?"":`<button class="b sm ico" data-hide="${esc(k)}" title="${h.has(k)?"Zobrazit":"Skrýt"}" aria-label="${h.has(k)?"Zobrazit":"Skrýt"}">${h.has(k)?EYEOFF:EYE}</button>`}</div>`).join("")}
+ if(sortActive||sortHeld)return;$("ordList").innerHTML=it.map((k,i)=>`<div class="ord ${h.has(k)?"hid":""}" data-key="${esc(k)}"><span class="grip">${GRIP}</span><span class="sp">${esc(tileName(k))}</span>${k==="settings"?"":`<button class="b sm ico" data-hide="${esc(k)}" title="${h.has(k)?"Zobrazit":"Skrýt"}" aria-label="${h.has(k)?"Zobrazit":"Skrýt"}">${h.has(k)?EYEOFF:EYE}</button>`}</div>`).join("")}
 $("ordList").addEventListener("click",async e=>{const hb=e.target.closest("button[data-hide]");
  if(hb){const h=new Set(ov.ui.hidden_tiles||[]),k=hb.dataset.hide;h.has(k)?h.delete(k):h.add(k);ov.ui.hidden_tiles=[...h];renderOrder();try{ov.ui=await api("/api/ui","PUT",{hidden_tiles:[...h]})}catch(err){msg("Chyba: "+err.message,6000)}return}
  });
 // ---------- přesouvání podržením (dlaždice na přehledu i seznam v Nastavení) ----------
 const GRIP='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
-let sortActive=null,sortNoClick=0;
+let sortActive=null,sortHeld=false,sortNoClick=0;  // sortHeld: mouse button down on an item, do not redraw it
 function makeSortable(box,onDrop){box.classList.add("sortable");let pend=null;
  const pos=el=>({x:el.offsetLeft,y:el.offsetTop});
- const start=(el,x,y)=>{pend={el,x,y,timer:setTimeout(()=>{const p=pend;pend=null;if(!p)return;
+ const lift=()=>{const p=pend;pend=null;if(!p)return;clearTimeout(p.timer);const x=p.x,y=p.y;
   sortActive={box,el:p.el,sx:x,sy:y,o:pos(p.el),x,y,before:[...box.querySelectorAll("[data-key]")].map(e=>e.dataset.key).join()};
-  p.el.classList.add("lift");try{navigator.vibrate&&navigator.vibrate(25)}catch(e){}},380)}};
+  p.el.classList.add("lift");if(!p.mouse)try{navigator.vibrate&&navigator.vibrate(25)}catch(e){}};
+ // finger: hold first (a plain move scrolls the page); mouse: just drag
+ const start=(el,x,y,mouse)=>{pend={el,x,y,mouse,timer:mouse?0:setTimeout(lift,380)};sortHeld=!!mouse};
  const cancel=()=>{if(pend){clearTimeout(pend.timer);pend=null}};
- const move=(x,y)=>{if(pend&&Math.hypot(x-pend.x,y-pend.y)>10)cancel();const a=sortActive;if(!a||a.box!==box)return false;a.x=x;a.y=y;
+ const move=(x,y)=>{if(pend&&Math.hypot(x-pend.x,y-pend.y)>(pend.mouse?6:10))pend.mouse?lift():cancel();const a=sortActive;if(!a||a.box!==box)return false;a.x=x;a.y=y;
   a.el.style.pointerEvents="none";const under=document.elementFromPoint(x,y),t=under&&under.closest("[data-key]");a.el.style.pointerEvents="";
   // bez skákání: přehodit jen nad prostředkem dlaždice, která se zrovna nehýbe, a ne znovu tutéž, dokud z ní prst neodjede
   let ok=false;if(t&&t!==a.el&&box.contains(t)&&t!==a.last&&!(t._animUntil>Date.now())){const rc=t.getBoundingClientRect();
@@ -713,15 +719,15 @@ function makeSortable(box,onDrop){box.classList.add("sortable");let pend=null;
    for(const e of items){if(e===a.el)continue;const f=first.get(e),l=e.getBoundingClientRect(),dx=f.left-l.left,dy=f.top-l.top;
     if(dx||dy){e._animUntil=Date.now()+230;e.style.transition="none";e.style.transform=`translate(${dx}px,${dy}px)`;requestAnimationFrame(()=>{e.style.transition="transform .18s ease";e.style.transform=""})}}}
   const p=pos(a.el);a.el.style.transform=`translate(${x-a.sx-(p.x-a.o.x)}px,${y-a.sy-(p.y-a.o.y)}px)`;return true};
- const end=()=>{cancel();const a=sortActive;if(!a||a.box!==box)return;sortActive=null;sortNoClick=Date.now()+400;
+ const end=()=>{cancel();sortHeld=false;const a=sortActive;if(!a||a.box!==box)return;sortActive=null;sortNoClick=Date.now()+400;
   a.el.style.transition="transform .18s ease";a.el.style.transform="";setTimeout(()=>{a.el.classList.remove("lift");a.el.style.transition=""},190);
   const keys=[...box.querySelectorAll("[data-key]")].map(e=>e.dataset.key);if(keys.join()!==a.before)onDrop(keys)};
  box.addEventListener("touchstart",e=>{const el=e.target.closest("[data-key]");if(!el||e.touches.length>1||e.target.closest("[data-hide]"))return;const t=e.touches[0];start(el,t.clientX,t.clientY)},{passive:true});
  box.addEventListener("touchmove",e=>{const t=e.touches[0];if(move(t.clientX,t.clientY))e.preventDefault()},{passive:false});
  box.addEventListener("touchend",end);box.addEventListener("touchcancel",end);
- box.addEventListener("pointerdown",e=>{if(e.pointerType!=="mouse"||e.button)return;const el=e.target.closest("[data-key]");if(!el||e.target.closest("[data-hide]"))return;start(el,e.clientX,e.clientY)});
+ box.addEventListener("pointerdown",e=>{if(e.pointerType!=="mouse"||e.button)return;const el=e.target.closest("[data-key]");if(!el||e.target.closest("[data-hide]"))return;start(el,e.clientX,e.clientY,true)});
  window.addEventListener("pointermove",e=>{if(e.pointerType==="mouse")move(e.clientX,e.clientY)});
- window.addEventListener("pointerup",e=>{if(e.pointerType==="mouse")end()});
+ for(const t of ["pointerup","pointercancel"])window.addEventListener(t,e=>{if(e.pointerType==="mouse")end()});window.addEventListener("blur",end);
  box.addEventListener("contextmenu",e=>{if(e.target.closest("[data-key]"))e.preventDefault()})}
 // nové pořadí viditelných položek vloží zpět do celého pořadí (skryté dlaždice zůstanou na svých místech)
 async function saveOrder(keys){const all=tileOrder(),set=new Set(keys);let i=0;const it=all.map(k=>set.has(k)?keys[i++]:k);
