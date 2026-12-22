@@ -56,6 +56,7 @@ body[data-view=plans] #updBanner,body[data-view=settings] #updBanner{top:calc(va
 code.cmd{display:block;padding:6px 8px;background:var(--bg);border-radius:6px;margin-top:6px;overflow-x:auto;white-space:nowrap}
 #msg{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:9px 14px;border-radius:8px;display:none;max-width:90%;z-index:20}
 dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);padding:18px;width:min(440px,94vw)}
+#mDlg{padding-top:0}#mDlg>.row:first-child{position:sticky;top:0;z-index:5;background:var(--card);margin:0 -18px;padding:14px 18px 10px;border-bottom:1px solid var(--line)}
 dialog::backdrop{background:rgba(0,0,0,.45)}
 .seg{border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-top:8px}.seg.dis{opacity:.55}.seg input[type=time]{width:auto;padding:5px 6px}
 .seg .p_target{width:64px}.seg select{width:auto}.modes.pm button{width:40px;height:40px;border-radius:11px}.modes.pm button svg{width:21px;height:21px}
@@ -311,7 +312,7 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
  <div class="row"><h2 class="sp" id="m_title">Modul</h2><button class="b sm" onclick="$('mDlg').close()" aria-label="Zavřít">✕</button></div>
  <div class="hint" id="m_info" style="margin-top:6px"></div>
  <div id="m_acBox"><div class="lbl" style="margin-top:14px">Klimatizace</div>
-  <div class="fld"><span class="sp">Displej</span><button class="b sm" id="m_disp">Zhasnout / rozsvítit</button></div>
+  <div class="fld"><span class="sp">Displej</span><button class="b sm" id="m_disp">Zhasnout / rozsvítit</button><select id="m_dispSel" style="display:none"><option value="1">Svítí</option><option value="0">Trvale zhasnutý</option></select></div>
   <div class="fld"><span class="sp">Předvolba</span><select id="m_preset"></select></div>
  </div>
  <div class="lbl" style="margin-top:14px">Nastavení modulu</div><div id="m_load" class="hint">Načítám…</div>
@@ -405,7 +406,8 @@ const DAYS=["Po","Út","St","Čt","Pá","So","Ne"];
 let ov=null,view="home",editId=null,plansDirty=new Set(),local={},ctlRoom=null,sliding=false,tTimer=null;
 function esc(x){return String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 const num=v=>{const n=Number(v);return Number.isFinite(n)?n:""};  // numbers from outside data, never markup
-function msg(t,ms){const m=$("msg");m.textContent=t;m.style.display="block";clearTimeout(m._t);m._t=setTimeout(()=>m.style.display="none",ms||2500)}
+// a modal dialog covers the rest of the page: the message goes into the open one (the last opened)
+function msg(t,ms){const m=$("msg"),ds=[...document.querySelectorAll("dialog[open]")],top=ds.find(d=>d.contains(document.activeElement))||ds.pop()||document.body;if(m.parentNode!==top)top.append(m);m.textContent=t;m.style.display="block";clearTimeout(m._t);m._t=setTimeout(()=>m.style.display="none",ms||2500)}
 // Jednotky: vše se ukládá a řídí ve °C, °F je jen zobrazení (Nastavení → Jednotky teploty)
 const isF=()=>!!(ov&&ov.ui&&ov.ui.temp_unit==="F");
 const toU=v=>isF()?v*9/5+32:v;
@@ -982,6 +984,9 @@ function renderModuleDlg(){const m=curModule();if(!m)return;const st=m.s||{},w=s
  $("m_acBox").style.display=m.topic&&m.online?"":"none";
  if(m.topic){const sw=caps.swing||Object.keys(SWING),pr=caps.presets||Object.keys(PRESET);
   if(document.activeElement!==$("m_preset"))$("m_preset").innerHTML=pr.map(x=>`<option value="${esc(x)}" ${st.preset===x?"selected":""}>${esc(PRESET[x]||x)}</option>`).join("")}
+ // firmware 0.1.18+ remembers the choice; older firmware can only toggle
+ const dk=st.display_off!==undefined;$("m_disp").style.display=dk?"none":"";$("m_dispSel").style.display=dk?"":"none";
+ if(dk&&document.activeElement!==$("m_dispSel"))$("m_dispSel").value=st.display_off?"0":"1";
  const room=ov.rooms.find(r=>r.ac===m.topic);
  $("m_fm").textContent=room?`Follow Me zapíná a vypíná backend podle řízení místnosti „${room.name}“ (teď ${room.regulation==="ir"?"zapnuto":"vypnuto"}).`:"Follow Me zapíná backend, když místnost používá řízení Follow Me přes IR."}
 async function loadModuleSettings(){try{mSet=await api(`/api/modules/${encodeURIComponent(mCur)}/settings`);
@@ -997,9 +1002,10 @@ $("m_form").addEventListener("submit",async e=>{e.preventDefault();if(!mSet)retu
  try{const r=await api(`/api/modules/${encodeURIComponent(mCur)}/settings`,"PUT",body);msg(r.reboot?"Uloženo – modul se restartuje":"Uloženo",5000);Object.assign(mSet,body);setTimeout(load,r.reboot?8000:1500)}catch(err){msg("Chyba: "+err.message,7000)}});
 $("m_reboot").onclick=async()=>{if(!confirm("Restartovat modul? Klimatizace poběží dál."))return;try{await api(`/api/modules/${encodeURIComponent(mCur)}/reboot`,"POST",{});msg("Modul se restartuje",5000)}catch(e){msg("Chyba: "+e.message,7000)}};
 $("m_logBtn").onclick=async()=>{const box=$("m_log");box.style.display="";try{const r=await api(`/api/modules/${encodeURIComponent(mCur)}/logs?since=${mLogSeq}`);
- box.textContent+=(r.lines||[]).map(l=>`${String(Math.floor(l.t/1000)).padStart(6)} ${l.l} [${l.tag}] ${l.msg}`).join("\n")+((r.lines||[]).length?"\n":"");mLogSeq=r.last||mLogSeq;box.scrollTop=box.scrollHeight;if(!box.textContent)box.textContent="(log je prázdný)"}catch(e){box.textContent=e.message}};
+ box.textContent+=(r.lines||[]).map(l=>`${String(l.t).padStart(8)} ${l.l} [${l.tag}] ${l.msg}`).join("\n")+((r.lines||[]).length?"\n":"");mLogSeq=r.last||mLogSeq;box.scrollTop=box.scrollHeight;if(!box.textContent)box.textContent="(log je prázdný)"}catch(e){box.textContent=e.message}};
 async function acCmd(cmd){const m=curModule();if(!m||!m.topic)return;try{await api(`/api/acs/${encodeURIComponent(m.topic)}/control`,"POST",cmd);msg("Odesláno");setTimeout(load,1500)}catch(e){msg("Chyba: "+e.message,6000)}}
 $("m_disp").onclick=()=>acCmd({display_toggle:true});
+$("m_dispSel").onchange=e=>acCmd({display:e.target.value==="1"});
 $("m_preset").onchange=e=>acCmd({preset:e.target.value});
 $("m_info").addEventListener("click",e=>{const f=e.target.closest("button[data-fw]");if(f){$("mDlg").close();fwUpdate(f.dataset.fw)}});
 let zg=null,zTimer=null,zSince=0;

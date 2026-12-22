@@ -113,7 +113,7 @@ Pošli libovolnou kombinaci polí:
 - `fan`: `auto`, `silent`, `low`, `medium`, `high`, `turbo`.
 - `swing`: `off`, `vertical`, `horizontal`, `both`.
 - `preset`: `none`, `sleep`, `eco`, `turbo`, `freeze_protection`.
-- `display_toggle`: `true` přepne displej jednotky.
+- `display`: `false` = displej trvale zhasnutý (volba se uloží; když ho jednotka po zapnutí rozsvítí, modul ho znovu zhasne), `true` = svítí. `display_toggle`: `true` volbu obrátí. Ve stavu je volba jako `display_off` a skutečný stav displeje jako `display`.
 
 Když jednotka ještě zpracovává předchozí příkaz, nový se nezahodí. Počká ve frontě a sloučí se s dalšími.
 

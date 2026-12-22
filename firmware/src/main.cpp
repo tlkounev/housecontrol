@@ -20,6 +20,7 @@
 
 #include <Appliance/AirConditioner/AirConditioner.h>
 
+#include "display_guard.h"
 #include "followme_ir.h"
 #include "github_update.h"
 #include "logbuf.h"
@@ -79,6 +80,39 @@ class MideaAC : public AirConditioner {
  public:
   bool isBusy() const { return this->m_sendControl; }
   Mode lastMode() const { return this->m_status.getRawMode(); }
+
+  // Stav displeje knihovna nečte: vlastní dotaz na stav (stejný jako v knihovně) s přečtením bajtu 14
+  bool displayKnown = false;
+  bool displayLit = false;
+  void m_onIdle() override {
+    QueryStateData data{};
+    this->m_queueRequest(FrameType::DEVICE_QUERY, std::move(data),
+                         [this](FrameData d) -> ResponseStatus { return this->readStatus(std::move(d)); });
+  }
+  // Přepnutí displeje; beep = stejná zpráva jako v knihovně (jednotka pípne), jinak bez bitu 0x40
+  void toggleDisplay(bool beep) {
+    const uint8_t payload[] = {0x41, (uint8_t)(beep ? 0x61 : 0x21), 0x00, 0xFF, 0x02, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00,
+                               0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, (uint8_t)random(256)};
+    FrameData data(payload, sizeof(payload));
+    data.appendCRC();
+    this->m_queueRequest(FrameType::DEVICE_QUERY, std::move(data),
+                         [this](FrameData d) -> ResponseStatus { return this->readStatus(std::move(d)); });
+  }
+
+ private:
+  ResponseStatus readStatus(FrameData d) {
+    if (d.hasStatus() && d.size() > 14) {
+      const bool lit = (d.data()[14] & 0x70) != 0x70;
+      if (!displayKnown || lit != displayLit) {
+        displayKnown = true;
+        displayLit = lit;
+        this->sendUpdate();
+      }
+    }
+    return this->m_readStatus(std::move(d));
+  }
+
+ public:
 
   // Experimentální dotaz na sériové číslo jednotky (zpráva 0x07 GET_ELECTRONIC_ID, kterou používá
   // originální Midea dongle). Formát odpovědi není zdokumentovaný: celou odpověď zalogujeme
@@ -175,9 +209,10 @@ struct PendingCmd {
   Optional<FanMode> fan;
   Optional<SwingMode> swing;
   Optional<Preset> preset;
-  bool displayToggle = false;
+  Optional<bool> display;  // true = má svítit, false = má být trvale zhasnutý
 };
 static PendingCmd pending;
+static DisplayGuard displayGuard;
 
 // Follow Me
 static bool fmHave = false;
@@ -391,6 +426,9 @@ static void buildState(JsonDocument &d) {
   addFloat(o, "power_w", aircon.getPowerUsage());
   o["preset"] = presetName(aircon.getPreset());
   o["beeper"] = cfg.beeper;
+  o["display_off"] = cfg.displayOff;
+  if (aircon.displayKnown)
+    o["display"] = aircon.displayLit;
   JsonObject fm = o["followme"].to<JsonObject>();
   fm["enabled"] = cfg.followMeEnabled;
   fm["active"] = followMeActive();
@@ -480,7 +518,14 @@ static String applyCommand(JsonVariantConst d) {
     any = true;
   }
   if (d["display_toggle"].is<bool>() && d["display_toggle"].as<bool>()) {
-    p.displayToggle = true;
+    // přepnutí = opačná volba, než je teď (podle skutečného stavu, když ho jednotka hlásí)
+    p.display = aircon.getPowerState() && aircon.displayKnown ? !aircon.displayLit : cfg.displayOff;
+    any = true;
+  }
+  if (!d["display"].isNull()) {
+    if (!d["display"].is<bool>())
+      return "neplatná hodnota display";
+    p.display = d["display"].as<bool>();
     any = true;
   }
   if (!any)
@@ -490,13 +535,36 @@ static String applyCommand(JsonVariantConst d) {
   return "";
 }
 
+// Volba displeje se ukládá do modulu; zhasnutí a jeho udržení řeší displayLoop()
+static void setDisplay(bool on) {
+  if (cfg.displayOff == on) {
+    cfg.displayOff = !on;
+    if (!saveSettings())
+      LOGW(TAG, "Volbu displeje se nepodařilo uložit");
+  }
+  LOGI(TAG, "Displej: %s", on ? "svítí" : "zhasnutý");
+  displayGuard.reset();
+  stateDirty = true;
+  if (!aircon.displayKnown || (on && aircon.getPowerState() && !aircon.displayLit))
+    aircon.toggleDisplay(true);
+}
+
+static void displayLoop() {
+  if (aircon.isBusy())
+    return;
+  if (displayGuard.step(millis(), aircon.getPowerState(), cfg.displayOff, aircon.displayKnown, aircon.displayLit)) {
+    LOGI(TAG, "Displej svítí, má být zhasnutý: zhasínám");
+    aircon.toggleDisplay(displayGuard.tries() > 1);  // potichu; když to jednotka nepřijme, ověřenou zprávou s pípnutím
+  }
+}
+
 static void applyPending() {
   if (!pending.has || aircon.isBusy())
     return;
   PendingCmd p = pending;
   pending = PendingCmd();
-  if (p.displayToggle)
-    aircon.displayToggle();
+  if (p.display.hasValue())
+    setDisplay(p.display.value());
   if (p.power.hasValue() && !p.power.value()) {
     aircon.setPowerState(false);
     LOGI(TAG, "Příkaz: vypnout");
@@ -1348,6 +1416,7 @@ void loop() {
     MDNS.update();
   aircon.loop();
   applyPending();
+  displayLoop();
   followMeLoop();
   mqttLoop();
   updLoop();

@@ -87,6 +87,7 @@ bool loadSettings() {
   cfg.webPass = getStr(d["web_pass"], "");
   cfg.apPass = getStr(d["ap_pass"], "");
   cfg.beeper = getNum<bool>(d["beeper"], false);
+  cfg.displayOff = getNum<bool>(d["display_off"], false);
   cfg.followMeEnabled = getNum<bool>(d["followme_enabled"], false);
   cfg.followMeInverted = getNum<bool>(d["followme_inverted"], false);
   cfg.followMeTimeout = getNum<uint16_t>(d["followme_timeout"], 600);
@@ -115,6 +116,7 @@ bool saveSettings() {
   d["web_pass"] = cfg.webPass;
   d["ap_pass"] = cfg.apPass;
   d["beeper"] = cfg.beeper;
+  d["display_off"] = cfg.displayOff;
   d["followme_enabled"] = cfg.followMeEnabled;
   d["followme_inverted"] = cfg.followMeInverted;
   d["followme_timeout"] = cfg.followMeTimeout;

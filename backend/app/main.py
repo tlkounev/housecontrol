@@ -53,7 +53,7 @@ def check_control(body: dict[str, Any], target_required: bool = False) -> dict[s
                               ("swing", SWINGS, "Neplatné lamely"), ("preset", PRESETS, "Neplatná předvolba")):
         if body.get(key) is not None and body[key] not in allowed:
             raise HTTPException(400, msg)
-    for key in ("power", "heater", "display_toggle"):
+    for key in ("power", "heater", "display", "display_toggle"):
         if body.get(key) is not None and not isinstance(body[key], bool):
             raise HTTPException(400, f"{key} musí být true/false")
     if body.get("target") is not None:

@@ -13,7 +13,7 @@ from .store import Store, new_id
 
 log = logging.getLogger("automation")
 
-CONTROL_KEYS = {"power", "mode", "target", "fan", "swing", "preset", "display_toggle"}
+CONTROL_KEYS = {"power", "mode", "target", "fan", "swing", "preset", "display", "display_toggle"}
 
 
 def schedule_with_ends(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
