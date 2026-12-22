@@ -59,6 +59,7 @@ object Presence {
         o.put("permission", permission(ctx))
         o.put("lastHome", if (p.contains("lastHome")) p.getBoolean("lastHome", false) else JSONObject.NULL)
         o.put("lastSent", p.getLong("lastSent", 0))
+        o.put("share", p.getBoolean("share", false))
         if (p.contains("fixTs")) {  // last own position check – shown only on this phone's map, never sent to the backend
             o.put("fix", JSONObject()
                 .put("lat", p.getFloat("fixLat", 0f).toDouble()).put("lon", p.getFloat("fixLon", 0f).toDouble())
@@ -305,6 +306,19 @@ object Presence {
         }
     }
 
+    /** Position sharing with administrators (off by default, the phone's owner turns it on in the app). */
+    fun setShare(ctx: Context, on: Boolean) {
+        prefs(ctx).edit().putBoolean("share", on).apply()
+        val app = ctx.applicationContext
+        thread { send(app, pingOnly = true) }  // tell the backend now (position, or that sharing is off)
+    }
+
+    private fun sharedLoc(p: SharedPreferences): JSONObject? {
+        if (!p.getBoolean("share", false) || !p.contains("fixTs")) return null
+        return JSONObject().put("lat", p.getFloat("fixLat", 0f).toDouble()).put("lon", p.getFloat("fixLon", 0f).toDouble())
+            .put("acc", p.getFloat("fixAcc", 0f).toDouble()).put("ts", p.getLong("fixTs", 0))
+    }
+
     /** Sends the pending state; tries the home address first, then the public one. Returns false to retry. */
     fun send(ctx: Context, pingOnly: Boolean = false): Boolean {
         val p = prefs(ctx)
@@ -316,8 +330,13 @@ object Presence {
         for (base in bases(ctx)) {
             try {
                 // through the public address after the home one failed: tell the backend we are not on the home network
-                val lan = if (local.isNotEmpty() && base != local && localFailed) "\"lan\":false" else ""
-                val body = if (pingOnly) "{$lan}" else "{\"home\":$home${if (lan.isNotEmpty()) ",$lan" else ""}}"
+                val o = JSONObject()
+                if (!pingOnly) o.put("home", home)
+                if (local.isNotEmpty() && base != local && localFailed) o.put("lan", false)
+                // position for administrators only when this phone's owner turned sharing on; null turns it off there
+                val loc = sharedLoc(p)
+                if (loc != null) o.put("loc", loc) else if (p.getBoolean("locSent", false)) o.put("loc", JSONObject.NULL)
+                val body = o.toString()
                 val c = open(base, "/api/presence/report", token)
                 c.connectTimeout = if (base == local) 2500 else 4000
                 c.requestMethod = "POST"
@@ -331,6 +350,7 @@ object Presence {
                     val changed = r.optInt("radius", -1).let { it > 0 && it != p.getInt("radius", 0) } ||
                         r.optDouble("lat", Double.NaN).let { !it.isNaN() && it.toFloat() != p.getFloat("lat", 0f) } ||
                         r.optDouble("lon", Double.NaN).let { !it.isNaN() && it.toFloat() != p.getFloat("lon", 0f) }
+                    if (o.has("loc")) p.edit().putBoolean("locSent", loc != null).apply()
                     if (!pingOnly) {
                         p.edit().putBoolean("pending", false).putBoolean("lastHome", home).apply()
                         StatusIcon.refresh(ctx)

@@ -441,6 +441,14 @@ def test_presence_api(env):
     assert httpx.get(base + "/api/presence").json()["devices"][0]["why"] == "lan"
     assert httpx.post(base + "/api/presence/report", headers=h, json={"home": False}).json()["away"] is False  # LAN still fresh
     assert httpx.post(base + "/api/presence/report", headers=h, json={"home": False, "lan": False}).json()["away"] is True
+    # position shared by the phone's owner: on the admin's map; null turns it off; nonsense is refused
+    fix = {"lat": 50.1, "lon": 14.4, "acc": 25, "ts": int(time.time() * 1000) - 60000}
+    assert httpx.post(base + "/api/presence/report", headers=h, json={"loc": fix}).status_code == 200
+    loc = httpx.get(base + "/api/presence").json()["devices"][0]["loc"]
+    assert loc["lat"] == 50.1 and loc["acc"] == 25 and 55 <= loc["age"] <= 120
+    assert httpx.post(base + "/api/presence/report", headers=h, json={"loc": {"lat": 99, "lon": 0, "ts": 1}}).status_code == 400
+    assert httpx.post(base + "/api/presence/report", headers=h, json={"loc": None}).status_code == 200
+    assert httpx.get(base + "/api/presence").json()["devices"][0]["loc"] is None
     assert httpx.delete(f"{base}/api/presence/devices/{d['id']}").status_code == 200
     assert httpx.post(base + "/api/presence/report", headers=h, json={"home": False}).status_code == 401
     httpx.put(base + "/api/presence", json={"enabled": False})

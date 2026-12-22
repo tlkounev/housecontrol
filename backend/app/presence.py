@@ -132,6 +132,17 @@ class Presence:
         if self.away != was:
             self.changed_at = now
 
+    def set_loc(self, did: str, loc: dict[str, Any] | None) -> None:
+        """Last position of a phone whose owner turned on sharing in the app (None = sharing off). Only
+        administrators see it, on the house map."""
+        d = self.data["devices"][did]
+        if loc is None:
+            if d.pop("loc", None) is not None:
+                self.store.save()
+            return
+        d["loc"] = loc
+        self.store.save()
+
     # --- state ------------------------------------------------------------------------------
     @property
     def all_away_since(self) -> float | None:
@@ -184,5 +195,7 @@ class Presence:
             "devices": [{"id": k, "name": d["name"], "user": d.get("user"), "radius": self.radius_for(d.get("user")),
                          "home": self.device_state(d, now)[0], "why": self.device_state(d, now)[1],
                          "age": round(now - d["ts"]) if d.get("ts") else None,
-                         "state_age": round(now - d["since"]) if d.get("since") else None} for k, d in p["devices"].items()],
+                         "state_age": round(now - d["since"]) if d.get("since") else None,
+                         "loc": {**d["loc"], "age": round(now - d["loc"]["ts"])} if d.get("loc") else None}
+                        for k, d in p["devices"].items()],
         }

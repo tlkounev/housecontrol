@@ -21,7 +21,7 @@ main{max-width:960px;margin:auto;padding:16px 16px 40px}
 .htip{position:absolute;top:0;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.12);white-space:nowrap;display:none}
 .htip b{font-size:14px}.lk{display:inline-block;width:16px;height:0;border-top:2px solid var(--fg);vertical-align:middle;margin-right:5px}.lk.dash{border-top:2px dashed var(--mut)}
 .lb{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:5px;background:var(--mc);opacity:.45}
-.hbrush{position:relative;margin-top:6px;touch-action:none;cursor:pointer;user-select:none}.hbrush svg{display:block;width:100%}
+.utip{font-size:12px;padding:2px 6px}.hbrush{position:relative;margin-top:6px;touch-action:none;cursor:pointer;user-select:none}.hbrush svg{display:block;width:100%}
 .hzoom{display:flex;align-items:center;gap:8px;margin-top:4px;font-size:12px;color:var(--mut)}
 .hleg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--mut);margin-top:8px}
 .log{font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;max-height:240px;overflow:auto;background:var(--bg);border-radius:8px;padding:8px;white-space:pre-wrap;margin-top:8px}
@@ -206,6 +206,7 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
   <div class="row" style="align-items:flex-end"><div style="flex:1;min-width:120px"><label>Teplota při nepřítomnosti</label><input type="number" id="pr_temp" min="5" max="30" step="0.5"></div><div style="flex:1;min-width:120px"><label>Snížit po (min)</label><input type="number" id="pr_delay" min="0" max="120" step="1"></div></div>
   <div class="row" style="margin-top:10px"><button class="b sm p" id="pr_save">Uložit</button><span class="hint" id="pr_state"></span></div>
   <div id="pr_phone" style="display:none;margin-top:10px" class="row"><span class="sp" id="pr_phoneInfo"></span><button class="b sm" id="pr_phoneOn">Zapojit tento telefon</button></div>
+  <label id="pr_shareRow" style="display:none;margin-top:8px"><input type="checkbox" id="pr_share"> Sdílet polohu tohoto telefonu s administrátorem <span class="hint">(uvidí ji na mapě domu, aktualizuje se zhruba každých 15 min)</span></label>
   <div class="wide" style="margin-top:10px"><table id="pr_devs"></table></div></details>
  <div class="card" id="locCard"><div class="lbl">Poloha domu a můj okruh</div>
   <div class="acwrap" style="margin-top:8px"><input type="search" id="loc_q" placeholder="Začni psát adresu…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="loc_res"><div id="loc_res" class="aclist" role="listbox"></div></div>
@@ -986,7 +987,7 @@ function renderModuleDlg(){const m=curModule();if(!m)return;const st=m.s||{},w=s
  $("m_fm").textContent=room?`Follow Me zapíná a vypíná backend podle řízení místnosti „${room.name}“ (teď ${room.regulation==="ir"?"zapnuto":"vypnuto"}).`:"Follow Me zapíná backend, když místnost používá řízení Follow Me přes IR."}
 async function loadModuleSettings(){try{mSet=await api(`/api/modules/${encodeURIComponent(mCur)}/settings`);
   for(const k of MKEYS)$("m_"+k).value=mSet[k]??"";for(const k of MBOOL)$("m_"+k).checked=!!mSet[k];$("m_mqtt_pass").value="";$("m_web_pass").value="";
-  $("m_secrets").innerHTML=[mSet.backend_web_pass?`Heslo webu nastavené backendem: <code>${esc(mSet.backend_web_pass)}</code>`:mSet.web_pass_set===false?'<span class="warn">Web modulu není chráněný heslem – backend ho nastaví sám do pár minut.</span>':"",
+  $("m_secrets").innerHTML=[mSet.backend_web_pass?`Přihlášení do webu modulu: uživatel <code>admin</code>, heslo <code>${esc(mSet.backend_web_pass)}</code>`:mSet.web_pass_set===false?'<span class="warn">Web modulu není chráněný heslem – backend ho nastaví sám do pár minut.</span>':"",
    mSet.ap_pass?`Heslo záložní Wi-Fi modulu (AP ${esc(mSet.hostname||"")}, spustí se po 15 min bez Wi-Fi): <code>${esc(mSet.ap_pass)}</code>`:""].filter(Boolean).join("<br>");const mm=!!(macc&&macc.enabled);$("m_mqtt_user").disabled=$("m_mqtt_pass").disabled=mm;$("m_mqtt_pass").placeholder=mm?"účet spravuje backend":"beze změny";
   $("m_load").style.display="none";$("m_form").style.display=""}catch(e){$("m_load").innerHTML=`<span class="err">${esc(e.message)}</span>`}}
 $("m_form").addEventListener("submit",async e=>{e.preventDefault();if(!mSet)return;const body={};
@@ -1123,6 +1124,13 @@ function drawFix(fit){const A=window.HCApp,f=phoneFix();$("fixRow").style.displa
  if(fit&&lcirc)lmap.fitBounds(lcirc.getBounds().extend([f.lat,f.lon]).pad(.15))}
 $("fixGo").onclick=()=>{const A=window.HCApp;if(!A||!A.presenceCheck)return;const before=(phoneFix()||{}).ts||0;$("fixText").textContent="Zjišťuji polohu…";
  try{A.presenceCheck()}catch(e){}let n=0;const t=setInterval(()=>{const f=phoneFix();if((f&&f.ts!==before)||++n>20){clearInterval(t);drawFix(true);if(!f||f.ts===before)$("fixText").textContent="Polohu se nepodařilo zjistit (je zapnutá poloha a povolená aplikaci?)";else setTimeout(loadPres,3000)}},1000)};
+// sdílené polohy telefonů (jen administrátor; každý si sdílení zapíná sám v aplikaci)
+let usersLayer=null;
+function drawUsers(p){if(!lmap||!window.L)return;if(usersLayer){lmap.removeLayer(usersLayer);usersLayer=null}if(!isAdmin()||!p)return;
+ let own=null;try{own=JSON.parse(window.HCApp.presenceStatus()).deviceId}catch(e){}
+ const ms=p.devices.filter(d=>d.loc&&d.id!==own).map(d=>L.circleMarker([d.loc.lat,d.loc.lon],{radius:7,color:"#fff",weight:2,fillColor:d.home?"#16a34a":"#7c3aed",fillOpacity:1})
+  .bindTooltip(`${esc(d.name)}${d.user?" ("+esc(d.user)+")":""} · před ${ago(d.loc.age)}${d.loc.acc?" · ±"+d.loc.acc+" m":""}`,{permanent:true,direction:"top",offset:[0,-8],className:"utip"}));
+ if(ms.length)usersLayer=L.layerGroup(ms).addTo(lmap)}
 function loadLeaflet(){return window.L?Promise.resolve():new Promise((ok,err)=>{const c=document.createElement("link");c.rel="stylesheet";c.href="vendor/leaflet/leaflet.css";document.head.append(c);
  const sc=document.createElement("script");sc.src="vendor/leaflet/leaflet.js";sc.onload=ok;sc.onerror=err;document.head.append(sc)})}
 // výběr místo posuvníku: při posouvání stránky prstem se okruh nezmění omylem
@@ -1148,8 +1156,8 @@ async function initMap(){if(lmap){setTimeout(()=>lmap.invalidateSize(),50);retur
 async function loadLoc(){locAdminUI();try{const l=await api("/api/location");
  if(l.location&&!locPos){locPos={lat:l.location.lat,lon:l.location.lon};$("loc_lat").value=locPos.lat;$("loc_lon").value=locPos.lon}
  $("loc_info").textContent=!l.weather&&l.error&&l.location?"Počasí se nepodařilo načíst":"";
- try{const p=await api("/api/presence");if(!locR.dirty)setRadiusUI(p.my_radius??p.radius??300)}catch(e){}
- const first=lmap&&!lmark;await initMap();if(locPos){setPos(locPos.lat,locPos.lon);if(first||(lmap&&lmap.getZoom()<10))fitCircle()}drawFix(first)}catch(e){}}
+ let pp=null;try{pp=await api("/api/presence");if(!locR.dirty)setRadiusUI(pp.my_radius??pp.radius??300)}catch(e){}
+ const first=lmap&&!lmark;await initMap();if(locPos){setPos(locPos.lat,locPos.lon);if(first||(lmap&&lmap.getZoom()<10))fitCircle()}drawFix(first);drawUsers(pp)}catch(e){}}
 $("loc_r").addEventListener("change",e=>{locR.dirty=true;setRadiusUI(+e.target.value)});
 const fitCircle=()=>{if(lmap&&lcirc)lmap.fitBounds(lcirc.getBounds(),{padding:[16,16]})};
 $("loc_r").addEventListener("change",fitCircle);
@@ -1184,6 +1192,7 @@ $("logBox").addEventListener("toggle",()=>{if($("logBox").open)loadLog()});$("lo
 $("tp_test").onclick=()=>tapoTest($("tp_host").value.trim(),$("tp_res"));
 // ---------- nepřítomnost ----------
 let pres=null;
+$("pr_share").addEventListener("change",e=>{try{window.HCApp.presenceShare(e.target.checked)}catch(err){}msg(e.target.checked?"Poloha se sdílí s administrátorem":"Sdílení polohy vypnuto",4000);setTimeout(loadPres,4000)});
 async function loadPres(){try{pres=await api("/api/presence");renderPres()}catch(e){}}
 const isAdmin=()=>!authSt||authSt.role==="admin";
 function renderPres(){if(!pres)return;const act=document.activeElement&&document.activeElement.id;
@@ -1197,6 +1206,7 @@ function renderPres(){if(!pres)return;const act=document.activeElement&&document
  let st={};try{st=JSON.parse(A.presenceStatus())}catch(e){}
  const mine=st.deviceId&&pres.devices.find(d=>d.id===st.deviceId);$("pr_phone").style.display="";
  $("pr_phoneOn").style.display=mine?"none":"";
+ $("pr_shareRow").style.display=mine&&A.presenceShare?"":"none";if(act!=="pr_share")$("pr_share").checked=!!st.share;
  $("pr_phoneInfo").textContent=mine?`Tento telefon: ${mine.name}${st.permission!=="background"?" – chybí povolení polohy „Povolit vždy“":""}`:"Tento telefon zatím nehlásí, jestli jsi doma."}
 $("pr_save").onclick=async()=>{try{pres={...pres,...await api("/api/presence","PUT",{enabled:$("pr_on").checked,away_temp:fromU(+String($("pr_temp").value).replace(",",".")),away_delay:+String($("pr_delay").value||0).replace(",",".")})};renderPres();msg("Uloženo");load()}catch(e){msg("Chyba: "+e.message,6000)}};
 $("pr_devs").addEventListener("click",async e=>{const r=e.target.closest("button[data-prren]"),b=e.target.closest("button[data-prdel]");

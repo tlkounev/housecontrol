@@ -451,6 +451,12 @@ class MainActivity : Activity() {
         fun presenceCheck() {
             if (ok()) runOnUiThread { Presence.checkNow(this@MainActivity) }
         }
+
+        /** Share this phone's position with administrators (shown on the house map). */
+        @JavascriptInterface
+        fun presenceShare(on: Boolean) {
+            if (ok()) Presence.setShare(this@MainActivity, on)
+        }
     }
 
     companion object {

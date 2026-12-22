@@ -616,8 +616,8 @@ async def location_put(body: dict[str, Any]) -> dict[str, Any]:
 @app.get("/api/presence", dependencies=[Depends(auth)])
 async def presence_get(request: Request) -> dict[str, Any]:
     p = presence.public()
-    if request.state.role != "admin":  # users see only their own phones, admins all
-        p["devices"] = [d for d in p["devices"] if d.get("user") == request.state.user]
+    if request.state.role != "admin":  # users see only their own phones, admins all (and their shared positions)
+        p["devices"] = [{**d, "loc": None} for d in p["devices"] if d.get("user") == request.state.user]
     return {**p, "location": weather.location, "my_radius": presence.radius_for(request.state.user)}
 
 
@@ -685,11 +685,27 @@ async def presence_config(request: Request) -> dict[str, Any]:
     return presence_config_for(device_auth(request))
 
 
+def parse_loc(v: Any) -> dict[str, Any] | None:
+    if v is None:
+        return None
+    try:
+        lat, lon = float(v["lat"]), float(v["lon"])
+        acc = max(0.0, min(float(v.get("acc") or 0), 100000.0))
+        ts = min(float(v["ts"]) / 1000, time.time())  # the phone's fix time (ms)
+    except (TypeError, KeyError, ValueError):
+        raise HTTPException(400, "Neplatná poloha")
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        raise HTTPException(400, "Neplatná poloha")
+    return {"lat": round(lat, 6), "lon": round(lon, 6), "acc": round(acc), "ts": ts}
+
+
 @app.post("/api/presence/report")
 async def presence_report(request: Request, body: dict[str, Any]) -> dict[str, Any]:
     did = device_auth(request)
     if "home" in body and not isinstance(body["home"], bool):
         raise HTTPException(400, "home musí být true/false")
+    if "loc" in body:  # the owner shares the position with administrators (null = sharing turned off)
+        presence.set_loc(did, parse_loc(body["loc"]))
     was = presence.away
     # straight through the home network = the phone is at home, whatever its position says
     lan = True if from_lan(request) else (False if body.get("lan") is False else None)
@@ -1075,9 +1091,10 @@ async def module_call(ip: str, method: str, path: str, json: Any = None, timeout
 @app.get("/api/modules/{ip}/settings", dependencies=[Depends(admin)])
 async def module_settings_get(ip: str) -> dict[str, Any]:
     st = await module_call(ip, "GET", "/api/settings")
-    base = discovery.base_for(ip)
-    if isinstance(st, dict) and base and base in discovery.web_passwords:
-        st["backend_web_pass"] = discovery.web_passwords[base]  # set by the backend, shown to administrators
+    # the password the backend logs in with (its own one, or the one entered for module search), shown to administrators
+    pw = discovery.password_for(ip)
+    if isinstance(st, dict) and pw:
+        st["backend_web_pass"] = pw
     return st
 
 
