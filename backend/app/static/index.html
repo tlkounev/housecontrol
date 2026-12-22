@@ -238,8 +238,7 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
   <div class="row"><button class="b sm" id="beCheck">Zkontrolovat GitHub</button><button class="b sm p" id="beUpdate" style="display:none">Aktualizovat</button></div>
   <div id="beNote" class="hint" style="margin-top:8px"></div>
   <div id="appCard" style="display:none;margin-top:14px"><div style="margin-bottom:4px"><b>Aplikace pro Android</b> · <span id="appInfo"></span></div>
-   <div class="row"><button class="b sm" id="appCheck">Zkontrolovat aktualizaci</button><button class="b sm" id="appServer">Adresa serveru</button><button class="b sm" id="appPin" style="display:none">Ikona doma/pryč na plochu</button></div>
-   <div class="hint" id="appPinInfo" style="display:none;margin-top:6px"></div></div></div>
+   <div class="row"><button class="b sm" id="appCheck">Zkontrolovat aktualizaci</button><button class="b sm" id="appServer">Adresa serveru</button></div></div></div>
  <div class="card"><div class="lbl">Stav</div><div id="sysStatus" style="margin-top:8px">…</div>
   <details class="xsum" id="logBox" style="margin-top:8px"><summary>Log backendu</summary><div class="row" style="margin:6px 0"><span class="hint sp" id="logInfo"></span><button class="b sm" id="logLoad">Obnovit</button></div><pre id="beLog" style="max-height:360px;overflow:auto;font-size:11px;white-space:pre-wrap;word-break:break-word;background:var(--bg);padding:8px;border-radius:8px;margin:0"></pre></details></div>
 </section>
@@ -1312,13 +1311,9 @@ window.addEventListener("hashchange",setView);
 let fromHome=false;
 document.querySelectorAll("[data-back]").forEach(b=>b.onclick=()=>{if(fromHome){fromHome=false;history.back()}else location.hash=""});
 // ---------- aplikace pro Android (most z WebView) ----------
-function renderApp(){const A=window.HCApp;if(!A){$("appCard").style.display="none";return}$("appCard").style.display="";renderPin();
+function renderApp(){const A=window.HCApp;if(!A){$("appCard").style.display="none";return}$("appCard").style.display="";
  try{$("appInfo").innerHTML=`verze <b>${esc(A.version())}</b> · server ${esc(A.server())}`}catch(e){}}
 $("appCheck").onclick=()=>{try{window.HCApp.checkUpdate()}catch(e){}};
 $("appServer").onclick=()=>{try{window.HCApp.serverSettings()}catch(e){}};
-function renderPin(){const A=window.HCApp;let st={};try{st=A&&A.statusIcon?JSON.parse(A.statusIcon()):{}}catch(e){}
- $("appPin").style.display=st.supported?"":"none";$("appPinInfo").style.display=st.supported?"":"none";
- $("appPinInfo").textContent=st.pinned?"Ikona se stavem je na ploše: se zeleným domečkem, když je telefon doma (podle Nepřítomnosti). Původní ikonu z plochy můžeš odebrat.":"Zástupce na plochu, jehož ikona ukazuje zelený domeček, když je telefon doma (podle Nepřítomnosti)."}
-$("appPin").onclick=()=>{try{if(!window.HCApp.pinStatusIcon())msg("Launcher přidání zástupce nepodporuje",6000);setTimeout(renderPin,4000)}catch(e){}};
 setView();
 </script></body></html>

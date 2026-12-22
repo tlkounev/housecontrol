@@ -21,8 +21,8 @@ import kotlin.concurrent.thread
  * The APK is signed with the same key, so it installs over the current version. On Android 12+ updates
  * after the first one usually install without a confirmation, because the app is then their installer.
  */
-class Updater(private val act: MainActivity) {
-    private val prefs = act.getSharedPreferences(MainActivity.PREFS, android.content.Context.MODE_PRIVATE)
+class Updater(private val act: WebActivity) {
+    private val prefs = act.getSharedPreferences(WebActivity.PREFS, android.content.Context.MODE_PRIVATE)
     private var checking = false
     private var waitingForPermission: JSONObject? = null
     private var progress: AlertDialog? = null
@@ -226,7 +226,7 @@ class InstallReceiver : android.content.BroadcastReceiver() {
             u.handleIntent(intent)
         } else if (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE) == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             // app was closed meanwhile: open it, the update check runs again on start
-            ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            ctx.startActivity(Intent(ctx, WebActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 }

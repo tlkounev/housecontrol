@@ -82,7 +82,7 @@ object Presence {
             .remove("lastHome")
         applyConfig(e, o)
         e.apply()
-        StatusIcon.refresh(ctx)
+        AppIcon.refresh(ctx)
     }
 
     /** lat/lon may be missing until the house location is set in the web UI. */
@@ -95,13 +95,13 @@ object Presence {
     }
 
     private fun localBase(ctx: Context): String =
-        ctx.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE).getString(MainActivity.KEY_LOCAL, "") ?: ""
+        ctx.getSharedPreferences(WebActivity.PREFS, Context.MODE_PRIVATE).getString(WebActivity.KEY_LOCAL, "") ?: ""
 
     private fun bases(ctx: Context): List<String> {
-        val app = ctx.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE)
+        val app = ctx.getSharedPreferences(WebActivity.PREFS, Context.MODE_PRIVATE)
         return listOfNotNull(
-            app.getString(MainActivity.KEY_LOCAL, "")?.takeIf { it.isNotEmpty() },
-            app.getString(MainActivity.KEY_SERVER, "")?.takeIf { it.isNotEmpty() },
+            app.getString(WebActivity.KEY_LOCAL, "")?.takeIf { it.isNotEmpty() },
+            app.getString(WebActivity.KEY_SERVER, "")?.takeIf { it.isNotEmpty() },
             prefs(ctx).getString("origin", "")?.takeIf { it.isNotEmpty() },
         ).distinct()
     }
@@ -153,7 +153,7 @@ object Presence {
         } catch (_: Exception) {
         }
         prefs(ctx).edit().clear().apply()
-        StatusIcon.refresh(ctx)
+        AppIcon.refresh(ctx)
     }
 
     private fun alertIntent(ctx: Context): PendingIntent {
@@ -351,10 +351,10 @@ object Presence {
                         r.optDouble("lat", Double.NaN).let { !it.isNaN() && it.toFloat() != p.getFloat("lat", 0f) } ||
                         r.optDouble("lon", Double.NaN).let { !it.isNaN() && it.toFloat() != p.getFloat("lon", 0f) }
                     if (o.has("loc")) p.edit().putBoolean("locSent", loc != null).apply()
-                    if (!pingOnly) {
-                        p.edit().putBoolean("pending", false).putBoolean("lastHome", home).apply()
-                        StatusIcon.refresh(ctx)
-                    }
+                    // reached the backend through the home address = on the home network (as the backend sees it)
+                    p.edit().putLong("lanTs", if (base == local) System.currentTimeMillis() else 0L).apply()
+                    if (!pingOnly) p.edit().putBoolean("pending", false).putBoolean("lastHome", home).apply()
+                    AppIcon.refresh(ctx)
                     p.edit().putLong("lastSent", System.currentTimeMillis())
                         .putInt("radius", r.optInt("radius", p.getInt("radius", 300)))
                         .putFloat("lat", r.optDouble("lat", p.getFloat("lat", 0f).toDouble()).toFloat())

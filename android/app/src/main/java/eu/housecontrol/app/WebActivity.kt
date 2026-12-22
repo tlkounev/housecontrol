@@ -40,7 +40,7 @@ import kotlin.concurrent.thread
  * Housecontrol for Android: the backend's web UI in a WebView (works through Cloudflare Access and the
  * backend login, which both keep their cookies), plus a self-update from GitHub releases (see [Updater]).
  */
-class MainActivity : Activity() {
+class WebActivity : Activity() {
     private lateinit var prefs: SharedPreferences
     private lateinit var web: WebView
     private lateinit var errorBox: LinearLayout
@@ -57,6 +57,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         updater = Updater(this)
+        AppIcon.dropOldShortcut(this)
 
         val root = FrameLayout(this)
         web = WebView(this)
@@ -129,7 +130,18 @@ class MainActivity : Activity() {
         web.onResume()
         updater.onResume()
         if (System.currentTimeMillis() - lastPick > 60_000) pickAndLoad(force = false)
-        thread { StatusIcon.refresh(applicationContext) }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AppIcon.foreground = true
+    }
+
+    override fun onStop() {
+        super.onStop()
+        AppIcon.foreground = false
+        val app = applicationContext
+        thread { AppIcon.refresh(app) }  // the icon changes only while the app is not on screen
     }
 
     override fun onPause() {
@@ -404,7 +416,7 @@ class MainActivity : Activity() {
         fun version(): String = if (ok()) updater.currentVersion() else ""
 
         @JavascriptInterface
-        fun server(): String = if (ok()) this@MainActivity.server() else ""
+        fun server(): String = if (ok()) this@WebActivity.server() else ""
 
         @JavascriptInterface
         fun checkUpdate() {
@@ -421,41 +433,32 @@ class MainActivity : Activity() {
             .split(" ").distinct().joinToString(" ").replaceFirstChar { it.uppercase() }
 
         @JavascriptInterface
-        fun presenceStatus(): String = if (ok()) Presence.status(this@MainActivity) else "{}"
-
-        /** Home-screen shortcut showing home / away ({"supported", "pinned"}). */
-        @JavascriptInterface
-        fun statusIcon(): String = if (!ok()) "{}" else org.json.JSONObject()
-            .put("supported", StatusIcon.supported(this@MainActivity))
-            .put("pinned", StatusIcon.pinned(this@MainActivity)).toString()
-
-        @JavascriptInterface
-        fun pinStatusIcon(): Boolean = ok() && StatusIcon.pin(this@MainActivity)
+        fun presenceStatus(): String = if (ok()) Presence.status(this@WebActivity) else "{}"
 
         @JavascriptInterface
         fun presenceSetup(json: String) {
             if (!ok()) return
             runOnUiThread {
-                Presence.setup(this@MainActivity, json)
+                Presence.setup(this@WebActivity, json)
                 askLocation()
             }
         }
 
         @JavascriptInterface
         fun presenceDisable() {
-            if (ok()) runOnUiThread { Presence.disable(this@MainActivity) }
+            if (ok()) runOnUiThread { Presence.disable(this@WebActivity) }
         }
 
         /** Check this phone's position now (result appears in presenceStatus().fix after a few seconds). */
         @JavascriptInterface
         fun presenceCheck() {
-            if (ok()) runOnUiThread { Presence.checkNow(this@MainActivity) }
+            if (ok()) runOnUiThread { Presence.checkNow(this@WebActivity) }
         }
 
         /** Share this phone's position with administrators (shown on the house map). */
         @JavascriptInterface
         fun presenceShare(on: Boolean) {
-            if (ok()) Presence.setShare(this@MainActivity, on)
+            if (ok()) Presence.setShare(this@WebActivity, on)
         }
     }
 
