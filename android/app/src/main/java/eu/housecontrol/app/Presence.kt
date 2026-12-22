@@ -81,6 +81,7 @@ object Presence {
             .remove("lastHome")
         applyConfig(e, o)
         e.apply()
+        StatusIcon.refresh(ctx)
     }
 
     /** lat/lon may be missing until the house location is set in the web UI. */
@@ -151,6 +152,7 @@ object Presence {
         } catch (_: Exception) {
         }
         prefs(ctx).edit().clear().apply()
+        StatusIcon.refresh(ctx)
     }
 
     private fun alertIntent(ctx: Context): PendingIntent {
@@ -329,7 +331,10 @@ object Presence {
                     val changed = r.optInt("radius", -1).let { it > 0 && it != p.getInt("radius", 0) } ||
                         r.optDouble("lat", Double.NaN).let { !it.isNaN() && it.toFloat() != p.getFloat("lat", 0f) } ||
                         r.optDouble("lon", Double.NaN).let { !it.isNaN() && it.toFloat() != p.getFloat("lon", 0f) }
-                    if (!pingOnly) p.edit().putBoolean("pending", false).putBoolean("lastHome", home).apply()
+                    if (!pingOnly) {
+                        p.edit().putBoolean("pending", false).putBoolean("lastHome", home).apply()
+                        StatusIcon.refresh(ctx)
+                    }
                     p.edit().putLong("lastSent", System.currentTimeMillis())
                         .putInt("radius", r.optInt("radius", p.getInt("radius", 300)))
                         .putFloat("lat", r.optDouble("lat", p.getFloat("lat", 0f).toDouble()).toFloat())

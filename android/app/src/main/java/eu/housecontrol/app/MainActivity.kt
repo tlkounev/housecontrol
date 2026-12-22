@@ -129,6 +129,7 @@ class MainActivity : Activity() {
         web.onResume()
         updater.onResume()
         if (System.currentTimeMillis() - lastPick > 60_000) pickAndLoad(force = false)
+        thread { StatusIcon.refresh(applicationContext) }
     }
 
     override fun onPause() {
@@ -421,6 +422,15 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun presenceStatus(): String = if (ok()) Presence.status(this@MainActivity) else "{}"
+
+        /** Home-screen shortcut showing home / away ({"supported", "pinned"}). */
+        @JavascriptInterface
+        fun statusIcon(): String = if (!ok()) "{}" else org.json.JSONObject()
+            .put("supported", StatusIcon.supported(this@MainActivity))
+            .put("pinned", StatusIcon.pinned(this@MainActivity)).toString()
+
+        @JavascriptInterface
+        fun pinStatusIcon(): Boolean = ok() && StatusIcon.pin(this@MainActivity)
 
         @JavascriptInterface
         fun presenceSetup(json: String) {
