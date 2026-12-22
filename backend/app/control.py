@@ -16,10 +16,11 @@ import logging
 import time
 from typing import Any
 
-from .automation import clean_control
+from .automation import Scheduler, clean_control
 from .config import Config
 from .mqtt_service import MqttService
 from .registry import Registry
+from .remote import RemoteWatch, off_hours
 from .store import Store
 
 log = logging.getLogger("control")
@@ -41,6 +42,7 @@ HEATER_REASSERT = 600
 HEATER_AUTO_OFF = 60  # min: the plug switches itself off unless the backend switches it on again (safety, F3)
 LIMITS_MAX_AGE = 7 * 86400  # s: limits read from the module are read again after a week
 LIMITS_RETRY = 600          # s between attempts to read them (module unreachable, wrong password ...)
+REMOTE_SETTLE = 10          # s after the last press on the remote before the backend adjusts the target
 LEARN_MAX_MIN = 18.0        # °C: an answer above this is a change on the unit, not its lower limit
 
 
@@ -107,6 +109,8 @@ class RoomControl:
                 del per_mode[m]
         self.lim_try: dict[tuple[str, str], float] = {}  # (ac, mode) -> last attempt to read the range
         self._tasks: set[asyncio.Task] = set()
+        self.remote = RemoteWatch()
+        self.scheduler: Scheduler | None = None  # set in main (the current plan segment)
 
     def _later(self, delay: float, coro) -> None:
         """Run a coroutine a bit later, keeping a reference and logging its errors."""
@@ -191,7 +195,7 @@ class RoomControl:
         a = self.presence.away_temp() if self.presence else None
         if a is not None and room.get("away_temp") is not None:
             a = float(room["away_temp"])  # the room's own away temperature
-        if d is None or a is None or not heating:
+        if d is None or a is None or not heating or room.get("remote"):  # remote used = somebody is in the room
             return d
         return min(float(d), a)
 
@@ -250,15 +254,70 @@ class RoomControl:
 
     async def on_ac(self, ac_id: str) -> None:
         """Keep the desired target in step with the AC when it regulates by itself (remote control, module UI)."""
+        ac = self.reg.acs[ac_id]
+        changes, before = self.remote.observe(ac_id, ac.state or {})
         for room in self.store.rooms:
-            if room.get("ac") != ac_id or regulation_of(room) == "offset":
+            if room.get("ac") != ac_id:
                 continue
-            if self.presence and self.presence.away:
+            if changes:
+                self.remote_used(room, before, ac.state, changes)
+            if regulation_of(room) == "offset":
+                continue
+            if self.presence and self.presence.away and not room.get("remote"):
                 continue  # the AC carries the away temperature now, not the room's own one
             t = (self.reg.acs[ac_id].state or {}).get("target")
             if isinstance(t, (int, float)) and room.get("target") != float(t):
                 room["target"] = float(t)
                 self.store.save()
+
+    # --- the unit's own remote ------------------------------------------------------------
+    def remote_used(self, room: dict[str, Any], before: dict[str, Any], state: dict[str, Any], changes: dict[str, Any]) -> None:
+        """Settings from the remote hold until the next plan segment; without a plan the AC is switched off after
+        some hours (off_hours). A longer manual setting is only interrupted: "restore" is what it goes back to."""
+        now, old, on = time.time(), room.get("remote"), bool(state.get("power"))
+        hold = room.get("hold") or {}
+        if Scheduler.has_plan(room):
+            rem = {"ts": now, "seg": old.get("seg") if old else self.scheduler.current_key(room) if self.scheduler else None}
+            if old and old.get("restore"):
+                rem["restore"] = old["restore"]
+            elif not old and Scheduler.held(room):
+                rem["restore"] = {k: before[k] for k in ("mode", "fan", "swing") if before.get("power") and before.get(k)}
+                rem["restore"]["power"] = bool(before.get("power"))
+                if room.get("target") is not None:
+                    rem["restore"]["target"] = room["target"]
+            room["remote"] = rem
+        elif not on:
+            self.remote_end(room)
+        else:
+            room["remote"] = {"ts": now}
+            hours = off_hours(self.store.data, room["ac"])
+            if hold.get("remote") or not Scheduler.held(room):
+                room.pop("hold", None)
+                if hours:
+                    room["hold"] = {"until": now + hours * 3600, "minutes": hours * 60, "remote": True}
+        t = changes.get("target")
+        if on and _num(t) and state.get("mode") in TARGET_MODES and TARGET_MIN <= t <= TARGET_MAX:
+            room["target"] = half(float(t))
+        self.store.save()
+        log.info("%s: změna mimo backend (ovladač): %s", room["name"], ", ".join(f"{k}={v}" for k, v in changes.items()))
+        if on and regulation_of(room) == "offset":
+            self.sent.pop(room["id"], None)
+            if "target" in changes or "mode" in changes:
+                self.phase.pop(room["id"], None)
+            self._later(REMOTE_SETTLE + 1, self.tick_room(room))
+
+    def remote_end(self, room: dict[str, Any]) -> None:
+        room.pop("remote", None)
+        if (room.get("hold") or {}).get("remote"):
+            room.pop("hold")
+
+    def app_used(self, room: dict[str, Any]) -> None:
+        """Changed in the app: without a plan nothing switches it off any more, and a permanent manual setting is
+        now what was set in the app, not the one from before the remote."""
+        rem = room.get("remote")
+        if rem and (rem.get("restore") or not Scheduler.has_plan(room)):
+            self.remote_end(room)
+            self.store.save()
 
     # --- regulation by the room sensor ---------------------------------------------------
     async def tick_room(self, room: dict[str, Any]) -> None:
@@ -267,6 +326,8 @@ class RoomControl:
         ac = self.ac_of(room)
         if not ac:
             return
+        if time.time() - (room.get("remote") or {}).get("ts", 0) < REMOTE_SETTLE:
+            return  # somebody may still be pressing buttons
         st = ac.state
         if room.get("target") is None and isinstance(st.get("target"), (int, float)):
             room["target"] = float(st["target"])  # first start: take over the AC's current target
@@ -326,7 +387,7 @@ class RoomControl:
         if not ac or not ac.state.get("power") or ac.state.get("mode") != "heat":
             self.away_applied.pop(room["id"], None)
             return
-        away = self.presence.away
+        away = self.presence.away and not room.get("remote")
         applied = self.away_applied.get(room["id"])
         if applied == away or (applied is None and not away):
             self.away_applied[room["id"]] = away

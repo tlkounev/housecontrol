@@ -27,6 +27,7 @@ from . import invite as invite_mod
 from .lanaddr import LanAddress
 from .mqtt_service import MqttService
 from .registry import Registry
+from .remote import MAX_HOURS, off_hours
 from .selfupdate import SelfUpdate
 from .store import Store, new_id
 from .tapo import TapoPlugs
@@ -84,6 +85,8 @@ plugs = TapoPlugs(store)
 presence = Presence(store)
 control = RoomControl(cfg, registry, store, mqtt, plugs, discovery, presence)
 scheduler = Scheduler(cfg, store, mqtt, apply=control.apply, reg=registry)
+control.scheduler = scheduler
+mqtt.on_command = control.remote.sent
 history.heater_state = lambda rid: control.heater.get(rid, {}).get("on")
 
 
@@ -327,7 +330,10 @@ def plan_view(room: dict[str, Any]) -> dict[str, Any] | None:
     seg = scheduler.active_segment(room)
     h = room.get("hold") or {}
     held = scheduler.held(room)
-    return {"has_plan": bool(room.get("schedule")),
+    remote = None
+    if room.get("remote"):  # how long the setting from the remote lasts: next segment, or switching off without a plan
+        remote = {"until": h.get("until") if held and not scheduler.has_plan(room) else None, "next": scheduler.next_start(room)}
+    return {"has_plan": bool(room.get("schedule")), "remote": remote,
             "segment": {k: seg.get(k) for k in ("time", "end", "action")} if seg else None, "next": scheduler.next_start(room),
             "hold": ({"forever": True} if h.get("forever") else {"until": h.get("until"), "minutes": h.get("minutes")}) if held else None}
 
@@ -422,7 +428,7 @@ async def info() -> dict[str, Any]:
 async def overview() -> dict[str, Any]:
     return {
         "rooms": [room_view(r) for r in store.rooms],
-        "acs": [a.to_dict() for a in sorted(registry.acs.values(), key=lambda a: a.id)],
+        "acs": [{**a.to_dict(), "remote_hours": off_hours(store.data, a.id)} for a in sorted(registry.acs.values(), key=lambda a: a.id)],
         "sensors": [s.to_dict() for s in sorted(registry.sensors.values(), key=lambda s: s.name)],
         "mqtt": mqtt.connected,
         "zigbee2mqtt": mqtt.z2m_seen,
@@ -438,6 +444,19 @@ async def overview() -> dict[str, Any]:
 @app.get("/api/acs", dependencies=[Depends(auth)])
 async def acs() -> list[dict[str, Any]]:
     return [a.to_dict() for a in registry.acs.values()]
+
+
+@app.put("/api/acs/{ac_id:path}/settings", dependencies=[Depends(admin)])
+async def ac_settings(ac_id: str, body: dict[str, Any]) -> dict[str, Any]:
+    """remote_hours: switch off this long after the remote was used in a room without a plan (0 = never)."""
+    if ac_id not in registry.acs:
+        raise HTTPException(404, "Klimatizace nenalezena")
+    h = body.get("remote_hours")
+    if not isinstance(h, int) or isinstance(h, bool) or not 0 <= h <= MAX_HOURS:
+        raise HTTPException(400, f"remote_hours musí být celé číslo 0–{MAX_HOURS}")
+    store.data.setdefault("ac_settings", {}).setdefault(ac_id, {})["remote_hours"] = h
+    store.save()
+    return {"ok": True, "remote_hours": h}
 
 
 @app.post("/api/acs/{ac_id:path}/control", dependencies=[Depends(auth)])
@@ -544,6 +563,7 @@ async def room_control(room_id: str, body: dict[str, Any]) -> dict[str, Any]:
     if not room:
         raise HTTPException(404, "Místnost nenalezena")
     check_control(body)
+    control.app_used(room)
     try:
         sent = await control.apply(room, body)
     except RuntimeError as e:
@@ -559,6 +579,10 @@ async def room_hold(room_id: str, body: dict[str, Any]) -> dict[str, Any]:
     if not room:
         raise HTTPException(404, "Místnost nenalezena")
     h = body.get("hold")
+    if h != "resume" and room.get("remote"):  # the current setting is confirmed: nothing older to go back to
+        room["remote"].pop("restore", None)
+        if h != "next" or not scheduler.has_plan(room):
+            control.remote_end(room)
     if h == "resume":
         await scheduler.resume(room)
     elif h == "next":

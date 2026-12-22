@@ -105,6 +105,15 @@ class Scheduler:
         h = room.get("hold") or {}
         return bool(h.get("forever")) or (h.get("until") or 0) > (ts or time.time())
 
+    @staticmethod
+    def has_plan(room: dict[str, Any]) -> bool:
+        return any(e.get("enabled", True) and e.get("days") for e in room.get("schedule") or [])
+
+    def current_key(self, room: dict[str, Any], now: datetime | None = None) -> str | None:
+        now = now or self.now()
+        seg = self.active_segment(room, now)
+        return self.seg_key(seg, now) if seg else None
+
     def active_segment(self, room: dict[str, Any], now: datetime | None = None) -> dict[str, Any] | None:
         now = now or self.now()
         hhmm = now.strftime("%H:%M")
@@ -147,9 +156,10 @@ class Scheduler:
     async def resume(self, room: dict[str, Any], now: datetime | None = None) -> str | None:
         """Back to the plan: clear the hold and apply the segment that is active now."""
         room.pop("hold", None)
+        room.pop("remote", None)
         self.store.save()
         now = now or self.now()
-        if not room.get("schedule"):  # no plan = the plan is "off": the manual time is over, switch off
+        if not self.has_plan(room):  # no plan = the plan is "off": the manual time is over, switch off
             off: dict[str, Any] = {}
             if room.get("ac"):
                 off["power"] = False
@@ -194,7 +204,18 @@ class Scheduler:
             key = self.seg_key(seg, now)
             if room.get("plan_applied") == key:
                 continue
+            rem = room.get("remote")
             if self.held(room, now.timestamp()):
+                if rem and rem.get("seg") != key:  # the remote only interrupted a longer manual setting: back to it
+                    if not self.ac_online(room) or self.retry_at.get(room["id"], 0) > now.timestamp():
+                        continue
+                    room.pop("remote")
+                    back = rem.get("restore")
+                    if back and await self.run_action(room, back, "konec změny z ovladače", stamp) not in ("ok", "nic"):
+                        room["remote"] = rem
+                        self.retry_at[room["id"]] = now.timestamp() + 60
+                        continue
+                    self.store.save()
                 if room.get("plan_skipped") != key:
                     room["plan_skipped"] = key
                     self.last_runs.insert(0, {"time": stamp, "room": room["name"], "action": seg.get("action", {}),
@@ -203,12 +224,15 @@ class Scheduler:
                 continue
             if not self.ac_online(room) or self.retry_at.get(room["id"], 0) > now.timestamp():
                 continue  # the module is offline/restarting: apply when it is back
+            room.pop("remote", None)  # before the action: the away temperature may apply again
             result = await self.run_action(room, seg.get("action", {}), f"úsek {seg.get('time')}–{seg.get('end')}", stamp)
             if result in ("ok", "nic"):
                 room["plan_applied"] = key
                 self.store.save()
                 done.append(key)
             else:
+                if rem:
+                    room["remote"] = rem
                 self.retry_at[room["id"]] = now.timestamp() + 60
         return done
 

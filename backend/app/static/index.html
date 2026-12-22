@@ -76,6 +76,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .tiles .tbot{min-height:clamp(14px,11cqw,22px)}.tiles .chip{padding:clamp(1px,1.2cqw,2px) clamp(4px,4cqw,8px)}
 @container (max-width:120px){.tiles .thum{display:none}.tiles .tbot{justify-content:flex-end}}
 .tname.tw{overflow:visible;position:relative;z-index:1}.tname.tw .tplace{min-height:1.25em}
+.tiles .tile{position:relative}.trem{position:absolute;left:4px;right:4px;top:68%;display:flex;align-items:center;justify-content:center;gap:3px;color:var(--mut);font-size:clamp(9px,6.5cqw,12.5px);white-space:nowrap}.trem svg{width:1.25em;height:1.25em;flex:none}
 .tiles .wtile{position:absolute;left:clamp(-6px,-2cqw,-2px);top:50%;transform:translateY(-50%);width:clamp(30px,27cqw,56px);height:clamp(30px,27cqw,56px)}
 .tname.tw{display:block}.tname.tw .tplace{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tname.tw .wtile+.tplace{padding-left:clamp(30px,28cqw,58px)}
 .tile{display:flex;flex-direction:column;align-items:center;aspect-ratio:1;overflow:hidden;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:14px;transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}
@@ -324,6 +325,7 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
   <div class="fld"><span class="sp">Displej</span><button class="b sm" id="m_disp">Zhasnout / rozsvítit</button><select id="m_dispSel" style="display:none"><option value="1">Svítí</option><option value="0">Trvale zhasnutý</option></select></div>
   <div class="fld"><span class="sp">Předvolba</span><select id="m_preset"></select></div>
  </div>
+ <div id="m_remBox"><div class="fld"><div class="sp">Po použití ovladače vypnout<div class="hint">Jen v místnosti bez časového plánu. S plánem platí nastavení z ovladače do dalšího úseku.</div></div><select id="m_rem"><option value="1">za 1 h</option><option value="2">za 2 h</option><option value="3">za 3 h</option><option value="4">za 4 h</option><option value="6">za 6 h</option><option value="8">za 8 h</option><option value="12">za 12 h</option><option value="24">za 24 h</option><option value="0">nevypínat</option></select></div></div>
  <div class="lbl" style="margin-top:14px">Nastavení modulu</div><div id="m_load" class="hint">Načítám…</div>
  <div id="m_secrets" style="margin:6px 0 10px"></div>
  <form id="m_form" style="display:none">
@@ -479,7 +481,11 @@ function tempClass(r,t){const d=r&&(r.control&&r.control.effective_target!=null?
 // nepřítomnost: domeček = někdo je doma (platí teplota místnosti), přeškrtnutý = nikdo doma (snížená teplota)
 const HOME_I='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/></svg>';
 const AWAY_I='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/><path d="M3 3l18 18"/></svg>';
+const REM_I='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7.5" y="2.5" width="9" height="19" rx="2.5"/><path d="M12 6.5v.01M10.5 11h3M10.5 15h3"/></svg>';
+// nastaveno ovladačem klimatizace: dokdy to platí ("" = bez konce)
+function remoteTill(r){const m=r&&r.plan&&r.plan.remote;if(!m)return null;return m.until?hm(new Date(m.until*1000)):m.next||""}
 function presIcon(r){const p=ov&&ov.presence;if(!p||!p.enabled)return "";
+ if(p.away&&r&&r.plan&&r.plan.remote)return "";
  return p.away?`<span class="pres" title="Nikdo není doma – snížená teplota ${fmtT(r&&r.away_temp!=null?r.away_temp:p.away_temp,1)}">${AWAY_I}</span>`:`<span class="pres" title="Někdo je doma">${HOME_I}</span>`}
 function tbot(h,chip){return `<div class="tbot"><span class="thum">${h!=null?DROP+Math.round(h)+" %":""}</span>${chip||""}</div>`}
 function renderTiles(){const g=$("tiles");if(sortActive||sortHeld)return;
@@ -492,11 +498,11 @@ function renderTiles(){const g=$("tiles");if(sortActive||sortHeld)return;
   const r=ov.rooms.find(x=>"room:"+x.id===k);if(!r)return "";
   const a=r.ac&&acState(r.ac),st=a&&a.state||{},rt=roomTemp(r),tc=tempClass(r,rt.t);
   const acOn=a&&a.online&&st.power,ht=heaterOn(r),on=acOn||ht,cls="tile"+(on?" on m-"+(acOn?st.mode:"heat"):"");
-  let chip="";if(acOn)chip=`<span class="chip ic" title="${esc(MODES[st.mode]||st.mode)}">${presIcon(r)}${MICON[st.mode]||""}${fmtD(dispTarget(r),1)}</span>`;
+  const rem=remoteTill(r);let chip="";if(acOn)chip=`<span class="chip ic" title="${esc(MODES[st.mode]||st.mode)}">${presIcon(r)}${MICON[st.mode]||""}${fmtD(dispTarget(r),1)}</span>`;
   else if(r.heater&&r.heater.enabled)chip=`<span class="chip ic" title="${ht?"Topí":"Termostat"}">${presIcon(r)}${MICON.heat}${fmtD(dispTarget(r),1)}</span>`;
   else if(r.ac)chip=!a?'<span class="chip">Čeká na data</span>':!a.online?'<span class="chip offline">Offline</span>':'<span class="chip">Vypnuto</span>';
   else if(r.heater)chip='<span class="chip">Vypnuto</span>';
-  return `<button class="${cls}" data-room="${r.id}" data-key="${esc(k)}"><div class="tname">${esc(r.name)}</div><div class="ttemp ${tc[0]}" title="${esc(tc[1])}">${fmtD(rt.t)}</div>${tbot(rt.h,chip)}</button>`}).join("")}
+  return `<button class="${cls}" data-room="${r.id}" data-key="${esc(k)}"><div class="tname">${esc(r.name)}</div><div class="ttemp ${tc[0]}" title="${esc(tc[1])}">${fmtD(rt.t)}</div>${rem!=null?`<div class="trem" title="Nastaveno ovladačem klimatizace">${REM_I}<span>ovladač${rem?" do "+esc(rem.replace("zítra ","")):""}</span></div>`:""}${tbot(rt.h,chip)}</button>`}).join("")}
 $("tiles").addEventListener("click",e=>{const t=e.target.closest(".tile");if(!t||Date.now()<sortNoClick)return;if(t.dataset.room)return openCtl(t.dataset.room);
  const k=t.dataset.k;if(k==="outdoor")openOut();else if(k){fromHome=true;location.hash=k}});
 // ---------- graf historie místnosti ----------
@@ -780,7 +786,7 @@ function setHoldUI(i,r,live){const R=$("c_holdR");R.value=i;R.style.setProperty(
 function renderHold(r){const p=r.plan;$("c_hold").style.display=p?"":"none";clearTimeout(holdTimer);if(!p||holdSliding)return;
  const ps=p.has_plan?planStarts(r):[];$("c_hticks").innerHTML=ps.map(x=>`<i style="left:${hIdx(x.m)/HMAX*100}%"></i>`).join("")+`<i style="left:100%"></i>`;
  const h=p.hold;let i;if(h&&h.forever)i=HMAX;else if(h&&h.until)i=hIdx((h.until*1000-Date.now())/60000);else i=p.has_plan&&ps.length?hIdx(ps[0].m):HMAX;
- setHoldUI(i,r,false);$("c_resume").style.display=h?"":"none";
+ setHoldUI(i,r,false);$("c_resume").style.display=h||p.remote?"":"none";$("c_resume").textContent=p.has_plan?"Obnovit časový plán":p.remote?"Vypnout hned":"Obnovit časový plán";
  if($("ctl").open)holdTimer=setTimeout(()=>{const rr=ov.rooms.find(x=>x.id===ctlRoom);if(rr&&$("ctl").open)renderHold(rr)},1000)}
 $("c_holdR").addEventListener("input",e=>{holdSliding=true;const r=ov.rooms.find(x=>x.id===ctlRoom);if(r)setHoldUI(+e.target.value,r,true)});
 $("c_holdR").addEventListener("change",async e=>{holdSliding=false;const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r)return;const v=holdOf(+e.target.value,r);
@@ -818,7 +824,7 @@ function renderCtl(){const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r){$("ctl").cl
  if($("c_pop").classList.contains("open"))renderPop(st);
  const act=a.online&&acActivity(r,a);
  $("c_act").innerHTML=act?`<span class="acact ${act.work!==false?"on":""}" style="margin:0" title="Teplota nastavená na klimatizaci">${act.icon}${esc(act.txt)}</span>`:"";
- $("c_info").innerHTML=away?`<div>${esc(away.slice(3))}</div>`:"";return}
+ const rem=remoteTill(r);$("c_info").innerHTML=(away?`<div>${esc(away.slice(3))}</div>`:"")+(rem!=null?`<div>${esc("Nastaveno ovladačem"+(rem?`, platí do ${rem}`:"")+(rem&&r.plan.remote.until&&!r.plan.has_plan?", pak se vypne":""))}</div>`:"");return}
 function heaterReason(r,rt,h){return h.error?"chyba zásuvky: "+h.error:!r.heater.enabled?"vypnuto":rt.t==null||rt.src!=="čidlo"?"čeká na teplotu z čidla":dispTarget(r)==null?"nastav teplotu":h.on?"topí":"netopí"}
 // režim: jedna ikona s aktuálním režimem, klepnutí otevře výběr
 function renderModePop(st){const caps=(st.caps&&st.caps.modes)||Object.keys(MODES);
@@ -1007,6 +1013,8 @@ function renderModuleDlg(){const m=curModule();if(!m)return;const st=m.s||{},w=s
  // firmware 0.1.18+ remembers the choice; older firmware can only toggle
  const dk=st.display_off!==undefined;$("m_disp").style.display=dk?"none":"";$("m_dispSel").style.display=dk?"":"none";
  if(dk&&document.activeElement!==$("m_dispSel"))$("m_dispSel").value=st.display_off?"0":"1";
+ const oa=ov.acs.find(a=>a.id===m.topic);$("m_remBox").style.display=oa?"":"none";
+ if(oa&&document.activeElement!==$("m_rem")){const s=$("m_rem"),v=String(oa.remote_hours);if(![...s.options].some(o=>o.value===v))s.add(new Option(`za ${v} h`,v));s.value=v}
  const room=ov.rooms.find(r=>r.ac===m.topic);
  $("m_fm").textContent=room?`Follow Me zapíná a vypíná backend podle řízení místnosti „${room.name}“ (teď ${room.regulation==="ir"?"zapnuto":"vypnuto"}).`:"Follow Me zapíná backend, když místnost používá řízení Follow Me přes IR."}
 async function loadModuleSettings(){try{mSet=await api(`/api/modules/${encodeURIComponent(mCur)}/settings`);
@@ -1026,6 +1034,7 @@ $("m_logBtn").onclick=async()=>{const box=$("m_log");box.style.display="";try{co
 async function acCmd(cmd){const m=curModule();if(!m||!m.topic)return;try{await api(`/api/acs/${encodeURIComponent(m.topic)}/control`,"POST",cmd);msg("Odesláno");setTimeout(load,1500)}catch(e){msg("Chyba: "+e.message,6000)}}
 $("m_disp").onclick=()=>acCmd({display_toggle:true});
 $("m_dispSel").onchange=e=>acCmd({display:e.target.value==="1"});
+$("m_rem").onchange=async e=>{const m=curModule();if(!m||!m.topic)return;const v=+e.target.value;e.target.blur();try{await api(`/api/acs/${encodeURIComponent(m.topic)}/settings`,"PUT",{remote_hours:v});const a=ov.acs.find(x=>x.id===m.topic);if(a)a.remote_hours=v;msg("Uloženo")}catch(err){msg("Chyba: "+err.message,6000);renderModuleDlg()}};
 $("m_preset").onchange=e=>acCmd({preset:e.target.value});
 $("m_info").addEventListener("click",e=>{const f=e.target.closest("button[data-fw]");if(f){$("mDlg").close();fwUpdate(f.dataset.fw)}});
 let zg=null,zTimer=null,zSince=0;

@@ -34,6 +34,7 @@ class MqttService:
         self.pending_avail: dict[str, bool] = {}
         self.on_sensor: Callable[[str], Awaitable[None]] | None = None
         self.on_ac: Callable[[str], Awaitable[None]] | None = None
+        self.on_command: Callable[[str, dict[str, Any]], None] | None = None  # our command for an air conditioner
         self.on_sensor_renamed: Callable[[str, str], Awaitable[None]] | None = None
         self.status_topic = "housecontrol/availability"
         self.z2m_info: dict[str, Any] = {}
@@ -75,6 +76,8 @@ class MqttService:
     async def publish(self, topic: str, payload: Any, retain: bool = False) -> None:
         if not self.client or not self.connected:
             raise RuntimeError("MQTT není připojené")
+        if self.on_command and isinstance(payload, dict) and topic.endswith("/set") and topic[:-4] in self.reg.acs:
+            self.on_command(topic[:-4], payload)
         if not isinstance(payload, (str, bytes)):
             payload = json.dumps(payload, ensure_ascii=False)
         await self.client.publish(topic, payload, qos=1, retain=retain)
