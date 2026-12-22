@@ -1,6 +1,8 @@
 import asyncio
 import time
 
+import pytest
+
 from app.config import Config
 from app.control import RoomControl, regulation_of
 from app.registry import Registry
@@ -407,3 +409,15 @@ def test_unit_limit_only_for_modes_with_a_target(tmp_path):
                                              "heat": {"min": 17.0, "max": 30.0, "src": "module", "ts": 1}}}
     ctl2 = RoomControl(Config(), reg, ctl.store, mqtt, FakePlugs())
     assert list(ctl2.limits["klima"]) == ["heat"]
+
+
+def test_presence_away_delay_setting(tmp_path, monkeypatch):
+    monkeypatch.delenv("PRESENCE_AWAY_DELAY", raising=False)
+    from app.presence import Presence
+    from app.store import Store
+    p = Presence(Store(tmp_path / "c.json"))
+    assert p.delay() == 180  # default 3 minutes
+    p.update_settings({"away_delay": 1.5})
+    assert p.delay() == 90 and p.public()["away_delay"] == 1.5
+    with pytest.raises(ValueError):
+        p.update_settings({"away_delay": 500})

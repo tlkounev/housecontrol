@@ -9,8 +9,8 @@ A phone counts as home when
   app reports every 15 minutes and tries the home address first, or
 - it is inside the radius according to its last report, when that report is fresher than STALE.
 A phone that has not reported for STALE (dead battery, app removed) is left out; a phone that has never reported
-counts as home (as before). "Nobody home" needs at least one phone with a known state and must hold for
-AWAY_DELAY (env PRESENCE_AWAY_DELAY, seconds); coming home applies at once.
+counts as home (as before). "Nobody home" needs at least one phone with a known state and must hold for the
+away delay (setting "away_delay", minutes, default 3); coming home applies at once.
 
 Each phone gets its own random token (only its SHA-256 is stored), used only for the two endpoints the app
 calls in the background: /api/presence/config and /api/presence/report.
@@ -24,10 +24,9 @@ from typing import Any
 
 from .store import Store
 
-DEFAULTS = {"enabled": False, "radius": 300, "away_temp": 17.0}
+DEFAULTS = {"enabled": False, "radius": 300, "away_temp": 17.0, "away_delay": 3}
 LAN_TTL = 25 * 60
 STALE = 12 * 3600
-AWAY_DELAY = int(os.environ.get("PRESENCE_AWAY_DELAY", "600"))
 
 
 def _h(token: str) -> str:
@@ -38,7 +37,8 @@ class Presence:
     def __init__(self, store: Store) -> None:
         self.store = store
         self.changed_at = 0.0
-        self.away_delay = AWAY_DELAY
+        env = os.environ.get("PRESENCE_AWAY_DELAY")  # seconds, overrides the setting (tests)
+        self.away_delay: float | None = float(env) if env else None
 
     @property
     def data(self) -> dict[str, Any]:
@@ -63,6 +63,11 @@ class Presence:
             if not 5 <= t <= 30:
                 raise ValueError("Teplota při nepřítomnosti musí být 5–30 °C")
             p["away_temp"] = round(t * 2) / 2
+        if "away_delay" in body:
+            m = float(body["away_delay"])
+            if not 0 <= m <= 120:
+                raise ValueError("Odpočet nepřítomnosti musí být 0–120 minut")
+            p["away_delay"] = round(m, 1)
         self.store.save()
 
     # --- devices ----------------------------------------------------------------------------
@@ -161,7 +166,10 @@ class Presence:
             return False
         if self.all_away_since is None:
             self.all_away_since = now
-        return now - self.all_away_since >= self.away_delay
+        return now - self.all_away_since >= self.delay()
+
+    def delay(self) -> float:
+        return self.away_delay if self.away_delay is not None else float(self.data["away_delay"]) * 60
 
     def away_temp(self) -> float | None:
         return float(self.data["away_temp"]) if self.away else None
@@ -171,7 +179,8 @@ class Presence:
         now = time.time()
         return {
             "enabled": p["enabled"], "radius": p["radius"], "away_temp": p["away_temp"], "away": self.away,
-            "away_pending": bool(self.all_away_since) and not self.away,
+            "away_pending": bool(self.all_away_since) and not self.away, "away_delay": p["away_delay"],
+            "away_left": max(0, round(self.all_away_since + self.delay() - now)) if self.all_away_since else None,
             "devices": [{"id": k, "name": d["name"], "user": d.get("user"), "radius": self.radius_for(d.get("user")),
                          "home": self.device_state(d, now)[0], "why": self.device_state(d, now)[1],
                          "age": round(now - d["ts"]) if d.get("ts") else None,

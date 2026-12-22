@@ -201,7 +201,7 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
  <details class="card cf" id="presCard"><summary class="lbl">Nepřítomnost (poloha telefonů)</summary>
   <details class="hlp"><summary>Nápověda</summary><div class="hint">Svůj okruh nastavíš na mapě v Poloze domu. Když jsou všechny telefony mimo svůj okruh kolem domu, místnosti, které topí (klimatizací nebo zásuvkou), se sníží na nastavenou teplotu. Jakmile se někdo vrátí, vrátí se jejich vlastní teploty. Chlazení se nemění.</div></details>
   <div class="ck"><input type="checkbox" id="pr_on"><span>Snižovat teplotu, když nikdo není doma</span></div>
-  <div class="row" style="align-items:flex-end"><div style="flex:1;min-width:120px"><label>Teplota při nepřítomnosti</label><input type="number" id="pr_temp" min="5" max="30" step="0.5"></div></div>
+  <div class="row" style="align-items:flex-end"><div style="flex:1;min-width:120px"><label>Teplota při nepřítomnosti</label><input type="number" id="pr_temp" min="5" max="30" step="0.5"></div><div style="flex:1;min-width:120px"><label>Snížit po (min)</label><input type="number" id="pr_delay" min="0" max="120" step="1"></div></div>
   <div class="row" style="margin-top:10px"><button class="b sm p" id="pr_save">Uložit</button><span class="hint" id="pr_state"></span></div>
   <div id="pr_phone" style="display:none;margin-top:10px" class="row"><span class="sp" id="pr_phoneInfo"></span><button class="b sm" id="pr_phoneOn">Zapojit tento telefon</button></div>
   <div class="wide" style="margin-top:10px"><table id="pr_devs"></table></div></details>
@@ -460,7 +460,10 @@ function presIcon(r){const p=ov&&ov.presence;if(!p||!p.enabled)return "";
 function tbot(h,chip){return `<div class="tbot"><span class="thum">${h!=null?DROP+Math.round(h)+" %":""}</span>${chip||""}</div>`}
 function renderTiles(){const g=$("tiles");if(sortActive)return;
  g.innerHTML=tileItems().map(k=>{
-  if(k==="outdoor"){const o=outdoorValue();const wc=ov.weather?ov.weather.code:null;return `<button class="tile" data-k="outdoor" data-key="outdoor" aria-label="Venku"><div class="tname tw">${wc!=null?wicon(wc,ov.weather.day,"wtile"):""}<span class="tplace">${esc(ov.place||(wc==null?"Venku":""))}</span></div><div class="ttemp">${fmtD(o.t)}</div>${tbot(outHum(o).h,"")}</button>`}
+  if(k==="outdoor"){const o=outdoorValue();const fn=fc&&fc.source===fcSource()?fcNowRow():null;
+   // icon of the forecast model chosen in the outdoor window (its "Teď"), else the backend's current weather
+   const wc=fn&&fn.code!=null?fn.code:ov.weather?ov.weather.code:null,wd=fn&&fn.code!=null?isDayAt(fn):ov.weather&&ov.weather.day;
+   return `<button class="tile" data-k="outdoor" data-key="outdoor" aria-label="Venku"><div class="tname tw">${wc!=null?wicon(wc,wd,"wtile"):""}<span class="tplace">${esc(ov.place||(wc==null?"Venku":""))}</span></div><div class="ttemp">${fmtD(o.t)}</div>${tbot(outHum(o).h,"")}</button>`}
   if(k==="plans"||k==="settings")return `<button class="tile nav" data-k="${k}" data-key="${k}"><div class="tname">${k==="plans"?"Plány":"Nastavení"}</div>${ICONS[k]}</button>`;
   const r=ov.rooms.find(x=>"room:"+x.id===k);if(!r)return "";
   const a=r.ac&&acState(r.ac),st=a&&a.state||{},rt=roomTemp(r),tc=tempClass(r,rt.t);
@@ -818,7 +821,7 @@ $("roomTable").addEventListener("click",e=>{const b=e.target.closest("button[dat
 function renderSettings(){
  // běžný uživatel ovládá místnosti, plány a svůj okruh; zařízení, síť a účty nastavuje administrátor
  document.querySelectorAll(".adm").forEach(e=>e.style.display=isAdmin()?"":"none");
- ["pr_on","pr_temp","pr_save"].forEach(id=>{const e=$(id);if(e)e.disabled=!isAdmin()});
+ ["pr_on","pr_temp","pr_delay","pr_save"].forEach(id=>{const e=$(id);if(e)e.disabled=!isAdmin()});
  $("roomsSum").textContent=`Seznam místností (${ov.rooms.length})`;
  $("roomTable").innerHTML=ov.rooms.length?'<tr><th>Místnost</th><th>Klimatizace</th><th>Čidlo</th><th>Řízení</th><th></th></tr>'+ov.rooms.map(r=>{const a=r.ac&&ov.acs.find(x=>x.id===r.ac);
   return `<tr><td>${esc(r.name)}</td><td>${r.ac?esc(a?a.name:r.ac):"–"}</td><td>${esc(r.sensor||"–")}</td><td>${[r.ac?{offset:"podle čidla",ir:"Follow Me (IR)",ac:"čidlo klimatizace"}[r.regulation||"ac"]:"",r.heater?"zásuvka "+esc(r.heater.host):""].filter(Boolean).join(", ")||"–"}</td><td><button class="b sm" data-edit="${r.id}">Upravit</button></td></tr>`}).join(""):'<tr><td class="hint">Zatím žádná místnost.</td></tr>';
@@ -1132,7 +1135,8 @@ const isAdmin=()=>!authSt||authSt.role==="admin";
 function renderPres(){if(!pres)return;const act=document.activeElement&&document.activeElement.id;
  $("pr_on").checked=pres.enabled;if(!locR.dirty)setRadiusUI(pres.my_radius??pres.radius);
  if(act!=="pr_temp"){$("pr_temp").step=isF()?1:.5;$("pr_temp").min=isF()?41:5;$("pr_temp").max=isF()?86:30;$("pr_temp").value=isF()?Math.round(toU(pres.away_temp)):pres.away_temp}
- $("pr_state").textContent=!pres.location?"Nejdřív nastav polohu domu.":!pres.devices.length?"Zatím žádný telefon.":pres.away?"Teď: nikdo není doma":pres.away_pending?"Teď: nikdo není doma – teplota se sníží po 10 minutách":"Teď: někdo je doma";
+ $("pr_state").textContent=!pres.location?"Nejdřív nastav polohu domu.":!pres.devices.length?"Zatím žádný telefon.":pres.away?"Teď: nikdo není doma":pres.away_pending?`Teď: nikdo není doma – teplota se sníží za ${pres.away_left!=null?Math.floor(pres.away_left/60)+":"+String(pres.away_left%60).padStart(2,"0"):pres.away_delay+" min"}`:"Teď: někdo je doma";
+ if(act!=="pr_delay")$("pr_delay").value=pres.away_delay;
  const adm=isAdmin();
  $("pr_devs").innerHTML=pres.devices.length?`<tr><th>Telefon</th>${adm?"<th>Uživatel</th>":""}<th>Stav</th><th></th></tr>`+pres.devices.map(d=>`<tr><td><button class="lnk" data-prren="${esc(d.id)}">${esc(d.name)}</button><div class="hint">okruh ${num(d.radius)} m</div></td>${adm?`<td>${esc(d.user||"–")}</td>`:""}<td>${d.why==="stale"?'<span class="hint">přes 12 h se nehlásí – nepočítá se</span>':d.home==null?'<span class="hint">zatím nehlásil</span>':d.home?`<span class="ok">doma</span>${d.why==="lan"?'<div class="hint">v domácí síti</div>':""}`:"pryč"}${d.home!=null&&d.state_age!=null?` <span class="hint">už ${ago(d.state_age)}</span>`:""}${d.age!=null?`<div class="hint">hlášeno před ${ago(d.age)}</div>`:""}</td><td style="text-align:right"><button class="b sm d ico" data-prdel="${esc(d.id)}" title="Odebrat" aria-label="Odebrat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button></td></tr>`).join(""):"";
  const A=window.HCApp;if(!A||!A.presenceStatus){$("pr_phone").style.display="none";return}
@@ -1140,7 +1144,7 @@ function renderPres(){if(!pres)return;const act=document.activeElement&&document
  const mine=st.deviceId&&pres.devices.find(d=>d.id===st.deviceId);$("pr_phone").style.display="";
  $("pr_phoneOn").style.display=mine?"none":"";
  $("pr_phoneInfo").textContent=mine?`Tento telefon: ${mine.name}${st.permission!=="background"?" – chybí povolení polohy „Povolit vždy“":""}`:"Tento telefon zatím nehlásí, jestli jsi doma."}
-$("pr_save").onclick=async()=>{try{pres={...pres,...await api("/api/presence","PUT",{enabled:$("pr_on").checked,away_temp:fromU(+String($("pr_temp").value).replace(",","."))})};renderPres();msg("Uloženo");load()}catch(e){msg("Chyba: "+e.message,6000)}};
+$("pr_save").onclick=async()=>{try{pres={...pres,...await api("/api/presence","PUT",{enabled:$("pr_on").checked,away_temp:fromU(+String($("pr_temp").value).replace(",",".")),away_delay:+String($("pr_delay").value||0).replace(",",".")})};renderPres();msg("Uloženo");load()}catch(e){msg("Chyba: "+e.message,6000)}};
 $("pr_devs").addEventListener("click",async e=>{const r=e.target.closest("button[data-prren]"),b=e.target.closest("button[data-prdel]");
  if(r){const d=pres.devices.find(x=>x.id===r.dataset.prren),n=prompt("Název telefonu:",d?d.name:"");if(!n||!n.trim())return;
   try{pres=await api(`/api/presence/devices/${encodeURIComponent(r.dataset.prren)}`,"PUT",{name:n.trim()});renderPres()}catch(err){msg("Chyba: "+err.message,6000)}return}
