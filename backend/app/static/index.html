@@ -21,6 +21,8 @@ main{max-width:960px;margin:auto;padding:16px 16px 40px}
 .htip{position:absolute;top:0;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.12);white-space:nowrap;display:none}
 .htip b{font-size:14px}.lk{display:inline-block;width:16px;height:0;border-top:2px solid var(--fg);vertical-align:middle;margin-right:5px}.lk.dash{border-top:2px dashed var(--mut)}
 .lb{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:5px;background:var(--mc);opacity:.45}
+.hbrush{position:relative;margin-top:6px;touch-action:none;cursor:pointer;user-select:none}.hbrush svg{display:block;width:100%}
+.hzoom{display:flex;align-items:center;gap:8px;margin-top:4px;font-size:12px;color:var(--mut)}
 .hleg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--mut);margin-top:8px}
 .log{font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;max-height:240px;overflow:auto;background:var(--bg);border-radius:8px;padding:8px;white-space:pre-wrap;margin-top:8px}
 .lnk{border:0;background:none;color:var(--fg);font:inherit;font-weight:600;padding:0;cursor:pointer;text-align:left;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}.lnk:hover{color:var(--acc)}
@@ -278,6 +280,8 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
  <div class="seg" id="h_range" style="margin:10px 0 6px"><button class="b sm" data-h="24">24 h</button><button class="b sm" data-h="168">7 dní</button><button class="b sm" data-h="720">30 dní</button></div>
  <div class="row" style="flex-wrap:nowrap"><button class="b sm" id="h_prev" aria-label="Dřív">‹ Dřív</button><span class="hint sp" id="h_when" style="text-align:center"></span><button class="b sm" id="h_next" aria-label="Později">Později ›</button></div>
  <div class="hchart" id="h_chart"></div>
+ <div class="hbrush" id="h_brush"></div>
+ <div class="hzoom"><span class="sp" id="h_zhint">Přiblížení: táhni v pásu pod grafem, roztáhni prsty nebo dvakrát klepni do grafu</span><button class="b sm" id="h_reset" style="display:none">Celé období</button></div>
  <div class="hleg" id="h_leg"></div>
  <div id="h_sum" style="margin-top:10px"></div>
  <details style="margin-top:8px" id="h_runsBox"><summary class="hint" style="cursor:pointer">Kdy klimatizace běžela</summary><div class="wide"><table id="h_runs"></table></div></details>
@@ -477,82 +481,131 @@ function renderTiles(){const g=$("tiles");if(sortActive)return;
 $("tiles").addEventListener("click",e=>{const t=e.target.closest(".tile");if(!t||Date.now()<sortNoClick)return;if(t.dataset.room)return openCtl(t.dataset.room);
  const k=t.dataset.k;if(k==="outdoor")openOut();else if(k){fromHome=true;location.hash=k}});
 // ---------- graf historie místnosti ----------
-const MCOL={heat:"#f97316",cool:"#3b82f6",dry:"#14b8a6",fan_only:"#64748b",auto:"#8b5cf6"};
-let hist={room:null,hours:24,end:null,data:null};
+const MCOL={heat:"#9ca3af",cool:"#06b6d4",dry:"#14b8a6",fan_only:"#64748b",auto:"#8b5cf6"};
+let hist={room:null,hours:24,end:null,data:null,v:null};
+const C_TEMP="#3b82f6",C_SET="#f59e0b";  // skutečná / požadovaná teplota
 function openHist(roomId){hist={kind:"room",room:roomId,hours:24,end:null,data:null};$("h_sum").style.display="";$("h_runsBox").style.display="";const r=ov.rooms.find(x=>x.id===roomId);$("h_title").textContent=r?r.name:"Historie";$("histDlg").showModal();loadHist()}
 $("c_hist").onclick=()=>openHist(ctlRoom);$("r_hist").onclick=()=>{if(editId){$("dlg").close();openHist(editId)}};
 $("h_range").onclick=e=>{const b=e.target.closest("button[data-h]");if(!b)return;hist.hours=+b.dataset.h;hist.end=null;loadHist()};
 $("h_prev").onclick=()=>{const now=Date.now()/1000;hist.end=Math.max((hist.end||now)-hist.hours*3600,now-35*86400+hist.hours*3600);loadHist()};
 $("h_next").onclick=()=>{const now=Date.now()/1000;const e=(hist.end||now)+hist.hours*3600;hist.end=e>=now-60?null:e;loadHist()};
-async function loadHist(){document.querySelectorAll("#h_range button").forEach(b=>b.classList.toggle("sel",+b.dataset.h===hist.hours));
+async function loadHist(){hist.v=null;document.querySelectorAll("#h_range button").forEach(b=>b.classList.toggle("sel",+b.dataset.h===hist.hours));
  $("h_chart").innerHTML='<div class="hint" style="padding:40px 0;text-align:center">Načítám…</div>';
  const q=`hours=${hist.hours}${hist.end?"&end="+Math.round(hist.end):""}`;
  try{if(hist.kind==="outdoor"){hist.data=await api("/api/outdoor/history?"+q);drawOutdoor()}else{hist.data=await api(`/api/rooms/${encodeURIComponent(hist.room)}/history?${q}`);drawHist()}}catch(e){$("h_chart").innerHTML=`<div class="err">${esc(e.message)}</div>`}}
 function dur(s){const h=Math.floor(s/3600),m=Math.round(s%3600/60);return h?`${h} h ${m} min`:`${m} min`}
 function fdt(ts,withDate){const d=new Date(ts*1000);const t=d.toLocaleTimeString("cs-CZ",{hour:"2-digit",minute:"2-digit"});return withDate?`${d.getDate()}. ${d.getMonth()+1}. ${t}`:t}
-function drawHist(){const d=hist.data,box=$("h_chart"),now=Date.now()/1000;
- $("h_next").disabled=!hist.end;$("h_prev").disabled=d.start<=now-35*86400+60;
- $("h_when").textContent=hist.end?`${fdt(d.start,true)} – ${fdt(d.end,true)}`:(hist.hours===24?"posledních 24 h":hist.hours===168?"posledních 7 dní":"posledních 30 dní");
- const pts=d.points,showAc=pts.some(p=>p.ac_target!=null&&p.target!=null&&Math.abs(p.ac_target-p.target)>=0.5),vals=pts.flatMap(p=>[p.temp,p.target,showAc?p.ac_target:null]).filter(v=>v!=null).map(toU);
- if(!vals.length){box.innerHTML='<div class="hint" style="padding:40px 0;text-align:center">V tomto období nejsou žádná data. Historie se zaznamenává od backendu 0.1.6.</div>';$("h_leg").innerHTML="";$("h_sum").innerHTML="";$("h_runs").innerHTML="";return}
- const W=Math.max(300,box.clientWidth||600),H=250,L=34,R=8,T=8,B=24,pw=W-L-R,ph=H-T-B;
+// ---------- přiblížení grafu bez zadávání času: pás s přehledem, kolečko myši, roztažení prsty, dvojklik ----------
+const H_MIN_SPAN=900;
+function hView(d){return hist.v||[d.start,d.end]}
+function hRedraw(){if(!hist.raf)hist.raf=requestAnimationFrame(()=>{hist.raf=0;if(hist.data)(hist.kind==="outdoor"?drawOutdoor:drawHist)()})}
+function hSetView(a,b){const d=hist.data;if(!d)return;const full=d.end-d.start,span=Math.min(full,Math.max(H_MIN_SPAN,b-a));
+ if(span>=full-1)hist.v=null;else{const st=Math.min(Math.max(d.start,a),d.end-span);hist.v=[st,st+span]}hRedraw()}
+function hZoom(f,at){const d=hist.data;if(!d)return;const [a,b]=hView(d),c=at==null?(a+b)/2:at;hSetView(c-(c-a)*f,c+(b-c)*f)}
+function hHead(d){const now=Date.now()/1000,[v0,v1]=hView(d);
+ $("h_next").disabled=!hist.end;$("h_prev").disabled=d.start<=now-35*86400+60;$("h_reset").style.display=hist.v?"":"none";$("h_zhint").style.visibility=hist.v?"hidden":"";
+ $("h_when").textContent=hist.v?`${fdt(v0,true)} – ${fdt(v1,true)}`:hist.end?`${fdt(d.start,true)} – ${fdt(d.end,true)}`:(hist.hours===24?"posledních 24 h":hist.hours===168?"posledních 7 dní":"posledních 30 dní")}
+function hFrame(box,v0,v1,vals,yStep){const W=Math.max(300,box.clientWidth||600),H=250,L=34,R=8,T=8,B=24,pw=W-L-R,ph=H-T-B;
  let lo=Math.floor(Math.min(...vals)-0.5),hi=Math.ceil(Math.max(...vals)+0.5);if(hi-lo<4){const c=(hi+lo)/2;lo=Math.floor(c-2);hi=lo+4}
- const step=hi-lo>12?4:hi-lo>6?2:1,x=t=>L+(t-d.start)/(d.end-d.start)*pw,yu=u=>T+(hi-u)/(hi-lo)*ph,y=v=>yu(toU(v));
+ const step=yStep(hi-lo),x=t=>L+(t-v0)/(v1-v0)*pw,yu=u=>T+(hi-u)/(hi-lo)*ph,y=v=>yu(toU(v));
  let g="";for(let v=Math.ceil(lo/step)*step;v<=hi;v+=step)g+=`<line class="grid" x1="${L}" x2="${W-R}" y1="${yu(v)}" y2="${yu(v)}"/><text class="ax" x="${L-6}" y="${yu(v)+4}" text-anchor="end">${v}°</text>`;
- // časové značky
- const span=d.end-d.start,tick=span<=86400?3*3600:span<=8*86400?86400:5*86400,tz=new Date().getTimezoneOffset()*60;
- for(let t=Math.ceil((d.start-tz)/tick)*tick+tz;t<=d.end;t+=tick){const dt=new Date(t*1000),lab=tick<86400?fdt(t):`${dt.getDate()}. ${dt.getMonth()+1}.`;
+ const span=v1-v0,tick=[300,900,1800,3600,7200,10800,21600,43200,86400,172800,432000,604800].find(t=>span/t<=Math.max(3,pw/70))||864000,tz=new Date().getTimezoneOffset()*60;
+ for(let t=Math.ceil((v0-tz)/tick)*tick+tz;t<=v1;t+=tick){const dt=new Date(t*1000),mid=dt.getHours()===0&&dt.getMinutes()===0,lab=tick<86400&&!(mid&&span>86400)?fdt(t):`${dt.getDate()}. ${dt.getMonth()+1}.`;
   g+=`<line class="grid" x1="${x(t)}" x2="${x(t)}" y1="${T}" y2="${T+ph}" stroke-dasharray="2 3"/><text class="ax" x="${x(t)}" y="${H-6}" text-anchor="middle">${lab}</text>`}
+ hist.geo={W,L,pw};
+ return {W,H,L,R,T,B,pw,ph,x,y,g,span,clip:`<clipPath id="h_clip"><rect x="${L}" y="0" width="${pw}" height="${H}"/></clipPath>`}}
+function hVisible(pts,v0,v1,k){const m=(v1-v0)*0.02;const out=[];let prev=null,last=null;
+ for(const p of pts){if(p.ts<v0-m){prev=p;continue}if(p.ts>v1+m){last=p;break}out.push(p)}
+ if(prev)out.unshift(prev);if(last)out.push(last);return out}
+// overview strip under the chart: the whole period, the shown part as a window to drag, resize or pick anew
+function hBrush(d,series){const box=$("h_brush"),W=Math.max(300,box.clientWidth||600),H=40,L=34,R=8,pw=W-L-R,[v0,v1]=hView(d);
+ const vals=series.flatMap(s=>s.pts.map(p=>p.v)).filter(v=>v!=null);if(!vals.length){box.innerHTML="";return}
+ const lo=Math.min(...vals),hi=Math.max(...vals)||lo+1,x=t=>L+(t-d.start)/(d.end-d.start)*pw,y=v=>4+(hi-v)/((hi-lo)||1)*(H-8);
+ const path=pts=>{let s="",pen=false;for(const p of pts){if(p.v==null){pen=false;continue}s+=(pen?"L":"M")+x(p.ts).toFixed(1)+","+y(p.v).toFixed(1);pen=true}return s};
+ const a=x(v0),b=x(v1);
+ box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" height="${H}"><rect x="${L}" y="0" width="${pw}" height="${H}" rx="6" fill="var(--bg)" stroke="var(--line)"/>
+  ${series.map(s=>`<path d="${path(s.pts)}" fill="none" stroke="${s.color}" stroke-width="1.2" opacity=".8"/>`).join("")}
+  ${hist.v?`<rect x="${L}" y="0" width="${a-L}" height="${H}" fill="var(--card)" opacity=".65"/><rect x="${b}" y="0" width="${L+pw-b}" height="${H}" fill="var(--card)" opacity=".65"/>
+  <rect x="${a}" y="1" width="${Math.max(2,b-a)}" height="${H-2}" rx="4" fill="none" stroke="var(--acc,#3b82f6)" stroke-width="2"/>
+  <rect x="${a-3}" y="${H/2-9}" width="6" height="18" rx="3" fill="var(--acc,#3b82f6)"/><rect x="${b-3}" y="${H/2-9}" width="6" height="18" rx="3" fill="var(--acc,#3b82f6)"/>`:""}</svg>`;
+ hist.bgeo={W,L,pw}}
+let hGest=false;
+function hGestures(){if(hGest)return;hGest=true;
+ const chart=$("h_chart"),brush=$("h_brush");
+ const tChart=e=>{const d=hist.data,g=hist.geo,svg=chart.querySelector("svg");if(!d||!g||!svg)return null;const rc=svg.getBoundingClientRect(),[a,b]=hView(d);return a+((e.clientX-rc.left)*g.W/rc.width-g.L)/g.pw*(b-a)};
+ chart.addEventListener("wheel",e=>{if(!hist.data)return;e.preventDefault();hZoom(e.deltaY>0?1.3:1/1.3,tChart(e))},{passive:false});
+ chart.addEventListener("dblclick",e=>{e.preventDefault();hZoom(0.4,tChart(e))});
+ const ps=new Map();let pinch=null;
+ chart.addEventListener("pointerdown",e=>{ps.set(e.pointerId,e);if(ps.size===2){const [p,q]=[...ps.values()];pinch={dist:Math.abs(p.clientX-q.clientX)||1,c:(tChart(p)+tChart(q))/2,v:hView(hist.data)}}});
+ chart.addEventListener("pointermove",e=>{if(!ps.has(e.pointerId))return;ps.set(e.pointerId,e);if(!pinch||ps.size<2)return;
+  const [p,q]=[...ps.values()],f=pinch.dist/(Math.abs(p.clientX-q.clientX)||1),[a,b]=pinch.v,c=pinch.c;hSetView(c-(c-a)*f,c+(b-c)*f)});
+ const up=e=>{ps.delete(e.pointerId);if(ps.size<2)pinch=null};chart.addEventListener("pointerup",up);chart.addEventListener("pointercancel",up);chart.addEventListener("pointerleave",up);
+ // overview strip
+ const tBrush=e=>{const d=hist.data,g=hist.bgeo,svg=brush.querySelector("svg");if(!d||!g||!svg)return null;const rc=svg.getBoundingClientRect();
+  return d.start+Math.min(1,Math.max(0,((e.clientX-rc.left)*g.W/rc.width-g.L)/g.pw))*(d.end-d.start)};
+ let drag=null;
+ brush.addEventListener("pointerdown",e=>{const d=hist.data,t=tBrush(e);if(t==null)return;brush.setPointerCapture(e.pointerId);
+  const [a,b]=hView(d),g=hist.bgeo,px=(d.end-d.start)/g.pw*12;
+  drag=!hist.v?{m:"new",t0:t,x0:e.clientX}:Math.abs(t-a)<px?{m:"l"}:Math.abs(t-b)<px?{m:"r"}:t>a&&t<b?{m:"move",off:t-a,span:b-a}:{m:"new",t0:t,x0:e.clientX}});
+ brush.addEventListener("pointermove",e=>{if(!drag)return;const t=tBrush(e),d=hist.data;if(t==null)return;const [a,b]=hView(d);
+  if(drag.m==="move")hSetView(t-drag.off,t-drag.off+drag.span);else if(drag.m==="l")hSetView(Math.min(t,b-H_MIN_SPAN),b);else if(drag.m==="r")hSetView(a,Math.max(t,a+H_MIN_SPAN));
+  else if(Math.abs(e.clientX-drag.x0)>6)hSetView(Math.min(drag.t0,t),Math.max(drag.t0,t))});
+ const bup=e=>{if(drag&&drag.m==="new"&&Math.abs(e.clientX-drag.x0)<=6){const d=hist.data,[a,b]=hView(d),span=hist.v?b-a:(d.end-d.start)/6;hSetView(drag.t0-span/2,drag.t0+span/2)}drag=null};
+ brush.addEventListener("pointerup",bup);brush.addEventListener("pointercancel",()=>{drag=null});
+ $("h_reset").onclick=()=>{hist.v=null;hRedraw()}}
+function drawHist(){hGestures();const d=hist.data,box=$("h_chart");hHead(d);const [v0,v1]=hView(d);
+ const all=d.points,pts=hVisible(all,v0,v1),showAc=all.some(p=>p.ac_target!=null&&p.target!=null&&Math.abs(p.ac_target-p.target)>=0.5),vals=pts.flatMap(p=>[p.temp,p.target,showAc?p.ac_target:null]).filter(v=>v!=null).map(toU);
+ if(!vals.length){box.innerHTML='<div class="hint" style="padding:40px 0;text-align:center">V tomto období nejsou žádná data. Historie se zaznamenává od backendu 0.1.6.</div>';$("h_brush").innerHTML="";$("h_leg").innerHTML="";$("h_sum").innerHTML="";$("h_runs").innerHTML="";return}
+ const F=hFrame(box,v0,v1,vals,r=>r>12?4:r>6?2:1),{W,H,L,T,pw,ph,x,y,span}=F;
  // pásy běhu klimatizace (barva podle režimu)
- const bands=d.runs.map(r=>`<rect x="${x(r.start)}" y="${T}" width="${Math.max(1.5,x(r.end)-x(r.start))}" height="${ph}" fill="${MCOL[r.mode]||"#8b5cf6"}" opacity=".2"/>`).join("");
+ const bands=d.runs.filter(r=>r.end>=v0&&r.start<=v1).map(r=>`<rect x="${x(r.start)}" y="${T}" width="${Math.max(1.5,x(r.end)-x(r.start))}" height="${ph}" fill="${MCOL[r.mode]||"#8b5cf6"}" opacity=".22"/>`).join("");
  const path=k=>{let s="",pen=false;for(const p of pts){if(p[k]==null){pen=false;continue}s+=(pen?"L":"M")+x(p.ts).toFixed(1)+","+y(p[k]).toFixed(1);pen=true}return s};
- box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" height="${H}">${g}${bands}${showAc?`<path d="${path("ac_target")}" fill="none" stroke="var(--mut)" stroke-width="1" stroke-dasharray="1 3" opacity=".8"/>`:""}<path d="${path("target")}" fill="none" stroke="var(--mut)" stroke-width="1.5" stroke-dasharray="5 4"/>
-  <path d="${path("temp")}" fill="none" stroke="var(--fg)" stroke-width="2" stroke-linejoin="round"/><line id="h_x" y1="${T}" y2="${T+ph}" stroke="var(--mut)" stroke-width="1" style="display:none"/>
-  <circle id="h_dot" r="4" fill="var(--fg)" stroke="var(--card)" stroke-width="2" style="display:none"/><rect x="${L}" y="0" width="${pw}" height="${H}" fill="transparent" id="h_hit"/></svg><div class="htip" id="h_tip"></div>`;
+ // požadovaná teplota jako schody: drží se do další změny
+ const steps=k=>{let s="",pen=false;for(const p of pts){if(p[k]==null){pen=false;continue}const X=x(p.ts).toFixed(1),Y=y(p[k]).toFixed(1);s+=pen?`H${X}V${Y}`:`M${X},${Y}`;pen=true}return s};
+ box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" height="${H}"><defs>${F.clip}</defs>${F.g}<g clip-path="url(#h_clip)">${bands}${showAc?`<path d="${steps("ac_target")}" fill="none" stroke="${C_SET}" stroke-width="1.2" stroke-dasharray="1 3" opacity=".75"/>`:""}<path d="${steps("target")}" fill="none" stroke="${C_SET}" stroke-width="2" stroke-dasharray="6 4"/>
+  <path d="${path("temp")}" fill="none" stroke="${C_TEMP}" stroke-width="2.4" stroke-linejoin="round"/></g><line id="h_x" y1="${T}" y2="${T+ph}" stroke="var(--mut)" stroke-width="1" style="display:none"/>
+  <circle id="h_dot" r="4" fill="${C_TEMP}" stroke="var(--card)" stroke-width="2" style="display:none"/><circle id="h_dot2" r="3.5" fill="${C_SET}" stroke="var(--card)" stroke-width="2" style="display:none"/><rect x="${L}" y="0" width="${pw}" height="${H}" fill="transparent" id="h_hit"/></svg><div class="htip" id="h_tip"></div>`;
+ hBrush(d,[{color:C_TEMP,pts:all.map(p=>({ts:p.ts,v:p.temp}))}]);
  const modes=[...new Set(d.runs.map(r=>r.mode))];
- $("h_leg").innerHTML=`<span><span class="lk"></span>Teplota v místnosti</span><span><span class="lk dash"></span>Požadovaná teplota</span>`+(showAc?`<span><span class="lk" style="border-top:1px dotted var(--mut)"></span>Nastaveno na klimatizaci</span>`:"")+modes.map(m=>`<span><span class="lb" style="--mc:${MCOL[m]||"#8b5cf6"}"></span>${esc(MODES[m]||m)}</span>`).join("");
+ $("h_leg").innerHTML=`<span><span class="lk" style="border-top:2.4px solid ${C_TEMP}"></span>Teplota v místnosti</span><span><span class="lk" style="border-top:2px dashed ${C_SET}"></span>Požadovaná teplota</span>`+(showAc?`<span><span class="lk" style="border-top:1.5px dotted ${C_SET}"></span>Nastaveno na klimatizaci</span>`:"")+modes.map(m=>`<span><span class="lb" style="--mc:${MCOL[m]||"#8b5cf6"}"></span>${esc(MODES[m]||m)}</span>`).join("");
  const tot=Object.entries(d.on_seconds);
  $("h_sum").innerHTML=tot.length?"Klimatizace běžela: "+tot.map(([m,s])=>`<b>${esc(MODES[m]||m)}</b> ${dur(s)}`).join(" · ")+` <span class="hint">(${d.runs.length}× zapnuto)</span>`:'<span class="hint">Klimatizace v tomto období neběžela.</span>';
  $("h_runs").innerHTML=d.runs.length?'<tr><th>Od</th><th>Do</th><th>Režim</th><th>Doba</th></tr>'+d.runs.slice().reverse().map(r=>`<tr><td>${fdt(r.start,true)}</td><td>${fdt(r.end,true)}</td><td><span class="lb" style="--mc:${MCOL[r.mode]||"#8b5cf6"}"></span>${esc(MODES[r.mode]||r.mode)}</td><td>${dur(r.end-r.start)}</td></tr>`).join(""):"";
  // nitkový kříž + popisek
- const hit=$("h_hit"),tip=$("h_tip"),xl=$("h_x"),dot=$("h_dot"),svg=box.querySelector("svg");
- const move=e=>{const rc=svg.getBoundingClientRect(),px=(e.clientX-rc.left)*W/rc.width;const t=d.start+(px-L)/pw*(d.end-d.start);
+ const hit=$("h_hit"),tip=$("h_tip"),xl=$("h_x"),dot=$("h_dot"),dot2=$("h_dot2"),svg=box.querySelector("svg");
+ const move=e=>{const rc=svg.getBoundingClientRect(),px=(e.clientX-rc.left)*W/rc.width;const t=v0+(px-L)/pw*(v1-v0);
   let best=null;for(const p of pts)if(p.temp!=null&&(!best||Math.abs(p.ts-t)<Math.abs(best.ts-t)))best=p;if(!best)return;
   const run=d.runs.find(r=>r.start<=best.ts&&best.ts<=r.end),bx=x(best.ts);
   xl.setAttribute("x1",bx);xl.setAttribute("x2",bx);xl.style.display="";dot.setAttribute("cx",bx);dot.setAttribute("cy",y(best.temp));dot.style.display="";
-  tip.textContent="";const b=document.createElement("b");b.textContent=fmtT(best.temp);tip.append(b,document.createElement("br"));
-  const lines=[fdt(best.ts,span>86400)+(best.hum!=null?` · ${Math.round(best.hum)} %`:""),run?`${MODES[run.mode]||run.mode}${best.target!=null?" na "+fmtT(best.target,1):""}${best.ac_target!=null&&best.target!=null&&Math.abs(best.ac_target-best.target)>=0.5?" (klimatizace "+fmtT(best.ac_target,1)+")":""}`:"klimatizace vypnutá"];
+  if(best.target!=null){dot2.setAttribute("cx",bx);dot2.setAttribute("cy",y(best.target));dot2.style.display=""}else dot2.style.display="none";
+  tip.textContent="";const b=document.createElement("b");b.textContent=fmtT(best.temp);b.style.color=C_TEMP;tip.append(b);
+  if(best.target!=null){const s2=document.createElement("span");s2.style.color=C_SET;s2.textContent="  požadováno "+fmtT(best.target,1);tip.append(s2)}
+  tip.append(document.createElement("br"));
+  const lines=[fdt(best.ts,span>86400)+(best.hum!=null?` · ${Math.round(best.hum)} %`:""),run?`${MODES[run.mode]||run.mode}${best.ac_target!=null&&best.target!=null&&Math.abs(best.ac_target-best.target)>=0.5?" (klimatizace "+fmtT(best.ac_target,1)+")":""}`:"klimatizace vypnutá"];
   lines.forEach((l,i)=>{tip.append(document.createTextNode(l));if(i<lines.length-1)tip.append(document.createElement("br"))});
   tip.style.display="block";const tx=bx*rc.width/W;tip.style.left=Math.min(Math.max(0,tx-tip.offsetWidth/2),rc.width-tip.offsetWidth)+"px"};
  hit.addEventListener("pointermove",move);hit.addEventListener("pointerdown",move);
- hit.addEventListener("pointerleave",()=>{tip.style.display="none";xl.style.display="none";dot.style.display="none"})}
+ hit.addEventListener("pointerleave",()=>{tip.style.display="none";xl.style.display="none";dot.style.display="none";dot2.style.display="none"})}
 window.addEventListener("resize",()=>{if($("histDlg").open&&hist.data)(hist.kind==="outdoor"?drawOutdoor:drawHist)()});
 // ---------- graf venkovní teploty (každý zdroj zvlášť) ----------
 const SERIES=["#257de0","#f47230","#00b894","#f2a600","#ee7fac","#008a17","#6a4ce2"],SERIES_D=["#338ced","#e76624","#00a888","#d28e05","#e24d8b","#0aac23","#9887ef"];
 function srcName(k){if(k==="weather")return "Počasí (internet)";if(k.startsWith("ac:")){const a=ov.acs.find(x=>"ac:"+x.id===k);return (a?a.name:k.slice(3))+" – venkovní jednotka"}return k.startsWith("sensor:")?k.slice(7):k}
 function openOutHist(){hist={kind:"outdoor",hours:24,end:null,data:null};$("h_title").textContent="Venkovní teplota";$("h_sum").style.display="none";$("h_runsBox").style.display="none";$("outDlg").close();$("histDlg").showModal();loadHist()}
 $("outHist").onclick=openOutHist;
-function drawOutdoor(){const d=hist.data,box=$("h_chart"),now=Date.now()/1000,dark=matchMedia("(prefers-color-scheme: dark)").matches,pal=dark?SERIES_D:SERIES;
- $("h_next").disabled=!hist.end;$("h_prev").disabled=d.start<=now-35*86400+60;
- $("h_when").textContent=hist.end?`${fdt(d.start,true)} – ${fdt(d.end,true)}`:(hist.hours===24?"posledních 24 h":hist.hours===168?"posledních 7 dní":"posledních 30 dní");
+function drawOutdoor(){hGestures();const d=hist.data,box=$("h_chart"),dark=matchMedia("(prefers-color-scheme: dark)").matches,pal=dark?SERIES_D:SERIES;hHead(d);const [v0,v1]=hView(d);
  const sel=outdoorSelected(),order=outdoorSources().map(x=>x.key),ser=d.series.filter(x=>sel.includes(x.key)).sort((a,b)=>(order.indexOf(a.key)+99*(order.indexOf(a.key)<0))-(order.indexOf(b.key)+99*(order.indexOf(b.key)<0)));
- ser.forEach((x,i)=>x.color=pal[i%pal.length]);
- const vals=ser.flatMap(x=>x.points.map(p=>p.temp)).filter(v=>v!=null).map(toU);
- if(!vals.length){box.innerHTML='<div class="hint" style="padding:40px 0;text-align:center">Vybrané zdroje venkovní teploty v tomto období nemají data.</div>';$("h_leg").innerHTML="";return}
- const W=Math.max(300,box.clientWidth||600),H=250,L=34,R=8,T=8,B=24,pw=W-L-R,ph=H-T-B;
- let lo=Math.floor(Math.min(...vals)-0.5),hi=Math.ceil(Math.max(...vals)+0.5);if(hi-lo<4){const c=(hi+lo)/2;lo=Math.floor(c-2);hi=lo+4}
- const step=hi-lo>24?8:hi-lo>12?4:hi-lo>6?2:1,x=t=>L+(t-d.start)/(d.end-d.start)*pw,yu=u=>T+(hi-u)/(hi-lo)*ph,y=v=>yu(toU(v));
- let g="";for(let v=Math.ceil(lo/step)*step;v<=hi;v+=step)g+=`<line class="grid" x1="${L}" x2="${W-R}" y1="${yu(v)}" y2="${yu(v)}"/><text class="ax" x="${L-6}" y="${yu(v)+4}" text-anchor="end">${v}°</text>`;
- const span=d.end-d.start,tick=span<=86400?3*3600:span<=8*86400?86400:5*86400,tz=new Date().getTimezoneOffset()*60;
- for(let t=Math.ceil((d.start-tz)/tick)*tick+tz;t<=d.end;t+=tick){const dt=new Date(t*1000),lab=tick<86400?fdt(t):`${dt.getDate()}. ${dt.getMonth()+1}.`;
-  g+=`<line class="grid" x1="${x(t)}" x2="${x(t)}" y1="${T}" y2="${T+ph}" stroke-dasharray="2 3"/><text class="ax" x="${x(t)}" y="${H-6}" text-anchor="middle">${lab}</text>`}
+ ser.forEach((x,i)=>{x.color=pal[i%pal.length];x.vis=hVisible(x.points,v0,v1)});
+ const vals=ser.flatMap(x=>x.vis.map(p=>p.temp)).filter(v=>v!=null).map(toU);
+ if(!vals.length){box.innerHTML='<div class="hint" style="padding:40px 0;text-align:center">Vybrané zdroje venkovní teploty v tomto období nemají data.</div>';$("h_brush").innerHTML="";$("h_leg").innerHTML="";return}
+ const F=hFrame(box,v0,v1,vals,r=>r>24?8:r>12?4:r>6?2:1),{W,H,L,T,pw,ph,x,y,span}=F;
  const path=pts=>{let s="",pen=false;for(const p of pts){if(p.temp==null){pen=false;continue}s+=(pen?"L":"M")+x(p.ts).toFixed(1)+","+y(p.temp).toFixed(1);pen=true}return s};
- box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" height="${H}">${g}${ser.map(x=>`<path d="${path(x.points)}" fill="none" stroke="${x.color}" stroke-width="2" stroke-linejoin="round"/>`).join("")}
+ box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" height="${H}"><defs>${F.clip}</defs>${F.g}<g clip-path="url(#h_clip)">${ser.map(x=>`<path d="${path(x.vis)}" fill="none" stroke="${x.color}" stroke-width="2" stroke-linejoin="round"/>`).join("")}</g>
   <line id="h_x" y1="${T}" y2="${T+ph}" stroke="var(--mut)" stroke-width="1" style="display:none"/><rect x="${L}" y="0" width="${pw}" height="${H}" fill="transparent" id="h_hit"/></svg><div class="htip" id="h_tip"></div>`;
+ hBrush(d,ser.map(x=>({color:x.color,pts:x.points.map(p=>({ts:p.ts,v:p.temp}))})));
  $("h_leg").innerHTML="";for(const x of ser){const sp=document.createElement("span"),k=document.createElement("span");k.className="lk";k.style.borderColor=x.color;sp.append(k,document.createTextNode(srcName(x.key)));$("h_leg").append(sp)}
  const hit=$("h_hit"),tip=$("h_tip"),xl=$("h_x"),svg=box.querySelector("svg");
- hit.addEventListener("pointermove",e=>{const rc=svg.getBoundingClientRect(),px=(e.clientX-rc.left)*W/rc.width,t=d.start+(px-L)/pw*(d.end-d.start);
-  const rows=ser.map(x=>{let best=null;for(const p of x.points)if(p.temp!=null&&(!best||Math.abs(p.ts-t)<Math.abs(best.ts-t)))best=p;return best&&Math.abs(best.ts-t)<Math.max(1800,(d.end-d.start)/100)?{x,p:best}:null}).filter(Boolean);
+ hit.addEventListener("pointermove",e=>{const rc=svg.getBoundingClientRect(),px=(e.clientX-rc.left)*W/rc.width,t=v0+(px-L)/pw*(v1-v0);
+  const rows=ser.map(x=>{let best=null;for(const p of x.vis)if(p.temp!=null&&(!best||Math.abs(p.ts-t)<Math.abs(best.ts-t)))best=p;return best&&Math.abs(best.ts-t)<Math.max(1800,(v1-v0)/100)?{x,p:best}:null}).filter(Boolean);
   if(!rows.length)return;const bx=x(rows[0].p.ts);xl.setAttribute("x1",bx);xl.setAttribute("x2",bx);xl.style.display="";
   tip.textContent="";tip.append(document.createTextNode(fdt(rows[0].p.ts,span>86400)));
   for(const r of rows.sort((a,b)=>b.p.temp-a.p.temp)){tip.append(document.createElement("br"));const k=document.createElement("span");k.className="lk";k.style.borderColor=r.x.color;const b=document.createElement("b");b.textContent=fmtT(r.p.temp);tip.append(k,b,document.createTextNode(" "+srcName(r.x.key)))}
