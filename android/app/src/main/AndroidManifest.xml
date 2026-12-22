@@ -26,7 +26,15 @@
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
             android:exported="true"
             android:launchMode="singleTop"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="adjustResize">
+            <!-- invitation page of the backend (/pozvanka): housecontrol://server?u=<address>; the app asks before using it -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="housecontrol" android:host="server" />
+            </intent-filter>
+        </activity>
 
         <!-- Two launcher entries, exactly one enabled (AppIcon): the plain icon, and the icon with a green house
              badge while the phone is home. ".MainActivity" is the name of the launcher entry of older versions,

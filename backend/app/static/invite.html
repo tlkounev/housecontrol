@@ -1,0 +1,26 @@
+<!DOCTYPE html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pozvánka do Housecontrol</title><link rel="icon" type="image/png" href="/icon-192.png"><meta name="robots" content="noindex">
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--fg:#1d2330;--mut:#5b6472;--line:#d5dae1;--acc:#2563eb}
+@media(prefers-color-scheme:dark){:root{--bg:#111418;--card:#1b2027;--fg:#e8eaed;--mut:#9aa3ae;--line:#39414d;--acc:#3b6fe0}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:440px;margin:auto;padding:32px 20px}img{width:72px;height:72px;border-radius:18px}h1{font-size:24px;line-height:1.25;margin:14px 0 6px}
+p{margin:0 0 18px;color:var(--mut)}ol{list-style:none;margin:0;padding:0}li{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+li b{display:block;margin-bottom:4px}li span{display:block;color:var(--mut);font-size:14px;margin-bottom:12px}
+a.b{display:block;text-align:center;text-decoration:none;font-weight:600;padding:13px;border-radius:11px;background:var(--acc);color:#fff}
+a.t{color:var(--fg)}[hidden]{display:none}#miss{border-left:4px solid #d97706;padding-left:12px;color:var(--fg)}
+</style></head><body><main>
+<img src="/icon-192.png" alt=""><h1>Pozvánka do Housecontrol</h1>
+<p id="lead">Aplikace pro ovládání domácnosti. Jméno a heslo ti dá ten, kdo tě pozval.</p>
+<p id="miss" hidden>Aplikace v telefonu ještě není nebo je stará. Nejdřív ji stáhni a nainstaluj.</p>
+<ol id="steps">
+<li><b>1. Stáhni a nainstaluj aplikaci</b><span>Telefon se zeptá, jestli smí instalovat z prohlížeče. Povol to a potvrď instalaci.</span><a class="b" href="/pozvanka/aplikace">Stáhnout aplikaci</a></li>
+<li><b>2. Vrať se sem a otevři ji</b><span>Adresa serveru se vyplní sama, stačí se přihlásit.</span><a class="b" id="open" href="#">Otevřít v aplikaci</a></li>
+</ol>
+<p><a class="t" href="/">Pokračovat v prohlížeči bez aplikace</a></p>
+</main><script>
+const here=location.origin,back=here+"/pozvanka?chybi=1";
+document.getElementById("open").href="intent://server?u="+encodeURIComponent(here)+"#Intent;scheme=housecontrol;package=eu.housecontrol.app;S.browser_fallback_url="+encodeURIComponent(back)+";end";
+if(location.search==="?chybi=1")document.getElementById("miss").hidden=false;
+if(!/Android/i.test(navigator.userAgent)){document.getElementById("steps").hidden=true;document.getElementById("lead").textContent="Aplikace je jen pro telefony s Androidem. Otevři tento odkaz v něm, nebo pokračuj v prohlížeči. Jméno a heslo ti dá ten, kdo tě pozval."}
+</script></body></html>

@@ -185,3 +185,48 @@ def test_lan_endpoints(srv):
     assert r.json()["proof"] == hmac.new(key.encode(), b"lan:" + n.encode(), "sha256").hexdigest()
     assert httpx.get(base + f"/api/lan/proof?n={n}", headers={"CF-Connecting-IP": "1.2.3.4"}).status_code == 403  # tunnel
     assert httpx.get(base + "/api/lan/proof?n=x").status_code == 403
+
+
+def test_public_url_cleaning():
+    from app.invite import clean_url
+    assert clean_url(" Dum.Example.com/ ") == "https://dum.example.com"
+    assert clean_url("https://dum.example.com:8443") == "https://dum.example.com:8443"
+    for bad in ("http://dum.example.com", "10.0.0.5", "localhost", "a@dum.example.com", "dum.example.com/x", "dum.example.com?x=1",
+                "https://dum.example.com:99999", "javascript:alert(1)", "dum example.com", "https://"):
+        with pytest.raises(ValueError):
+            clean_url(bad)
+
+
+def test_invitation(srv):
+    base, _ = srv
+    h = {"Authorization": "Bearer tok-123"}
+    for path in ("/api/public", "/api/invite"):
+        assert httpx.get(base + path).status_code == 401
+    # an address that does not lead here is not taken over without the administrator insisting
+    r = httpx.put(base + "/api/public", headers=h, json={"url": "dum.invalid"}, timeout=20).json()
+    assert r["unverified"] == "https://dum.invalid" and r["url"] is None
+    assert httpx.put(base + "/api/public", headers=h, json={"url": "http://x.example.com"}).status_code == 400
+    assert httpx.put(base + "/api/public", headers=h, json={"url": "dum.invalid", "force": True}).json()["url"] == "https://dum.invalid"
+    assert httpx.get(base + "/api/lan", headers=h).json()["public"] == "https://dum.invalid"
+    i = httpx.get(base + "/api/invite", headers=h).json()
+    assert i["link"] == "https://dum.invalid/pozvanka" and i["qr"].startswith("<svg") and not i["home_only"]
+    page = httpx.get(base + "/pozvanka")  # public: the invited person has no login yet
+    assert page.status_code == 200 and "scheme=housecontrol" in page.text
+    assert httpx.get(base + "/pozvanka/aplikace").headers["location"].startswith("https://github.com/tlkounev/housecontrol/releases")
+    httpx.put(base + "/api/public", headers=h, json={"url": ""})
+    assert httpx.get(base + "/api/public", headers=h).json()["url"] is None
+
+
+def test_public_address_check(srv, tmp_path):
+    import asyncio
+
+    from app.invite import PublicAddress
+    from app.store import Store
+    base, _ = srv
+    p = PublicAddress(Store(tmp_path / "c.json"))
+    assert not asyncio.run(p.check(base))  # another backend
+    p.ident = httpx.get(base + "/api/public/ident").json()["ident"]
+    assert asyncio.run(p.check(base))
+    p.learn("dum.example.com")
+    p.learn("10.0.0.205:8100")
+    assert p.data["seen"] == "https://dum.example.com" and p.url is None

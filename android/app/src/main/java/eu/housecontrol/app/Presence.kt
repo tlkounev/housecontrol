@@ -101,6 +101,11 @@ object Presence {
         return if (want in own) want else ""
     }
 
+    /** The public address changed: the old one may belong to somebody else later, never send the token there again. */
+    fun forgetOrigin(ctx: Context) {
+        prefs(ctx).edit().remove("origin").apply()
+    }
+
     /** lat/lon may be missing until the house location is set in the web UI. */
     private fun applyConfig(e: SharedPreferences.Editor, o: JSONObject) {
         val lat = o.optDouble("lat", Double.NaN)

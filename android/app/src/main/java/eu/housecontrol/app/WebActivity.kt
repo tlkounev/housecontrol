@@ -49,6 +49,7 @@ class WebActivity : Activity() {
         private set
     private var active = ""       // address loaded now (home network or public)
     private var lastPick = 0L
+    private var serverDlg: AlertDialog? = null  // address form or invitation on screen
     private var netCallback: ConnectivityManager.NetworkCallback? = null
     @Volatile private var pageTrusted = false  // the main frame shows the backend (not e.g. the Cloudflare Access login)
 
@@ -112,7 +113,7 @@ class WebActivity : Activity() {
         if (savedInstanceState != null) {
             active = savedInstanceState.getString("active", "")
             web.restoreState(savedInstanceState)
-        } else {
+        } else if (!handleInvite(intent)) {
             pickAndLoad(force = true)
         }
         watchNetwork()
@@ -124,13 +125,14 @@ class WebActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         updater.handleIntent(intent)
+        handleInvite(intent)
     }
 
     override fun onResume() {
         super.onResume()
         web.onResume()
         updater.onResume()
-        if (System.currentTimeMillis() - lastPick > 60_000) pickAndLoad(force = false)
+        if (serverDlg == null && System.currentTimeMillis() - lastPick > 60_000) pickAndLoad(force = false)
     }
 
     override fun onStart() {
@@ -164,8 +166,7 @@ class WebActivity : Activity() {
     }
 
     // --- server addresses -----------------------------------------------------------------
-    // The address entered by the user (usually public) and the one in the home network, learned from the backend (ServerAddr)
-    // (domain or public IP). At home the home address is used, elsewhere the public one, so routers
+    // The public address and the one in the home network, both learned from the backend (ServerAddr). At home the home address is used, elsewhere the public one, so routers
     // without NAT loopback / DNS doctoring are no problem.
     fun publicUrl(): String = ServerAddr.publicUrl(this)
     fun localUrl(): String = ServerAddr.local(this)
@@ -246,36 +247,65 @@ class WebActivity : Activity() {
         return host in own || host.endsWith(".cloudflareaccess.com")
     }
 
-    private fun normalize(raw: String, defaultScheme: String): String? {
-        var url = raw.trim().trimEnd('/')
-        if (url.isEmpty()) return ""
-        if (!url.startsWith("http://") && !url.startsWith("https://")) url = "$defaultScheme://$url"
-        return if (Uri.parse(url).host.isNullOrEmpty()) null else url
+    private fun showServerDialog(d: AlertDialog) {
+        serverDlg?.dismiss()
+        serverDlg = d
+        d.setOnDismissListener { if (serverDlg === d) serverDlg = null }
+        d.show()
     }
 
-    fun askServer(first: Boolean) {
-        fun field(label: String, value: String, hint: String, box: LinearLayout): EditText {
-            val t = TextView(this)
-            t.text = label
-            t.setPadding(0, dp(12), 0, 0)
-            val e = EditText(this)
-            e.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            e.setText(value)
-            e.hint = hint
-            e.setSelection(e.text.length)
-            box.addView(t)
-            box.addView(e)
-            return e
+    /** Invitation opened from the backend's page. Any web page could send such a link, so the user always confirms it. */
+    private fun handleInvite(from: Intent?): Boolean {
+        val i = from ?: return false
+        val data = i.data ?: return false
+        if (i.action != Intent.ACTION_VIEW || data.scheme != "housecontrol" || data.host != "server") return false
+        if ((i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return false
+        val url = ServerAddr.clean(data.getQueryParameter("u") ?: "")
+        if (url == null) {
+            toast("Neplatná pozvánka")
+            return false
         }
+        val current = publicUrl().ifEmpty { localUrl() }
+        if (url == publicUrl() || url == localUrl()) return false  // already set
+        val text = if (current.isEmpty()) "Připojit aplikaci k serveru $url?"
+        else "Aplikace je připojená k $current. Přepojit ji na $url? Bude potřeba nové přihlášení a znovu zapnout hlášení polohy."
+        showServerDialog(
+            AlertDialog.Builder(this)
+                .setTitle("Pozvánka")
+                .setMessage(text)
+                .setCancelable(false)
+                .setPositiveButton("Připojit") { _, _ -> useServer(url) }
+                .setNegativeButton("Zrušit") { _, _ -> if (active.isEmpty()) web.post { pickAndLoad(force = true) } }
+                .create()
+        )
+        return true
+    }
+
+    private fun useServer(url: String) {
+        ServerAddr.switchTo(this, url)
+        active = ""
+        watchNetwork()
+        pickAndLoad(force = true)
+    }
+
+    /** Typing the address in is only the fallback for somebody without an invitation. */
+    fun askServer(first: Boolean) {
         val box = LinearLayout(this)
         box.orientation = LinearLayout.VERTICAL
         box.setPadding(dp(20), 0, dp(20), 0)
-        val pub = field("Adresa serveru", publicUrl(), "např. https://example.com", box)
-        val auto = ServerAddr.auto(this).removePrefix("http://")
-        val local = field("V domácí síti (nevyplňuj, zjistí se sama)", ServerAddr.manual(this), auto.ifEmpty { "zjistí se po přihlášení" }, box)
+        val old = publicUrl().ifEmpty { localUrl() }
+        val e = EditText(this)
+        e.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+        e.setText(old)
+        e.hint = "např. dum.example.com"
+        e.setSelection(e.text.length)
+        box.addView(e)
         val dlg = AlertDialog.Builder(this)
             .setTitle("Adresa serveru")
-            .setMessage("Stačí jedna adresa, na které se k serveru dostaneš. Adresu v domácí síti pozná aplikace od serveru a doma ji použije sama.")
+            .setMessage(
+                if (first) "Máš pozvánku? Otevři ji v telefonu a klepni na „Otevřít v aplikaci“, adresa se vyplní sama. Jinak ji zadej tady."
+                else "Adresu nastavuje administrátor a aplikace si ji bere sama. Měň ji jen pro připojení k jinému serveru."
+            )
             .setView(box)
             .setPositiveButton("Uložit", null)
             .setCancelable(!first)
@@ -283,19 +313,16 @@ class WebActivity : Activity() {
         val d = dlg.create()
         d.setOnShowListener {
             d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val l = normalize(local.text.toString(), "http")
-                val p = normalize(pub.text.toString(), "https")
-                if (l == null) { local.error = "Neplatná adresa"; return@setOnClickListener }
-                if (p == null) { pub.error = "Neplatná adresa"; return@setOnClickListener }
-                if (l.isEmpty() && p.isEmpty()) { pub.error = "Vyplň aspoň jednu adresu"; return@setOnClickListener }
-                prefs.edit().putString(KEY_LOCAL, l).putString(KEY_SERVER, p).apply()
+                val url = ServerAddr.clean(e.text.toString())
+                if (url == null) {
+                    e.error = "Neplatná adresa"
+                    return@setOnClickListener
+                }
                 d.dismiss()
-                active = ""
-                watchNetwork()
-                pickAndLoad(force = true)
+                if (url == old) pickAndLoad(force = true) else useServer(url)
             }
         }
-        d.show()
+        showServerDialog(d)
     }
 
     // --- location permission for presence ---------------------------------------------------
@@ -472,6 +499,18 @@ class WebActivity : Activity() {
                 pickAndLoad(force = false)
             }
             thread { try { Presence.beat(applicationContext) } catch (_: Exception) {} }
+        }
+
+        /** The system share sheet (invitation for another user). */
+        @JavascriptInterface
+        fun share(text: String) {
+            if (!ok()) return
+            runOnUiThread {
+                try {
+                    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text.take(1000)), null))
+                } catch (_: Exception) {
+                }
+            }
         }
 
         /** Share this phone's position with administrators (shown on the house map). */

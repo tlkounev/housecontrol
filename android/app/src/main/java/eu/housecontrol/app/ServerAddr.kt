@@ -10,8 +10,9 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Addresses of the backend. The user enters one (usually the public one); the address in the home network comes from
- * the backend itself (web UI -> HCApp.setLan) together with a key. Private addresses repeat in every network, so
+ * Addresses of the backend. The first one comes from the administrator's invitation (or is typed in as a fallback); the
+ * public address and the one in the home network then come from the backend itself (web UI -> HCApp.setLan), the latter
+ * together with a key. Private addresses repeat in every network, so
  * before the app uses that address – and sends its login there – the backend must prove it knows the key.
  */
 object ServerAddr {
@@ -27,16 +28,58 @@ object ServerAddr {
     fun local(ctx: Context): String = manual(ctx).ifEmpty { auto(ctx) }
     fun publicUrl(ctx: Context): String = prefs(ctx).getString(WebActivity.KEY_SERVER, "") ?: ""
 
-    /** From the backend's page: {"url", "key"}. Returns true when something changed. */
+    /**
+     * From the backend's page: {"url", "key", "public"}. The administrator's public address replaces the one in the
+     * phone, the login moves along. Returns true when something changed.
+     */
     fun setLan(ctx: Context, json: String): Boolean {
         val o = JSONObject(json)
         val url = if (o.isNull("url")) "" else o.optString("url")
         val key = o.optString("key")
-        if (key.length < 32 || !Regex("http://[0-9.]{7,15}(:[0-9]{1,5})?").matches(url)) return false
+        val pub = if (o.isNull("public")) "" else o.optString("public")
         val p = prefs(ctx)
-        if (p.getString(KEY_AUTO, "") == url && p.getString(KEY_AUTO_KEY, "") == key) return false
-        p.edit().putString(KEY_AUTO, url).putString(KEY_AUTO_KEY, key).apply()
-        return true
+        val last = p.getString(KEY_LAST, "") ?: ""
+        val e = p.edit()
+        var changed = false
+        if (key.length >= 32 && Regex("http://[0-9.]{7,15}(:[0-9]{1,5})?").matches(url)) {
+            if (p.getString(KEY_AUTO, "") != url || p.getString(KEY_AUTO_KEY, "") != key) {
+                e.putString(KEY_AUTO, url).putString(KEY_AUTO_KEY, key)
+                changed = true
+            }
+            if (manual(ctx).isNotEmpty()) {  // typed in by hand in older versions, no longer needed
+                e.remove(WebActivity.KEY_LOCAL)
+                copySession(last, url)
+                changed = true
+            }
+        }
+        if (Regex("https://[a-z0-9.-]{4,253}(:[0-9]{1,5})?").matches(pub) && pub != publicUrl(ctx)) {
+            e.putString(WebActivity.KEY_SERVER, pub)
+            copySession(last, pub)
+            Presence.forgetOrigin(ctx)
+            changed = true
+        }
+        if (changed) e.apply()
+        return changed
+    }
+
+    /** Address from an invitation or typed in: https anywhere, http only for a private IPv4 address. Null = not usable. */
+    fun clean(raw: String): String? {
+        val t = raw.trim()
+        if (t.isEmpty()) return null
+        val privateIp = Regex("(10\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.)[0-9.]+(:[0-9]{1,5})?/?")
+        val u = android.net.Uri.parse(if (t.contains("://")) t else (if (privateIp.matches(t)) "http://" else "https://") + t)
+        val host = u.host?.lowercase() ?: return null
+        val scheme = u.scheme?.lowercase()
+        if (host.isEmpty() || !u.userInfo.isNullOrEmpty()) return null
+        if (scheme != "https" && !(scheme == "http" && privateIp.matches(host))) return null
+        return "$scheme://$host" + if (u.port > 0) ":${u.port}" else ""
+    }
+
+    /** Another backend: nothing of the previous one (home address, login, this phone's presence token) may go there. */
+    fun switchTo(ctx: Context, url: String) {
+        prefs(ctx).edit().putString(WebActivity.KEY_SERVER, url)
+            .remove(WebActivity.KEY_LOCAL).remove(KEY_AUTO).remove(KEY_AUTO_KEY).remove(KEY_LAST).apply()
+        if (Presence.configured(ctx)) Presence.disable(ctx)
     }
 
     /** May the app send its login to this address now? Only the address learned from the backend needs the proof.
@@ -67,6 +110,11 @@ object ServerAddr {
         val from = p.getString(KEY_LAST, "") ?: ""
         p.edit().putString(KEY_LAST, to).apply()
         if (from.isEmpty() || from == to || (from != local(ctx) && from != publicUrl(ctx))) return
+        copySession(from, to)
+    }
+
+    private fun copySession(from: String, to: String) {
+        if (from.isEmpty() || from == to) return
         val cm = CookieManager.getInstance()
         val v = cm.getCookie(from)?.split(";")?.map { it.trim() }?.firstOrNull { it.startsWith("$SESSION=") }?.substringAfter("=") ?: return
         if (v.isEmpty()) return

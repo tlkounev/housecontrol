@@ -236,7 +236,9 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
   <div id="tp_res" style="font-size:14px;margin-top:6px"></div>
   <details class="hlp"><summary>Nápověda</summary><div class="hint">Zásuvku přiřadíš místnosti v jejím nastavení (Místnosti → upravit → Topení přes zásuvku Tapo).</div></details></details>
  <div class="card" id="accCard"><div class="lbl">Účet</div><div class="row" style="margin-top:8px"><span class="sp" id="accUser"></span><button class="b sm" id="accPass">Změnit heslo</button><button class="b sm d" id="accOut">Odhlásit</button></div></div>
- <details class="card cf" id="usersCard" style="display:none"><summary class="lbl">Uživatelé</summary><div class="wide"><table id="usersTable"></table></div>
+ <details class="card cf" id="usersCard" style="display:none"><summary class="lbl">Uživatelé</summary><label style="margin-top:8px">Veřejná adresa</label><div class="row" style="flex-wrap:nowrap"><input type="text" id="pub_url" placeholder="např. dum.example.com" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url"><button class="b sm" id="pub_save">Uložit</button></div>
+  <div class="hint" id="pub_note" style="margin:4px 0 10px"></div>
+  <div class="wide"><table id="usersTable"></table></div>
   <form id="userForm" class="row" style="align-items:flex-end;margin-top:8px"><div style="flex:2;min-width:120px"><label>Jméno</label><input type="text" id="u_name" maxlength="40" required autocomplete="off"></div>
    <div style="flex:2;min-width:120px"><label>Heslo (min. 8 znaků)</label><input type="password" id="u_pass" minlength="8" required autocomplete="new-password"></div>
    <div style="flex:1;min-width:110px"><label>Role</label><select id="u_role"><option value="user">uživatel</option><option value="admin">administrátor</option></select></div>
@@ -372,6 +374,14 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
  <input type="text" id="ph_name" maxlength="40" required placeholder="např. Ondrův telefon">
  <div class="row" style="margin-top:14px"><button class="b p">Uložit</button><span class="sp"></span><button class="b" type="button" id="ph_later">Později</button></div>
 </form></dialog>
+<dialog id="invDlg">
+ <div class="row"><h2 class="sp">Pozvánka do aplikace</h2><button class="b sm" type="button" aria-label="Zavřít" onclick="this.closest('dialog').close()">✕</button></div>
+ <div class="hint" id="inv_who" style="margin:6px 0 10px"></div>
+ <div id="inv_qr" style="width:min(240px,70vw);margin:0 auto;border-radius:10px;overflow:hidden;background:#fff;line-height:0"></div>
+ <div id="inv_link" style="margin:10px 0;text-align:center;word-break:break-all;user-select:all;-webkit-user-select:all"></div>
+ <div class="hint" id="inv_note" style="margin-bottom:10px"></div>
+ <div class="row"><button class="b p" type="button" id="inv_share">Sdílet</button><button class="b" type="button" id="inv_copy">Kopírovat</button></div>
+</dialog>
 <div id="msg"></div>
 <script>
 const $=id=>document.getElementById(id);
@@ -1243,14 +1253,33 @@ async function checkPhone(){const A=window.HCApp;if(!A||!A.presenceStatus||!auth
  try{localStorage.setItem(key,"1")}catch(e){}openPhoneDlg()}
 // ---------- uživatelé (administrátor) ----------
 let users=[];
-async function loadUsers(){if(!isAdmin()||!authSt||!authSt.enabled){$("usersCard").style.display="none";return}$("usersCard").style.display="";try{users=await api("/api/users");renderUsers()}catch(e){}}
+async function loadUsers(){if(!isAdmin()||!authSt||!authSt.enabled){$("usersCard").style.display="none";return}$("usersCard").style.display="";try{users=await api("/api/users");renderUsers()}catch(e){}loadPub()}
 function renderUsers(){$("usersTable").innerHTML='<tr><th>Jméno</th><th>Role</th><th></th></tr>'+users.map(u=>`<tr><td>${esc(u.username)}${u.username===authSt.username?' <span class="hint">(ty)</span>':""}</td>
  <td><select data-urole="${esc(u.username)}" ${u.username===authSt.username?"disabled":""}><option value="user" ${u.role==="user"?"selected":""}>uživatel</option><option value="admin" ${u.role==="admin"?"selected":""}>administrátor</option></select></td>
- <td style="text-align:right;white-space:nowrap"><button class="b sm" data-upass="${esc(u.username)}">Nové heslo</button> ${u.username===authSt.username?"":`<button class="b sm d ico" data-udel="${esc(u.username)}" title="Smazat" aria-label="Smazat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>`}</td></tr>`).join("")}
+ <td style="text-align:right;white-space:nowrap"><button class="b sm" data-uinv="${esc(u.username)}">Pozvat</button> <button class="b sm" data-upass="${esc(u.username)}">Nové heslo</button> ${u.username===authSt.username?"":`<button class="b sm d ico" data-udel="${esc(u.username)}" title="Smazat" aria-label="Smazat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>`}</td></tr>`).join("")}
 $("usersTable").addEventListener("change",async e=>{const s=e.target.closest("select[data-urole]");if(!s)return;try{users=await api(`/api/users/${encodeURIComponent(s.dataset.urole)}`,"PUT",{role:s.value});renderUsers();msg("Uloženo")}catch(err){msg("Chyba: "+err.message,6000);renderUsers()}});
-$("usersTable").addEventListener("click",async e=>{const p=e.target.closest("button[data-upass]"),d=e.target.closest("button[data-udel]");
+$("usersTable").addEventListener("click",async e=>{const p=e.target.closest("button[data-upass]"),d=e.target.closest("button[data-udel]"),iv=e.target.closest("button[data-uinv]");
+ if(iv)return openInvite(iv.dataset.uinv);
  if(p){const pw=prompt(`Nové heslo pro ${p.dataset.upass} (min. 8 znaků):`);if(!pw)return;try{users=await api(`/api/users/${encodeURIComponent(p.dataset.upass)}`,"PUT",{password:pw});msg("Heslo změněno, uživatel se musí znovu přihlásit",5000)}catch(err){msg("Chyba: "+err.message,6000)}}
  if(d){if(!confirm(`Smazat uživatele ${d.dataset.udel}? Jeho telefony přestanou hlásit polohu.`))return;try{users=await api(`/api/users/${encodeURIComponent(d.dataset.udel)}`,"DELETE");renderUsers();loadPres()}catch(err){msg("Chyba: "+err.message,6000)}}});
+// veřejná adresa (nastavuje ji jednou administrátor) a pozvánka do aplikace
+let invText="",invLink="";
+async function loadPub(){if(document.activeElement===$("pub_url"))return;try{renderPub(await api("/api/public"))}catch(e){}}
+function renderPub(p){$("pub_url").value=(p.url||p.suggested||"").replace(/^https:\/\//,"");
+ $("pub_note").textContent=p.url?"Aplikace v telefonech si ji berou odsud.":p.suggested?"Doména, přes kterou se sem chodí. Potvrď ji tlačítkem Uložit.":"Doména, na které je backend dostupný z internetu. Aplikace v telefonech ji dostanou samy."}
+$("pub_save").onclick=async()=>{const b=$("pub_save"),url=$("pub_url").value.trim();b.disabled=true;try{let p=await api("/api/public","PUT",{url});
+  if(p.unverified){if(!confirm(`Na adrese ${p.unverified} se tento backend neozval. Aplikace v telefonech by ji převzaly a mimo domov by se nemusely připojit. Přesto uložit?`))return;p=await api("/api/public","PUT",{url,force:true})}
+  renderPub(p);msg(p.url?"Veřejná adresa uložena":"Veřejná adresa smazána");syncLan()}catch(err){msg("Chyba: "+err.message,6000)}finally{b.disabled=false}};
+async function openInvite(name){try{const i=await api("/api/invite");invLink=i.link;
+  invText=`Pozvánka do aplikace Housecontrol: ${i.link}\nPřihlašovací jméno: ${name}`;
+  $("inv_who").innerHTML=`Pro uživatele <b>${esc(name)}</b>. Kód naskenuje fotoaparátem telefonu, nebo mu pošli odkaz. Heslo v pozvánce není, řekni mu ho zvlášť.`;
+  $("inv_qr").innerHTML=i.qr;$("inv_link").textContent=i.link;
+  $("inv_note").textContent=i.home_only?"Veřejná adresa není nastavená, takže pozvánka funguje jen na domácí Wi-Fi.":"";
+  $("inv_share").style.display=(window.HCApp&&window.HCApp.share)||navigator.share?"":"none";$("invDlg").showModal()}catch(err){msg("Chyba: "+err.message,6000)}}
+$("inv_share").onclick=()=>{const A=window.HCApp;if(A&&A.share)A.share(invText);else navigator.share({text:invText}).catch(()=>{})};
+$("inv_copy").onclick=async()=>{let ok=false;try{await navigator.clipboard.writeText(invText);ok=true}catch(e){  // clipboard API only on https
+  const t=document.createElement("textarea");t.value=invText;$("invDlg").appendChild(t);t.select();try{ok=document.execCommand("copy")}catch(_){}t.remove()}
+ msg(ok?"Pozvánka zkopírována":"Zkopírovat se nepovedlo, označ odkaz ručně")};
 $("userForm").addEventListener("submit",async e=>{e.preventDefault();try{users=await api("/api/users","POST",{username:$("u_name").value,password:$("u_pass").value,role:$("u_role").value});$("u_name").value=$("u_pass").value="";renderUsers();msg("Uživatel přidán")}catch(err){msg("Chyba: "+err.message,6000)}});
 // ---------- aktualizace backendu ----------
 let be=null,beBusy=false;
@@ -1315,7 +1344,7 @@ $("accOut").onclick=async()=>{await api("/api/auth/logout","POST",{});location.r
 $("accPass").onclick=()=>{$("pw_err").textContent="";$("pwDlg").showModal()};
 $("pwForm").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/auth/password","POST",{old:$("pw_old").value,new:$("pw_new").value});$("pw_old").value=$("pw_new").value="";$("pwDlg").close();msg("Heslo změněno")}catch(err){$("pw_err").textContent=err.message}});
 // the app learns the backend's address in the home network by itself
-async function syncLan(){const A=window.HCApp;if(!A||!A.setLan)return;try{const l=await api("/api/lan");if(l.url)A.setLan(JSON.stringify(l))}catch(e){}}
+async function syncLan(){const A=window.HCApp;if(!A||!A.setLan)return;try{const l=await api("/api/lan");if(l.url||l.public)A.setLan(JSON.stringify(l))}catch(e){}}
 function start(){if(started){load();checkUpdates();return}started=true;load();checkUpdates();syncLan();setTimeout(()=>{if(ov&&(ov.location_set||ov.weather))loadFc().then(()=>{if(view==="home")renderTiles()})},2000);if(view==="settings")setView();setTimeout(checkPhone,1500);
  setInterval(()=>{if(!document.hidden&&!$("dlg").open&&!$("login").open&&!sliding)load()},5000);
  setInterval(()=>{if(!document.hidden&&!beBusy&&!$("login").open)loadBe();if(!document.hidden&&fc)loadFc()},600000)}

@@ -12,7 +12,7 @@ from typing import Any
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from .auth import SESSION_COOKIE, Auth
@@ -23,6 +23,7 @@ from .discovery import Discovery
 from .mqttaccounts import ModuleAccounts
 from .firmware import Firmware, fw_tuple, push_to_module
 from .history import RETENTION_DAYS, History
+from . import invite as invite_mod
 from .lanaddr import LanAddress
 from .mqtt_service import MqttService
 from .registry import Registry
@@ -77,6 +78,7 @@ authm = Auth(cfg.data_dir, cfg.auth_enabled)
 registry.load_sensors(cfg.data_dir / "sensors.json")
 weather = Weather(store, cfg.version)
 lan_address = LanAddress(store, lambda: home_nets())
+public_address = invite_mod.PublicAddress(store)
 history = History(cfg.data_dir / "history.db", registry, store, cfg.sensor_max_age, weather)
 plugs = TapoPlugs(store)
 presence = Presence(store)
@@ -234,6 +236,8 @@ def auth(request: Request) -> None:
         request.state.user, request.state.role = user, authm.role(user)
         if from_lan(request):
             lan_address.learn(request.headers.get("host"))
+        elif request.state.role == "admin" and request.headers.get("cf-connecting-ip"):
+            public_address.learn(request.headers.get("host"))
         return
     raise HTTPException(401, "Nepřihlášeno")
 
@@ -715,8 +719,67 @@ def device_auth(request: Request) -> str:
 
 @app.get("/api/lan", dependencies=[Depends(auth)])
 async def lan_info() -> dict[str, Any]:
-    """For the Android app: this backend's address in the home network and the key it proves itself with there."""
-    return lan_address.public()
+    """For the Android app: this backend's address in the home network and the key it proves itself with there,
+    and the public address set by the administrator."""
+    return {**lan_address.public(), "public": public_address.url}
+
+
+# --- public address and invitations to the app ---------------------------------------------
+def public_view() -> dict[str, Any]:
+    return {"url": public_address.url, "suggested": public_address.data.get("seen")}
+
+
+@app.get("/api/public", dependencies=[Depends(admin)])
+async def public_get() -> dict[str, Any]:
+    return public_view()
+
+
+@app.get("/api/public/ident")
+async def public_ident() -> dict[str, Any]:
+    return {"ident": public_address.ident}
+
+
+@app.put("/api/public", dependencies=[Depends(admin)])
+async def public_put(body: dict[str, Any]) -> dict[str, Any]:
+    """All phones take the address over, so a wrong one must not get through unnoticed: it is checked first
+    (force = the administrator insists, e.g. behind Cloudflare Access)."""
+    raw = str(body.get("url") or "")[:300]
+    if not raw.strip():
+        public_address.set(None)
+        return public_view()
+    try:
+        url = invite_mod.clean_url(raw)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    if body.get("force") is not True and not await public_address.check(url):
+        return {**public_view(), "unverified": url}
+    public_address.set(url)
+    log.info("Veřejná adresa: %s", url)
+    return public_view()
+
+
+@app.get("/api/invite", dependencies=[Depends(admin)])
+async def invite_get() -> dict[str, Any]:
+    base = public_address.url or lan_address.public()["url"]
+    if not base:
+        raise HTTPException(409, "Nejdřív vyplň veřejnou adresu")
+    link = base + invite_mod.PAGE
+    return {"link": link, "home_only": invite_mod.is_home_url(base), "qr": invite_mod.qr_svg(link)}
+
+
+@app.get(invite_mod.PAGE)
+async def invite_page() -> FileResponse:
+    return FileResponse(STATIC / "invite.html", media_type="text/html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get(invite_mod.PAGE + "/aplikace")
+async def invite_apk() -> RedirectResponse:
+    """The newest signed APK from GitHub releases."""
+    await android_manifest(False)
+    url = str((_app_manifest["m"] or {}).get("url") or "")
+    if not url.startswith("https://github.com/tlkounev/housecontrol/releases/download/"):
+        url = "https://github.com/tlkounev/housecontrol/releases?q=app-v&expanded=true"
+    return RedirectResponse(url, 302, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/lan/proof")
