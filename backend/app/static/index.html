@@ -168,6 +168,7 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
 .pop{display:none;margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:14px;background:var(--card);box-shadow:0 8px 24px rgba(0,0,0,.2)}.pop.open{display:flex;flex-wrap:wrap;gap:6px}
 .pop button{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:58px;padding:8px 6px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:inherit;font-size:12px;cursor:pointer}
 .pop button svg{width:26px;height:26px}.pop button.sel{background:var(--mc,var(--acc));border-color:var(--mc,var(--acc));color:#fff}
+#locUser #locCard{margin-top:16px}
 #goAdmin{display:flex;align-items:center;gap:12px;width:100%;text-align:left;font:inherit;color:var(--fg);cursor:pointer;font-size:16px}#goAdmin .hint{display:block;margin-top:2px}#goAdmin:hover{border-color:var(--acc)}
 .pick{display:block;width:100%;text-align:left;margin-bottom:8px;padding:12px}.pick .hint{display:block;margin-top:2px;white-space:normal;font-weight:400}
 .chips{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}.chips button{border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:999px;padding:6px 11px;font:inherit;font-size:13px;cursor:pointer}
@@ -191,18 +192,18 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
 <section id="home" class="a"><div class="tiles" id="tiles"></div></section>
 <section id="plans"><div class="top"><button class="b sm" data-back>‹ Zpět</button><h2>Plány</h2></div><div id="planList"></div></section>
 <section id="settings"><div class="top"><button class="b sm" data-back>‹ Zpět</button><h2>Nastavení</h2></div>
- <div class="card" id="accCard"><div class="lbl">Účet</div><div class="row" style="margin-top:8px"><span class="sp" id="accUser"></span><button class="b sm" id="accPass">Změnit heslo</button><button class="b sm d" id="accOut">Odhlásit</button></div>
-  <div class="row" id="accSrv" style="display:none;margin-top:10px;flex-wrap:nowrap"><span class="sp" style="min-width:0;overflow-wrap:anywhere">Server <b id="srvAddr"></b></span><button class="b sm" id="appServer" style="white-space:nowrap">Změnit server</button></div></div>
- <div class="card"><div class="row"><div class="lbl sp">Jednotky teploty</div><div class="seg" id="unitSeg" style="margin:0"><button class="b sm" data-unit="C">°C</button><button class="b sm" data-unit="F">°F</button></div></div></div>
+ <div class="card" id="accCard"><div class="lbl">Účet</div><div id="accUser" style="margin-top:8px;overflow-wrap:anywhere"></div>
+  <div class="row" style="margin-top:10px"><button class="b sm" id="appServer" style="display:none">Změnit server</button><button class="b sm" id="accPass">Změnit heslo</button><span class="sp"></span><button class="b sm d" id="accOut">Odhlásit</button></div></div>
  <div class="card"><div class="lbl">Dlaždice</div>
   <div class="row" style="margin-top:10px"><span class="sp">Dlaždic vedle sebe <span class="hint">(toto zařízení)</span></span><div class="seg" id="colSeg" style="margin:0"><button class="b sm" data-cols="">Auto</button><button class="b sm" data-cols="2">2</button><button class="b sm" data-cols="3">3</button><button class="b sm" data-cols="4">4</button></div></div>
+  <div class="row" style="margin-top:12px"><span class="sp">Jednotky teploty</span><div class="seg" id="unitSeg" style="margin:0"><button class="b sm" data-unit="C">°C</button><button class="b sm" data-unit="F">°F</button></div></div>
   <div style="margin-top:12px"><span>Ikony počasí <span class="hint">(toto zařízení)</span></span><div class="wsets" id="wsetBox"></div></div>
   <details class="xsum" style="margin-top:10px"><summary>Pořadí a skrytí dlaždic</summary><details class="hlp"><summary>Nápověda</summary><div class="hint">Pořadí změníš podržením a přetažením – tady nebo přímo na hlavní stránce. Okem dlaždici skryješ nebo zobrazíš.</div></details><div id="ordList" style="margin-top:6px"></div></details></div>
- <div class="card" id="presMe" style="display:none"><div class="lbl">Moje zařízení</div>
+ <div class="card" id="presMe"><div class="lbl">Moje zařízení</div>
   <div id="pr_phone" style="display:none;margin-top:8px" class="row"><span class="sp" id="pr_phoneInfo"></span><button class="b sm" id="pr_phoneOn">Zapojit toto zařízení</button></div>
-  <label id="pr_shareRow" style="display:none;margin-top:8px"><input type="checkbox" id="pr_share"> Sdílet polohu tohoto zařízení se serverem, uvidí ji administrátor</label>
-  <div class="wide" style="margin-top:10px"><table id="pr_mine"></table></div></div>
- <div id="locUser"></div>
+  <label id="pr_shareRow" style="display:none;margin-top:8px"><input type="checkbox" id="pr_share"> Sdílet polohu tohoto zařízení se serverem z důvodu lepšího řízení spotřeby</label>
+  <div class="wide" style="margin-top:10px"><table id="pr_mine"></table></div>
+  <div id="locUser"></div></div>
  <div class="card" id="appCard" style="display:none"><div class="lbl">Aplikace pro Android</div><div style="margin:8px 0" id="appInfo"></div>
    <div class="row"><button class="b sm" id="appCheck">Zkontrolovat aktualizaci</button></div></div>
  <button class="card adm" id="goAdmin" type="button"><span class="sp"><b>Administrace</b><span class="hint">Aktualizace, místnosti, zařízení, čidla, uživatelé a log</span></span><span aria-hidden="true">›</span></button>
@@ -213,13 +214,6 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
   <div class="row"><button class="b sm" id="beCheck">Zkontrolovat GitHub</button><button class="b sm p" id="beUpdate" style="display:none">Aktualizovat</button></div>
   <div id="beNote" class="hint" style="margin-top:8px"></div></div>
  <div class="card adm"><div class="row"><div class="lbl sp">Místnosti</div><button class="b sm p" id="addRoom">+ Přidat místnost</button></div><details class="xsum" id="roomsBox"><summary id="roomsSum">Seznam místností</summary><div class="wide"><table id="roomTable"></table></div></details></div>
- <details class="card cf adm" id="devCard"><summary class="lbl">Zařízení</summary>
-  <details class="hlp"><summary>Nápověda</summary><div class="hint">Podporu výrobců přidávají pluginy. Přidej zařízení, vyber plugin a vyplň, co potřebuje. Zásuvku pak přiřadíš místnosti v jejím nastavení (Místnosti → Upravit → Topení).</div></details>
-  <div class="wide"><table id="devTable"></table></div>
-  <div class="row" style="margin-top:10px"><button class="b sm p" id="devAdd">+ Přidat zařízení</button></div></details>
- <div class="card adm" id="plugBox"><div class="row"><div class="lbl sp">Pluginy</div><button class="b sm p" id="plugUp">Nahrát plugin</button></div>
-  <div class="hint" style="margin-top:4px">Soubor .js s podporou dalšího výrobce. Pluginy z katalogu nabídne Zařízení → Přidat zařízení.</div>
-  <div class="wide"><table id="plugTable"></table></div></div>
  <div class="card adm" id="modCard"><div class="row"><div class="lbl sp">Klimatizace (moduly SLWF-01pro)</div><button class="b sm" id="d_scan">Hledat moduly</button><button class="b sm p" id="d_all" style="display:none">Nastavit broker všem</button></div>
   <div class="hint" id="d_info" style="margin-top:4px"></div>
   <details class="xsum" id="modBox"><summary id="modSum">Seznam modulů</summary><div class="wide"><table id="acTable"></table></div><div id="maccNote" class="hint" style="margin-top:6px"></div></details>
@@ -234,12 +228,13 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
    <button class="b sm" id="d_save">Uložit</button>
   </details></div>
  <div class="card adm"><div class="row"><div class="lbl sp">Čidla</div><button class="b sm p" id="zAdd">+ Přidat čidlo</button></div><details class="xsum" id="senBox"><summary id="senSum">Seznam čidel</summary><div class="wide"><table id="sensorTable"></table></div></details></div>
- <details class="card cf" id="presCard"><summary class="lbl">Nepřítomnost</summary>
-  <details class="hlp"><summary>Nápověda</summary><div class="hint">Každý si své zařízení a okruh nastaví ve svém Nastavení. Když jsou všechna zařízení mimo svůj okruh kolem domu, místnosti, které topí (klimatizací nebo zásuvkou), se sníží na nastavenou teplotu. Jakmile se někdo vrátí, vrátí se jejich vlastní teploty. Chlazení se nemění.</div></details>
-  <div class="ck"><input type="checkbox" id="pr_on"><span>Snižovat teplotu, když nikdo není doma</span></div>
-  <div class="row" style="align-items:flex-end"><div style="flex:1;min-width:120px"><label>Teplota při nepřítomnosti</label><input type="number" id="pr_temp" min="5" max="30" step="0.5"></div><div style="flex:1;min-width:120px"><label>Snížit po (min)</label><input type="number" id="pr_delay" min="0" max="120" step="1"></div></div>
-  <div class="row" style="margin-top:10px"><button class="b sm p" id="pr_save">Uložit</button><span class="hint" id="pr_state"></span></div>
-  <div class="wide" style="margin-top:10px"><table id="pr_devs"></table></div></details>
+ <details class="card cf adm" id="devCard"><summary class="lbl">Zařízení</summary>
+  <details class="hlp"><summary>Nápověda</summary><div class="hint">Podporu výrobců přidávají pluginy. Přidej zařízení, vyber plugin a vyplň, co potřebuje. Zásuvku pak přiřadíš místnosti v jejím nastavení (Místnosti → Upravit → Topení).</div></details>
+  <div class="wide"><table id="devTable"></table></div>
+  <div class="row" style="margin-top:10px"><button class="b sm p" id="devAdd">+ Přidat zařízení</button></div></details>
+ <div class="card adm" id="plugBox"><div class="row"><div class="lbl sp">Pluginy</div><button class="b sm p" id="plugUp">Nahrát plugin</button></div>
+  <div class="hint" style="margin-top:4px">Soubor .js s podporou dalšího výrobce. Pluginy z katalogu nabídne Zařízení → Přidat zařízení.</div>
+  <div class="wide"><table id="plugTable"></table></div></div>
  <div id="locAdm"><div class="card" id="locCard"><div class="lbl">Poloha domu a můj okruh</div>
   <div class="acwrap" style="margin-top:8px"><input type="search" id="loc_q" placeholder="Začni psát adresu…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="loc_res"><div id="loc_res" class="aclist" role="listbox"></div></div>
   <div id="loc_map" style="height:300px;border-radius:10px;margin-top:10px;background:var(--bg)"></div>
@@ -250,7 +245,13 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
   <details style="margin-top:8px"><summary class="hint" style="cursor:pointer">Souřadnice</summary>
    <div class="row" style="align-items:flex-end"><div style="flex:1;min-width:110px"><label>Zeměpisná šířka</label><input type="text" id="loc_lat" inputmode="decimal"></div>
    <div style="flex:1;min-width:110px"><label>Zeměpisná délka</label><input type="text" id="loc_lon" inputmode="decimal"></div></div></details>
-  <details class="hlp"><summary>Nápověda</summary><div class="hint">Poloha slouží pro nepřítomnost a jako zdroj venkovní teploty (počasí z Open-Meteo). Zůstává jen v backendu; Open-Meteo dostane souřadnice zaokrouhlené na ~1 km, vyhledávání adresy jde přes OpenStreetMap.</div></details></div></div>
+  <details class="hlp"><summary>Nápověda</summary><div class="hint">Poloha slouží pro nepřítomnost a jako zdroj venkovní teploty (počasí z Open-Meteo). Zůstává jen v backendu; Open-Meteo dostane souřadnice zaokrouhlené na ~1 km, vyhledávání adresy jde přes OpenStreetMap. Polohu, kterou zařízení sdílí, vidí administrátor na mapě.</div></details></div></div>
+ <details class="card cf" id="presCard"><summary class="lbl">Nepřítomnost</summary>
+  <details class="hlp"><summary>Nápověda</summary><div class="hint">Každý si své zařízení a okruh nastaví ve svém Nastavení. Když jsou všechna zařízení mimo svůj okruh kolem domu, místnosti, které topí (klimatizací nebo zásuvkou), se sníží na nastavenou teplotu. Jakmile se někdo vrátí, vrátí se jejich vlastní teploty. Chlazení se nemění.</div></details>
+  <div class="ck"><input type="checkbox" id="pr_on"><span>Snižovat teplotu, když nikdo není doma</span></div>
+  <div class="row" style="align-items:flex-end"><div style="flex:1;min-width:120px"><label>Teplota při nepřítomnosti</label><input type="number" id="pr_temp" min="5" max="30" step="0.5"></div><div style="flex:1;min-width:120px"><label>Snížit po (min)</label><input type="number" id="pr_delay" min="0" max="120" step="1"></div></div>
+  <div class="row" style="margin-top:10px"><button class="b sm p" id="pr_save">Uložit</button><span class="hint" id="pr_state"></span></div>
+  <div class="wide" style="margin-top:10px"><table id="pr_devs"></table></div></details>
  <details class="card cf" id="usersCard" style="display:none"><summary class="lbl">Uživatelé</summary><label style="margin-top:8px">Veřejná adresa</label><div class="row" style="flex-wrap:nowrap"><input type="text" id="pub_url" placeholder="např. dum.example.com" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url"><button class="b sm" id="pub_save">Uložit</button></div>
   <div class="hint" id="pub_note" style="margin:4px 0 10px"></div>
   <div class="wide"><table id="usersTable"></table></div>
@@ -380,9 +381,9 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
 </form></dialog>
 <dialog id="phoneDlg"><form id="phoneForm">
  <h2>Pojmenuj toto zařízení</h2>
- <div class="hint" style="margin:6px 0">Podle zařízení backend pozná, kdo je doma. Název uvidíš v Nastavení a můžeš ho kdykoli změnit.</div>
+ <div class="hint" style="margin:6px 0">Podle zařízení backend pozná, kdo je doma. Název uvidíš v Nastavení a můžeš ho kdykoli změnit. Sdílenou polohu vidí administrátor.</div>
  <input type="text" id="ph_name" maxlength="40" required placeholder="např. Ondrův telefon">
- <label id="ph_shareRow" style="display:none;margin-top:12px"><input type="checkbox" id="ph_share"> Sdílet polohu tohoto zařízení se serverem, uvidí ji administrátor</label>
+ <label id="ph_shareRow" style="display:none;margin-top:12px"><input type="checkbox" id="ph_share"> Sdílet polohu tohoto zařízení se serverem z důvodu lepšího řízení spotřeby</label>
  <div class="row" style="margin-top:14px"><button class="b p">Uložit</button><span class="sp"></span><button class="b" type="button" id="ph_later">Později</button></div>
 </form></dialog>
 <dialog id="pDlg">
@@ -1311,7 +1312,7 @@ function renderPres(){if(!pres)return;const act=document.activeElement&&document
  const adm=isAdmin();
  const table=(list,adm)=>list.length?`<tr><th>Zařízení</th>${adm?"<th>Uživatel</th>":""}<th>Stav</th><th></th></tr>`+list.map(d=>`<tr><td><button class="lnk" data-prren="${esc(d.id)}">${esc(d.name)}</button><div class="hint">okruh ${num(d.radius)} m</div></td>${adm?`<td>${esc(d.user||"–")}</td>`:""}<td>${d.why==="stale"?'<span class="hint">přes 12 h se nehlásí – nepočítá se</span>':d.home==null?'<span class="hint">zatím nehlásil</span>':d.home?`<span class="ok">doma</span>${d.why==="lan"?'<div class="hint">v domácí síti</div>':""}`:"pryč"}${d.home!=null&&d.state_age!=null?` <span class="hint">už ${ago(d.state_age)}</span>`:""}${d.age!=null?`<div class="hint">hlášeno před ${ago(d.age)}</div>`:""}</td><td style="text-align:right"><button class="b sm d ico" data-prdel="${esc(d.id)}" title="Odebrat" aria-label="Odebrat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button></td></tr>`).join(""):"";
  const own=authSt&&authSt.username?pres.devices.filter(d=>d.user===authSt.username):[];
- $("pr_devs").innerHTML=table(pres.devices,adm);$("pr_mine").innerHTML=table(own,false);$("presMe").style.display=own.length||(window.HCApp&&window.HCApp.presenceStatus)?"":"none";
+ $("pr_devs").innerHTML=table(pres.devices,adm);$("pr_mine").innerHTML=table(own,false);
  const A=window.HCApp;if(!A||!A.presenceStatus){$("pr_phone").style.display="none";return}
  let st={};try{st=JSON.parse(A.presenceStatus())}catch(e){}
  const mine=st.deviceId&&pres.devices.find(d=>d.id===st.deviceId);$("pr_phone").style.display="";
@@ -1424,7 +1425,11 @@ $("loginForm").addEventListener("submit",async e=>{e.preventDefault();const setu
  try{await api(setup?"/api/auth/setup":"/api/auth/login","POST",{username:u,password:p,remember:$("lg_rem").checked});
   $("lg_pass").value=$("lg_pass2").value="";$("login").close();authSt=await api("/api/auth/status");try{localStorage.removeItem("hcPhoneAsked:"+authSt.username)}catch(_){}start()}catch(err){$("lg_err").textContent=err.message}});
 async function loadAcc(){try{authSt=await api("/api/auth/status")}catch(e){return}
- $("accCard").style.display=authSt.enabled||window.HCApp?"":"none";for(const i of ["accUser","accPass","accOut"])$(i).style.display=authSt.enabled?"":"none";$("accUser").innerHTML=`Přihlášen jako <b>${esc(authSt.username||"")}</b>${authSt.role==="admin"?' <span class="hint">(administrátor)</span>':""}`;loadUsers()}
+ $("accCard").style.display=authSt.enabled||window.HCApp?"":"none";for(const i of ["accUser","accPass","accOut"])$(i).style.display=authSt.enabled?"":"none";$("appServer").style.display=window.HCApp&&window.HCApp.serverSettings?"":"none";renderAcc();loadUsers();
+ try{const l=await api("/api/lan");srvName=l.public?new URL(l.public).hostname:"";renderAcc()}catch(e){}}
+// doména je veřejná adresa od administrátora, bez ní adresa, na které je stránka otevřená
+let srvName="";
+function renderAcc(){$("accUser").innerHTML=`Přihlášen jako <b>${esc(authSt.username||"")}</b> na <b>${esc(srvName||location.hostname)}</b>`}
 $("accOut").onclick=async()=>{await api("/api/auth/logout","POST",{});location.reload()};
 $("accPass").onclick=()=>{$("pw_err").textContent="";$("pwDlg").showModal()};
 $("pwForm").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/auth/password","POST",{old:$("pw_old").value,new:$("pw_new").value});$("pw_old").value=$("pw_new").value="";$("pwDlg").close();msg("Heslo změněno")}catch(err){$("pw_err").textContent=err.message}});
@@ -1437,7 +1442,7 @@ function start(){if(started){load();checkUpdates();setView();return}started=true
 // ---------- záložky ----------
 function setView(){const v=(location.hash||"").slice(1);const was=view;view=["plans","settings","admin"].includes(v)?v:"home";if(view!=="admin")fromSet=false;
  // jedna mapa pro obojí: v administraci se posouvá dům, v nastavení jen vlastní okruh; neuložená změna se zahodí
- if(view==="settings"||view==="admin"){$(view==="admin"?"locAdm":"locUser").appendChild($("locCard"));if(was!==view){locPos=null;locR.dirty=false;acClose();$("loc_q").value=""}}
+ if(view==="settings"||view==="admin"){$(view==="admin"?"locAdm":"locUser").appendChild($("locCard"));$("locCard").classList.toggle("card",view==="admin");if(was!==view){locPos=null;locR.dirty=false;acClose();$("loc_q").value=""}}
  document.querySelectorAll("main>section").forEach(x=>x.classList.toggle("a",x.id===view));window.scrollTo(0,0);
  document.body.dataset.view=view;const tb=document.querySelector(`#${view} .top`);if(tb)document.documentElement.style.setProperty("--toph",tb.offsetHeight+"px");
  render();if(view==="home"&&started)checkUpdates();if(!started)return;
@@ -1448,7 +1453,6 @@ document.querySelectorAll("[data-back]").forEach(b=>b.onclick=()=>{if(b.dataset.
 $("goAdmin").onclick=()=>{fromSet=true;location.hash="admin"};
 // ---------- aplikace pro Android (most z WebView) ----------
 function renderApp(){const A=window.HCApp;if(!A){$("appCard").style.display="none";return}$("appCard").style.display="";
- try{$("srvAddr").textContent=A.server();$("accSrv").style.display=A.serverSettings?"":"none"}catch(e){}
  try{$("appInfo").innerHTML=`verze <b>${esc(A.version())}</b>`}catch(e){}}
 $("appCheck").onclick=()=>{try{window.HCApp.checkUpdate()}catch(e){}};
 $("appServer").onclick=()=>{try{window.HCApp.serverSettings()}catch(e){}};
