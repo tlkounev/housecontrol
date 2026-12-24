@@ -200,19 +200,18 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
   <div style="margin-top:12px"><span>Ikony počasí <span class="hint">(toto zařízení)</span></span><div class="wsets" id="wsetBox"></div></div>
   <details class="xsum" style="margin-top:10px"><summary>Pořadí a skrytí dlaždic</summary><details class="hlp"><summary>Nápověda</summary><div class="hint">Pořadí změníš podržením a přetažením – tady nebo přímo na hlavní stránce. Okem dlaždici skryješ nebo zobrazíš.</div></details><div id="ordList" style="margin-top:6px"></div></details></div>
  <div class="card" id="presMe"><div class="lbl">Moje zařízení</div>
-  <div id="pr_phone" style="display:none;margin-top:8px" class="row"><span class="sp" id="pr_phoneInfo"></span><button class="b sm" id="pr_phoneOn">Zapojit toto zařízení</button></div>
-  <label id="pr_shareRow" style="display:none;margin-top:8px"><input type="checkbox" id="pr_share"> Sdílet polohu tohoto zařízení se serverem z důvodu lepšího řízení spotřeby</label>
+  <div id="pr_phone" style="display:none;margin-top:8px" class="row"><span class="sp" id="pr_phoneInfo">Toto zařízení zatím nehlásí, jestli jsi doma.</span><button class="b sm" id="pr_phoneOn">Zapojit toto zařízení</button></div>
   <div class="wide" style="margin-top:10px"><table id="pr_mine"></table></div>
+  <details class="xsum" id="pr_shareRow" style="display:none"><summary>Sdílení polohy</summary><label style="margin:4px 0 0"><input type="checkbox" id="pr_share"> Sdílet polohu tohoto zařízení se serverem z důvodu lepšího řízení spotřeby</label></details>
   <div id="locUser"></div></div>
- <div class="card" id="appCard" style="display:none"><div class="lbl">Aplikace pro Android</div><div style="margin:8px 0" id="appInfo"></div>
-   <div class="row"><button class="b sm" id="appCheck">Zkontrolovat aktualizaci</button></div></div>
+ <div class="card" id="appCard" style="display:none"><div class="row"><div class="lbl">Aplikace pro Android</div><span id="appInfo"></span></div>
+   <div class="row" style="margin-top:8px"><button class="b sm" id="appCheck">Zkontrolovat aktualizaci</button></div></div>
  <button class="card adm" id="goAdmin" type="button"><span class="sp"><b>Administrace</b><span class="hint">Aktualizace, místnosti, zařízení, čidla, uživatelé a log</span></span><span aria-hidden="true">›</span></button>
 </section>
 <section id="admin"><div class="top"><button class="b sm" data-back="settings">‹ Zpět</button><h2>Administrace</h2></div>
- <div class="card"><div class="lbl">Aktualizace</div>
-  <div style="margin:10px 0 4px"><b>Backend</b> · <span id="beInfo">…</span></div>
-  <div class="row"><button class="b sm" id="beCheck">Zkontrolovat GitHub</button><button class="b sm p" id="beUpdate" style="display:none">Aktualizovat</button></div>
-  <div id="beNote" class="hint" style="margin-top:8px"></div></div>
+ <div class="card"><div class="row"><div class="lbl">Aktualizace</div><span>Backend <span id="beInfo">…</span></span></div>
+  <div id="beNote" class="hint" style="margin-top:8px"></div>
+  <div class="row" style="margin-top:8px"><button class="b sm" id="beCheck">Zkontrolovat GitHub</button><button class="b sm p" id="beUpdate" style="display:none">Aktualizovat</button></div></div>
  <div class="card adm"><div class="row"><div class="lbl sp">Místnosti</div><button class="b sm p" id="addRoom">+ Přidat místnost</button></div><details class="xsum" id="roomsBox"><summary id="roomsSum">Seznam místností</summary><div class="wide"><table id="roomTable"></table></div></details></div>
  <div class="card adm" id="modCard"><div class="row"><div class="lbl sp">Klimatizace (moduly SLWF-01pro)</div><button class="b sm" id="d_scan">Hledat moduly</button><button class="b sm p" id="d_all" style="display:none">Nastavit broker všem</button></div>
   <div class="hint" id="d_info" style="margin-top:4px"></div>
@@ -239,9 +238,9 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
   <div class="acwrap" style="margin-top:8px"><input type="search" id="loc_q" placeholder="Začni psát adresu…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="loc_res"><div id="loc_res" class="aclist" role="listbox"></div></div>
   <div id="loc_map" style="height:300px;border-radius:10px;margin-top:10px;background:var(--bg)"></div>
   <div class="hint" id="loc_hint" style="margin-top:6px"></div>
-  <div class="row" id="fixRow" style="display:none;margin-top:8px;flex-wrap:nowrap"><span class="sp" id="fixText" style="font-size:14px"></span><button class="b sm" id="fixGo">Zjistit moji polohu</button></div>
+  <div class="row" id="fixRow" style="display:none;margin-top:8px;flex-wrap:nowrap"><span class="sp" id="fixText" style="font-size:14px"></span></div>
   <div class="row" style="margin-top:10px;flex-wrap:nowrap"><label for="loc_r" style="margin:0;white-space:nowrap">Můj okruh</label><select id="loc_r" style="width:auto"></select></div>
-  <div class="row" style="margin-top:8px"><button class="b sm" id="loc_here">Moje poloha</button><button class="b sm p" id="loc_save">Uložit</button><span class="hint" id="loc_info"></span></div>
+  <div class="row" style="margin-top:8px"><button class="b sm" id="loc_here">Moje poloha</button><button class="b sm p" id="loc_save">Uložit</button><button class="b sm" id="fixGo" style="display:none">Zjistit moji polohu</button><span class="hint" id="loc_info"></span></div>
   <details style="margin-top:8px"><summary class="hint" style="cursor:pointer">Souřadnice</summary>
    <div class="row" style="align-items:flex-end"><div style="flex:1;min-width:110px"><label>Zeměpisná šířka</label><input type="text" id="loc_lat" inputmode="decimal"></div>
    <div style="flex:1;min-width:110px"><label>Zeměpisná délka</label><input type="text" id="loc_lon" inputmode="decimal"></div></div></details>
@@ -1172,7 +1171,7 @@ function $v(row,sel){const x=row.querySelector(sel);return x?x.value:""}
 let lmap=null,lmark=null,lcirc=null,locPos=null,locR={v:300,dirty:false},fixLayer=null;
 // poloha tohoto telefonu (jen z aplikace; v nastavení; backend ji dostane jen při zapnutém sdílení)
 function phoneFix(){try{const A=window.HCApp;if(!A||!A.presenceStatus)return null;return JSON.parse(A.presenceStatus()).fix||null}catch(e){return null}}
-function drawFix(fit){const A=window.HCApp,f=phoneFix();$("fixRow").style.display=A&&A.presenceCheck&&!locEdit()?"":"none";
+function drawFix(fit){const A=window.HCApp,f=phoneFix();$("fixRow").style.display=$("fixGo").style.display=A&&A.presenceCheck&&!locEdit()?"":"none";
  if(locEdit()){if(fixLayer&&lmap){lmap.removeLayer(fixLayer);fixLayer=null}return}
  if(!f){$("fixText").textContent=A&&A.presenceCheck?"Poloha tohoto zařízení zatím nebyla zjištěna.":"";if(fixLayer&&lmap){lmap.removeLayer(fixLayer);fixLayer=null}return}
  const ago=Math.max(0,Math.round((Date.now()-f.ts)/1000));
@@ -1310,15 +1309,12 @@ function renderPres(){if(!pres)return;const act=document.activeElement&&document
  $("pr_state").textContent=!pres.location?"Nejdřív nastav polohu domu.":!pres.devices.length?"Zatím žádné zařízení.":pres.away?"Teď: nikdo není doma":pres.away_pending?`Teď: nikdo není doma – teplota se sníží za ${pres.away_left!=null?Math.floor(pres.away_left/60)+":"+String(pres.away_left%60).padStart(2,"0"):pres.away_delay+" min"}`:"Teď: někdo je doma";
  if(act!=="pr_delay")$("pr_delay").value=pres.away_delay;
  const adm=isAdmin();
- const table=(list,adm)=>list.length?`<tr><th>Zařízení</th>${adm?"<th>Uživatel</th>":""}<th>Stav</th><th></th></tr>`+list.map(d=>`<tr><td><button class="lnk" data-prren="${esc(d.id)}">${esc(d.name)}</button><div class="hint">okruh ${num(d.radius)} m</div></td>${adm?`<td>${esc(d.user||"–")}</td>`:""}<td>${d.why==="stale"?'<span class="hint">přes 12 h se nehlásí – nepočítá se</span>':d.home==null?'<span class="hint">zatím nehlásil</span>':d.home?`<span class="ok">doma</span>${d.why==="lan"?'<div class="hint">v domácí síti</div>':""}`:"pryč"}${d.home!=null&&d.state_age!=null?` <span class="hint">už ${ago(d.state_age)}</span>`:""}${d.age!=null?`<div class="hint">hlášeno před ${ago(d.age)}</div>`:""}</td><td style="text-align:right"><button class="b sm d ico" data-prdel="${esc(d.id)}" title="Odebrat" aria-label="Odebrat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button></td></tr>`).join(""):"";
+ const table=(list,adm,here,perm)=>list.length?`<tr><th>Zařízení</th>${adm?"<th>Uživatel</th>":""}<th>Stav</th><th></th></tr>`+list.map(d=>`<tr><td><button class="lnk" data-prren="${esc(d.id)}">${esc(d.name)}</button><div class="hint">${d.id===here?"Toto zařízení · ":""}okruh ${num(d.radius)} m</div>${d.id===here&&perm!=="background"?'<div class="warn">chybí povolení polohy „Povolit vždy“</div>':""}</td>${adm?`<td>${esc(d.user||"–")}</td>`:""}<td>${d.why==="stale"?'<span class="hint">přes 12 h se nehlásí – nepočítá se</span>':d.home==null?'<span class="hint">zatím nehlásil</span>':d.home?`<span class="ok">doma</span>${d.why==="lan"?'<div class="hint">v domácí síti</div>':""}`:"pryč"}${d.home!=null&&d.state_age!=null?` <span class="hint">už ${ago(d.state_age)}</span>`:""}${d.age!=null?`<div class="hint">hlášeno před ${ago(d.age)}</div>`:""}</td><td style="text-align:right"><button class="b sm d ico" data-prdel="${esc(d.id)}" title="Odebrat" aria-label="Odebrat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button></td></tr>`).join(""):"";
  const own=authSt&&authSt.username?pres.devices.filter(d=>d.user===authSt.username):[];
- $("pr_devs").innerHTML=table(pres.devices,adm);$("pr_mine").innerHTML=table(own,false);
+ $("pr_devs").innerHTML=table(pres.devices,adm);let st={};try{st=JSON.parse(window.HCApp.presenceStatus())}catch(e){}$("pr_mine").innerHTML=table(own,false,st.deviceId||"",st.permission);
  const A=window.HCApp;if(!A||!A.presenceStatus){$("pr_phone").style.display="none";return}
- let st={};try{st=JSON.parse(A.presenceStatus())}catch(e){}
- const mine=st.deviceId&&pres.devices.find(d=>d.id===st.deviceId);$("pr_phone").style.display="";
- $("pr_phoneOn").style.display=mine?"none":"";
- $("pr_shareRow").style.display=mine&&A.presenceShare?"":"none";if(act!=="pr_share")$("pr_share").checked=!!st.share;
- $("pr_phoneInfo").textContent=mine?`Toto zařízení: ${mine.name}${st.permission!=="background"?" – chybí povolení polohy „Povolit vždy“":""}`:"Toto zařízení zatím nehlásí, jestli jsi doma."}
+ const mine=st.deviceId&&pres.devices.find(d=>d.id===st.deviceId);$("pr_phone").style.display=mine?"none":"";
+ $("pr_shareRow").style.display=mine&&A.presenceShare?"":"none";if(act!=="pr_share")$("pr_share").checked=!!st.share;}
 $("pr_save").onclick=async()=>{try{pres={...pres,...await api("/api/presence","PUT",{enabled:$("pr_on").checked,away_temp:fromU(+String($("pr_temp").value).replace(",",".")),away_delay:+String($("pr_delay").value||0).replace(",",".")})};renderPres();msg("Uloženo");load()}catch(e){msg("Chyba: "+e.message,6000)}};
 for(const t of ["pr_devs","pr_mine"])$(t).addEventListener("click",async e=>{const r=e.target.closest("button[data-prren]"),b=e.target.closest("button[data-prdel]");
  if(r){const d=pres.devices.find(x=>x.id===r.dataset.prren),n=prompt("Název zařízení:",d?d.name:"");if(!n||!n.trim())return;
@@ -1372,7 +1368,7 @@ let be=null,beBusy=false;
 async function loadBe(refresh){try{be=await api("/api/backend"+(refresh?"?refresh=1":""));renderBe()}catch(e){$("beInfo").innerHTML=`<span class="err">${esc(e.message)}</span>`}}
 function renderBe(){if(!be)return;const d=be.docker||{},busy=beBusy||be.state==="pulling"||be.state==="restarting";
  const st=be.latest?(be.available?`<span class="warn">k dispozici ${esc(be.latest)}</span>`:'<span class="ok">aktuální</span>'):`<span class="err">nepodařilo se zjistit${be.error?": "+esc(be.error):""}</span>`;
- $("beInfo").innerHTML=`Běží verze <b>${esc(be.current)}</b> · ${st}`;
+ $("beInfo").innerHTML=`verze <b>${esc(be.current)}</b> · ${st}`;
  $("beUpdate").style.display=be.available&&d.ok&&isAdmin()?"":"none";$("beUpdate").disabled=busy;$("updGo").disabled=busy;
  let note="";if(busy)note=esc(be.message||"Aktualizuji…");else if(be.state==="error")note=`<span class="err">Aktualizace selhala: ${esc(be.message)}</span>`;
  else if(be.last&&be.last.error)note=`<span class="err">Poslední aktualizace selhala: ${esc(be.last.error)}</span>`;
