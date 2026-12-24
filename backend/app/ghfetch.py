@@ -30,3 +30,12 @@ async def fetch_json(url: str, timeout: float = 15) -> Any:
             except Exception as e:
                 last = e
     raise last or RuntimeError("fetch failed")
+
+
+async def fetch_text(url: str, limit: int, timeout: float = 20) -> str:
+    async with httpx.AsyncClient(follow_redirects=True, timeout=timeout) as c:
+        r = await c.get(url, headers={"Cache-Control": "no-cache"})
+        r.raise_for_status()
+        if len(r.content) > limit:
+            raise ValueError("soubor je příliš velký")
+        return r.content.decode("utf-8")

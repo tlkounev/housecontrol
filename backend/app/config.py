@@ -63,6 +63,11 @@ class Config:
             "ANDROID_MANIFEST_URL",
             "https://raw.githubusercontent.com/tlkounev/housecontrol/main/android/manifest.json",
         )
+        # list of ready-made plugins; their files are next to it
+        self.plugin_catalog_url = _env(
+            "PLUGIN_CATALOG_URL",
+            "https://raw.githubusercontent.com/tlkounev/housecontrol/main/plugins/catalog.json",
+        )
         self.docker_socket = _env("DOCKER_SOCKET", "/var/run/docker.sock")
         # reverse proxies whose CF-Connecting-IP / X-Forwarded-For are believed (cloudflared on the same host or
         # in a docker network); a LAN client cannot fake its address any more

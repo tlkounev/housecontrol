@@ -1,0 +1,13 @@
+{
+  "plugins": [
+    {
+      "id": "tapo",
+      "name": "Tapo",
+      "version": "1.0.0",
+      "api": 1,
+      "description": "Wi-Fi zásuvky TP-Link Tapo (P100, P110 a podobné). Ovládají se přímo v domácí síti.",
+      "file": "tapo.js",
+      "sha256": "ca4b9dc753ab597104de2809d17a5f2e49f4d67c1085efcf4946545b87bad1a2"
+    }
+  ]
+}

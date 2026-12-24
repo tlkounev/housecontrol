@@ -35,6 +35,8 @@ from .geo import photon_item
 from .ghfetch import fetch_json
 from . import weather as weather_mod
 from .weather import SOURCES, Weather
+from .plugins import PluginError, Plugins
+from .plugs import Plugs
 from .presence import Presence
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -81,7 +83,9 @@ weather = Weather(store, cfg.version)
 lan_address = LanAddress(store, lambda: home_nets())
 public_address = invite_mod.PublicAddress(store)
 history = History(cfg.data_dir / "history.db", registry, store, cfg.sensor_max_age, weather)
-plugs = TapoPlugs(store)
+tapo = TapoPlugs(store)  # built-in support from before plugins, only until its rooms are moved to the plugin
+plugins = Plugins(store, cfg.data_dir, cfg.plugin_catalog_url)
+plugs = Plugs(store, plugins, tapo)
 presence = Presence(store)
 control = RoomControl(cfg, registry, store, mqtt, plugs, discovery, presence)
 scheduler = Scheduler(cfg, store, mqtt, apply=control.apply, reg=registry)
@@ -150,6 +154,7 @@ async def lifespan(_: FastAPI):
     yield
     for t in tasks:
         t.cancel()
+    await plugins.close()
     registry.flush_sensors()
 
 
@@ -316,6 +321,7 @@ def room_view(room: dict[str, Any]) -> dict[str, Any]:
     sensor = registry.sensors.get(room.get("sensor") or "")
     return {
         **room,
+        "heater_name": plugs.name(room["heater"].get("device") or room["heater"].get("host") or "") if room.get("heater") else None,
         "ac_state": ac.to_dict() if ac else None,
         "sensor_state": sensor.to_dict() if sensor else None,
         "followme_status": followme.status(room["id"]),
@@ -357,7 +363,12 @@ def validate_room(body: dict[str, Any]) -> dict[str, Any]:
         "temp_source": "ac" if regulation == "ac" else "sensor",
     }
     heater = body.get("heater")
-    if isinstance(heater, dict) and str(heater.get("host", "")).strip():
+    if isinstance(heater, dict) and heater.get("device"):
+        d = plugins.device(str(heater["device"]))
+        if not d or d["kind"] != "plug":
+            raise HTTPException(400, "Zásuvka neexistuje")
+        out["heater"] = {"device": d["id"], "enabled": bool(heater.get("enabled", True))}
+    elif isinstance(heater, dict) and str(heater.get("host", "")).strip():
         host = str(heater["host"]).strip()
         if len(host) > 100 or "/" in host or " " in host:
             raise HTTPException(400, "Neplatná adresa zásuvky")
@@ -430,6 +441,7 @@ async def overview() -> dict[str, Any]:
         "rooms": [room_view(r) for r in store.rooms],
         "acs": [{**a.to_dict(), "remote_hours": off_hours(store.data, a.id)} for a in sorted(registry.acs.values(), key=lambda a: a.id)],
         "sensors": [s.to_dict() for s in sorted(registry.sensors.values(), key=lambda s: s.name)],
+        "devices": [{k: d.get(k) for k in ("id", "kind", "name")} for d in plugins.devices],
         "mqtt": mqtt.connected,
         "zigbee2mqtt": mqtt.z2m_seen,
         "schedule_log": scheduler.last_runs,
@@ -857,13 +869,13 @@ async def presence_report(request: Request, body: dict[str, Any]) -> dict[str, A
 # --- Tapo plugs --------------------------------------------------------------------------
 @app.get("/api/tapo", dependencies=[Depends(admin)])
 async def tapo_get() -> dict[str, Any]:
-    return plugs.public_settings()
+    return {**tapo.public_settings(), "rooms": [r["name"] for r in plugs.legacy_rooms()], "plugin": "tapo" in plugins.installed}
 
 
 @app.put("/api/tapo", dependencies=[Depends(admin)])
 async def tapo_put(body: dict[str, Any]) -> dict[str, Any]:
-    plugs.update_settings(body)
-    return plugs.public_settings()
+    tapo.update_settings(body)
+    return tapo.public_settings()
 
 
 @app.post("/api/tapo/test", dependencies=[Depends(admin)])
@@ -873,12 +885,145 @@ async def tapo_test(body: dict[str, Any]) -> dict[str, Any]:
         raise HTTPException(400, "Zadej IP adresu zásuvky")
     # errors are returned as a normal answer: a 5xx status can be replaced by a proxy (Cloudflare) and the reason lost
     try:
-        return {"ok": True, **(await asyncio.wait_for(plugs.state(host), 40))}
+        return {"ok": True, **(await asyncio.wait_for(tapo.state(host), 40))}
     except (asyncio.TimeoutError, TimeoutError):
         return {"ok": False, "error": f"Zásuvka {host} neodpověděla do 40 s"}
     except Exception as e:
         log.warning("Tapo test %s: %s", host, e)
         return {"ok": False, "error": str(e) or type(e).__name__}
+
+
+# --- plugins and their devices ----------------------------------------------------------------
+_plugin_lock = asyncio.Lock()
+
+
+def plugin_errors(e: Exception) -> HTTPException:
+    return HTTPException(400, str(e) or type(e).__name__)
+
+
+async def confirm_password(request: Request, password: Any) -> None:
+    """A plugin is somebody's program: a signed-in phone alone is not enough to install one."""
+    if not authm.enabled:
+        return
+    user = request.state.user
+    if not user or user == "api" and not authm.find("api"):
+        raise HTTPException(403, "Plugin může nainstalovat jen přihlášený administrátor")
+    client = client_addr(request)
+    wait = authm.begin_attempt(client, user, count_user=not from_lan(request))
+    if wait:
+        raise HTTPException(429, f"Příliš mnoho pokusů – zkus to za {wait} s")
+    if not await check_password(user, str(password or "")[:200]):
+        raise HTTPException(403, "Špatné heslo")
+    authm.attempt_ok(client, user)
+
+
+@app.get("/api/plugins", dependencies=[Depends(admin)])
+async def plugins_get() -> dict[str, Any]:
+    return plugins.public()
+
+
+@app.get("/api/plugins/catalog", dependencies=[Depends(admin)])
+async def plugins_catalog() -> list[dict[str, Any]]:
+    try:
+        return await plugins.catalog()
+    except Exception as e:
+        raise HTTPException(502, f"Katalog se nepodařilo načíst: {type(e).__name__}") from None
+
+
+@app.post("/api/plugins/inspect", dependencies=[Depends(admin)])
+async def plugins_inspect(body: dict[str, Any]) -> dict[str, Any]:
+    """What a plugin (from the catalogue or a file) wants, before anything of it runs."""
+    try:
+        source = await plugins.from_catalog(str(body["catalog"])) if body.get("catalog") else str(body.get("source") or "")
+        return {**plugins.inspect(source), "source": source, "official": await plugins.is_official(source)}
+    except httpx.HTTPError as e:
+        raise HTTPException(502, f"Stažení pluginu selhalo: {type(e).__name__}") from None
+    except ValueError as e:
+        raise plugin_errors(e) from None
+
+
+@app.post("/api/plugins/install", dependencies=[Depends(admin)])
+async def plugins_install(request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    await confirm_password(request, body.get("password"))
+    source = str(body.get("source") or "")
+    try:
+        async with _plugin_lock:
+            official = await plugins.is_official(source)
+            info = await plugins.install(source, "catalog" if official else "upload")
+            # the stored Tapo account goes only to the plugin from the catalogue, not to any file that calls itself tapo
+            moved = await plugs.adopt_tapo() if official and info["manifest"]["id"] == "tapo" else []
+    except PluginError as e:
+        raise plugin_errors(e) from None
+    return {"ok": True, "id": info["manifest"]["id"], "moved": moved}
+
+
+@app.post("/api/plugins/tapo/adopt", dependencies=[Depends(admin)])
+async def plugins_adopt() -> dict[str, Any]:
+    if (plugins.installed.get("tapo") or {}).get("source") != "catalog":
+        raise HTTPException(400, "Nejdřív nainstaluj plugin Tapo z katalogu")
+    async with _plugin_lock:
+        return {"ok": True, "moved": await plugs.adopt_tapo()}
+
+
+@app.put("/api/plugins/{pid}/settings", dependencies=[Depends(admin)])
+async def plugins_settings(pid: str, body: dict[str, Any]) -> dict[str, Any]:
+    try:
+        plugins.set_settings(pid, body)
+    except PluginError as e:
+        raise plugin_errors(e) from None
+    return plugins.public()
+
+
+def rooms_with(devices: set[str]) -> list[str]:
+    return [r["name"] for r in store.rooms if (r.get("heater") or {}).get("device") in devices]
+
+
+@app.delete("/api/plugins/{pid}", dependencies=[Depends(admin)])
+async def plugins_delete(pid: str) -> dict[str, Any]:
+    used = rooms_with({d["id"] for d in plugins.devices if d["plugin"] == pid})
+    if used:
+        raise HTTPException(409, "Plugin používají místnosti: " + ", ".join(used))
+    try:
+        async with _plugin_lock:
+            await plugins.remove(pid)
+    except KeyError:
+        raise HTTPException(404, "Plugin není nainstalovaný") from None
+    return plugins.public()
+
+
+@app.post("/api/devices/test", dependencies=[Depends(admin)])
+async def devices_test(body: dict[str, Any]) -> dict[str, Any]:
+    # errors as a normal answer: a 5xx status can be replaced by a proxy (Cloudflare) and the reason lost
+    try:
+        return {"ok": True, **await plugins.test(str(body.get("plugin")), body.get("config") or {}, body.get("id"))}
+    except PluginError as e:
+        return {"ok": False, "error": str(e)}
+
+
+@app.post("/api/devices", dependencies=[Depends(admin)])
+async def devices_save(body: dict[str, Any]) -> dict[str, Any]:
+    did = body.get("id")
+    d = plugins.device(str(did)) if did else None
+    if did and not d:
+        raise HTTPException(404, "Zařízení neexistuje")
+    try:
+        saved = plugins.save_device(d["plugin"] if d else str(body.get("plugin")), d["kind"] if d else str(body.get("kind", "plug")),
+                                    str(body.get("name", "")), body.get("config") or {}, did, body.get("info"))
+    except PluginError as e:
+        raise plugin_errors(e) from None
+    return {"ok": True, "id": saved["id"]}
+
+
+@app.delete("/api/devices/{did}", dependencies=[Depends(admin)])
+async def devices_delete(did: str) -> dict[str, Any]:
+    used = rooms_with({did})
+    if used:
+        raise HTTPException(409, "Zařízení používá místnost " + ", ".join(used))
+    try:
+        plugins.delete_device(did)
+    except KeyError:
+        raise HTTPException(404, "Zařízení neexistuje") from None
+    return plugins.public()
 
 
 # --- UI settings (tile order, outdoor temperature sources) ------------------------------

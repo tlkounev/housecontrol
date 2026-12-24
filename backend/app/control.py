@@ -8,7 +8,8 @@ Room fields used here:
                          AC's own sensor under the ceiling no longer decides when to stop
               "ir"     – Follow Me over IR (needs the soldered FOLLOW ME pad); the AC gets the desired target as is
               "ac"     – the AC regulates by its own sensor; desired target is sent as is
-  heater      {"host": "<plug IP>", "enabled": bool} – Tapo plug switching a heater by the room sensor
+  heater      {"device": "<dev_…>", "enabled": bool} – plug (any plugin) switching a heater by the room sensor;
+              {"host": "<plug IP>", …} = Tapo plug from before plugins
 """
 import asyncio
 import math
@@ -96,7 +97,7 @@ class RoomControl:
         self.cfg, self.reg, self.store, self.mqtt = cfg, reg, store, mqtt
         self.presence = presence    # Presence: lower heated rooms while nobody is home
         self.away_applied: dict[str, bool] = {}
-        self.plugs = plugs          # TapoPlugs
+        self.plugs = plugs          # Plugs (plugs.py)
         self.modules = modules      # Discovery (module HTTP API)
         self.phase: dict[str, dict[str, Any]] = {}      # room -> {"work": bool, "ts"} sensor thermostat
         self.sent: dict[str, dict[str, Any]] = {}       # room -> {"target", "ts"} last automatic AC target
@@ -423,7 +424,8 @@ class RoomControl:
     # --- heater plug thermostat ---------------------------------------------------------
     async def tick_heater(self, room: dict[str, Any], force: bool = False) -> None:
         h = room.get("heater")
-        if not h or not h.get("host") or not self.plugs:
+        ref = (h or {}).get("device") or (h or {}).get("host")
+        if not ref or not self.plugs:
             return
         st = self.heater.setdefault(room["id"], {"on": None, "ts": 0.0, "error": None})
         r, d = self.room_temp(room), self.effective_target(room, True)
@@ -439,7 +441,7 @@ class RoomControl:
             want = bool(st["on"])  # inside the hysteresis band: keep
         now = time.time()
         if not h.get("enabled") and st["on"] is False and not force:
-            return  # thermostat off: switched off once, a manual switch-on in the Tapo app is left alone
+            return  # thermostat off: switched off once, a manual switch-on elsewhere is left alone
         # the plug's own auto-off has just switched it off while it should heat: on again right away
         expired = bool(want and st["on"] and st.get("off_at") and now >= st["off_at"])
         if st["on"] == want and not force and not expired and now - st["ts"] < HEATER_REASSERT:
@@ -448,18 +450,18 @@ class RoomControl:
             return
         try:
             # with the thermostat on, the plug switches itself off after HEATER_AUTO_OFF minutes unless renewed;
-            # with the thermostat off, a manual switch-on in the Tapo app stays on
-            res = await self.plugs.set(h["host"], want, HEATER_AUTO_OFF if h.get("enabled") else None) or {}
+            # with the thermostat off, a manual switch-on elsewhere stays on
+            res = await self.plugs.set(ref, want, HEATER_AUTO_OFF if h.get("enabled") else None) or {}
             if st["on"] != want:
                 log.info("%s: topení %s (místnost %s °C, chci %s °C)", room["name"], "ZAP" if want else "VYP", r, d)
             if res.get("auto_off") is False and st.get("auto_off") is not False:
-                log.warning("%s: zásuvka %s neumí automatické vypnutí – bez backendu by zůstala zapnutá", room["name"], h["host"])
+                log.warning("%s: zásuvka %s neumí automatické vypnutí – bez backendu by zůstala zapnutá", room["name"], ref)
             remain = res.get("remain")
             st.update(on=want, ts=now, error=None, auto_off=res.get("auto_off"),
                       off_at=now + remain + 5 if want and remain else None)
         except Exception as e:
             st.update(error=str(e) or type(e).__name__, ts=now)
-            log.warning("%s: zásuvka %s: %s", room["name"], h["host"], e)
+            log.warning("%s: zásuvka %s: %s", room["name"], ref, e)
 
     async def loop(self) -> None:
         while True:

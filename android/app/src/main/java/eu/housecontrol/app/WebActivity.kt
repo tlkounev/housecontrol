@@ -21,6 +21,7 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -49,6 +50,7 @@ class WebActivity : Activity() {
         private set
     private var active = ""       // address loaded now (home network or public)
     private var lastPick = 0L
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var serverDlg: AlertDialog? = null  // address form or invitation on screen
     private var netCallback: ConnectivityManager.NetworkCallback? = null
     @Volatile private var pageTrusted = false  // the main frame shows the backend (not e.g. the Cloudflare Access login)
@@ -73,7 +75,22 @@ class WebActivity : Activity() {
         web.settings.userAgentString = web.settings.userAgentString + " HousecontrolApp/" + updater.currentVersion()
         CookieManager.getInstance().setAcceptCookie(true)
         web.addJavascriptInterface(Bridge(), "HCApp")
-        web.webChromeClient = WebChromeClient() // enables alert/confirm/prompt of the web UI
+        web.webChromeClient = object : WebChromeClient() { // enables alert/confirm/prompt of the web UI
+            // <input type="file">: a plugin uploaded by the administrator
+            override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                fileCallback?.onReceiveValue(null)
+                fileCallback = callback
+                try {
+                    // any type: phones do not know .js as one, the backend checks the content
+                    startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_FILE)
+                } catch (_: Exception) {
+                    fileCallback = null
+                    toast("V telefonu není aplikace pro výběr souboru")
+                    return false
+                }
+                return true
+            }
+        }
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url
@@ -351,6 +368,16 @@ class WebActivity : Activity() {
         }
     }
 
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_FILE) return
+        val uri = if (resultCode == RESULT_OK) data?.data else null
+        fileCallback?.onReceiveValue(if (uri != null) arrayOf(uri) else null)
+        fileCallback = null
+    }
+
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         val granted = grantResults.isNotEmpty() && grantResults.any { it == PackageManager.PERMISSION_GRANTED }
@@ -526,5 +553,6 @@ class WebActivity : Activity() {
         const val KEY_LOCAL = "serverLocal"  // home-network address
         private const val REQ_LOCATION = 10
         private const val REQ_BACKGROUND = 11
+        private const val REQ_FILE = 12
     }
 }
