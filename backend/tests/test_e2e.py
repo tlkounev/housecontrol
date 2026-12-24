@@ -201,7 +201,7 @@ def env():
     threading.Thread(target=fake.serve_forever, daemon=True).start()
 
     envv = {**os.environ, "MODULE_HTTP_PORT": str(fake.server_address[1]), "MQTT_HOST": "127.0.0.1", "MQTT_PORT": str(mport), "DATA_DIR": str(tmp / "data"), "HOST_STATUS_DIR": str(tmp / "host-status"),
-            "FOLLOWME_INTERVAL": "2", "TZ": "Europe/Prague", "AUTH": "off", "BACKEND_MANIFEST_URL": "http://127.0.0.1:1/none", "FIRMWARE_MANIFEST_URL": "http://127.0.0.1:1/none",
+            "FOLLOWME_INTERVAL": "2", "TZ": "Europe/Prague", "AUTH": "off", "PLUGIN_CATALOG_URL": "http://127.0.0.1:1/c.json", "BACKEND_MANIFEST_URL": "http://127.0.0.1:1/none", "FIRMWARE_MANIFEST_URL": "http://127.0.0.1:1/none",
             # no outside services in tests (audit Q1)
             "OPEN_METEO_URL": "http://127.0.0.1:1/om", "MET_URL": "http://127.0.0.1:1/met", "PHOTON_URL": "http://127.0.0.1:1",
             "DOCKER_SOCKET": str(tmp / "no-docker.sock"), "PRESENCE_AWAY_DELAY": "0"}
@@ -212,6 +212,9 @@ def env():
                            cwd=ROOT, env=envv, stdout=open(tmp / "backend.log", "w"), stderr=subprocess.STDOUT)
     base = f"http://127.0.0.1:{hport}"
     wait_for(lambda: httpx.get(base + "/api/info").json()["mqtt"]["connected"])
+    zigbee = (ROOT.parent / "plugins" / "zigbee2mqtt.js").read_text(encoding="utf-8")
+    r = httpx.post(base + "/api/plugins/install", json={"source": zigbee}, timeout=40)
+    assert r.status_code == 200, r.text
     yield {"base": base, "dev": dev, "received": received, "state": state, "tmp": tmp, "z2m_devices": z2m_devices}
     api.terminate()
     dev.loop_stop()
@@ -221,12 +224,12 @@ def env():
 
 
 def test_discovery(env):
-    ov = wait_for(lambda: (o := httpx.get(env["base"] + "/api/overview").json())["acs"] and o["sensors"] and o)
+    ov = wait_for(lambda: (o := httpx.get(env["base"] + "/api/overview").json())["acs"] and o["sensors"] and o["plugins"][0]["status"] and o)
     ac = ov["acs"][0]
     assert ac["id"] == "klima-obyvak" and ac["name"] == "Obývák" and ac["online"] is True
     s = ov["sensors"][0]
     assert s["name"] == "obyvak/teplota" and s["model"] == "MHO-C401N" and s["values"]["temperature"] == 20.37
-    assert ov["zigbee2mqtt"] is True
+    assert ov["plugins"][0]["id"] == "zigbee2mqtt" and ov["plugins"][0]["status"]["ok"] is True
 
 
 def test_room_and_followme(env):
@@ -333,11 +336,11 @@ def test_discovery_and_configure(env):
 
 def test_zigbee_pairing_rename_and_persistence(env):
     base = env["base"]
-    z = httpx.post(base + "/api/zigbee/permit_join", json={"time": 120}).json()
-    assert 100 < z["permit_join"] <= 120
-    ev = wait_for(lambda: [e for e in httpx.get(base + "/api/zigbee").json()["events"] if e["type"] == "device_interview"])
+    z = httpx.post(base + "/api/pairing/zigbee2mqtt", json={"time": 120}).json()
+    assert 100 < z["left"] <= 120
+    ev = wait_for(lambda: [e for e in httpx.get(base + "/api/pairing/zigbee2mqtt").json()["events"] if e["type"] == "device_interview"])
     assert ev[0]["status"] == "successful" and ev[0]["model"] == "SNZB-02D"
-    assert httpx.post(base + "/api/zigbee/permit_join", json={"time": 0}).json()["permit_join"] == 0
+    assert httpx.post(base + "/api/pairing/zigbee2mqtt", json={"time": 0}).json()["left"] == 0
     # rename the room's sensor: Zigbee2MQTT gets the request, values and the room link follow
     before = {x["name"]: x for x in httpx.get(base + "/api/sensors").json()}["obyvak/teplota"]["values"]
     r = httpx.post(base + "/api/sensors/obyvak%2Fteplota/rename", json={"name": "Obývák teploměr"})
@@ -424,17 +427,6 @@ def test_location_and_outdoor_history(env):
     assert want <= keys
 
 
-def test_tapo_settings(env):
-    base = env["base"]
-    r = httpx.put(base + "/api/tapo", json={"username": "a@b.cz", "password": "x"}).json()
-    assert r == {"username": "a@b.cz", "password_set": True}
-    assert "password" not in httpx.get(base + "/api/tapo").json()
-    r = httpx.post(base + "/api/tapo/test", json={"host": "127.0.0.1"}, timeout=60)
-    assert r.status_code == 200 and r.json()["ok"] is False and r.json()["error"]
-    lg = httpx.get(base + "/api/logs").json()
-    assert lg["uptime"] >= 0 and isinstance(lg["lines"], list)
-
-
 def test_presence_api(env):
     base = env["base"]
     assert httpx.put(base + "/api/location", json={"lat": 50.08, "lon": 14.43}, timeout=30).status_code == 200
@@ -495,7 +487,7 @@ def test_sensor_features_and_options(env):
     assert httpx.post(base + "/api/sensors/obyvak%2Fteplota/set", json={"temperature_calibration": 9}).status_code == 400
     assert httpx.post(base + "/api/sensors/obyvak%2Fteplota/set", json={"temperature": 1}).status_code == 400
     assert httpx.post(base + "/api/sensors/obyvak%2Fteplota/set", json={"show_smiley": "SHOW"}).status_code == 200
-    wait_for(lambda: ("zigbee2mqtt/obyvak/teplota/set", '{"show_smiley": "SHOW"}') in env["received"])
+    wait_for(lambda: ("zigbee2mqtt/obyvak/teplota/set", '{"show_smiley":"SHOW"}') in env["received"])
     r = httpx.post(base + "/api/sensors/obyvak%2Fteplota/options", json={"temperature_precision": 1})
     assert r.status_code == 200, r.text
     s = {x["name"]: x for x in httpx.get(base + "/api/sensors").json()}["obyvak/teplota"]
@@ -571,7 +563,7 @@ def test_bad_inputs_are_400(env):
     assert httpx.post(f"{base}/api/rooms/{rid}/control", json={"target": 99}).status_code == 400
     assert httpx.post(f"{base}/api/rooms/{rid}/control", json={"swing": "wild"}).status_code == 400
     assert httpx.post(f"{base}/api/rooms/{rid}/hold", json={"hold": True}).status_code == 400
-    assert httpx.post(f"{base}/api/zigbee/permit_join", json={"time": "abc"}).status_code == 400
+    assert httpx.post(f"{base}/api/pairing/zigbee2mqtt", json={"time": "abc"}).status_code == 400
     bad = [{"time": "06:00", "end": "08:00", "days": [1], "action": {"target": "abc"}}]
     assert httpx.put(f"{base}/api/rooms/{rid}/schedule", json=bad).status_code == 400
     overlap = [{"time": "06:00", "end": "09:00", "days": [1], "action": {"power": True}},

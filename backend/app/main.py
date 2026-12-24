@@ -30,13 +30,12 @@ from .registry import Registry
 from .remote import MAX_HOURS, off_hours
 from .selfupdate import SelfUpdate
 from .store import Store, new_id
-from .tapo import TapoPlugs
 from .geo import photon_item
 from .ghfetch import fetch_json
 from . import weather as weather_mod
 from .weather import SOURCES, Weather
 from .plugins import PluginError, Plugins
-from .plugs import Plugs
+from .plugin_devices import PluginDevices
 from .presence import Presence
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -83,11 +82,11 @@ weather = Weather(store, cfg.version)
 lan_address = LanAddress(store, lambda: home_nets())
 public_address = invite_mod.PublicAddress(store)
 history = History(cfg.data_dir / "history.db", registry, store, cfg.sensor_max_age, weather)
-tapo = TapoPlugs(store)  # built-in support from before plugins, only until its rooms are moved to the plugin
-plugins = Plugins(store, cfg.data_dir, cfg.plugin_catalog_url)
-plugs = Plugs(store, plugins, tapo)
+sink = PluginDevices(store, registry)
+plugins = Plugins(store, cfg.data_dir, cfg.plugin_catalog_url, sink, mqtt)
+mqtt.on_plugin = plugins.on_message
 presence = Presence(store)
-control = RoomControl(cfg, registry, store, mqtt, plugs, discovery, presence)
+control = RoomControl(cfg, registry, store, mqtt, plugins, discovery, presence)
 scheduler = Scheduler(cfg, store, mqtt, apply=control.apply, reg=registry)
 control.scheduler = scheduler
 mqtt.on_command = control.remote.sent
@@ -103,7 +102,7 @@ for _room in store.rooms:  # rooms from versions before 0.1.7
     if _room.get("regulation") not in REGULATIONS:
         _room["regulation"] = regulation_of(_room)
 store.save()
-mqtt.on_sensor = followme.on_sensor
+sink.on_sensor = followme.on_sensor
 
 
 def ui_settings() -> dict[str, Any]:
@@ -129,7 +128,7 @@ async def sensor_renamed(old: str, new: str) -> None:
         store.save()
         log.info("Čidlo %s přejmenováno na %s – místnosti upraveny", old, new)
 
-mqtt.on_sensor_renamed = sensor_renamed
+sink.on_sensor_renamed = sensor_renamed
 
 
 @asynccontextmanager
@@ -146,10 +145,14 @@ async def lifespan(_: FastAPI):
             changed = True
     if changed:
         store.save()
+    try:
+        await plugins.prepare(cfg.z2m_topic)
+    except Exception:
+        log.exception("Příprava pluginů")
     tasks = [asyncio.create_task(t) for t in (
         mqtt.run(), followme.loop(), scheduler.loop(), discovery.loop(cfg.discovery_interval),
         selfupdate.loop(cfg.update_check_interval), history.loop(), control.loop(), weather.loop(), housekeeping(),
-        mqtt_accounts.loop())]
+        mqtt_accounts.loop(), plugins.loop())]
     log.info("housecontrol backend %s, MQTT %s:%s, data %s", cfg.version, cfg.mqtt_host, cfg.mqtt_port, cfg.data_dir)
     yield
     for t in tasks:
@@ -321,7 +324,7 @@ def room_view(room: dict[str, Any]) -> dict[str, Any]:
     sensor = registry.sensors.get(room.get("sensor") or "")
     return {
         **room,
-        "heater_name": plugs.name(room["heater"].get("device") or room["heater"].get("host") or "") if room.get("heater") else None,
+        "heater_name": (plugins.device(room["heater"].get("device") or "") or {}).get("name", "neznámá") if room.get("heater") else None,
         "ac_state": ac.to_dict() if ac else None,
         "sensor_state": sensor.to_dict() if sensor else None,
         "followme_status": followme.status(room["id"]),
@@ -368,11 +371,6 @@ def validate_room(body: dict[str, Any]) -> dict[str, Any]:
         if not d or d["kind"] != "plug":
             raise HTTPException(400, "Zásuvka neexistuje")
         out["heater"] = {"device": d["id"], "enabled": bool(heater.get("enabled", True))}
-    elif isinstance(heater, dict) and str(heater.get("host", "")).strip():
-        host = str(heater["host"]).strip()
-        if len(host) > 100 or "/" in host or " " in host:
-            raise HTTPException(400, "Neplatná adresa zásuvky")
-        out["heater"] = {"host": host, "enabled": bool(heater.get("enabled", True))}
     else:
         out["heater"] = None
     away = body.get("away_temp")  # own temperature while nobody is home; None = the house-wide one
@@ -429,7 +427,7 @@ async def info() -> dict[str, Any]:
     return {
         "version": cfg.version,
         "mqtt": {"connected": mqtt.connected, "host": cfg.mqtt_host, "port": cfg.mqtt_port},
-        "zigbee2mqtt": mqtt.z2m_seen,
+        "plugins": {k: sink.status.get(k) for k in plugins.installed},
         "time": scheduler.now().isoformat(timespec="seconds"),
         "timezone": cfg.timezone,
     }
@@ -443,7 +441,8 @@ async def overview() -> dict[str, Any]:
         "sensors": [s.to_dict() for s in sorted(registry.sensors.values(), key=lambda s: s.name)],
         "devices": [{k: d.get(k) for k in ("id", "kind", "name")} for d in plugins.devices],
         "mqtt": mqtt.connected,
-        "zigbee2mqtt": mqtt.z2m_seen,
+        "plugins": [{"id": k, "name": m["name"], "pairing": m["pairing"], "status": sink.status.get(k), "error": plugins.broken.get(k),
+                     "listens": bool(m["mqtt_topics"])} for k, m in plugins.manifests.items()],
         "schedule_log": scheduler.last_runs,
         "ui": ui_settings(),
         "weather": weather.public(),
@@ -866,33 +865,6 @@ async def presence_report(request: Request, body: dict[str, Any]) -> dict[str, A
     return {"ok": True, "away": presence.away, **presence_config_for(did)}
 
 
-# --- Tapo plugs --------------------------------------------------------------------------
-@app.get("/api/tapo", dependencies=[Depends(admin)])
-async def tapo_get() -> dict[str, Any]:
-    return {**tapo.public_settings(), "rooms": [r["name"] for r in plugs.legacy_rooms()], "plugin": "tapo" in plugins.installed}
-
-
-@app.put("/api/tapo", dependencies=[Depends(admin)])
-async def tapo_put(body: dict[str, Any]) -> dict[str, Any]:
-    tapo.update_settings(body)
-    return tapo.public_settings()
-
-
-@app.post("/api/tapo/test", dependencies=[Depends(admin)])
-async def tapo_test(body: dict[str, Any]) -> dict[str, Any]:
-    host = str(body.get("host", "")).strip()
-    if not host:
-        raise HTTPException(400, "Zadej IP adresu zásuvky")
-    # errors are returned as a normal answer: a 5xx status can be replaced by a proxy (Cloudflare) and the reason lost
-    try:
-        return {"ok": True, **(await asyncio.wait_for(tapo.state(host), 40))}
-    except (asyncio.TimeoutError, TimeoutError):
-        return {"ok": False, "error": f"Zásuvka {host} neodpověděla do 40 s"}
-    except Exception as e:
-        log.warning("Tapo test %s: %s", host, e)
-        return {"ok": False, "error": str(e) or type(e).__name__}
-
-
 # --- plugins and their devices ----------------------------------------------------------------
 _plugin_lock = asyncio.Lock()
 
@@ -950,19 +922,9 @@ async def plugins_install(request: Request, body: dict[str, Any]) -> dict[str, A
         async with _plugin_lock:
             official = await plugins.is_official(source)
             info = await plugins.install(source, "catalog" if official else "upload")
-            # the stored Tapo account goes only to the plugin from the catalogue, not to any file that calls itself tapo
-            moved = await plugs.adopt_tapo() if official and info["manifest"]["id"] == "tapo" else []
     except PluginError as e:
         raise plugin_errors(e) from None
-    return {"ok": True, "id": info["manifest"]["id"], "moved": moved}
-
-
-@app.post("/api/plugins/tapo/adopt", dependencies=[Depends(admin)])
-async def plugins_adopt() -> dict[str, Any]:
-    if (plugins.installed.get("tapo") or {}).get("source") != "catalog":
-        raise HTTPException(400, "Nejdřív nainstaluj plugin Tapo z katalogu")
-    async with _plugin_lock:
-        return {"ok": True, "moved": await plugs.adopt_tapo()}
+    return {"ok": True, "id": info["manifest"]["id"]}
 
 
 @app.put("/api/plugins/{pid}/settings", dependencies=[Depends(admin)])
@@ -981,6 +943,7 @@ def rooms_with(devices: set[str]) -> list[str]:
 @app.delete("/api/plugins/{pid}", dependencies=[Depends(admin)])
 async def plugins_delete(pid: str) -> dict[str, Any]:
     used = rooms_with({d["id"] for d in plugins.devices if d["plugin"] == pid})
+    used += [r["name"] for r in store.rooms if (s := registry.sensors.get(r.get("sensor") or "")) and s.plugin == pid]
     if used:
         raise HTTPException(409, "Plugin používají místnosti: " + ", ".join(used))
     try:
@@ -1023,6 +986,8 @@ async def devices_delete(did: str) -> dict[str, Any]:
         plugins.delete_device(did)
     except KeyError:
         raise HTTPException(404, "Zařízení neexistuje") from None
+    except PluginError as e:
+        raise plugin_errors(e) from None
     return plugins.public()
 
 
@@ -1188,25 +1153,34 @@ async def users_update(name: str, body: dict[str, Any]) -> list[dict[str, Any]]:
     return authm.public_users()
 
 
-# --- Zigbee (via Zigbee2MQTT) ------------------------------------------------------------
-@app.get("/api/zigbee", dependencies=[Depends(auth)])
-async def zigbee_info() -> dict[str, Any]:
-    return {"connected": mqtt.z2m_seen, "version": mqtt.z2m_info.get("version"), "permit_join": mqtt.permit_join_left(),
-            "events": list(mqtt.z2m_events)}
+# --- pairing and sensors (done by the plugin the sensor comes from) -----------------------
+def pairing_plugin(pid: str) -> None:
+    if not (plugins.manifests.get(pid) or {}).get("pairing"):
+        raise HTTPException(404, "Plugin párování neumí")
 
 
-@app.post("/api/zigbee/permit_join", dependencies=[Depends(admin)])
-async def zigbee_permit_join(body: dict[str, Any]) -> dict[str, Any]:
+async def by_plugin(pid: str | None, fn: str, *args: Any) -> None:
+    try:
+        await plugins.call(pid or "", fn, None, *args)
+    except PluginError as e:
+        raise HTTPException(502, str(e)) from None
+
+
+@app.get("/api/pairing/{pid}", dependencies=[Depends(admin)])
+async def pairing_get(pid: str) -> dict[str, Any]:
+    pairing_plugin(pid)
+    return sink.pairing_view(pid)
+
+
+@app.post("/api/pairing/{pid}", dependencies=[Depends(admin)])
+async def pairing_start(pid: str, body: dict[str, Any]) -> dict[str, Any]:
+    pairing_plugin(pid)
     try:
         t = max(0, min(254, int(body.get("time", 254))))
     except (TypeError, ValueError):
         raise HTTPException(400, "time musí být počet sekund 0–254") from None
-    try:
-        await mqtt.z2m_request("permit_join", {"time": t, "value": t > 0})
-    except RuntimeError as e:
-        raise HTTPException(502, str(e)) from None
-    mqtt.z2m_info.update({"permit_join": t > 0, "permit_join_end": (time.time() + t) * 1000 if t else None})
-    return await zigbee_info()
+    await by_plugin(pid, "pairing.start", t)
+    return sink.pairing_view(pid)
 
 
 @app.post("/api/sensors/{name:path}/rename", dependencies=[Depends(admin)])
@@ -1214,16 +1188,14 @@ async def sensor_rename(name: str, body: dict[str, Any]) -> dict[str, Any]:
     new = str(body.get("name", "")).strip().strip("/")
     if not new or len(new) > 60 or "#" in new or "+" in new:
         raise HTTPException(400, "Neplatný název (1–60 znaků, bez # a +)")
-    if name not in registry.sensors:
+    s = registry.sensors.get(name)
+    if not s:
         raise HTTPException(404, "Čidlo nenalezeno")
     if new == name:
         return {"ok": True, "name": new}
     if new in registry.sensors:
         raise HTTPException(409, "Čidlo s tímto názvem už existuje")
-    try:
-        await mqtt.z2m_request("device/rename", {"from": name, "to": new, "homeassistant_rename": False})
-    except RuntimeError as e:
-        raise HTTPException(502, str(e)) from None
+    await by_plugin(s.plugin, "sensor.rename", name, new)
     if name in registry.sensors:
         registry.rename_sensor(name, new)
         registry.save_sensors()
@@ -1262,10 +1234,7 @@ async def sensor_set(name: str, body: dict[str, Any]) -> dict[str, Any]:
         raise HTTPException(400, "Neznámé nastavení")
     prop, value = next(iter(body.items()))
     value = check_value(fields[prop], value)
-    try:
-        await mqtt.publish(f"{cfg.z2m_topic}/{name}/set", {prop: value})
-    except RuntimeError as e:
-        raise HTTPException(503, str(e)) from None
+    await by_plugin(s.plugin, "sensor.set", name, prop, value)
     return {"ok": True, "sent": {prop: value}}
 
 
@@ -1279,22 +1248,17 @@ async def sensor_options(name: str, body: dict[str, Any]) -> dict[str, Any]:
         raise HTTPException(400, "Neznámé nastavení")
     prop, value = next(iter(body.items()))
     value = check_value(fields[prop], value)
-    try:
-        await mqtt.z2m_request("device/options", {"id": name, "options": {prop: value}})
-    except RuntimeError as e:
-        raise HTTPException(502, str(e)) from None
+    await by_plugin(s.plugin, "sensor.option", name, prop, value)
     s.option_values[prop] = value
     return {"ok": True, "options": {prop: value}}
 
 
 @app.post("/api/sensors/{name:path}/remove", dependencies=[Depends(admin)])
 async def sensor_remove(name: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
-    if name not in registry.sensors:
+    s = registry.sensors.get(name)
+    if not s:
         raise HTTPException(404, "Čidlo nenalezeno")
-    try:
-        await mqtt.z2m_request("device/remove", {"id": name, "force": bool((body or {}).get("force"))}, timeout=30)
-    except RuntimeError as e:
-        raise HTTPException(502, str(e)) from None
+    await by_plugin(s.plugin, "sensor.remove", name, bool((body or {}).get("force")))
     registry.sensors.pop(name, None)
     registry.save_sensors()
     changed = False

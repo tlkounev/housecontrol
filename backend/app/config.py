@@ -41,7 +41,7 @@ class Config:
         self.mqtt_port = int(_env("MQTT_PORT", "1883"))
         self.mqtt_user = _env("MQTT_USER")
         self.mqtt_password = _env("MQTT_PASSWORD")
-        self.z2m_topic = _env("Z2M_BASE_TOPIC", "zigbee2mqtt").strip("/")
+        self.z2m_topic = _env("Z2M_BASE_TOPIC", "zigbee2mqtt").strip("/")  # only for moving older installations to the plugin
         self.data_dir = Path(_env("DATA_DIR", "/data"))
         # results of the host service (deploy/hc-host.sh): host-status/ mounted read-only
         self.host_status_dir = Path(_env("HOST_STATUS_DIR", "/host"))
@@ -63,7 +63,7 @@ class Config:
             "ANDROID_MANIFEST_URL",
             "https://raw.githubusercontent.com/tlkounev/housecontrol/main/android/manifest.json",
         )
-        # list of ready-made plugins; their files are next to it
+        # list of ready-made plugins; their files are next to it. The same plugins come with the backend (works offline)
         self.plugin_catalog_url = _env(
             "PLUGIN_CATALOG_URL",
             "https://raw.githubusercontent.com/tlkounev/housecontrol/main/plugins/catalog.json",

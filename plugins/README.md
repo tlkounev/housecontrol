@@ -1,8 +1,8 @@
 # Plugins
 
 A plugin adds support for devices of one vendor. It is a single JavaScript file; an administrator installs it from the
-catalogue or uploads it in the web UI or the app (Nastavení → Zařízení → Přidat zařízení). For now there is one kind of
-device, `plug` (a switching plug for heating); sensors and air conditioners are planned.
+catalogue or uploads it in the web UI or the app (Nastavení → Zařízení → Přidat zařízení). Kinds of devices: `plug` (a switching
+plug for heating) and `sensor`; air conditioners are planned.
 
 ## What a plugin can and cannot do
 
@@ -10,7 +10,8 @@ It runs in a closed QuickJS engine in its own process on the backend, with no fi
 only the object `hc` below. Connections are made by the backend, only
 
 - to the devices the administrator added (fields of type `host`), on the ports in `device_ports`,
-- to the hosts in `internet_hosts`, over https on port 443.
+- to the hosts in `internet_hosts`, over https on port 443,
+- to MQTT topics in `mqtt_topics` (reading and publishing), through the backend's broker.
 
 Never to the backend's own machine (loopback). Redirects are not followed. The administrator sees all of this before the
 installation and confirms it with their password; an update shows what is new. Memory is limited to 32 MB, and a plugin that
@@ -50,7 +51,7 @@ definePlugin({
 ```
 
 (The real description must be plain JSON, without the comments shown here.) `settings` are filled in once for the plugin,
-`device` for every device; types: `text`, `secret` (never shown again), `host`, `number`. Values arrive as strings in
+`device` for every device; types: `text`, `secret` (never shown again), `host`, `number`, `topic`. Values arrive as strings in
 `ctx.settings` and `ctx.device`.
 
 `state` and `set` return `{on, auto_off, remain, model, name}`: `auto_off` says whether the plug can switch itself off after
@@ -62,11 +63,37 @@ something fails; the administrator sees it.
 
 - `await hc.http({method, url, headers, body, timeout})` → `{status, headers, body, text(), json()}`; body = string or bytes,
   timeout in ms (20 s at most), the answer up to 1 MB. Cookies are yours to handle (`headers["set-cookie"]`).
+- `await hc.mqtt.publish(topic, payload, {retain})`; objects are sent as JSON
+- `hc.sensors`, `hc.plugs`, `hc.pairing`, `hc.status` – see below
 - `await hc.sleep(ms)`, `hc.log(…)` (backend log)
 - bytes are `Uint8Array`: `hc.bytes(text)`, `hc.text(bytes)`, `hc.concat(…)`, `hc.toHex`, `hc.fromHex`, `hc.base64`, `hc.fromBase64`
 - `hc.random(n)`, `hc.md5`, `hc.sha1`, `hc.sha256`, `hc.sha512`, `hc.hmacSha1(key, data)`, `hc.hmacSha256(key, data)`,
   `hc.aesCbcEncrypt(key, iv, data)`, `hc.aesCbcDecrypt(key, iv, data)` (PKCS#7 padding)
 
+## MQTT, sensors, pairing
+
+A plugin with `mqtt_topics` runs all the time and gets `mqtt.message(ctx, topic, text)` for every message; after a restart
+the broker sends it the retained ones again. `{key}` in a topic is a setting of type `topic`, `mqtt_skip` leaves topics out:
+
+```json
+"mqtt_topics": ["{topic}/#"], "mqtt_skip": ["{topic}/bridge/logging"],
+"settings": [{"key": "topic", "label": "…", "type": "topic", "default": "zigbee2mqtt"}]
+```
+
+- `hc.sensors.replace([{name, uid, model, vendor, description, features, options, option_values}])` – the complete list of
+  sensors. `uid` is permanent: the same uid under a new name is a renamed sensor and its rooms follow.
+- `hc.sensors.update(name, {temperature, humidity, battery, …})` – new values, temperature in °C
+- `features` and `options` are lists of `{property, label, type: "numeric"|"binary"|"enum", value_min, value_max, value_step,
+  values, value_on, value_off, unit, description}` the administrator can set; the backend then calls `sensor.set(ctx, name,
+  property, value)` or `sensor.option(…)`. Also `sensor.rename(ctx, from, to)` and `sensor.remove(ctx, name, force)`.
+- `hc.plugs.replace([{uid, name, model}])` – plugs the plugin finds by itself; `plug.set` gets `ctx.device.uid`
+- `"pairing": true` in the description and `pairing.start(ctx, seconds)` (0 = stop); report with `hc.pairing.status({version, until})`
+  (until in ms since 1970, 0 = off) and `hc.pairing.event({type, name, uid, status, model, vendor, description})`, where type is
+  `device_joined` or `device_interview` and status `successful` or `failed`
+- `hc.status(ok, text)` – shown in Settings → Stav
+
+`zigbee2mqtt.js` is a complete example.
+
 ## Adding a plugin to the catalogue
 
-Put the file here, raise its `version`, run `python3 plugins/make_catalog.py` and commit both. `tapo.js` is a complete example.
+Put the file here, raise its `version`, run `python3 plugins/make_catalog.py` and commit both. `tapo.js` is a complete example of a plug.

@@ -209,7 +209,7 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
    <div class="ck"><input type="checkbox" id="d_auto"><span>Automaticky každých 10 minut hledat nové moduly a nastavit jim broker (jen modulům, které žádný broker nemají)</span></div>
    <button class="b sm" id="d_save">Uložit</button>
   </details></div>
- <div class="card adm"><div class="row"><div class="lbl sp">Zigbee čidla</div><button class="b sm p" id="zAdd">+ Přidat čidlo</button></div><details class="xsum" id="senBox"><summary id="senSum">Seznam čidel</summary><div class="wide"><table id="sensorTable"></table></div></details></div>
+ <div class="card adm"><div class="row"><div class="lbl sp">Čidla</div><button class="b sm p" id="zAdd">+ Přidat čidlo</button></div><details class="xsum" id="senBox"><summary id="senSum">Seznam čidel</summary><div class="wide"><table id="sensorTable"></table></div></details></div>
  <details class="card cf" id="presCard"><summary class="lbl">Nepřítomnost (poloha telefonů)</summary>
   <details class="hlp"><summary>Nápověda</summary><div class="hint">Svůj okruh nastavíš na mapě v Poloze domu. Když jsou všechny telefony mimo svůj okruh kolem domu, místnosti, které topí (klimatizací nebo zásuvkou), se sníží na nastavenou teplotu. Jakmile se někdo vrátí, vrátí se jejich vlastní teploty. Chlazení se nemění.</div></details>
   <div class="ck"><input type="checkbox" id="pr_on"><span>Snižovat teplotu, když nikdo není doma</span></div>
@@ -231,7 +231,6 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
   <details class="hlp"><summary>Nápověda</summary><div class="hint">Poloha slouží pro nepřítomnost a jako zdroj venkovní teploty (počasí z Open-Meteo). Zůstává jen v backendu; Open-Meteo dostane souřadnice zaokrouhlené na ~1 km, vyhledávání adresy jde přes OpenStreetMap.</div></details></div>
  <details class="card cf adm" id="devCard"><summary class="lbl">Zařízení</summary>
   <details class="hlp"><summary>Nápověda</summary><div class="hint">Podporu výrobců přidávají pluginy. Přidej zařízení, vyber plugin a vyplň, co potřebuje. Zásuvku pak přiřadíš místnosti v jejím nastavení (Místnosti → Upravit → Topení).</div></details>
-  <div id="devLegacy"></div>
   <div class="wide"><table id="devTable"></table></div>
   <div class="row" style="margin-top:10px"><button class="b sm p" id="devAdd">+ Přidat zařízení</button></div>
   <div id="plugBox" style="margin-top:14px"><div class="lbl">Pluginy</div><div class="wide"><table id="plugTable"></table></div></div></details>
@@ -311,10 +310,10 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
 </dialog>
 <dialog id="sDlg">
  <div class="row"><h2 class="sp" id="s_title">Čidlo</h2><button class="b sm" onclick="$('sDlg').close()" aria-label="Zavřít">✕</button></div>
- <label>Název (přejmenuje se i v Zigbee2MQTT)</label><div class="row" style="flex-wrap:nowrap"><input type="text" id="s_name" maxlength="60"><button class="b sm p" id="s_rename">Uložit</button></div>
+ <label>Název</label><div class="row" style="flex-wrap:nowrap"><input type="text" id="s_name" maxlength="60"><button class="b sm p" id="s_rename">Uložit</button></div>
  <div class="hint" id="s_info" style="margin-top:10px"></div>
  <div id="s_featBox" style="margin-top:12px"><div class="lbl">Nastavení čidla</div><div class="hint">Bateriová čidla převezmou změnu, až se probudí (třeba při další změně teploty).</div><div id="s_feat"></div></div>
- <div id="s_optBox" style="margin-top:12px"><div class="lbl">Úpravy hodnot v Zigbee2MQTT</div><div id="s_opt"></div></div>
+ <div id="s_optBox" style="margin-top:12px"><div class="lbl">Úpravy hodnot</div><div id="s_opt"></div></div>
  <div class="row" style="margin-top:14px"><span class="sp"></span><button class="b d" id="s_del"><svg style="width:16px;height:16px;vertical-align:-3px;margin-right:6px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>Odebrat čidlo</button></div>
 </dialog>
 <dialog id="mDlg">
@@ -346,7 +345,7 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
  <div class="log" id="m_log" style="display:none"></div>
 </dialog>
 <dialog id="zDlg">
- <div class="row"><h2 class="sp">Přidat Zigbee čidlo</h2><button class="b sm" id="zClose" aria-label="Zavřít">✕</button></div>
+ <div class="row"><h2 class="sp">Přidat čidlo</h2><button class="b sm" id="zClose" aria-label="Zavřít">✕</button></div>
  <div id="zState" style="margin:12px 0"></div>
  <div class="hint">Uveď čidlo do párovacího režimu podle jeho návodu. Párování je otevřené nejvýš 254 s, pak ho můžeš spustit znovu.</div>
  <div id="zFound" style="margin-top:12px"></div>
@@ -446,7 +445,7 @@ function render(){if(!ov)return;renderUpdExtra();
  if(view==="home")renderTiles();if(view==="settings"){renderSettings();renderStatus();renderOrder();renderUnit()}if(view==="plans")renderPlans();if($("ctl").open)renderCtl();if($("outDlg").open)renderOutVal();if($("sDlg").open)renderSensorDlg();if($("mDlg").open)renderModuleDlg()}
 function renderUnit(){document.querySelectorAll("#unitSeg button").forEach(b=>b.classList.toggle("sel",b.dataset.unit===(isF()?"F":"C")));document.querySelectorAll(".unitl").forEach(e=>e.textContent=UNIT())}
 $("unitSeg").onclick=async e=>{const b=e.target.closest("button[data-unit]");if(!b)return;try{ov.ui=await api("/api/ui","PUT",{temp_unit:b.dataset.unit});render();renderUnit();if(pres)renderPres()}catch(err){msg("Chyba: "+err.message,6000)}};
-function renderStatus(){$("sysStatus").innerHTML=`<div><span class="dot ${ov.mqtt?"ok":"bad"}"></span>MQTT ${ov.mqtt?"připojeno":"nepřipojeno"}</div><div><span class="dot ${ov.zigbee2mqtt?"ok":"bad"}"></span>Zigbee2MQTT ${ov.zigbee2mqtt?"ok":"zatím bez dat"}</div>`}
+function renderStatus(){$("sysStatus").innerHTML=`<div><span class="dot ${ov.mqtt?"ok":"bad"}"></span>MQTT ${ov.mqtt?"připojeno":"nepřipojeno"}</div>${ov.plugins.filter(p=>p.listens||p.error).map(p=>{const s=p.status||{};return `<div><span class="dot ${s.ok?"ok":"bad"}"></span>${esc(p.name)} ${esc(p.error||(s.ok?"ok":s.text||"zatím bez dat"))}</div>`}).join("")}`}
 // stav klimatizace = poslední stav z MQTT + právě odeslané příkazy (než je modul potvrdí)
 function acState(id){const a=ov&&ov.acs.find(x=>x.id===id);if(!a)return null;const l=local[id];
  if(l&&l.until>Date.now())return {...a,state:{...a.state,...l.cmd}};return a}
@@ -468,7 +467,7 @@ function tileOrder(){const def=[...ov.rooms.map(r=>"room:"+r.id),"outdoor","plan
 function tileName(k){if(k==="outdoor")return "Venkovní teplota";if(k==="plans")return "Plány";if(k==="settings")return "Nastavení";const r=ov.rooms.find(x=>"room:"+x.id===k);return r?r.name:k}
 function outdoorSources(){const list=[];
  for(const a of ov.acs){const v=a.state&&a.state.outdoor;list.push({key:"ac:"+a.id,name:a.name,kind:"venkovní jednotka klimatizace · jen teplota",t:a.online&&typeof v==="number"?v:null,h:null})}
- for(const s of ov.sensors)if(s.values.temperature!=null||(ov.ui.outdoor_sources||[]).includes("sensor:"+s.name))list.push({key:"sensor:"+s.name,name:s.name,kind:s.values.humidity!=null?"Zigbee čidlo · teplota a vlhkost":"Zigbee čidlo · teplota",t:s.values.temperature??null,h:s.values.humidity??null});
+ for(const s of ov.sensors)if(s.values.temperature!=null||(ov.ui.outdoor_sources||[]).includes("sensor:"+s.name))list.push({key:"sensor:"+s.name,name:s.name,kind:s.values.humidity!=null?"čidlo · teplota a vlhkost":"čidlo · teplota",t:s.values.temperature??null,h:s.values.humidity??null});
  list.push({key:"weather",name:"Předpověď počasí",kind:ov.location_set||ov.weather?"aktuální hodnota z předpovědi pro polohu domu"+(ov.weather&&ov.weather.forecast?" ("+ov.weather.forecast+")":" (Open-Meteo)"):"nejdřív nastav polohu domu (Nastavení → Poloha domu)",t:ov.weather?ov.weather.temp:null,h:ov.weather?ov.weather.hum:null,off:!(ov.location_set||ov.weather)});
  return list}
 function outdoorSelected(){const sel=ov.ui.outdoor_sources;if(sel!=null)return sel;const a=ov.acs.map(a=>"ac:"+a.id);return a.length?a:["weather"]}
@@ -500,7 +499,7 @@ function renderTiles(){const g=$("tiles");if(sortActive||sortHeld)return;
   if(k==="plans"||k==="settings")return `<button class="tile nav" data-k="${k}" data-key="${k}"><div class="tname">${k==="plans"?"Plány":"Nastavení"}</div>${ICONS[k]}</button>`;
   const r=ov.rooms.find(x=>"room:"+x.id===k);if(!r)return "";
   const a=r.ac&&acState(r.ac),st=a&&a.state||{},rt=roomTemp(r),tc=tempClass(r,rt.t);
-  const acOn=a&&a.online&&st.power,ht=heaterOn(r),on=acOn||ht,cls="tile"+(on?" on m-"+(acOn?st.mode:"heat"):"");
+  const acOn=a&&a.online&&st.power,ht=heaterOn(r),on=acOn||!!(r.heater&&r.heater.enabled),cls="tile"+(on?" on m-"+(acOn?st.mode:"heat"):"");
   const rem=remoteTill(r);let chip="";if(acOn)chip=`<span class="chip ic" title="${esc(MODES[st.mode]||st.mode)}">${presIcon(r)}${MICON[st.mode]||""}${fmtD(dispTarget(r),1)}</span>`;
   else if(r.heater&&r.heater.enabled)chip=`<span class="chip ic" title="${ht?"Topí":"Termostat"}">${presIcon(r)}${MICON.heat}${fmtD(dispTarget(r),1)}</span>`;
   else if(r.ac)chip=!a?'<span class="chip">Čeká na data</span>':!a.online?'<span class="chip offline">Offline</span>':'<span class="chip">Vypnuto</span>';
@@ -883,8 +882,8 @@ let vsKeyT=null;
 function opts(list,cur,empty){return `<option value="">${empty}</option>`+list.map(x=>`<option value="${esc(x.v)}" ${x.v===cur?"selected":""}>${esc(x.t)}</option>`).join("")}
 const REGHINT={offset:"Funguje bez úprav hardwaru: backend jako termostat podle čidla v místnosti nastavuje klimatizaci vysokou cílovou teplotu (topí) nebo nízkou (odpočívá).",ir:"Jen s připájeným padem FOLLOW ME na modulu. Backend Follow Me v modulu zapne sám.",ac:"Zobrazuje se teplota z čidla klimatizace (u jednotky bývá vyšší než v místnosti)."};
 function openRoom(id){editId=id||null;const r=id?ov.rooms.find(x=>x.id===id):{};$("dlgTitle").textContent=id?"Upravit místnost":"Nová místnost";
- $("r_name").value=r.name||"";$("r_reg").value=r.regulation||"offset";const hd=r.heater&&(r.heater.device||r.heater.host);
- $("r_heater").innerHTML=opts((ov.devices||[]).filter(d=>d.kind==="plug").map(d=>({v:d.id,t:d.name})).concat(r.heater&&r.heater.host?[{v:r.heater.host,t:"Tapo "+r.heater.host}]:[]),hd,"— bez topení —");
+ $("r_name").value=r.name||"";$("r_reg").value=r.regulation||"offset";const hd=r.heater&&r.heater.device;
+ $("r_heater").innerHTML=opts((ov.devices||[]).filter(d=>d.kind==="plug").map(d=>({v:d.id,t:d.name})),hd,"— bez topení —");
  const gA=(ov.presence||{}).away_temp;$("r_away").step=isF()?1:.5;$("r_away").min=isF()?41:5;$("r_away").max=isF()?86:30;$("r_away").value=r.away_temp!=null?(isF()?Math.round(toU(r.away_temp)):r.away_temp):"";
  $("r_away").placeholder=gA!=null?`výchozí ${fmtNum(gA,1)}°`:"výchozí";$("r_awayHint").textContent=`Prázdné = výchozí teplota z Nastavení → Nepřítomnost${gA!=null?` (${fmtT(gA,1)})`:""}. Platí jen při topení.`;
  $("r_delete").style.display=id?"":"none";$("r_hist").style.display=id?"":"none";
@@ -897,7 +896,7 @@ $("addRoom").onclick=()=>openRoom(null);
 $("roomForm").addEventListener("submit",async e=>{if(e.submitter&&e.submitter.value!=="save")return;e.preventDefault();
  const old=editId?ov.rooms.find(x=>x.id===editId):null,hh=$("r_heater").value;
  const body={name:$("r_name").value,ac:$("r_ac").value||null,sensor:$("r_sensor").value||null,regulation:$("r_sensor").value&&$("r_ac").value?$("r_reg").value:"ac",
-  heater:hh?{[hh.startsWith("dev_")?"device":"host"]:hh,enabled:old&&old.heater?old.heater.enabled:true}:null,
+  heater:hh?{device:hh,enabled:old&&old.heater?old.heater.enabled:true}:null,
   away_temp:$("r_away").value===""?null:fromU(+String($("r_away").value).replace(",","."))};
  if(!body.sensor)body.regulation="ac";
  try{await api(editId?`/api/rooms/${editId}`:"/api/rooms",editId?"PUT":"POST",body);$("dlg").close();msg("Uloženo");load()}catch(err){msg("Chyba: "+err.message,5000)}});
@@ -965,16 +964,16 @@ async function fwUpdate(ip){const m=moduleRows().find(x=>x.ip===ip);if(!m||!conf
    fwErr[ip]=err||"aktualizace se nedokončila";renderModules();msg(`${m.name}: aktualizace se nedokončila${err?" – "+err:""}`,9000);return}
   setTimeout(poll,5000)};
  setTimeout(poll,8000)}
-// ---------- Zigbee čidla ----------
+// ---------- čidla ----------
 function renderSensors(){const su=ov.sensors.filter(s=>s.values&&s.values.update&&s.values.update.state==="available").length;
  $("senSum").textContent=`Čidla (${ov.sensors.length})${su?` – aktualizace: ${su}`:""}`;autoOpen("senBox",su>0);
  $("sensorTable").innerHTML=ov.sensors.length?'<tr><th>Čidlo</th><th>Hodnoty</th><th></th></tr>'+ov.sensors.map(s=>{const v=s.values;
   const vals=[v.temperature!=null?`<b>${fmtT(v.temperature)}</b>`:"",v.humidity!=null?Math.round(v.humidity)+" %":"",v.battery!=null?"baterie "+Math.round(v.battery)+" %":""].filter(Boolean).join(" · ");
   return `<tr><td><button class="lnk" data-sopen="${esc(s.name)}">${esc(s.name)}</button><div class="hint">${esc([s.vendor,s.model].filter(Boolean).join(" "))}</div></td><td>${vals||"–"}<div class="hint">${s.age!=null?"před "+ago(s.age):"zatím žádná data"}</div></td><td style="text-align:right"><button class="b sm d ico" data-rm="${esc(s.name)}" title="Odebrat čidlo" aria-label="Odebrat čidlo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button></td></tr>`}).join("")
   :'<tr><td class="hint">Žádné čidlo. Přidej ho tlačítkem + Přidat čidlo.</td></tr>'}
-async function removeSensor(n){if(!confirm(`Odebrat čidlo ${n} ze Zigbee sítě? Místnosti, které ho používají, zůstanou bez čidla.`))return;
+async function removeSensor(n){if(!confirm(`Odebrat čidlo ${n} ? Místnosti, které ho používají, zůstanou bez čidla.`))return;
   try{await api(`/api/sensors/${encodeURIComponent(n)}/remove`,"POST",{})}
-  catch(err){if(!confirm(`Čidlo neodpovědělo (bateriová čidla spí): ${err.message}\n\nOdebrat ho jen ze Zigbee2MQTT? Pak ho resetuj ručně.`))return;
+  catch(err){if(!confirm(`Čidlo neodpovědělo (bateriová čidla spí): ${err.message}\n\nOdebrat ho přesto? Pak ho resetuj ručně.`))return;
    try{await api(`/api/sensors/${encodeURIComponent(n)}/remove`,"POST",{force:true})}catch(e2){msg("Chyba: "+e2.message,7000);return}}
   msg("Odebráno");if($("sDlg").open)$("sDlg").close();load()}
 $("sensorTable").addEventListener("click",e=>{const o=e.target.closest("button[data-sopen]"),d=e.target.closest("button[data-rm]");if(o)openSensor(o.dataset.sopen);if(d)removeSensor(d.dataset.rm)});
@@ -989,7 +988,7 @@ function fieldHtml(f,kind){const lab=esc(f.label||(f.name||f.property).replace(/
 function renderSensorDlg(){const s=ov.sensors.find(x=>x.name===sCur);if(!s){$("sDlg").close();return}
  const ae=document.activeElement,editing=$("sDlg").contains(ae)&&["INPUT","SELECT"].includes(ae.tagName);
  $("s_title").textContent=s.name;if(document.activeElement!==$("s_name"))$("s_name").value=s.name;const v=s.values;
- $("s_info").innerHTML=[[s.vendor,s.model].filter(Boolean).join(" "),s.description,s.ieee?"IEEE "+s.ieee:"",v.battery!=null?"baterie "+Math.round(v.battery)+" %":"",v.linkquality!=null?"signál "+v.linkquality:"",s.age!=null?"data před "+ago(s.age):"zatím žádná data"].filter(Boolean).map(esc).join(" · ");
+ $("s_info").innerHTML=[[s.vendor,s.model].filter(Boolean).join(" "),s.description,s.ieee?s.ieee:"",v.battery!=null?"baterie "+Math.round(v.battery)+" %":"",v.linkquality!=null?"signál "+v.linkquality:"",s.age!=null?"data před "+ago(s.age):"zatím žádná data"].filter(Boolean).map(esc).join(" · ");
  if(editing)return;
  $("s_featBox").style.display=s.features.length?"":"none";$("s_feat").innerHTML=s.features.map(f=>fieldHtml(f,"set")).join("");
  $("s_optBox").style.display=s.options.length?"":"none";$("s_opt").innerHTML=s.options.map(f=>fieldHtml(f,"options")).join("")}
@@ -1040,13 +1039,14 @@ $("m_dispSel").onchange=e=>acCmd({display:e.target.value==="1"});
 $("m_rem").onchange=async e=>{const m=curModule();if(!m||!m.topic)return;const v=+e.target.value;e.target.blur();try{await api(`/api/acs/${encodeURIComponent(m.topic)}/settings`,"PUT",{remote_hours:v});const a=ov.acs.find(x=>x.id===m.topic);if(a)a.remote_hours=v;msg("Uloženo")}catch(err){msg("Chyba: "+err.message,6000);renderModuleDlg()}};
 $("m_preset").onchange=e=>acCmd({preset:e.target.value});
 $("m_info").addEventListener("click",e=>{const f=e.target.closest("button[data-fw]");if(f){$("mDlg").close();fwUpdate(f.dataset.fw)}});
-let zg=null,zTimer=null,zSince=0;
-async function zLoad(){try{zg=await api("/api/zigbee");zRender()}catch(e){$("zState").innerHTML=`<span class="err">${esc(e.message)}</span>`}}
-function zRender(){if(!zg)return;const left=zg.permit_join;
- $("zState").innerHTML=!zg.connected?'<span class="err">Zigbee2MQTT neodpovídá.</span>':left>0?`<b>Hledám nová zařízení…</b> zbývá ${left} s`:"Hledání je vypnuté.";
+let zg=null,zTimer=null,zSince=0,zPid=null;
+const zUrl=()=>"/api/pairing/"+encodeURIComponent(zPid),zName=()=>(ov.plugins.find(p=>p.id===zPid)||{}).name||"Plugin";
+async function zLoad(){try{zg=await api(zUrl());zRender()}catch(e){$("zState").innerHTML=`<span class="err">${esc(e.message)}</span>`}}
+function zRender(){if(!zg)return;const left=zg.left;
+ $("zState").innerHTML=!zg.connected?`<span class="err">${esc(zName())} neodpovídá.</span>`:left>0?`<b>Hledám nová zařízení…</b> zbývá ${left} s`:"Hledání je vypnuté.";
  $("zStart").style.display=left>0?"none":"";$("zStop").style.display=left>0?"":"none";
- const evs=(zg.events||[]).filter(e=>e.ts*1000>=zSince&&e.ieee);const devs={};
- for(const e of evs.slice().reverse()){const d=devs[e.ieee]||(devs[e.ieee]={ieee:e.ieee});d.name=e.name||d.name;if(e.model)Object.assign(d,{model:e.model,vendor:e.vendor,description:e.description});
+ const evs=(zg.events||[]).filter(e=>e.ts*1000>=zSince&&e.uid);const devs={};
+ for(const e of evs.slice().reverse()){const d=devs[e.uid]||(devs[e.uid]={uid:e.uid});d.name=e.name||d.name;if(e.model)Object.assign(d,{model:e.model,vendor:e.vendor,description:e.description});
   if(e.type==="device_joined"&&!d.status)d.status="joined";if(e.type==="device_interview")d.status=e.status}
  const list=Object.values(devs);
  $("zFound").innerHTML=list.length?list.map(d=>{const ok=d.status==="successful",st=ok?'<span class="ok">připojeno</span>':d.status==="failed"?'<span class="err">párování selhalo – zkus to znovu</span>':'<span class="warn">připojuje se…</span>';
@@ -1054,11 +1054,13 @@ function zRender(){if(!zg)return;const left=zg.permit_join;
    ${ok?`<div class="row" style="margin-top:8px"><input type="text" value="${esc(d.name)}" data-newname="${esc(d.name)}" style="flex:1"><button class="b sm p" data-zren="${esc(d.name)}">Pojmenovat</button></div>`:""}</div>`}).join(""):'<div class="hint">Zatím se nic nepřipojilo.</div>'}
 $("zFound").addEventListener("click",async e=>{const b=e.target.closest("button[data-zren]");if(!b)return;const old=b.dataset.zren,inp=$("zFound").querySelector(`input[data-newname="${CSS.escape(old)}"]`),n=inp.value.trim();
  if(!n||n===old)return;try{await api(`/api/sensors/${encodeURIComponent(old)}/rename`,"POST",{name:n});msg("Pojmenováno");inp.dataset.newname=n;b.dataset.zren=n;await zLoad();load()}catch(err){msg("Chyba: "+err.message,7000)}});
-async function zPermit(t){try{zg=await api("/api/zigbee/permit_join","POST",{time:t});zRender()}catch(e){msg("Chyba: "+e.message,7000)}}
-$("zAdd").onclick=async()=>{zSince=Date.now()-2000;$("zDlg").showModal();await zPermit(254);clearInterval(zTimer);zTimer=setInterval(()=>{if(!$("zDlg").contains(document.activeElement)||document.activeElement.tagName!=="INPUT")zLoad()},2000)};
+async function zPermit(t){try{zg=await api(zUrl(),"POST",{time:t});zRender()}catch(e){msg("Chyba: "+e.message,7000)}}
+// čidlo přidává plugin, který umí párovat; když žádný není, nejdřív se vybere plugin
+$("zAdd").onclick=()=>{const l=ov.plugins.filter(p=>p.pairing);if(l.length===1)return openPair(l[0].id);$("devAdd").click()};
+async function openPair(pid){zPid=pid;zSince=Date.now()-2000;$("zDlg").showModal();await zPermit(254);clearInterval(zTimer);zTimer=setInterval(()=>{if(!$("zDlg").contains(document.activeElement)||document.activeElement.tagName!=="INPUT")zLoad()},2000)}
 $("zStart").onclick=()=>zPermit(254);$("zStop").onclick=()=>zPermit(0);
 $("zClose").onclick=()=>$("zDlg").close();
-$("zDlg").addEventListener("close",()=>{clearInterval(zTimer);if(zg&&zg.permit_join>0)zPermit(0);load()});
+$("zDlg").addEventListener("close",()=>{clearInterval(zTimer);if(zg&&zg.left>0)zPermit(0);load()});
 // ---------- discovery ----------
 let disc=null;
 function guessSubnet(){const m=location.hostname.match(/^(\d+)\.(\d+)\.(\d+)\.\d+$/);return m?`${m[1]}.${m[2]}.${m[3]}.0/24`:""}
@@ -1147,7 +1149,7 @@ $("planList").addEventListener("change",e=>{const t=e.target,{id,list,seg}=segOf
  else if(t.classList.contains("p_fan")){if(t.value)seg.action.fan=t.value;else delete seg.action.fan}
  plansDirty.add(id);rerenderPlan(id)});
 function $v(row,sel){const x=row.querySelector(sel);return x?x.value:""}
-// ---------- poloha domu, zásuvky Tapo ----------
+// ---------- poloha domu ----------
 // ---------- poloha domu na mapě (Leaflet + OpenStreetMap) ----------
 let lmap=null,lmark=null,lcirc=null,locPos=null,locR={v:300,dirty:false},fixLayer=null;
 // poloha tohoto telefonu (jen z aplikace; zobrazí se jen tady, backend ji nedostává)
@@ -1216,20 +1218,16 @@ $("loc_here").onclick=()=>{if(!navigator.geolocation){msg("Zařízení polohu ne
 $("loc_save").onclick=async()=>{try{if(locPos&&isAdmin())await api("/api/location","PUT",{lat:locPos.lat,lon:locPos.lon});
  if(locR.dirty){await api("/api/presence","PUT",{my_radius:locR.v});locR.dirty=false}msg("Uloženo");loadLoc();loadPres();setTimeout(load,1500)}catch(e){msg("Chyba: "+e.message,6000)}};
 // ---------- zařízení a pluginy ----------
-let plug={plugins:[],devices:[]},cat=[],legacy=null;
-const KINDN={plug:"zásuvka"},plugOf=id=>plug.plugins.find(p=>p.id===id),plugName=id=>{const p=plugOf(id);return p&&p.manifest?p.manifest.name:id};
-async function loadPlugins(){if(!isAdmin())return;try{[plug,legacy]=await Promise.all([api("/api/plugins"),api("/api/tapo")]);renderPlugins()}catch(e){return}
- if(plug.plugins.length||legacy.rooms.length)try{cat=await api("/api/plugins/catalog");renderPlugins()}catch(e){}}
+let plug={plugins:[],devices:[]},cat=[];
+const KINDN={plug:"zásuvky",sensor:"čidla"},plugOf=id=>plug.plugins.find(p=>p.id===id),plugName=id=>{const p=plugOf(id);return p&&p.manifest?p.manifest.name:id};
+async function loadPlugins(){if(!isAdmin())return;try{plug=await api("/api/plugins");renderPlugins()}catch(e){return}
+ if(plug.plugins.length)try{cat=await api("/api/plugins/catalog");renderPlugins()}catch(e){}}
 function renderPlugins(){const rooms=id=>ov.rooms.filter(r=>r.heater&&r.heater.device===id).map(r=>r.name).join(", ");
- $("devTable").innerHTML=plug.devices.length?"<tr><th>Zařízení</th><th>Místnost</th><th></th></tr>"+plug.devices.map(d=>`<tr><td>${esc(d.name)}<div class="hint">${esc([plugName(d.plugin),d.info&&d.info.model].filter(Boolean).join(" · "))}</div></td><td>${esc(rooms(d.id)||"–")}</td><td style="text-align:right"><button class="b sm" data-dev="${esc(d.id)}">Upravit</button></td></tr>`).join(""):'<tr><td class="hint">Zatím žádné zařízení.</td></tr>';
+ $("devTable").innerHTML=plug.devices.length?"<tr><th>Zařízení</th><th>Místnost</th><th></th></tr>"+plug.devices.map(d=>`<tr><td>${esc(d.name)}<div class="hint">${esc([plugName(d.plugin),d.info&&d.info.model].filter(Boolean).join(" · "))}</div></td><td>${esc(rooms(d.id)||"–")}</td><td style="text-align:right">${d.auto?"":`<button class="b sm" data-dev="${esc(d.id)}">Upravit</button>`}</td></tr>`).join(""):'<tr><td class="hint">Zatím žádné zařízení.</td></tr>';
  $("plugBox").style.display=plug.plugins.length?"":"none";
  $("plugTable").innerHTML=plug.plugins.map(p=>{const c=cat.find(x=>x.id===p.id),up=c&&p.source==="catalog"&&vcmp(p.version,c.version)<0,has=p.manifest&&p.manifest.settings.length;
   return `<tr><td>${esc(plugName(p.id))} <span class="hint">${esc(p.version)}${p.source==="upload"?" · vlastní soubor":""}</span>${p.error?`<div class="err">${esc(p.error)}</div>`:""}</td><td style="text-align:right">${up?`<button class="b sm p" data-pup="${esc(p.id)}">Aktualizovat</button> `:""}${has?`<button class="b sm" data-pset="${esc(p.id)}">Nastavení</button> `:""}<button class="b sm d" data-pdel="${esc(p.id)}">Odebrat</button></td></tr>`}).join("");
- const L=legacy&&legacy.rooms||[];$("devLegacy").innerHTML=L.length?`<div class="hint" style="margin:8px 0"><span class="warn">Zásuvky Tapo se přesouvají do pluginu.</span> Převeď místnosti: ${esc(L.join(", "))}. Přihlášení k Tapo i nastavení zůstanou a topení běží dál.<br><button class="b sm p" id="devAdopt" style="margin-top:6px">Převést na plugin</button></div>`:"";
- autoOpen("devCard",L.length>0)}
-function movedMsg(list){const bad=(list||[]).filter(x=>!x.ok);if(bad.length)alert("Nepodařilo se převést:\n"+bad.map(x=>`${x.room}: ${x.error}`).join("\n")+"\n\nTyto místnosti topí dál jako dosud.");else if((list||[]).length)msg("Převedeno na plugin: "+list.map(x=>x.room).join(", "),5000)}
-$("devLegacy").onclick=async e=>{const b=e.target.closest("#devAdopt");if(!b)return;b.disabled=true;const p=plugOf("tapo");
- try{if(p&&p.source==="catalog"){b.textContent="Ověřuji zásuvky…";movedMsg((await api("/api/plugins/tapo/adopt","POST",{})).moved);await load();loadPlugins()}else await pConsent({catalog:"tapo"})}catch(err){msg("Chyba: "+err.message,7000)}finally{b.disabled=false;b.textContent="Převést na plugin"}};
+}
 $("devTable").onclick=e=>{const b=e.target.closest("button[data-dev]");if(!b)return;const d=plug.devices.find(x=>x.id===b.dataset.dev);if(d)pDevice(d.plugin,d)};
 $("plugTable").onclick=async e=>{const u=e.target.closest("button[data-pup]"),s=e.target.closest("button[data-pset]"),d=e.target.closest("button[data-pdel]");
  try{if(u)await pConsent({catalog:u.dataset.pup});else if(s)pSettings(s.dataset.pset);
@@ -1249,21 +1247,24 @@ $("p_upl").onchange=async()=>{const f=$("p_upl").files[0];if(!f)return;try{if(f.
 // 2. co plugin chce + heslo administrátora
 async function pConsent(req){const i=await api("/api/plugins/inspect","POST",req),m=i.manifest,nw=new Set(i.new_rights);
  const li=(k,t)=>`<li>${esc(t)}${nw.has(k)?' <span class="warn">nově</span>':""}</li>`;
- const want=[...m.kinds.map(k=>li("kind:"+k,"ovládat zařízení, která mu přidáš ("+(KINDN[k]||k)+")")),...m.device_ports.map(p=>li("port:"+p,`připojit se k nim v domácí síti (port ${p})`)),
-  ...m.internet_hosts.map(h=>li("internet:"+h,"posílat data na internet: "+h)),...m.settings.map(f=>li("setting:"+f.key,"znát údaj: "+f.label))].join("");
+ const want=[...m.kinds.map(k=>li("kind:"+k,"pracovat s těmito zařízeními: "+(KINDN[k]||k))),...m.device_ports.map(p=>li("port:"+p,`připojit se k nim v domácí síti (port ${p})`)),
+  ...m.mqtt_topics.map(t=>li("mqtt:"+t,"číst a posílat zprávy MQTT v tématu "+t.replace(/\{(.*?)\}/g,(_,k)=>(m.settings.find(f=>f.key===k)||{}).default||k))),
+  ...m.internet_hosts.map(h=>li("internet:"+h,"posílat data na internet: "+h)),...m.settings.filter(f=>f.type!=="topic").map(f=>li("setting:"+f.key,"znát údaj: "+f.label))].join("");
  pShow(i.installed?"Aktualizovat plugin":"Nainstalovat plugin",`<div style="margin-top:8px"><b>${esc(m.name)}</b> ${esc(i.installed&&i.installed!==m.version?i.installed+" → "+m.version:m.version)}${m.author?` <span class="hint">· ${esc(m.author)}</span>`:""}</div><div class="hint">${esc(m.description)}</div>
   ${i.official?"":'<div class="warn" style="margin-top:10px">Plugin není z katalogu. Nahrávej jen pluginy, jejichž autorovi věříš.</div>'}
   <div style="margin-top:12px">Plugin bude moct:</div><ul style="margin:4px 0 10px;padding-left:20px">${want}</ul><div class="hint">Nikam jinam se nepřipojí a k ostatním zařízením, účtům ani heslům se nedostane.</div>
   <form id="p_form">${authSt&&authSt.enabled!==false&&authSt.username?`<input type="text" value="${esc(authSt.username)}" autocomplete="username" hidden><label>Tvoje heslo do Housecontrolu</label><input type="password" id="p_pw" autocomplete="current-password" required>`:""}
   <div class="row" style="margin-top:14px"><button class="b p" id="p_go">${i.installed?"Aktualizovat":"Nainstalovat"}</button></div></form>`);
  $("p_form").onsubmit=async e=>{e.preventDefault();const b=$("p_go"),t=b.textContent;b.disabled=true;b.textContent="Instaluji…";try{const r=await api("/api/plugins/install","POST",{source:i.source,password:$("p_pw")?$("p_pw").value:""});
-   await load();await loadPlugins();if(r.moved.length||i.installed){$("pDlg").close();msg("Nainstalováno");movedMsg(r.moved)}else pAfter(r.id)}catch(err){msg("Chyba: "+err.message,8000)}finally{b.disabled=false;b.textContent=t}}}
+   await load();await loadPlugins();if(i.installed){$("pDlg").close();msg("Nainstalováno")}else pAfter(r.id)}catch(err){msg("Chyba: "+err.message,8000)}finally{b.disabled=false;b.textContent=t}}}
 // 3. údaje pluginu (jen když chybí), pak zařízení
 function pAfter(id){const p=plugOf(id),v=p.settings||{};const miss=p.manifest.settings.some(f=>f.required&&!v[f.key]&&!(v._set||[]).includes(f.key));miss?pSettings(id,true):pDevice(id)}
 function pSettings(id,next){const p=plugOf(id);pShow(p.manifest.name,`<form id="p_form">${pFields(p.manifest.settings,p.settings)}<div class="row" style="margin-top:14px"><button class="b p">${next?"Pokračovat":"Uložit"}</button></div></form>`);
  $("p_form").onsubmit=async e=>{e.preventDefault();try{plug=await api(`/api/plugins/${encodeURIComponent(id)}/settings`,"PUT",pVals());renderPlugins();if(next)pDevice(id);else{$("pDlg").close();msg("Uloženo")}}catch(err){msg("Chyba: "+err.message,7000)}}}
 // 4. zařízení
-function pDevice(id,d){const p=plugOf(id);if(!p||!p.manifest)return msg("Plugin není nainstalovaný");let info=null;
+function pDevice(id,d){const p=plugOf(id);if(!p||!p.manifest)return msg("Plugin není nainstalovaný");
+ if(!p.manifest.device.length){pShow(p.manifest.name,`<div style="margin:10px 0">Zařízení se tu objeví sama, jakmile je plugin najde.</div>${p.manifest.pairing?'<button class="b p" id="p_pair">Spárovat nové zařízení</button>':""}`);if($("p_pair"))$("p_pair").onclick=()=>{$("pDlg").close();openPair(id)};return}
+ let info=null;
  pShow(d?d.name:"Přidat: "+p.manifest.name,`<form id="p_form">${pFields(p.manifest.device,d&&d.config)}<label>Název</label><input type="text" id="p_name" maxlength="40" value="${esc(d?d.name:"")}" placeholder="např. Přímotop ložnice">
   <div id="p_res" style="margin-top:10px;font-size:14px"></div><div class="row" style="margin-top:14px"><button class="b p" id="p_save">Uložit</button><button class="b" type="button" id="p_test">Vyzkoušet</button><span class="sp"></span>${d?'<button class="b d" type="button" id="p_del">Odebrat</button>':""}</div></form>`);
  const test=async()=>{const out=$("p_res");out.innerHTML='<span class="hint">Připojuji se k zařízení…</span>';$("p_test").disabled=$("p_save").disabled=true;

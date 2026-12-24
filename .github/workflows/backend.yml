@@ -37,7 +37,7 @@ jobs:
       - name: Mosquitto pro test
         run: sudo apt-get update -q && sudo apt-get install -y -q mosquitto
       - name: Závislosti
-        run: pip install -r requirements.txt pytest paho-mqtt ruff==0.17.8 pip-audit
+        run: pip install -r requirements.txt pytest paho-mqtt python-kasa==0.13.0 ruff==0.17.8 pip-audit
       # N17: pravidla v backend/ruff.toml (E, F, B, ASYNC); zranitelná závislost build zastaví
       - name: Lint a audit závislostí
         run: |
@@ -84,7 +84,8 @@ jobs:
         if: steps.new.outputs.new == 'true'
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
-          context: backend
+          context: .
+          file: backend/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |

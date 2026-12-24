@@ -12,14 +12,18 @@ from pathlib import Path
 import pytest
 
 import app.plugins as P
+from app.plugin_devices import PluginDevices
 from app.plugins import PluginError, Plugins, parse_manifest
-from app.plugs import Plugs
+from app.registry import Registry
 from app.store import Store
-from app.tapo import TapoPlugs
 
 FOLDER = Path(__file__).resolve().parents[2] / "plugins"
 MANIFEST = {"api": 1, "id": "demo", "name": "Demo", "version": "1.0.0", "kinds": ["plug"], "device_ports": [80],
             "device": [{"key": "host", "label": "Adresa", "type": "host"}]}
+
+
+def plugins(store, path, mqtt=None) -> Plugins:
+    return Plugins(store, path, "http://127.0.0.1:1/catalog.json", PluginDevices(store, Registry()), mqtt)
 
 
 def source(body: str, **kw) -> str:
@@ -35,7 +39,7 @@ def run(tmp_path, monkeypatch):
     """run(js, *hosts) -> state() of a plugin with this body and one device per host."""
     def go(src, *hosts):
         async def main():
-            pl = Plugins(Store(tmp_path / "c.json"), tmp_path, "http://127.0.0.1:1/catalog.json")
+            pl = plugins(Store(tmp_path / "c.json"), tmp_path)
             try:
                 await pl.install(src, "upload")
                 for h in hosts:
@@ -113,13 +117,13 @@ def test_manifest_is_checked():
 def test_changed_file_does_not_run(tmp_path):
     async def main():
         store = Store(tmp_path / "c.json")
-        pl = Plugins(store, tmp_path, "http://127.0.0.1:1/x")
+        pl = plugins(store, tmp_path)
         await pl.install(source(plug("return {on:true}")), "upload")
         assert pl.inspect(source("", internet_hosts=["api.example.com"]))["new_rights"] == ["internet:api.example.com"]
         await pl.close()
         f = tmp_path / "plugins" / "demo.js"
         f.write_text(f.read_text() + "\n// changed")
-        assert "liší" in Plugins(store, tmp_path, "http://127.0.0.1:1/x").broken["demo"]
+        assert "liší" in plugins(store, tmp_path).broken["demo"]
     asyncio.run(main())
 
 
@@ -215,7 +219,7 @@ def tapo(tmp_path, loopback_ok, monkeypatch):
             return await real(self, pid, arg)
         monkeypatch.setattr(Plugins, "request", request)
         store = Store(tmp_path / "c.json")
-        return fake, store, Plugins(store, tmp_path, "http://127.0.0.1:1/x")
+        return fake, store, plugins(store, tmp_path)
     yield make
     for f in made:
         f.srv.shutdown()
@@ -234,19 +238,19 @@ def test_tapo_plugin(tapo):
         st = await pl.test("tapo", {"host": "10.0.0.50"})
         assert st == {"on": False, "auto_off": True, "remain": None, "model": "P110", "name": "Přímotop"}
         d = pl.save_device("tapo", "plug", "Přímotop", {"host": "10.0.0.50"}, info=st)
-        r = await pl.plug_set(d["id"], True, 60)
+        r = await pl.set(d["id"], True, 60)
         assert r["on"] and r["remain"] == 3600 and fake.on and fake.auto == {"enable": True, "delay_min": 60}
         n = len(fake.calls)
-        await asyncio.gather(*(pl.plug_set(d["id"], True, 60) for _ in range(3)))  # in order, nothing switched again
+        await asyncio.gather(*(pl.set(d["id"], True, 60) for _ in range(3)))  # in order, nothing switched again
         assert not any(c[0].startswith("set") for c in fake.calls[n:]) and fake.handshakes == 1
         fake.session = None                                  # the plug restarted
-        await pl.plug_set(d["id"], False, None)
+        await pl.set(d["id"], False, None)
         assert not fake.on and not fake.auto["enable"] and fake.handshakes == 2
         pub = json.dumps(pl.public())
         assert "Heslo+" not in pub and '"_set": ["password"]' in pub
         pl.set_settings("tapo", {"username": "ondra@example.com", "password": "spatne"})
         with pytest.raises(PluginError, match="odmítla přihlášení"):
-            await pl.plug_set(d["id"], True, 60)
+            await pl.set(d["id"], True, 60)
         await pl.close()
     asyncio.run(main())
 
@@ -258,26 +262,123 @@ def test_tapo_plug_without_auto_off(tapo):
         await pl.install(TAPO, "catalog")
         pl.set_settings("tapo", ACCOUNT)
         d = pl.save_device("tapo", "plug", "X", {"host": "10.0.0.50"})
-        r = await pl.plug_set(d["id"], True, 60)
+        r = await pl.set(d["id"], True, 60)
         assert r["on"] and r["auto_off"] is False and r["remain"] is None
         await pl.close()
     asyncio.run(main())
 
 
-def test_rooms_move_to_the_plugin_only_when_it_works(tapo):
+def test_older_installation_moves_by_itself(tapo):
     fake, store, pl = tapo()
-    old = TapoPlugs(store)
-    plugs = Plugs(store, pl, old)
-    room = store.upsert_room({"name": "Pracovna", "heater": {"host": "10.0.0.50", "enabled": False}})
+    room = store.upsert_room({"name": "Pracovna", "heater": {"host": "10.0.0.50", "enabled": True}})
+    store.data["tapo"] = dict(ACCOUNT)
+    pl.sink.reg.sensor("Obývák").ieee = "0xa4c138"
 
     async def main():
-        old.update_settings({"username": "ondra@example.com", "password": "spatne"})
-        await pl.install(TAPO, "catalog")
-        r = await plugs.adopt_tapo()
-        assert not r[0]["ok"] and room["heater"] == {"host": "10.0.0.50", "enabled": False} and not pl.devices
-        pl.set_settings("tapo", ACCOUNT)
-        assert (await plugs.adopt_tapo())[0]["ok"]
-        assert room["heater"] == {"device": pl.devices[0]["id"], "enabled": False} and pl.devices[0]["name"] == "Přímotop"
-        assert (await plugs.set(room["heater"]["device"], True, 60))["on"] and fake.on
+        await pl.prepare("zigbee2mqtt/dum")
+        assert room["heater"] == {"device": pl.devices[0]["id"], "enabled": True} and "tapo" not in store.data
+        assert (await pl.set(room["heater"]["device"], True, 60))["on"] and fake.on
+        assert pl.sink.reg.sensors["Obývák"].plugin == "zigbee2mqtt" and pl.topics("zigbee2mqtt") == ["zigbee2mqtt/dum/#"]
+        n = json.dumps(store.data)
+        await pl.prepare("zigbee2mqtt")
+        assert json.dumps(store.data) == n
+        await pl.close()
+    asyncio.run(main())
+
+
+def test_new_installation_has_no_plugins(tmp_path):
+    pl = plugins(Store(tmp_path / "c.json"), tmp_path)
+    asyncio.run(pl.prepare("zigbee2mqtt"))
+    assert not pl.installed
+    assert {x["id"] for x in asyncio.run(pl.catalog())} == {"tapo", "zigbee2mqtt"}  # GitHub is not reachable here
+
+
+class FakeMqtt:
+    def __init__(self):
+        self.routes, self.sent, self.subscribed, self.pl = {}, [], [], None
+
+    async def subscribe(self, filters):
+        self.subscribed += filters
+
+    async def publish(self, topic, payload, retain=False):
+        self.sent.append((topic, json.loads(payload)))
+        if topic.startswith("z/bridge/request/"):
+            q = json.loads(payload)
+            bad = q.get("id") == "nic"
+            self.say("z/bridge/response/" + topic[17:], {"status": "error" if bad else "ok", "error": "nenalezeno", "data": {}, "transaction": q["transaction"]})
+        if topic.endswith("Zásuvka/set"):
+            self.say("z/Zásuvka", json.loads(payload))
+
+    def say(self, topic, data):
+        self.pl.on_message("zigbee2mqtt", topic, json.dumps(data))
+
+
+def z2m_device(name, uid, *exposes):
+    return {"type": "EndDevice", "friendly_name": name, "ieee_address": uid, "definition": {"model": "M", "vendor": "V", "exposes": list(exposes)}}
+
+
+def test_zigbee_plugin(tmp_path):
+    store, mq = Store(tmp_path / "c.json"), FakeMqtt()
+    pl = mq.pl = plugins(store, tmp_path, mq)
+    reg, temps, renamed = pl.sink.reg, [], []
+
+    async def on_temp(name):
+        temps.append(name)
+
+    async def on_rename(old, new):
+        renamed.append((old, new))
+    pl.sink.on_sensor, pl.sink.on_sensor_renamed = on_temp, on_rename
+    t = {"type": "numeric", "property": "temperature_calibration", "access": 7, "value_min": -5, "value_max": 5}
+    sw = {"type": "switch", "features": [{"type": "binary", "property": "state", "access": 7, "value_on": "ON", "value_off": "OFF"}]}
+
+    async def until(cond):
+        for _ in range(100):
+            if cond():
+                return
+            await asyncio.sleep(0.05)
+        raise AssertionError("timeout")
+
+    async def main():
+        await pl.install((FOLDER / "zigbee2mqtt.js").read_text(encoding="utf-8"), "catalog")
+        assert mq.routes == {"zigbee2mqtt": ["zigbee2mqtt/#"]}
+        pl.set_settings("zigbee2mqtt", {"topic": "z"})
+        task = asyncio.create_task(pl.loop())
+        await until(lambda: "z/#" in mq.subscribed)
+        mq.say("z/Ložnice/teplota", {"temperature": 20.5, "humidity": 40, "update": {"state": "idle"}})  # before the list of devices
+        mq.say("z/bridge/info", {"version": "2.7.0", "permit_join": False, "config": {"devices": {"0x1": {"temperature_calibration": 1}}}})
+        mq.say("z/bridge/devices", [{"type": "Coordinator", "friendly_name": "Coordinator"}, z2m_device("Ložnice/teplota", "0x1", t), z2m_device("Zásuvka", "0x2", sw)])
+        await until(lambda: temps)
+        s = reg.sensors["Ložnice/teplota"]
+        assert s.temperature == 20.5 and s.plugin == "zigbee2mqtt" and s.data["update"] == {"state": "idle"}
+        assert [f["property"] for f in s.features] == ["temperature_calibration"] and s.option_values == {"temperature_calibration": 1}
+        assert pl.sink.status["zigbee2mqtt"]["ok"]
+        # a plug found by the plugin can switch a heater
+        (d,) = pl.devices
+        assert d["name"] == "Zásuvka" and d["auto"]
+        assert (await pl.set(d["id"], True, 60))["auto_off"] is False
+        assert ("z/Zásuvka/set", {"state": "ON"}) in mq.sent
+        with pytest.raises(PluginError):
+            pl.delete_device(d["id"])
+        # renamed elsewhere: values stay, rooms are told
+        mq.say("z/bridge/devices", [z2m_device("Pokoj", "0x1", t)])
+        await until(lambda: renamed)
+        assert renamed == [("Ložnice/teplota", "Pokoj")] and reg.sensors["Pokoj"].temperature == 20.5 and not pl.devices
+        await pl.call("zigbee2mqtt", "sensor.option", None, "Pokoj", "temperature_calibration", 2)
+        with pytest.raises(PluginError, match="nenalezeno"):
+            await pl.call("zigbee2mqtt", "sensor.remove", None, "nic", False)
+        await pl.call("zigbee2mqtt", "pairing.start", None, 100)
+        mq.say("z/bridge/event", {"type": "device_interview", "data": {"friendly_name": "0x9", "ieee_address": "0x9", "status": "successful"}})
+        await until(lambda: pl.sink.pairing_view("zigbee2mqtt")["events"])
+        p = pl.sink.pairing_view("zigbee2mqtt")
+        assert 90 < p["left"] <= 100 and p["version"] == "2.7.0" and p["events"][0]["uid"] == "0x9"
+        # only its own topics, only its own sensors
+        for topic in ("klima-obyvak/set", "z/#", "zz/x"):
+            with pytest.raises(PluginError, match="nesmí"):
+                await pl.publish("zigbee2mqtt", {"topic": topic, "payload": "{}"})
+        reg.sensor("Cizí").plugin = "jiny"
+        await pl.sink.tell("zigbee2mqtt", "sensors.update", {"name": "Cizí", "values": {"temperature": 99}})
+        await pl.sink.tell("zigbee2mqtt", "sensors.replace", [{"name": "Cizí", "uid": "x"}])
+        assert reg.sensors["Cizí"].plugin == "jiny" and not reg.sensors["Cizí"].data and "Pokoj" not in reg.sensors
+        task.cancel()
         await pl.close()
     asyncio.run(main())

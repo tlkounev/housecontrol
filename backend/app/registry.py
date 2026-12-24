@@ -1,4 +1,4 @@
-"""Live state of discovered devices (air conditioners and Zigbee sensors)."""
+"""Live state of discovered devices (air conditioners and sensors)."""
 import json
 import logging
 import os
@@ -26,15 +26,16 @@ class AirConditioner:
 
 @dataclass
 class Sensor:
-    name: str                     # Zigbee2MQTT friendly name
-    ieee: str | None = None
+    name: str
+    plugin: str | None = None     # the plugin it comes from; None = saved by a version before plugins
+    ieee: str | None = None       # permanent identification of the device (for Zigbee its IEEE address)
     model: str | None = None
     vendor: str | None = None
     description: str | None = None
     data: dict[str, Any] = field(default_factory=dict)
     last_seen: float = 0.0
-    features: list[dict[str, Any]] = field(default_factory=list)   # settable device features (Zigbee2MQTT exposes)
-    options: list[dict[str, Any]] = field(default_factory=list)    # Zigbee2MQTT device options (calibration, precision …)
+    features: list[dict[str, Any]] = field(default_factory=list)   # values that can be set on the device
+    options: list[dict[str, Any]] = field(default_factory=list)    # adjustments made by the bridge (calibration, precision …)
     option_values: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -49,6 +50,7 @@ class Sensor:
         keys = ("temperature", "humidity", "battery", "voltage", "linkquality", "pressure")
         return {
             "name": self.name,
+            "plugin": self.plugin,
             "ieee": self.ieee,
             "model": self.model,
             "vendor": self.vendor,
@@ -58,27 +60,6 @@ class Sensor:
             "features": [{**f, "value": self.data.get(f["property"])} for f in self.features],
             "options": [{**o, "value": self.option_values.get(o["property"])} for o in self.options],
         }
-
-
-FIELD_KEYS = ("property", "name", "label", "type", "unit", "value_min", "value_max", "value_step", "values",
-              "value_on", "value_off", "description")
-
-
-def settable(exposes: list[Any] | None, need_access: bool = True) -> list[dict[str, Any]]:
-    """Flatten Zigbee2MQTT exposes into simple fields (numeric / binary / enum) that can be set."""
-    out: list[dict[str, Any]] = []
-    for e in exposes or []:
-        if not isinstance(e, dict):
-            continue
-        if e.get("features"):
-            out += settable(e["features"], need_access)
-            continue
-        if e.get("type") not in ("numeric", "binary", "enum") or not e.get("property"):
-            continue
-        if need_access and not (int(e.get("access", 0)) & 2):
-            continue
-        out.append({k: e[k] for k in FIELD_KEYS if k in e})
-    return out
 
 
 log = logging.getLogger("registry")
@@ -100,6 +81,7 @@ class Registry:
             s = self.sensor(name)
             s.ieee, s.model, s.vendor, s.description = d.get("ieee"), d.get("model"), d.get("vendor"), d.get("description")
             s.data, s.last_seen = d.get("data") or {}, d.get("last_seen") or 0.0
+            s.plugin = d.get("plugin")
 
     def mark_sensors(self) -> None:
         """Sensor values changed: written by flush_sensors() at most once a minute (SD card wear)."""
@@ -121,7 +103,7 @@ class Registry:
     def save_sensors(self) -> None:
         if not self.sensor_path:
             return
-        data = {n: {"ieee": s.ieee, "model": s.model, "vendor": s.vendor, "description": s.description,
+        data = {n: {"plugin": s.plugin, "ieee": s.ieee, "model": s.model, "vendor": s.vendor, "description": s.description,
                     "data": s.data, "last_seen": s.last_seen} for n, s in self.sensors.items()}
         try:
             self.sensor_path.parent.mkdir(parents=True, exist_ok=True)
@@ -136,7 +118,7 @@ class Registry:
         if not s:
             return
         target = self.sensors.get(new)
-        if target:  # z2m already announced the new name – keep its metadata, take the measurements
+        if target:  # already announced the new name – keep its metadata, take the measurements
             if not target.last_seen or s.last_seen > target.last_seen:
                 target.data, target.last_seen = {**s.data, **target.data}, max(s.last_seen, target.last_seen)
         else:

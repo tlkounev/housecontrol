@@ -5,8 +5,8 @@ without running it. It runs in a closed engine in its own process (plugin_worker
 Plugins.request here, which lets it only to the addresses of devices the administrator added and to internet hosts named
 in the approved manifest. How to write one: plugins/README.md in the repository.
 
-config.json: "plugins" {id: {version, sha256, settings, source}}, "devices" [{id, plugin, kind, name, config, info}];
-the files are in <data>/plugins/<id>.js."""
+config.json: "plugins" {id: {version, sha256, settings, source}}, "devices" [{id, plugin, kind, name, config, info, auto}]
+(auto = found by the plugin itself); the files are in <data>/plugins/<id>.js. The plugins of the catalogue come with the backend, too."""
 from __future__ import annotations
 
 import asyncio
@@ -22,26 +22,35 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+import aiomqtt
 import httpx
 
 from .ghfetch import fetch_json, fetch_text
+from .plugin_devices import PluginDevices
 from .store import Store, new_id
 
 log = logging.getLogger("plugins")
 
 API = 1
-KINDS = {"plug"}
+KINDS = {"plug", "sensor"}
 MAX_SOURCE = 256 * 1024
 MAX_BODY = 1 << 20          # one HTTP answer for a plugin
 MAX_LINE = 4 << 20          # one message from the worker
 BUSY_LIMIT = 5.0            # s of computing without a break, then the plugin is killed
 CALL_TIMEOUT = 40.0
 MAX_REQUESTS = 8            # at a time, per plugin
+MAX_JOBS = 100              # everything a plugin waits for, sleeping included
+MAX_WAITING = 1000          # messages a plugin has not handled yet; more are dropped
+RESTART_AFTER = 30.0        # s before a plugin that ended is started again
+BUNDLED = next((d for d in (Path(__file__).parents[1] / "plugins", Path(__file__).parents[2] / "plugins") if (d / "catalog.json").exists()),
+               Path("/nonexistent"))
 ID_RE = re.compile(r"[a-z][a-z0-9-]{1,30}")
 KEY_RE = re.compile(r"[a-z][a-z0-9_]{0,30}")
 HOST_RE = re.compile(r"(?=.{1,253}$)([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)*[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?")
 MANIFEST_RE = re.compile(r"\s*/\*\s*housecontrol-plugin\s*(\{.*?\})\s*\*/", re.S)
-FIELD_TYPES = {"text", "secret", "host", "number"}
+TOPIC_RE = re.compile(r"[A-Za-z0-9_.-]{1,64}(/[A-Za-z0-9_.-]{1,64}){0,5}")
+FILTER_RE = re.compile(r"(\{[a-z][a-z0-9_]*\}|[A-Za-z0-9_.-]+)(/([A-Za-z0-9_.-]+|\+))*(/#)?")
+FIELD_TYPES = {"text", "secret", "host", "number", "topic"}
 DROP_HEADERS = {"host", "content-length", "connection", "transfer-encoding", "upgrade", "proxy-authorization", "te", "trailer"}
 
 
@@ -65,6 +74,7 @@ def _fields(raw: Any, where: str) -> list[dict[str, Any]]:
         if not isinstance(f, dict) or not KEY_RE.fullmatch(str(f.get("key", ""))) or f.get("type", "text") not in FIELD_TYPES:
             raise PluginError(f"Popis pluginu: neplatné políčko v „{where}“")
         out.append({"key": f["key"], "label": _text(f, "label", 80), "type": f.get("type", "text"), "hint": _text(f, "hint", 300, False),
+                    "default": _text(f, "default", 100, False),
                     "required": bool(f.get("required", True))})
     if len({f["key"] for f in out}) != len(out):
         raise PluginError(f"Popis pluginu: políčko v „{where}“ je dvakrát")
@@ -90,15 +100,29 @@ def parse_manifest(source: str) -> dict[str, Any]:
     kinds = m.get("kinds")
     if not isinstance(kinds, list) or not kinds or not set(map(str, kinds)) <= KINDS:
         raise PluginError("Popis pluginu: neznámý druh zařízení v „kinds“")
-    ports, hosts = m.get("device_ports", [80]), m.get("internet_hosts", [])
+    ports, hosts = m.get("device_ports", []), m.get("internet_hosts", [])
     if not isinstance(ports, list) or len(ports) > 10 or not all(type(p) is int and 0 < p < 65536 for p in ports):
         raise PluginError("Popis pluginu: neplatné „device_ports“")
     if not isinstance(hosts, list) or len(hosts) > 10 or not all(isinstance(h, str) and "." in h and HOST_RE.fullmatch(h) for h in hosts):
         raise PluginError("Popis pluginu: neplatné „internet_hosts“")
+    settings = _fields(m.get("settings", []), "settings")
+    topics, skip = m.get("mqtt_topics", []), m.get("mqtt_skip", [])
+    keys = {f["key"] for f in settings if f["type"] == "topic"}
+    if not isinstance(topics, list) or not isinstance(skip, list) or len(topics) + len(skip) > 20:
+        raise PluginError("Popis pluginu: „mqtt_topics“ musí být seznam")
+    for t in [*topics, *skip]:
+        known = isinstance(t, str) and FILTER_RE.fullmatch(t) and set(re.findall(r"\{(.*?)\}", t)) <= keys
+        if not known or t.split("/")[0] == "housecontrol":
+            raise PluginError("Popis pluginu: neplatné „mqtt_topics“")
     return {"id": m["id"], "name": _text(m, "name", 40), "version": m["version"], "description": _text(m, "description", 500, False),
             "author": _text(m, "author", 80, False), "kinds": sorted(set(kinds)), "device_ports": sorted(set(ports)),
-            "internet_hosts": sorted({h.lower() for h in hosts}), "settings": _fields(m.get("settings", []), "settings"),
+            "internet_hosts": sorted({h.lower() for h in hosts}), "settings": settings, "mqtt_topics": topics, "mqtt_skip": skip,
+            "pairing": m.get("pairing") is True,
             "device": _fields(m.get("device", []), "device")}
+
+
+def version(v: str) -> tuple[int, ...]:
+    return tuple(int(x) for x in v.split(".")) if re.fullmatch(r"\d+\.\d+\.\d+", v) else (0, 0, 0)
 
 
 def rights(m: dict[str, Any] | None) -> set[str]:
@@ -106,6 +130,7 @@ def rights(m: dict[str, Any] | None) -> set[str]:
     if not m:
         return set()
     return ({f"port:{p}" for p in m["device_ports"]} | {f"internet:{h}" for h in m["internet_hosts"]}
+            | {f"mqtt:{t}" for t in m["mqtt_topics"]}
             | {f"kind:{k}" for k in m["kinds"]} | {f"setting:{f['key']}" for f in m["settings"]})
 
 
@@ -119,6 +144,7 @@ def clean_fields(fields: list[dict[str, Any]], body: dict[str, Any], old: dict[s
         v = "" if v is None else str(v) if f["type"] == "secret" else str(v).strip()
         if len(v) > 300:
             raise PluginError(f"{f['label']}: příliš dlouhé")
+        v = v or f["default"]
         if not v:
             if f["required"]:
                 raise PluginError(f"Vyplň: {f['label']}")
@@ -127,6 +153,10 @@ def clean_fields(fields: list[dict[str, Any]], body: dict[str, Any], old: dict[s
             v = v.lower()
             if not HOST_RE.fullmatch(v):
                 raise PluginError(f"{f['label']}: neplatná adresa")
+        elif f["type"] == "topic":
+            v = v.strip("/")
+            if not TOPIC_RE.fullmatch(v) or v.split("/")[0] == "housecontrol":
+                raise PluginError(f"{f['label']}: neplatné téma")
         elif f["type"] == "number":
             try:
                 float(v.replace(",", "."))
@@ -139,8 +169,11 @@ def clean_fields(fields: list[dict[str, Any]], body: dict[str, Any], old: dict[s
 
 # --- one running plugin ------------------------------------------------------------------------
 class Worker:
-    def __init__(self, pid: str, source: str, http) -> None:
-        self.pid, self.source, self.http = pid, source, http
+    def __init__(self, pid: str, source: str, host: Plugins) -> None:
+        self.pid, self.source, self.host = pid, source, host
+        self.http_jobs = 0
+        self.started = 0.0
+        self.dropped = False
         self.proc: asyncio.subprocess.Process | None = None
         self.calls: dict[int, asyncio.Future] = {}
         self.seq = 0
@@ -155,7 +188,7 @@ class Worker:
         async with self.start_lock:
             if self.proc and self.proc.returncode is None:
                 return
-            self.why, self.outstanding = "", 0
+            self.why, self.outstanding, self.started, self.dropped = "", 0, time.time(), False
             self.proc = await asyncio.create_subprocess_exec(
                 sys.executable, "-I", str(Path(__file__).parent / "plugin_worker.py"), stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, limit=MAX_LINE, cwd="/",
@@ -165,6 +198,11 @@ class Worker:
             # starting Python takes a while on a small computer, so the time limit for the first message is longer
             self._send({"t": "load", "source": self.source}, 30)
             await self.loaded
+        self._spawn(self.host.on_started(self.pid))
+
+    @property
+    def running(self) -> bool:
+        return bool(self.proc and self.proc.returncode is None and self.loaded and self.loaded.done() and not self.loaded.exception())
 
     def _spawn(self, coro) -> None:
         t = asyncio.create_task(coro)
@@ -216,6 +254,11 @@ class Worker:
                             f.set_exception(PluginError(str(m.get("error"))[:500]))
                 elif t == "req":
                     self._spawn(self._request(m))
+                elif t == "tell":  # in order, so not as a task
+                    try:
+                        await self.host.sink.tell(self.pid, str(m.get("op")), m.get("arg"))
+                    except Exception:  # our mistake, not a reason to stop the plugin
+                        log.exception("Plugin %s: %s", self.pid, m.get("op"))
         except (ValueError, AttributeError, TypeError) as e:  # not the agreed messages, or an over-long line
             self.why = f"nesrozumitelná odpověď pluginu ({type(e).__name__})"
         finally:
@@ -225,6 +268,8 @@ class Worker:
             if self.timer:
                 self.timer.cancel()
                 self.timer = None
+            if self.host.workers.get(self.pid) in (self, None):
+                self.host.sink.status[self.pid] = {"ok": False, "text": self.why or "plugin skončil"}
             err = PluginError(f"Plugin {self.pid} skončil: {self.why or 'neočekávaně'}")
             if self.loaded and not self.loaded.done():
                 self.loaded.set_exception(err)
@@ -238,18 +283,37 @@ class Worker:
     async def _request(self, m: dict[str, Any]) -> None:
         rid, arg = m.get("id"), m.get("arg") or {}
         try:
-            if len(self.jobs) > MAX_REQUESTS + 1:  # + the reader
+            if len(self.jobs) > MAX_JOBS:
                 raise PluginError("příliš mnoho požadavků najednou")
             if m.get("op") == "sleep":
                 await asyncio.sleep(max(0.0, min(float(arg.get("ms", 0)) / 1000, 30)))
                 value: Any = None
             elif m.get("op") == "http":
-                value = await self.http(self.pid, arg)
+                if self.http_jobs >= MAX_REQUESTS:
+                    raise PluginError("příliš mnoho požadavků najednou")
+                self.http_jobs += 1
+                try:
+                    value = await self.host.request(self.pid, arg)
+                finally:
+                    self.http_jobs -= 1
+            elif m.get("op") == "mqtt":
+                value = await self.host.publish(self.pid, arg)
             else:
                 raise PluginError("neznámý požadavek")
             self._send({"t": "reply", "id": rid, "ok": True, "value": value})
         except Exception as e:
             self._send({"t": "reply", "id": rid, "ok": False, "error": str(e) or type(e).__name__})
+
+    def event(self, fn: str, *args: Any) -> None:
+        """A message for the plugin without an answer. Lost while it is not running: it gets the retained ones on start."""
+        if not self.running:
+            return
+        if self.outstanding > MAX_WAITING:
+            if not self.dropped:
+                self.dropped = True
+                log.warning("Plugin %s nestíhá, zprávy se zahazují", self.pid)
+            return
+        self._send({"t": "event", "fn": fn, "args": list(args)})
 
     async def call(self, fn: str, *args: Any, timeout: float = CALL_TIMEOUT) -> Any:
         async def run() -> Any:
@@ -275,8 +339,8 @@ class Worker:
 
 # --- all plugins ---------------------------------------------------------------------------------
 class Plugins:
-    def __init__(self, store: Store, data_dir: Path, catalog_url: str) -> None:
-        self.store = store
+    def __init__(self, store: Store, data_dir: Path, catalog_url: str, sink: PluginDevices, mqtt=None) -> None:
+        self.store, self.sink, self.mqtt = store, sink, mqtt
         self.dir = data_dir / "plugins"
         self.catalog_url = catalog_url
         self.workers: dict[str, Worker] = {}
@@ -285,7 +349,8 @@ class Plugins:
         self.trying: dict[str, set[str]] = {}  # addresses of a device just being added (before it is saved)
         self.http = httpx.AsyncHTTPTransport(verify=False, retries=0, limits=httpx.Limits(keepalive_expiry=5))
         self.https = httpx.AsyncHTTPTransport(retries=0)
-        self.catalog_cache: tuple[float, list[dict[str, Any]]] = (0.0, [])
+        self.bundled = self._catalog_items(json.loads((BUNDLED / "catalog.json").read_text(encoding="utf-8"))) if BUNDLED.exists() else []
+        self.catalog_cache: tuple[float, list[dict[str, Any]]] = (0.0, self.bundled)
         for pid, p in self.installed.items():
             try:
                 self.manifests[pid] = parse_manifest(self._source(pid, p))
@@ -325,7 +390,7 @@ class Plugins:
         devs = []
         for d in self.devices:
             m = self.manifests.get(d["plugin"])
-            devs.append({**{k: d.get(k) for k in ("id", "plugin", "kind", "name", "info")},
+            devs.append({**{k: d.get(k) for k in ("id", "plugin", "kind", "name", "info", "auto")},
                          "config": self._public(m["device"], d["config"]) if m else {}})
         return {"plugins": plugins, "devices": devs}
 
@@ -341,7 +406,11 @@ class Plugins:
         """Starts the plugin first; one that does not even load does not replace the working version."""
         info = self.inspect(source)
         m, pid = info["manifest"], info["manifest"]["id"]
-        w = Worker(pid, source, self.request)
+        settings = (self.installed.get(pid) or {}).get("settings") or {}
+        for f in m["settings"]:
+            if f["default"]:
+                settings.setdefault(f["key"], f["default"])
+        w = Worker(pid, source, self)
         try:
             await asyncio.wait_for(w.start(), 30)
         except (asyncio.TimeoutError, TimeoutError):
@@ -355,10 +424,12 @@ class Plugins:
         self.workers[pid], self.manifests[pid] = w, m
         self.broken.pop(pid, None)
         self.installed[pid] = {"version": m["version"], "sha256": info["sha256"], "source": origin, "ts": int(time.time()),
-                               "settings": (self.installed.get(pid) or {}).get("settings", {})}
+                               "settings": settings}
         self.store.save()
         if old:
             await old.close()
+        self.route(pid)
+        await self.on_started(pid)  # it was started before it was known here
         log.info("Plugin %s %s nainstalován (%s)", m["name"], m["version"], "katalog" if origin == "catalog" else "soubor")
         return info
 
@@ -372,29 +443,98 @@ class Plugins:
         del self.installed[pid]
         self.manifests.pop(pid, None)
         self.broken.pop(pid, None)
+        if self.mqtt:
+            self.mqtt.routes.pop(pid, None)
+        self.sink.forget(pid)
         self.store.save()
         (self.dir / f"{pid}.js").unlink(missing_ok=True)
         log.info("Plugin %s odebrán", pid)
 
+    @staticmethod
+    def _catalog_items(raw: Any) -> list[dict[str, Any]]:
+        keys = ("id", "name", "version", "description", "file", "sha256")
+        return [{k: str(x.get(k, ""))[:500] for k in keys} for x in raw.get("plugins", [])
+                if ID_RE.fullmatch(str(x.get("id", ""))) and x.get("api") == API and re.fullmatch(r"[a-z0-9-]+\.js", str(x.get("file", "")))
+                and re.fullmatch(r"\d+\.\d+\.\d+", str(x.get("version", "")))]
+
     async def catalog(self, force: bool = False) -> list[dict[str, Any]]:
+        """Plugins that came with the backend, newer ones from GitHub; without the internet just the former."""
         if not force and time.time() - self.catalog_cache[0] < 3600:
             return self.catalog_cache[1]
-        raw = await fetch_json(self.catalog_url)
-        out = []
-        for x in raw.get("plugins", []):
-            if ID_RE.fullmatch(str(x.get("id", ""))) and x.get("api") == API and re.fullmatch(r"[a-z0-9-]+\.js", str(x.get("file", ""))):
-                out.append({k: str(x.get(k, ""))[:500] for k in ("id", "name", "version", "description", "file", "sha256")})
-        self.catalog_cache = (time.time(), out)
-        return out
+        try:
+            items = {x["id"]: x for x in self.bundled}
+            for x in self._catalog_items(await fetch_json(self.catalog_url)):
+                if x["id"] not in items or version(x["version"]) > version(items[x["id"]]["version"]):
+                    items[x["id"]] = x
+            self.catalog_cache = (time.time(), sorted(items.values(), key=lambda x: x["name"].lower()))
+        except Exception as e:
+            log.info("Katalog pluginů na GitHubu není dostupný (%s), nabízím přibalené", type(e).__name__)
+            self.catalog_cache = (time.time() - 3600 + 300, self.catalog_cache[1] or self.bundled)  # again in 5 minutes
+        return self.catalog_cache[1]
 
     async def from_catalog(self, pid: str) -> str:
         item = next((x for x in await self.catalog(force=True) if x["id"] == pid), None)
         if not item:
             raise PluginError("Plugin v katalogu není")
-        src = await fetch_text(self.catalog_url.rsplit("/", 1)[0] + "/" + item["file"], MAX_SOURCE)
+        if item in self.bundled:
+            src = await asyncio.to_thread((BUNDLED / item["file"]).read_text, encoding="utf-8")
+        else:
+            src = await fetch_text(self.catalog_url.rsplit("/", 1)[0] + "/" + item["file"], MAX_SOURCE)
         if hashlib.sha256(src.encode()).hexdigest() != item["sha256"]:
             raise PluginError("Stažený plugin neodpovídá katalogu, zkus to za pár minut znovu")
         return src
+
+    # --- start of the backend ---------------------------------------------------------------------
+    async def _bundled(self, pid: str) -> None:
+        item = next(x for x in self.bundled if x["id"] == pid)
+        await self.install(await asyncio.to_thread((BUNDLED / item["file"]).read_text, encoding="utf-8"), "catalog")
+
+    async def prepare(self, z2m_topic: str) -> None:
+        """Installations from before plugins get the plugins for what they use, without any action; a plugin from the
+        catalogue follows the backend to a newer version unless it wants more than was approved."""
+        for x in self.bundled:
+            p = self.installed.get(x["id"])
+            if p and p.get("source") == "catalog" and version(x["version"]) > version(str(p.get("version"))):
+                new = parse_manifest(await asyncio.to_thread((BUNDLED / x["file"]).read_text, encoding="utf-8"))
+                if rights(new) <= rights(self.manifests.get(x["id"])):
+                    await self._bundled(x["id"])
+        old = [s for s in self.sink.reg.sensors.values() if s.plugin is None]
+        if old:
+            if "zigbee2mqtt" not in self.installed:
+                await self._bundled("zigbee2mqtt")
+                self.set_settings("zigbee2mqtt", {"topic": z2m_topic})
+            for s in old:
+                s.plugin = "zigbee2mqtt"
+            self.sink.reg.save_sensors()
+        tapo = self.store.data.get("tapo") or {}
+        rooms = [r for r in self.store.rooms if (r.get("heater") or {}).get("host")]
+        if rooms or tapo.get("username"):
+            if "tapo" not in self.installed:
+                await self._bundled("tapo")
+            if not self.installed["tapo"].get("settings") and tapo.get("username") and tapo.get("password"):
+                self.set_settings("tapo", {"username": tapo["username"], "password": tapo["password"]})
+            for r in rooms:
+                host = r["heater"]["host"].lower()
+                d = next((d for d in self.devices if d["plugin"] == "tapo" and d["config"].get("host") == host), None)
+                d = d or self.save_device("tapo", "plug", f"Zásuvka {r['name']}"[:40], {"host": host})
+                r["heater"] = {"device": d["id"], "enabled": r["heater"].get("enabled", True)}
+                log.info("%s: zásuvka %s převedena na plugin Tapo", r["name"], host)
+        if self.store.data.pop("tapo", None) is not None:
+            self.store.save()
+
+    async def loop(self) -> None:
+        """Plugins that listen to MQTT run all the time; one that ended is started again after a while."""
+        while True:
+            for pid in list(self.installed):
+                m, w = self.manifests.get(pid), self.workers.get(pid)
+                if not m or not m["mqtt_topics"] or w and (w.running or time.time() - w.started < RESTART_AFTER):
+                    continue
+                try:
+                    self.route(pid)
+                    await asyncio.wait_for(self.worker(pid).start(), 60)
+                except Exception as e:
+                    log.warning("Plugin %s se nespustil: %s", pid, str(e) or type(e).__name__)
+            await asyncio.sleep(5)
 
     async def is_official(self, source: str) -> bool:
         sha = hashlib.sha256(source.encode()).hexdigest()
@@ -402,6 +542,42 @@ class Plugins:
             return any(x["sha256"] == sha for x in await self.catalog())
         except Exception:
             return False
+
+    # --- MQTT ---------------------------------------------------------------------------------------
+    def topics(self, pid: str, which: str = "mqtt_topics") -> list[str]:
+        settings = self.installed[pid].get("settings", {})
+        return [re.sub(r"\{(.*?)\}", lambda x: settings[x[1]], t) for t in self.manifests[pid][which]
+                if all(settings.get(k) for k in re.findall(r"\{(.*?)\}", t))]
+
+    def route(self, pid: str) -> None:
+        if self.mqtt:
+            t = self.topics(pid)
+            if t:
+                self.mqtt.routes[pid] = t
+            else:
+                self.mqtt.routes.pop(pid, None)
+
+    async def on_started(self, pid: str) -> None:
+        if self.mqtt and pid in self.installed and pid in self.manifests:
+            try:
+                await self.mqtt.subscribe(self.topics(pid))
+            except aiomqtt.MqttError as e:
+                log.warning("Plugin %s: %s", pid, e)
+
+    def on_message(self, pid: str, topic: str, text: str) -> None:
+        w = self.workers.get(pid)
+        if w and not any(aiomqtt.Topic(topic).matches(f) for f in self.topics(pid, "mqtt_skip")):
+            w.event("mqtt.message", {"settings": self.installed[pid].get("settings", {})}, topic, text)
+
+    async def publish(self, pid: str, arg: dict[str, Any]) -> None:
+        topic, payload = str(arg.get("topic", "")), str(arg.get("payload", ""))
+        try:
+            ok = "+" not in topic and "#" not in topic and any(aiomqtt.Topic(topic).matches(f) for f in self.topics(pid))
+        except (ValueError, KeyError):
+            ok = False
+        if not ok or not self.mqtt:
+            raise PluginError(f"do tématu {topic[:80]} plugin posílat nesmí")
+        await self.mqtt.publish(topic, payload, retain=arg.get("retain") is True)
 
     # --- settings and devices --------------------------------------------------------------------
     def manifest(self, pid: str) -> dict[str, Any]:
@@ -416,6 +592,7 @@ class Plugins:
         w = self.workers.pop(pid, None)  # it may keep a session signed in with the old password
         if w:
             w.kill()
+        self.route(pid)
 
     def _config(self, pid: str, body: dict[str, Any], did: str | None) -> dict[str, Any]:
         d = self.device(did) if did else None
@@ -440,6 +617,8 @@ class Plugins:
             raise PluginError("Název musí mít 1–40 znaků")
         config = self._config(pid, body, did)
         d = self.device(did) if did else None
+        if d and d.get("auto") or not self.manifests[pid]["device"]:
+            raise PluginError("Tohle zařízení spravuje plugin sám")
         if d is None:
             d = {"id": "dev_" + new_id(), "plugin": pid, "kind": kind}
             self.devices.append(d)
@@ -450,18 +629,24 @@ class Plugins:
         return d
 
     def delete_device(self, did: str) -> None:
-        if not self.device(did):
+        d = self.device(did)
+        if not d:
             raise KeyError(did)
+        if d.get("auto"):
+            raise PluginError("Tohle zařízení spravuje plugin sám")
         self.store.data["devices"] = [d for d in self.devices if d["id"] != did]
         self.store.save()
 
     # --- calling a plugin --------------------------------------------------------------------------
-    async def call(self, pid: str, fn: str, *args: Any) -> Any:
-        self.manifest(pid)
+    def worker(self, pid: str) -> Worker:
         w = self.workers.get(pid)
         if w is None:
-            w = self.workers[pid] = Worker(pid, self._source(pid, self.installed[pid]), self.request)
-        return await w.call(fn, {"settings": self.installed[pid].get("settings", {}), "device": args[0]}, *args[1:])
+            w = self.workers[pid] = Worker(pid, self._source(pid, self.installed[pid]), self)
+        return w
+
+    async def call(self, pid: str, fn: str, device: dict[str, Any] | None, *args: Any) -> Any:
+        self.manifest(pid)
+        return await self.worker(pid).call(fn, {"settings": self.installed[pid].get("settings", {}), "device": device}, *args)
 
     @staticmethod
     def _plug_state(r: Any) -> dict[str, Any]:
@@ -474,7 +659,7 @@ class Plugins:
                 "remain": int(left) if valid else None,
                 "model": str(r.get("model") or "")[:60], "name": str(r.get("name") or "")[:60]}
 
-    async def plug_set(self, did: str, on: bool, auto_off: int | None) -> dict[str, Any]:
+    async def set(self, did: str, on: bool, auto_off: int | None) -> dict[str, Any]:
         d = self.device(did)
         if not d:
             raise PluginError("zařízení už neexistuje")

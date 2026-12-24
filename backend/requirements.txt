@@ -3,7 +3,6 @@ uvicorn[standard]==0.58.0
 aiomqtt==2.5.1
 httpx==0.29.0
 tzdata==2026.6
-python-kasa==0.13.0
 cryptography==51.0.1
 quickjs-ng==0.18.0.2
 segno==1.6.6

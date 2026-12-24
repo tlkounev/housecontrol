@@ -112,7 +112,7 @@ def test_regulation_defaults():
 
 
 def test_heater_thermostat(tmp_path):
-    ctl, reg, room, _, plugs = setup(tmp_path, {"ac": None, "heater": {"host": "10.0.0.50", "enabled": True}})
+    ctl, reg, room, _, plugs = setup(tmp_path, {"ac": None, "heater": {"device": "10.0.0.50", "enabled": True}})
     s = reg.sensor("t")
     s.data, s.last_seen = {"temperature": 20.0}, time.time()
     asyncio.run(ctl.tick_heater(room))
@@ -142,7 +142,7 @@ def test_away_lowers_heated_rooms(tmp_path):
     b, _ = pres.register("Jana")
     off = store.upsert_room({"name": "Obývák", "ac": "klima", "sensor": "t", "regulation": "offset", "target": 21.5})
     heat = store.upsert_room({"name": "Pracovna", "ac": None, "sensor": "t", "regulation": "ac", "target": 21.0,
-                              "heater": {"host": "10.0.0.50", "enabled": True}})
+                              "heater": {"device": "10.0.0.50", "enabled": True}})
     ctl = RoomControl(Config(), reg, store, mqtt, plugs, None, pres)
     set_state(reg, room_t=19.0, unit_t=22.0, target=21.5)
     pres.report(a, False)
@@ -255,7 +255,7 @@ def test_heater_auto_off_safety(tmp_path):
     import time
     reg, store, mqtt, plugs = Registry(), Store(tmp_path / "c.json"), FakeMqtt(), FakePlugs()
     room = store.upsert_room({"name": "Pokoj", "ac": None, "sensor": "t", "regulation": "ac", "target": 21.0,
-                              "heater": {"host": "10.0.0.61", "enabled": True}})
+                              "heater": {"device": "10.0.0.61", "enabled": True}})
     ctl = RoomControl(Config(), reg, store, mqtt, plugs, None, None)
     set_state(reg, room_t=19.0, unit_t=22.0, target=21.0)
     asyncio.run(ctl.tick_heater(room))

@@ -79,7 +79,7 @@ def main() -> None:
             if m["t"] == "load":
                 post(json.dumps({"t": "loaded"}))
         except quickjs.JSException as e:
-            post(json.dumps({"t": "fault", "error": str(e)[:500]}))
+            post(json.dumps({"t": "fault", "error": str(e).strip()[:500].replace("null", "došla paměť")}))
         post(json.dumps({"t": "idle"}))
 
 

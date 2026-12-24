@@ -1,15 +1,17 @@
+# build from the repository root: docker build -f backend/Dockerfile .
 FROM python:3.12-slim
 
 LABEL org.opencontainers.image.source="https://github.com/tlkounev/housecontrol" \
-      org.opencontainers.image.description="housecontrol backend – Midea ACs (SLWF-01pro) + Zigbee2MQTT sensors"
+      org.opencontainers.image.description="housecontrol backend – heating, air conditioning and sensors, vendors added by plugins"
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 DATA_DIR=/data HTTP_PORT=8000 TZ=Europe/Prague
 
 WORKDIR /app
-COPY requirements.txt .
+COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY VERSION .
-COPY app ./app
+COPY backend/VERSION .
+COPY backend/app ./app
+COPY plugins ./plugins
 RUN groupadd -g 10001 hc && useradd -u 10001 -g 10001 -M -d /data -s /usr/sbin/nologin hc
 
 VOLUME /data

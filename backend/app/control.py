@@ -8,8 +8,7 @@ Room fields used here:
                          AC's own sensor under the ceiling no longer decides when to stop
               "ir"     – Follow Me over IR (needs the soldered FOLLOW ME pad); the AC gets the desired target as is
               "ac"     – the AC regulates by its own sensor; desired target is sent as is
-  heater      {"device": "<dev_…>", "enabled": bool} – plug (any plugin) switching a heater by the room sensor;
-              {"host": "<plug IP>", …} = Tapo plug from before plugins
+  heater      {"device": "<dev_…>", "enabled": bool} – plug (any plugin) switching a heater by the room sensor
 """
 import asyncio
 import math
@@ -97,7 +96,7 @@ class RoomControl:
         self.cfg, self.reg, self.store, self.mqtt = cfg, reg, store, mqtt
         self.presence = presence    # Presence: lower heated rooms while nobody is home
         self.away_applied: dict[str, bool] = {}
-        self.plugs = plugs          # Plugs (plugs.py)
+        self.plugs = plugs          # Plugins
         self.modules = modules      # Discovery (module HTTP API)
         self.phase: dict[str, dict[str, Any]] = {}      # room -> {"work": bool, "ts"} sensor thermostat
         self.sent: dict[str, dict[str, Any]] = {}       # room -> {"target", "ts"} last automatic AC target
@@ -424,7 +423,7 @@ class RoomControl:
     # --- heater plug thermostat ---------------------------------------------------------
     async def tick_heater(self, room: dict[str, Any], force: bool = False) -> None:
         h = room.get("heater")
-        ref = (h or {}).get("device") or (h or {}).get("host")
+        ref = (h or {}).get("device")
         if not ref or not self.plugs:
             return
         st = self.heater.setdefault(room["id"], {"on": None, "ts": 0.0, "error": None})

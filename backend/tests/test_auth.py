@@ -82,10 +82,10 @@ def test_users_admin(srv):
     assert j.put("/api/presence", json={"my_radius": 800}).json()["my_radius"] == 800
     assert a.get("/api/presence").json()["my_radius"] == 300
     # audit S3: a plain user controls rooms and plans, not devices, network, accounts or the house-wide presence
-    for method, path, body in (("put", "/api/tapo", {"username": "x"}), ("post", "/api/tapo/test", {"host": "10.0.0.1"}),
+    for method, path, body in (("post", "/api/plugins/install", {"source": "x"}), ("post", "/api/devices", {"plugin": "tapo"}),
                                ("get", "/api/discovery", None), ("put", "/api/discovery", {"password": "x"}),
                                ("post", "/api/rooms", {"name": "x"}), ("delete", "/api/rooms/x", None),
-                               ("get", "/api/modules/10.0.0.1/settings", None), ("post", "/api/zigbee/permit_join", {"time": 10}),
+                               ("get", "/api/modules/10.0.0.1/settings", None), ("post", "/api/pairing/zigbee2mqtt", {"time": 10}),
                                ("post", "/api/sensors/x/remove", None), ("put", "/api/location", {"lat": 1, "lon": 1})):
         r = getattr(j, method)(path, **({"json": body} if body is not None else {}))
         assert r.status_code == 403, (path, r.status_code)

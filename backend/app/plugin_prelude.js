@@ -10,6 +10,7 @@
     waiting.set(id, {resolve, reject});
     send({t: "req", id, op, arg});
   });
+  const tell = (op, arg) => send({t: "tell", op, arg});
   const HEX = [...Array(256)].map((_, i) => i.toString(16).padStart(2, "0"));
   const toHex = b => { let s = ""; for (const x of b) s += HEX[x & 255]; return s; };
   const fromHex = h => { const b = new Uint8Array(h.length >> 1); for (let i = 0; i < b.length; i++) b[i] = parseInt(h.substr(i * 2, 2), 16); return b; };
@@ -59,6 +60,12 @@
       return {status: r.status, headers: r.headers, body, text: () => text(body), json: () => JSON.parse(text(body))};
     },
     sleep: ms => ask("sleep", {ms: Number(ms) || 0}),
+    mqtt: Object.freeze({publish: (topic, payload, o) => ask("mqtt", {topic: String(topic), retain: !!(o && o.retain),
+      payload: typeof payload === "string" ? payload : JSON.stringify(payload)})}),
+    sensors: Object.freeze({replace: list => tell("sensors.replace", list), update: (name, values) => tell("sensors.update", {name, values})}),
+    plugs: Object.freeze({replace: list => tell("plugs.replace", list)}),
+    pairing: Object.freeze({status: o => tell("pairing.status", o), event: o => tell("pairing.event", o)}),
+    status: (ok, text) => tell("status", {ok: !!ok, text: String(text || "")}),
     log: (...a) => send({t: "log", msg: a.map(x => typeof x === "string" ? x : JSON.stringify(x)).join(" ").slice(0, 500)}),
     bytes: utf8, text, concat, toHex, fromHex, base64, fromBase64,
     random: n => crypto("random", String(n)),
@@ -73,6 +80,9 @@
     if (m.t === "reply") {
       const w = waiting.get(m.id); waiting.delete(m.id);
       if (w) m.ok ? w.resolve(m.value) : w.reject(new Error(m.error));
+    } else if (m.t === "event") {
+      const [part, fn] = m.fn.split("."), o = plugin && plugin[part];
+      if (o && typeof o[fn] === "function") Promise.resolve().then(() => o[fn](...m.args)).catch(e => globalThis.hc.log("chyba:", String(e && e.message || e)));
     } else if (m.t === "call") {
       Promise.resolve().then(() => {
         const [part, fn] = m.fn.split("."), o = plugin && plugin[part];

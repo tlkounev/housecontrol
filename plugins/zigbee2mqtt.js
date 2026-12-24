@@ -1,0 +1,136 @@
+/* housecontrol-plugin
+{
+  "api": 1,
+  "id": "zigbee2mqtt",
+  "name": "Zigbee",
+  "version": "1.0.0",
+  "author": "tlkounev",
+  "description": "Zigbee čidla a zásuvky všech výrobců přes Zigbee2MQTT. Potřebuje Zigbee adaptér a běžící Zigbee2MQTT.",
+  "kinds": ["plug", "sensor"],
+  "pairing": true,
+  "mqtt_topics": ["{topic}/#"],
+  "mqtt_skip": ["{topic}/bridge/logging", "{topic}/bridge/definitions", "{topic}/bridge/extensions", "{topic}/bridge/converters"],
+  "settings": [
+    {"key": "topic", "label": "Základní téma Zigbee2MQTT", "type": "topic", "default": "zigbee2mqtt", "hint": "Měň jen tehdy, když ho máš jiné i v nastavení Zigbee2MQTT."}
+  ]
+}
+*/
+"use strict";
+
+const FIELD = ["property", "name", "label", "type", "unit", "value_min", "value_max", "value_step", "values", "value_on", "value_off", "description"];
+const pending = new Map();   // transaction -> resolve
+const waiting = new Set();   // {name, on, resolve}: a plug is to report its new state
+let known = null;            // names from bridge/devices; null = the list has not come yet
+let early = new Map();       // values that came before it
+let devices = [], options = {}, plugs = new Map();  // plugs: ieee -> {name, on, off, model}
+let join = {on: false, end: 0}, version = "";
+
+// settable values of a device (Zigbee2MQTT "exposes") as a flat list
+function settable(exposes, needAccess) {
+  const out = [];
+  for (const e of exposes || []) {
+    if (!e || typeof e !== "object") continue;
+    if (e.features && e.features.length) { out.push(...settable(e.features, needAccess)); continue; }
+    if (!["numeric", "binary", "enum"].includes(e.type) || !e.property || (needAccess && !(e.access & 2))) continue;
+    out.push(Object.fromEntries(FIELD.filter(k => k in e).map(k => [k, e[k]])));
+  }
+  return out;
+}
+
+function announce() {
+  hc.sensors.replace(devices.map(d => {
+    const def = d.definition || {};
+    return {name: d.friendly_name, uid: d.ieee_address, model: def.model || d.model_id, vendor: def.vendor || d.manufacturer, description: def.description,
+      features: settable(def.exposes, true), options: settable(def.options, false), option_values: options[d.ieee_address] || {}};
+  }));
+  plugs = new Map();
+  for (const d of devices) {
+    const def = d.definition || {}, sw = (def.exposes || []).find(e => e && e.type === "switch");
+    const st = sw && (sw.features || []).find(f => f.property === "state");
+    if (st) plugs.set(d.ieee_address, {name: d.friendly_name, on: st.value_on ?? "ON", off: st.value_off ?? "OFF", model: def.model || ""});
+  }
+  hc.plugs.replace([...plugs].map(([uid, p]) => ({uid, name: p.name, model: p.model})));
+}
+
+function pairing() {
+  hc.pairing.status({version, until: join.on ? join.end : 0});
+}
+
+function bridge(sub, data) {
+  if (sub === "state") hc.status(data && (data.state || data) === "online", "");
+  else if (sub === "devices") {
+    devices = (data || []).filter(d => d.type !== "Coordinator" && d.friendly_name);
+    hc.status(true, "");
+    known = new Set(devices.map(d => d.friendly_name));
+    announce();
+    for (const [name, v] of early) if (known.has(name)) hc.sensors.update(name, v);
+    early.clear();
+  } else if (sub === "info" && data) {
+    hc.status(true, "");
+    version = data.version || "";
+    // 2.x says when pairing ends (ms), 1.x how many seconds are left
+    join = {on: !!data.permit_join, end: data.permit_join_end || Date.now() + (data.permit_join_timeout || 1) * 1000};
+    pairing();
+    options = (data.config || {}).devices || {};
+    if (known) announce();
+  } else if (sub.startsWith("response/") && data && pending.has(data.transaction)) {
+    pending.get(data.transaction)(data);
+  } else if (sub === "event" && data && data.data) {
+    const d = data.data, def = d.definition || {};
+    hc.pairing.event({type: data.type, name: d.friendly_name, uid: d.ieee_address, status: d.status, model: def.model, vendor: def.vendor, description: def.description});
+  }
+}
+
+async function request(ctx, path, payload, seconds = 15) {
+  const transaction = hc.toHex(hc.random(6));
+  const answer = new Promise(r => pending.set(transaction, r));
+  try {
+    await hc.mqtt.publish(`${ctx.settings.topic}/bridge/request/${path}`, {...payload, transaction});
+    const r = await Promise.race([answer, hc.sleep(seconds * 1000)]);
+    if (!r) throw new Error("Zigbee2MQTT neodpověděl");
+    if (r.status !== "ok") throw new Error("Zigbee2MQTT: " + (r.error || "chyba"));
+    return r.data || {};
+  } finally { pending.delete(transaction); }
+}
+
+definePlugin({
+  mqtt: {
+    message(ctx, topic, payload) {
+      const sub = topic.slice(ctx.settings.topic.length + 1);
+      let data;
+      try { data = JSON.parse(payload); } catch (e) { data = payload; }
+      if (sub.startsWith("bridge/")) return bridge(sub.slice(7), data);
+      if (/\/(set|get|availability)$/.test(sub) || !data || typeof data !== "object" || Array.isArray(data)) return;
+      if (!known) { if (early.size < 500) early.set(sub, {...early.get(sub), ...data}); return; }
+      if (known.has(sub)) hc.sensors.update(sub, data);
+      for (const w of [...waiting]) if (w.name === sub && data.state === w.value) w.resolve(true);
+    },
+  },
+  pairing: {
+    async start(ctx, seconds) {
+      await request(ctx, "permit_join", {time: seconds, value: seconds > 0});
+      join = {on: seconds > 0, end: Date.now() + seconds * 1000};
+      pairing();
+    },
+  },
+  sensor: {
+    set: (ctx, name, property, value) => hc.mqtt.publish(`${ctx.settings.topic}/${name}/set`, {[property]: value}),
+    option: async (ctx, name, property, value) => { await request(ctx, "device/options", {id: name, options: {[property]: value}}); },
+    rename: async (ctx, from, to) => { await request(ctx, "device/rename", {from, to, homeassistant_rename: false}); },
+    remove: async (ctx, name, force) => { await request(ctx, "device/remove", {id: name, force}, 30); },
+  },
+  plug: {
+    async set(ctx, on) {
+      const p = plugs.get(ctx.device.uid);
+      if (!p) throw new Error("zásuvka není v síti Zigbee");
+      const w = {name: p.name, value: on ? p.on : p.off};
+      const done = new Promise(r => { w.resolve = r; });
+      waiting.add(w);
+      try {
+        await hc.mqtt.publish(`${ctx.settings.topic}/${p.name}/set`, {state: w.value});
+        if (!await Promise.race([done, hc.sleep(10000)])) throw new Error("zásuvka neodpověděla");
+      } finally { waiting.delete(w); }
+      return {on, auto_off: false, model: p.model, name: p.name};
+    },
+  },
+});
