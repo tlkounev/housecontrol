@@ -282,10 +282,10 @@ class WebActivity : Activity() {
             toast("Neplatná pozvánka")
             return false
         }
-        val current = publicUrl().ifEmpty { localUrl() }
+        val current = publicUrl().ifEmpty { if (localUrl().isEmpty()) "" else "jinému serveru" }
         if (url == publicUrl() || url == localUrl()) return false  // already set
         val text = if (current.isEmpty()) "Připojit aplikaci k serveru $url?"
-        else "Aplikace je připojená k $current. Přepojit ji na $url? Bude potřeba nové přihlášení a znovu zapnout hlášení polohy."
+        else "Aplikace je připojená k ${current.removePrefix("https://")}. Přepojit ji na $url? Bude potřeba nové přihlášení a znovu zapnout hlášení polohy."
         showServerDialog(
             AlertDialog.Builder(this)
                 .setTitle("Pozvánka")
@@ -310,7 +310,7 @@ class WebActivity : Activity() {
         val box = LinearLayout(this)
         box.orientation = LinearLayout.VERTICAL
         box.setPadding(dp(20), 0, dp(20), 0)
-        val old = publicUrl().ifEmpty { localUrl() }
+        val old = publicUrl()  // never offers the address in the home network
         val e = EditText(this)
         e.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         e.setText(old)
@@ -427,7 +427,8 @@ class WebActivity : Activity() {
     }
 
     private fun showError(text: String) {
-        errorText.text = "${server()}\n$text"
+        // only the domain: the address in the home network is nothing for the user
+        errorText.text = listOf(publicUrl().removePrefix("https://").removePrefix("http://"), text).filter { it.isNotEmpty() }.joinToString("\n")
         errorBox.visibility = View.VISIBLE
     }
 

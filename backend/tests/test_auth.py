@@ -208,6 +208,7 @@ def test_invitation(srv):
     assert httpx.put(base + "/api/public", headers=h, json={"url": "http://x.example.com"}).status_code == 400
     assert httpx.put(base + "/api/public", headers=h, json={"url": "dum.invalid", "force": True}).json()["url"] == "https://dum.invalid"
     assert httpx.get(base + "/api/lan", headers=h).json()["public"] == "https://dum.invalid"
+    assert httpx.get(base + "/api/lan", headers=h).json()["domain"] == "dum.invalid"  # shown to users, never the IP
     i = httpx.get(base + "/api/invite", headers=h).json()
     assert i["link"] == "https://dum.invalid/pozvanka" and i["qr"].startswith("<svg") and not i["home_only"]
     page = httpx.get(base + "/pozvanka")  # public: the invited person has no login yet

@@ -758,7 +758,7 @@ def device_auth(request: Request) -> str:
 async def lan_info() -> dict[str, Any]:
     """For the Android app: this backend's address in the home network and the key it proves itself with there,
     and the public address set by the administrator."""
-    return {**lan_address.public(), "public": public_address.url}
+    return {**lan_address.public(), "public": public_address.url, "domain": public_address.domain}
 
 
 # --- public address and invitations to the app ---------------------------------------------

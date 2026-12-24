@@ -60,6 +60,13 @@ class PublicAddress:
             self.data["seen"] = url
             self.store.save()
 
+    @property
+    def domain(self) -> str | None:
+        """Name of the server for users: the public address, else the domain it was last reached through. Never an
+        address of the home network."""
+        host = httpx.URL(self.data.get("url") or self.data.get("seen") or "").host
+        return host if "." in host and not host.replace(".", "").isdigit() and ":" not in host else None
+
     def set(self, url: str | None) -> None:
         self.data["url"] = url
         self.store.save()
