@@ -60,7 +60,7 @@ object Presence {
         o.put("lastHome", if (p.contains("lastHome")) p.getBoolean("lastHome", false) else JSONObject.NULL)
         o.put("lastSent", p.getLong("lastSent", 0))
         o.put("share", p.getBoolean("share", false))
-        if (p.contains("fixTs")) {  // last own position check – shown only on this phone's map, never sent to the backend
+        if (p.contains("fixTs")) {  // last own position check – for this phone's map
             o.put("fix", JSONObject()
                 .put("lat", p.getFloat("fixLat", 0f).toDouble()).put("lon", p.getFloat("fixLon", 0f).toDouble())
                 .put("acc", p.getFloat("fixAcc", 0f).toDouble()).put("ts", p.getLong("fixTs", 0))
@@ -326,7 +326,7 @@ object Presence {
         }
     }
 
-    /** Position sharing with administrators (off by default, the phone's owner turns it on in the app). */
+    /** Position sharing with administrators (offered as on when the phone is named; the phone's owner can turn it off any time). */
     fun setShare(ctx: Context, on: Boolean) {
         prefs(ctx).edit().putBoolean("share", on).apply()
         val app = ctx.applicationContext

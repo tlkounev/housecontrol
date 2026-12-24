@@ -347,7 +347,7 @@ class WebActivity : Activity() {
         when (Presence.permission(this)) {
             "none" -> AlertDialog.Builder(this)
                 .setTitle("Poloha telefonu")
-                .setMessage("Aby backend poznal, že nikdo není doma, potřebuje aplikace polohu. Posílá jen „doma / pryč“, žádné souřadnice.")
+                .setMessage("Aby backend poznal, že nikdo není doma, potřebuje aplikace polohu. Posílá „doma / pryč“ a při zapnutém sdílení i polohu, kterou vidí administrátor. Sdílení jde kdykoli vypnout v Nastavení.")
                 .setPositiveButton("Pokračovat") { _, _ ->
                     requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), REQ_LOCATION)
                 }
@@ -540,6 +540,16 @@ class WebActivity : Activity() {
             }
         }
 
+        /** Look of the web UI chosen on this device. The page's own storage is separate for the home and the public address.
+         *  null = the page is not trusted (yet), "" = not set. */
+        @JavascriptInterface
+        fun pref(key: String): String? = if (ok() && key in UI_PREFS) prefs.getString("ui.$key", "") else null
+
+        @JavascriptInterface
+        fun setPref(key: String, value: String) {
+            if (ok() && key in UI_PREFS) prefs.edit().putString("ui.$key", value.take(40)).apply()
+        }
+
         /** Share this phone's position with administrators (shown on the house map). */
         @JavascriptInterface
         fun presenceShare(on: Boolean) {
@@ -548,6 +558,7 @@ class WebActivity : Activity() {
     }
 
     companion object {
+        private val UI_PREFS = setOf("hcCols", "hcWIcons", "hcFcSrc")
         const val PREFS = "housecontrol"
         const val KEY_SERVER = "server"      // public address (kept from 0.1.x installs)
         const val KEY_LOCAL = "serverLocal"  // home-network address
