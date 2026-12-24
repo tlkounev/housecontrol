@@ -290,18 +290,20 @@ def test_new_installation_has_no_plugins(tmp_path):
     pl = plugins(Store(tmp_path / "c.json"), tmp_path)
     asyncio.run(pl.prepare("zigbee2mqtt"))
     assert not pl.installed
-    assert {x["id"] for x in asyncio.run(pl.catalog())} == {"tapo", "zigbee2mqtt"}  # GitHub is not reachable here
+    assert {x["id"] for x in asyncio.run(pl.catalog())} == {"tapo", "zigbee2mqtt", "slwf01pro"}  # GitHub is not reachable here
 
 
 class FakeMqtt:
     def __init__(self):
-        self.routes, self.sent, self.subscribed, self.pl = {}, [], [], None
+        self.routes, self.sent, self.subscribed, self.pl, self.down = {}, [], [], None, False
 
     async def subscribe(self, filters):
         self.subscribed += filters
 
     async def publish(self, topic, payload, retain=False):
         self.sent.append((topic, json.loads(payload)))
+        if self.down:
+            raise RuntimeError("MQTT není připojené")
         if topic.startswith("z/bridge/request/"):
             q = json.loads(payload)
             bad = q.get("id") == "nic"
@@ -310,7 +312,16 @@ class FakeMqtt:
             self.say("z/Zásuvka", json.loads(payload))
 
     def say(self, topic, data):
-        self.pl.on_message("zigbee2mqtt", topic, json.dumps(data))
+        for pid in self.routes:
+            self.pl.on_message(pid, topic, data if isinstance(data, str) else json.dumps(data))
+
+
+async def until(cond):
+    for _ in range(100):
+        if cond():
+            return
+        await asyncio.sleep(0.05)
+    raise AssertionError("timeout")
 
 
 def z2m_device(name, uid, *exposes):
@@ -330,13 +341,6 @@ def test_zigbee_plugin(tmp_path):
     pl.sink.on_sensor, pl.sink.on_sensor_renamed = on_temp, on_rename
     t = {"type": "numeric", "property": "temperature_calibration", "access": 7, "value_min": -5, "value_max": 5}
     sw = {"type": "switch", "features": [{"type": "binary", "property": "state", "access": 7, "value_on": "ON", "value_off": "OFF"}]}
-
-    async def until(cond):
-        for _ in range(100):
-            if cond():
-                return
-            await asyncio.sleep(0.05)
-        raise AssertionError("timeout")
 
     async def main():
         await pl.install((FOLDER / "zigbee2mqtt.js").read_text(encoding="utf-8"), "catalog")
@@ -381,4 +385,77 @@ def test_zigbee_plugin(tmp_path):
         assert reg.sensors["Cizí"].plugin == "jiny" and not reg.sensors["Cizí"].data and "Pokoj" not in reg.sensors
         task.cancel()
         await pl.close()
+    asyncio.run(main())
+
+
+SLWF = {"power": True, "mode": "heat", "target": 24.0, "hostname": "klima", "fan": "auto", "wifi": {"ip": "10.0.0.202"}}
+
+
+def test_slwf_plugin(tmp_path):
+    store, mq = Store(tmp_path / "c.json"), FakeMqtt()
+    pl = mq.pl = plugins(store, tmp_path, mq)
+    acs, seen, ours = pl.sink.reg.acs, [], []
+    pl.on_command = lambda ac_id, cmd: ours.append(ac_id)
+
+    async def on_ac(ac_id):
+        seen.append(acs[ac_id].state["target"])
+        if len(seen) == 1:  # a reaction that itself needs the plugin must not block it
+            await pl.send(ac_id, {"target": 25.0})
+    pl.sink.on_ac = on_ac
+
+    async def main():
+        with pytest.raises(RuntimeError, match="neozvala"):
+            await pl.send("klima", {"power": False})
+        await pl.install((FOLDER / "slwf01pro.js").read_text(encoding="utf-8"), "catalog")
+        mq.say("klima/availability", "offline")          # retained, comes before the state
+        mq.say("lampa/availability", "online")
+        mq.say("lampa/state", {"power": True, "mode": "x"})  # another device
+        mq.say("klima/state", SLWF)
+        await until(lambda: ("klima/set", {"target": 25.0}) in mq.sent)
+        assert list(acs) == ["klima"] and acs["klima"].plugin == "slwf01pro" and acs["klima"].online is False
+        mq.say("klima/availability", "online")
+        mq.say("klima/state", {**SLWF, "target": 26.0})
+        await until(lambda: seen[-1] == 26.0)
+        assert acs["klima"].online is True and ours == ["klima", "klima"]
+        await pl.followme("klima", 21.0)
+        assert mq.sent[-1] == ("klima/followme", 21.0)
+        mq.down = True
+        with pytest.raises(RuntimeError, match="MQTT"):
+            await pl.send("klima", {"power": False})
+        mq.down = False
+        pl.workers["slwf01pro"].kill("test")             # it ended: the next command starts it again
+        await asyncio.sleep(0.3)
+        await pl.send("klima", {"power": False})
+        assert mq.sent[-1] == ("klima/set", {"power": False})
+        for topic in ("zigbee2mqtt/bridge/request/restart", "housecontrol/set", "klima/state"):
+            with pytest.raises(PluginError, match="nesmí"):
+                await pl.publish("slwf01pro", {"topic": topic, "payload": "x"})
+        await pl.sink.tell("jiny", "acs.update", {"id": "klima", "state": {**SLWF, "target": 30}})
+        await pl.sink.tell("slwf01pro", "acs.update", {"id": "klima", "state": {**SLWF, "power": "ano"}})
+        await pl.sink.tell("slwf01pro", "acs.update", {"id": "klima", "state": {**SLWF, "indoor": "x", "caps": 5}})
+        assert acs["klima"].state["target"] == 24.0 and acs["klima"].state["indoor"] is None and "caps" not in acs["klima"].state
+        await pl.close()
+    asyncio.run(main())
+
+
+def test_older_installation_gets_the_module_plugin_once(tmp_path):
+    store = Store(tmp_path / "c.json")
+    store.upsert_room({"name": "Obývák", "ac": "klima-obyvak"})
+    pl = plugins(store, tmp_path)
+
+    async def main():
+        await pl.prepare("zigbee2mqtt")
+        assert list(pl.installed) == ["slwf01pro"]
+        await pl.remove("slwf01pro")
+        await pl.prepare("zigbee2mqtt")
+        assert not pl.installed
+        # only config.json restored from a backup: the plugin's file comes back
+        await pl.install((FOLDER / "slwf01pro.js").read_text(encoding="utf-8"), "catalog")
+        await pl.close()
+        (tmp_path / "plugins" / "slwf01pro.js").unlink()
+        again = plugins(store, tmp_path)
+        assert "slwf01pro" in again.broken
+        await again.prepare("zigbee2mqtt")
+        assert not again.broken and "slwf01pro" in again.manifests
+        await again.close()
     asyncio.run(main())

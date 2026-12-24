@@ -7,7 +7,6 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from .config import Config
-from .mqtt_service import MqttService
 from .registry import Registry
 from .store import Store, new_id
 
@@ -38,15 +37,15 @@ def schedule_with_ends(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def clean_control(cmd: dict[str, Any]) -> dict[str, Any]:
-    """Keep only keys the SLWF firmware understands."""
+    """Keep only what a command for an air conditioner may contain."""
     return {k: v for k, v in cmd.items() if k in CONTROL_KEYS and v is not None}
 
 
 class FollowMe:
-    """Sends the room sensor temperature to the AC (<base>/followme) on every change and periodically."""
+    """Sends the room sensor temperature to the AC on every change and periodically."""
 
-    def __init__(self, cfg: Config, reg: Registry, store: Store, mqtt: MqttService) -> None:
-        self.cfg, self.reg, self.store, self.mqtt = cfg, reg, store, mqtt
+    def __init__(self, cfg: Config, reg: Registry, store: Store, units: Any) -> None:
+        self.cfg, self.reg, self.store, self.units = cfg, reg, store  , units
         self.sent: dict[str, dict[str, Any]] = {}  # room id -> {"value", "ts"}
 
     async def on_sensor(self, sensor: str) -> None:
@@ -63,7 +62,7 @@ class FollowMe:
             return False
         value = round(s.temperature, 1)
         try:
-            await self.mqtt.publish(f"{room['ac']}/followme", f"{value}")
+            await self.units.followme(room["ac"], value)
         except RuntimeError:
             return False
         self.sent[room["id"]] = {"value": value, "ts": time.time()}
@@ -89,8 +88,8 @@ class Scheduler:
     Segments cover the day; the action is applied at the start of a segment ("time") and holds until the next
     segment starts, so a manual change lasts until then. "end" is what the UI uses to keep the day covered."""
 
-    def __init__(self, cfg: Config, store: Store, mqtt: MqttService, apply=None, reg: Registry | None = None) -> None:
-        self.cfg, self.store, self.mqtt, self.reg = cfg, store, mqtt, reg
+    def __init__(self, cfg: Config, store: Store, units: Any, apply=None, reg: Registry | None = None) -> None:
+        self.cfg, self.store, self.units, self.reg = cfg, store, units, reg
         self.apply = apply  # async (room, cmd) -> Any; target = desired room temperature
         self.tz = ZoneInfo(cfg.timezone)
         self.retry_at: dict[str, float] = {}
@@ -144,7 +143,7 @@ class Scheduler:
             if self.apply:
                 await self.apply(room, cmd)
             else:
-                await self.mqtt.publish(f"{room['ac']}/set", cmd)
+                await self.units.send(room["ac"], cmd)
             result = "ok"
         except RuntimeError as e:
             result = str(e)

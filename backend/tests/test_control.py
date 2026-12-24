@@ -13,8 +13,8 @@ class FakeMqtt:
     def __init__(self):
         self.sent = []
 
-    async def publish(self, topic, payload, retain=False):
-        self.sent.append((topic, payload))
+    async def send(self, ac_id, cmd):
+        self.sent.append((f"{ac_id}/set", cmd))
 
 
 class FakePlugs:

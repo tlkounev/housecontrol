@@ -38,9 +38,9 @@ def home(tmp_path, monkeypatch):
     h.reg, h.store, h.sent = Registry(), Store(tmp_path / "c.json"), []
 
     class Mqtt:
-        async def publish(self, topic, payload, retain=False):
-            h.sent.append(payload)
-            h.ctl.remote.sent(topic[:-4], payload)
+        async def send(self, ac_id, cmd):
+            h.sent.append(cmd)
+            h.ctl.remote.sent(ac_id, cmd)
     h.ctl = RoomControl(Config(), h.reg, h.store, Mqtt())
     h.ctl._later = lambda delay, coro: coro.close()
     h.sch = Scheduler(Config(), h.store, None, apply=h.ctl.apply, reg=h.reg)

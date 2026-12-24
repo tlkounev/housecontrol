@@ -18,6 +18,7 @@ import re
 import socket
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -32,7 +33,7 @@ from .store import Store, new_id
 log = logging.getLogger("plugins")
 
 API = 1
-KINDS = {"plug", "sensor"}
+KINDS = {"plug", "sensor", "ac"}
 MAX_SOURCE = 256 * 1024
 MAX_BODY = 1 << 20          # one HTTP answer for a plugin
 MAX_LINE = 4 << 20          # one message from the worker
@@ -49,7 +50,7 @@ KEY_RE = re.compile(r"[a-z][a-z0-9_]{0,30}")
 HOST_RE = re.compile(r"(?=.{1,253}$)([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)*[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?")
 MANIFEST_RE = re.compile(r"\s*/\*\s*housecontrol-plugin\s*(\{.*?\})\s*\*/", re.S)
 TOPIC_RE = re.compile(r"[A-Za-z0-9_.-]{1,64}(/[A-Za-z0-9_.-]{1,64}){0,5}")
-FILTER_RE = re.compile(r"(\{[a-z][a-z0-9_]*\}|[A-Za-z0-9_.-]+)(/([A-Za-z0-9_.-]+|\+))*(/#)?")
+FILTER_RE = re.compile(r"(\{[a-z][a-z0-9_]*\}|[A-Za-z0-9_.-]+|\+)(/([A-Za-z0-9_.-]+|\+))*(/#)?")
 FIELD_TYPES = {"text", "secret", "host", "number", "topic"}
 DROP_HEADERS = {"host", "content-length", "connection", "transfer-encoding", "upgrade", "proxy-authorization", "te", "trailer"}
 
@@ -107,16 +108,18 @@ def parse_manifest(source: str) -> dict[str, Any]:
         raise PluginError("Popis pluginu: neplatné „internet_hosts“")
     settings = _fields(m.get("settings", []), "settings")
     topics, skip = m.get("mqtt_topics", []), m.get("mqtt_skip", [])
+    pub = m.get("mqtt_publish", topics)
     keys = {f["key"] for f in settings if f["type"] == "topic"}
-    if not isinstance(topics, list) or not isinstance(skip, list) or len(topics) + len(skip) > 20:
+    if not all(isinstance(x, list) and len(x) <= 20 for x in (topics, skip, pub)):
         raise PluginError("Popis pluginu: „mqtt_topics“ musí být seznam")
-    for t in [*topics, *skip]:
+    for t in [*topics, *skip, *pub]:
         known = isinstance(t, str) and FILTER_RE.fullmatch(t) and set(re.findall(r"\{(.*?)\}", t)) <= keys
         if not known or t.split("/")[0] == "housecontrol":
             raise PluginError("Popis pluginu: neplatné „mqtt_topics“")
     return {"id": m["id"], "name": _text(m, "name", 40), "version": m["version"], "description": _text(m, "description", 500, False),
             "author": _text(m, "author", 80, False), "kinds": sorted(set(kinds)), "device_ports": sorted(set(ports)),
-            "internet_hosts": sorted({h.lower() for h in hosts}), "settings": settings, "mqtt_topics": topics, "mqtt_skip": skip,
+            "internet_hosts": sorted({h.lower() for h in hosts}), "settings": settings, "mqtt_topics": topics,
+            "mqtt_skip": skip, "mqtt_publish": pub, "setup": _text(m, "setup", 500, False),
             "pairing": m.get("pairing") is True,
             "device": _fields(m.get("device", []), "device")}
 
@@ -130,7 +133,7 @@ def rights(m: dict[str, Any] | None) -> set[str]:
     if not m:
         return set()
     return ({f"port:{p}" for p in m["device_ports"]} | {f"internet:{h}" for h in m["internet_hosts"]}
-            | {f"mqtt:{t}" for t in m["mqtt_topics"]}
+            | {f"mqtt:{t}" for t in m["mqtt_topics"]} | {f"mqttpub:{t}" for t in m["mqtt_publish"]}
             | {f"kind:{k}" for k in m["kinds"]} | {f"setting:{f['key']}" for f in m["settings"]})
 
 
@@ -344,6 +347,7 @@ class Plugins:
         self.dir = data_dir / "plugins"
         self.catalog_url = catalog_url
         self.workers: dict[str, Worker] = {}
+        self.on_command: Callable[[str, dict[str, Any]], None] | None = None  # our command for an air conditioner
         self.manifests: dict[str, dict[str, Any]] = {}
         self.broken: dict[str, str] = {}
         self.trying: dict[str, set[str]] = {}  # addresses of a device just being added (before it is saved)
@@ -498,6 +502,14 @@ class Plugins:
                 new = parse_manifest(await asyncio.to_thread((BUNDLED / x["file"]).read_text, encoding="utf-8"))
                 if rights(new) <= rights(self.manifests.get(x["id"])):
                     await self._bundled(x["id"])
+            elif p and p.get("source") == "catalog" and x["id"] in self.broken:  # e.g. only config.json restored from a backup
+                await self._bundled(x["id"])
+        if not self.store.data.get("slwf_moved"):  # once: later the administrator may remove the plugin
+            traces = any(self.store.data.get(k) for k in ("module_ips", "module_web", "mqtt_accounts"))
+            if "slwf01pro" not in self.installed and (traces or any(r.get("ac") for r in self.store.rooms)):
+                await self._bundled("slwf01pro")
+            self.store.data["slwf_moved"] = True
+            self.store.save()
         old = [s for s in self.sink.reg.sensors.values() if s.plugin is None]
         if old:
             if "zigbee2mqtt" not in self.installed:
@@ -572,7 +584,8 @@ class Plugins:
     async def publish(self, pid: str, arg: dict[str, Any]) -> None:
         topic, payload = str(arg.get("topic", "")), str(arg.get("payload", ""))
         try:
-            ok = "+" not in topic and "#" not in topic and any(aiomqtt.Topic(topic).matches(f) for f in self.topics(pid))
+            t, own = aiomqtt.Topic(topic), topic.split("/")[0] == "housecontrol"
+            ok = not own and not set("+#") & set(topic) and any(t.matches(f) for f in self.topics(pid, "mqtt_publish"))
         except (ValueError, KeyError):
             ok = False
         if not ok or not self.mqtt:
@@ -658,6 +671,24 @@ class Plugins:
         return {"on": r["on"], "auto_off": r.get("auto_off") is True,
                 "remain": int(left) if valid else None,
                 "model": str(r.get("model") or "")[:60], "name": str(r.get("name") or "")[:60]}
+
+    async def _ac_call(self, ac_id: str, fn: str, arg: Any) -> None:
+        ac = self.sink.reg.acs.get(ac_id)
+        if not ac or not ac.plugin:
+            raise RuntimeError("Klimatizace se ještě neozvala")
+        try:
+            await self.call(ac.plugin, fn, None, ac_id, arg)
+        except PluginError as e:
+            raise RuntimeError(str(e)) from None
+
+    async def send(self, ac_id: str, cmd: dict[str, Any]) -> None:
+        """Command for an air conditioner; RuntimeError when it cannot be sent."""
+        if self.on_command:
+            self.on_command(ac_id, cmd)
+        await self._ac_call(ac_id, "ac.set", cmd)
+
+    async def followme(self, ac_id: str, temperature: float) -> None:
+        await self._ac_call(ac_id, "ac.followme", temperature)
 
     async def set(self, did: str, on: bool, auto_off: int | None) -> dict[str, Any]:
         d = self.device(did)

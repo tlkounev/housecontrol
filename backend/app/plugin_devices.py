@@ -1,10 +1,13 @@
-"""What plugins tell about their devices: sensors, plugs found by themselves, pairing and their own condition.
+"""What plugins tell about their devices: air conditioners, sensors, plugs found by themselves, pairing and their own condition.
 
-Everything here comes from a plugin, so it is checked and cut to size; a plugin can change only its own sensors."""
+Everything here comes from a plugin, so it is checked and cut to size; a plugin can change only its own devices."""
 from __future__ import annotations
 
+import asyncio
 import hashlib
+import json
 import logging
+import re
 import time
 from collections import deque
 from collections.abc import Awaitable, Callable
@@ -15,6 +18,8 @@ from .store import Store
 
 log = logging.getLogger("plugins")
 MAX_DEVICES = 500
+MAX_AC_STATE = 16 * 1024
+AC_ID_RE = re.compile(r"[A-Za-z0-9_.-]{1,64}(/[A-Za-z0-9_.-]{1,64})?")
 FIELD_KEYS = {"property", "name", "label", "type", "unit", "value_min", "value_max", "value_step", "values", "value_on", "value_off",
               "description"}
 
@@ -58,14 +63,40 @@ class PluginDevices:
         self.store, self.reg = store, reg
         self.status: dict[str, dict[str, Any]] = {}
         self.pairing: dict[str, dict[str, Any]] = {}
+        self.on_ac: Callable[[str], Awaitable[None]] | None = None
         self.on_sensor: Callable[[str], Awaitable[None]] | None = None
         self.on_sensor_renamed: Callable[[str, str], Awaitable[None]] | None = None
+
+        self._events: deque[tuple[Callable[[str], Awaitable[None]], str]] = deque()
+        self._runner: asyncio.Task | None = None
+
+    def _event(self, what: Callable[[str], Awaitable[None]] | None, arg: str) -> None:
+        """Reactions to a new value run one after another outside of the plugin's reader: they send commands through
+        plugins, and the reader has to be free to receive the answer."""
+        if what:
+            self._events.append((what, arg))
+            if not self._runner or self._runner.done():
+                self._runner = asyncio.create_task(self._run())
+
+    async def _run(self) -> None:
+        while self._events:
+            what, arg = self._events.popleft()
+            try:
+                await what(arg)
+            except Exception:
+                log.exception("Reakce na %s", arg)
 
     async def tell(self, pid: str, op: str, arg: Any) -> None:
         if op == "sensors.replace":
             await self._sensors(pid, arg)
         elif op == "sensors.update" and isinstance(arg, dict):
             await self._update(pid, arg.get("name"), arg.get("values"))
+        elif op == "acs.update" and isinstance(arg, dict):
+            self._ac(pid, arg.get("id"), arg.get("state"))
+        elif op == "acs.online" and isinstance(arg, dict):
+            ac = self.reg.acs.get(arg.get("id")) if isinstance(arg.get("id"), str) else None
+            if ac and ac.plugin == pid:
+                ac.online = arg.get("online") is True
         elif op == "plugs.replace":
             self._plugs(pid, arg)
         elif op == "status" and isinstance(arg, dict):
@@ -84,6 +115,32 @@ class PluginDevices:
         p = self._pairing(pid)
         return {"connected": self.status.get(pid, {}).get("ok", False), "version": p["version"],
                 "left": max(0, round(p["until"] - time.time())), "events": list(p["events"])}
+
+    # --- air conditioners -------------------------------------------------------------------------
+    def _ac(self, pid: str, ac_id: Any, state: Any) -> None:
+        """The complete state of a unit. What the control relies on has the right type, the rest is only shown."""
+        if not isinstance(ac_id, str) or not AC_ID_RE.fullmatch(ac_id) or not isinstance(state, dict):
+            return
+        if not isinstance(state.get("power"), bool) or not isinstance(state.get("mode"), str) or len(json.dumps(state)) > MAX_AC_STATE:
+            return
+        for k in ("target", "indoor", "outdoor"):
+            if k in state and (isinstance(state[k], bool) or not isinstance(state[k], (int, float))):
+                state[k] = None
+        for k in ("wifi", "caps"):
+            if k in state and not isinstance(state[k], dict):
+                del state[k]
+        ac = self.reg.acs.get(ac_id)
+        if not ac:
+            if len(self.reg.acs) >= MAX_DEVICES:
+                return
+            ac = self.reg.ac(ac_id)
+            ac.plugin = pid
+        elif ac.plugin != pid:
+            return
+        ac.state, ac.last_seen = state, time.time()
+        if ac.online is None:
+            ac.online = True
+        self._event(self.on_ac, ac_id)
 
     # --- sensors -------------------------------------------------------------------------------
     async def _sensors(self, pid: str, raw: Any) -> None:
@@ -126,8 +183,8 @@ class PluginDevices:
         s.data.update(values)
         s.last_seen = time.time()
         self.reg.mark_sensors()
-        if "temperature" in values and self.on_sensor:
-            await self.on_sensor(name)
+        if "temperature" in values:
+            self._event(self.on_sensor, name)
 
     # --- plugs a plugin finds by itself -----------------------------------------------------------
     def used(self, did: str) -> bool:
@@ -157,4 +214,6 @@ class PluginDevices:
         self.pairing.pop(pid, None)
         for name in [n for n, s in self.reg.sensors.items() if s.plugin == pid]:
             del self.reg.sensors[name]
+        for ac_id in [k for k, a in self.reg.acs.items() if a.plugin == pid]:
+            del self.reg.acs[ac_id]
         self.reg.save_sensors()

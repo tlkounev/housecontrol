@@ -68,14 +68,15 @@ def check_control(body: dict[str, Any], target_required: bool = False) -> dict[s
 
 registry = Registry()
 store = Store(cfg.data_dir / "config.json")
-mqtt = MqttService(cfg, registry)
-followme = FollowMe(cfg, registry, store, mqtt)
+mqtt = MqttService(cfg)
 firmware = Firmware(cfg)
 discovery = Discovery(store, cfg.module_http_port)
 selfupdate = SelfUpdate(cfg)
 mqtt_accounts = ModuleAccounts(store, registry, discovery, selfupdate.host)
 discovery.locked = lambda: (selfupdate.host.info() or {}).get("mqtt_mode") == "locked"
-discovery.claims = lambda ip: [k for k, a in registry.acs.items() if (a.state.get("wifi") or {}).get("ip") == ip]
+discovery.claims = lambda ip: [k for k, a in registry.acs.items()
+                               if a.plugin == "slwf01pro" and (a.state.get("wifi") or {}).get("ip") == ip]
+discovery.active = lambda: "slwf01pro" in plugins.installed
 authm = Auth(cfg.data_dir, cfg.auth_enabled)
 registry.load_sensors(cfg.data_dir / "sensors.json")
 weather = Weather(store, cfg.version)
@@ -85,11 +86,12 @@ history = History(cfg.data_dir / "history.db", registry, store, cfg.sensor_max_a
 sink = PluginDevices(store, registry)
 plugins = Plugins(store, cfg.data_dir, cfg.plugin_catalog_url, sink, mqtt)
 mqtt.on_plugin = plugins.on_message
+followme = FollowMe(cfg, registry, store, plugins)
 presence = Presence(store)
-control = RoomControl(cfg, registry, store, mqtt, plugins, discovery, presence)
-scheduler = Scheduler(cfg, store, mqtt, apply=control.apply, reg=registry)
+control = RoomControl(cfg, registry, store, plugins, plugins, discovery, presence)
+scheduler = Scheduler(cfg, store, plugins, apply=control.apply, reg=registry)
 control.scheduler = scheduler
-mqtt.on_command = control.remote.sent
+plugins.on_command = control.remote.sent
 history.heater_state = lambda rid: control.heater.get(rid, {}).get("on")
 
 
@@ -97,7 +99,7 @@ async def on_ac(ac_id: str) -> None:
     await control.on_ac(ac_id)
     await history.on_ac(ac_id)
 
-mqtt.on_ac = on_ac
+sink.on_ac = on_ac
 for _room in store.rooms:  # rooms from versions before 0.1.7
     if _room.get("regulation") not in REGULATIONS:
         _room["regulation"] = regulation_of(_room)
@@ -478,7 +480,7 @@ async def ac_control(ac_id: str, body: dict[str, Any]) -> dict[str, Any]:
     if not cmd:
         raise HTTPException(400, "Žádný platný příkaz")
     try:
-        await mqtt.publish(f"{ac_id}/set", cmd)
+        await plugins.send(ac_id, cmd)
     except RuntimeError as e:
         raise HTTPException(503, str(e)) from None
     return {"ok": True, "sent": cmd}
@@ -533,7 +535,7 @@ async def firmware_info(refresh: bool = False) -> dict[str, Any]:
     m = await firmware.get_manifest(force=refresh and time.time() - firmware.fetched > 600)
     modules = [
         {"id": a.id, "name": a.state.get("name") or a.id, "fw": a.state.get("fw"), "ip": (a.state.get("wifi") or {}).get("ip")}
-        for a in registry.acs.values()
+        for a in registry.acs.values() if a.plugin == "slwf01pro"
     ]
     return {
         "latest": m.get("version") if m else None,
@@ -944,8 +946,9 @@ def rooms_with(devices: set[str]) -> list[str]:
 async def plugins_delete(pid: str) -> dict[str, Any]:
     used = rooms_with({d["id"] for d in plugins.devices if d["plugin"] == pid})
     used += [r["name"] for r in store.rooms if (s := registry.sensors.get(r.get("sensor") or "")) and s.plugin == pid]
+    used += [r["name"] for r in store.rooms if (a := registry.acs.get(r.get("ac") or "")) and a.plugin == pid]
     if used:
-        raise HTTPException(409, "Plugin používají místnosti: " + ", ".join(used))
+        raise HTTPException(409, "Plugin používají místnosti: " + ", ".join(sorted(set(used))))
     try:
         async with _plugin_lock:
             await plugins.remove(pid)
@@ -1272,7 +1275,7 @@ async def sensor_remove(name: str, body: dict[str, Any] | None = None) -> dict[s
 
 # --- SLWF modules ---------------------------------------------------------------------------
 def known_module_ips() -> set[str]:
-    ips = {(a.state.get("wifi") or {}).get("ip") for a in registry.acs.values()}
+    ips = {(a.state.get("wifi") or {}).get("ip") for a in registry.acs.values() if a.plugin == "slwf01pro"}
     ips |= {m["ip"] for m in discovery.results}
     return {i for i in ips if i}
 

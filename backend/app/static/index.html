@@ -196,7 +196,7 @@ input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;backgroun
   <div style="margin-top:12px"><span>Ikony počasí <span class="hint">(toto zařízení)</span></span><div class="wsets" id="wsetBox"></div></div>
   <details class="xsum" style="margin-top:10px"><summary>Pořadí a skrytí dlaždic</summary><details class="hlp"><summary>Nápověda</summary><div class="hint">Pořadí změníš podržením a přetažením – tady nebo přímo na hlavní stránce. Okem dlaždici skryješ nebo zobrazíš.</div></details><div id="ordList" style="margin-top:6px"></div></details></div>
  <div class="card"><div class="row"><div class="lbl sp">Jednotky teploty</div><div class="seg" id="unitSeg" style="margin:0"><button class="b sm" data-unit="C">°C</button><button class="b sm" data-unit="F">°F</button></div></div></div>
- <div class="card adm"><div class="row"><div class="lbl sp">Klimatizace (moduly SLWF-01pro)</div><button class="b sm" id="d_scan">Hledat moduly</button><button class="b sm p" id="d_all" style="display:none">Nastavit broker všem</button></div>
+ <div class="card adm" id="modCard"><div class="row"><div class="lbl sp">Klimatizace (moduly SLWF-01pro)</div><button class="b sm" id="d_scan">Hledat moduly</button><button class="b sm p" id="d_all" style="display:none">Nastavit broker všem</button></div>
   <div class="hint" id="d_info" style="margin-top:4px"></div>
   <details class="xsum" id="modBox"><summary id="modSum">Seznam modulů</summary><div class="wide"><table id="acTable"></table></div><div id="maccNote" class="hint" style="margin-top:6px"></div></details>
   <details id="discCard" style="margin-top:10px"><summary class="hint" style="cursor:pointer">Nastavení hledání modulů</summary>
@@ -925,8 +925,9 @@ function maccCell(m){const mv=macc&&m.topic&&macc.modules[m.topic];
  if(a.state==="error")return ` <span class="warn" title="${esc(a.error||"")}">${LOCK} chyba účtu</span><div class="err" style="font-size:12px">${esc(a.error||"")}</div>`;return ` <span class="hint" title="${esc(a.error||"čeká")}">${LOCK}…</span>`}
 async function loadFwInfo(){try{fwi=await api("/api/firmware?refresh=1");renderModules()}catch(e){}}
 function vcmp(a,b){a=String(a||"").split(".").map(Number);b=String(b||"").split(".").map(Number);for(let i=0;i<3;i++){if((a[i]||0)!==(b[i]||0))return (a[i]||0)-(b[i]||0)}return 0}
+const SLWF="slwf01pro",slwfAcs=()=>ov.acs.filter(a=>a.plugin===SLWF);
 function moduleRows(){const rows=[],seen=new Set();
- for(const a of ov.acs){const s=a.state||{},ip=(s.wifi||{}).ip,d=disc&&ip?(disc.results||[]).find(m=>m.ip===ip):null;if(ip)seen.add(ip);
+ for(const a of slwfAcs()){const s=a.state||{},ip=(s.wifi||{}).ip,d=disc&&ip?(disc.results||[]).find(m=>m.ip===ip):null;if(ip)seen.add(ip);
   rows.push({name:a.name,topic:a.id,ip,online:a.online,s,fw:s.fw,d})}
  for(const d of (disc&&disc.results)||[])if(!seen.has(d.ip))rows.push({name:d.name||d.hostname||d.ip,ip:d.ip,fw:d.fw,d,noMqtt:true});
  return rows}
@@ -938,7 +939,7 @@ function fwCell(m){if(!m.fw)return "–";const b=m.ip&&fwBusy[m.ip];
 const GEAR='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
 let autoOpened={};
 function autoOpen(id,want){if(want&&!autoOpened[id]){autoOpened[id]=true;$(id).open=true}if(!want)autoOpened[id]=false}
-function renderModules(){if(!ov)return;const rows=moduleRows();const upd=rows.filter(m=>m.fw&&fwi&&fwi.latest&&vcmp(m.fw,fwi.latest)<0&&!m.noMqtt).length;
+function renderModules(){if(!ov)return;const has=ov.plugins.some(p=>p.id===SLWF);$("modCard").style.display=has?"":"none";if(!has)return;const rows=moduleRows();const upd=rows.filter(m=>m.fw&&fwi&&fwi.latest&&vcmp(m.fw,fwi.latest)<0&&!m.noMqtt).length;
  $("modSum").textContent=`Moduly (${rows.length})${upd?` – aktualizace: ${upd}`:""}`;autoOpen("modBox",upd>0);
  $("acTable").innerHTML=rows.length?'<tr><th>Modul</th><th>Stav</th><th>Uvnitř</th><th>Firmware</th></tr>'+rows.map(m=>{
   const link=m.ip?` <a class="hint" href="http://${esc(m.ip)}" target="_blank" rel="noopener">${esc(m.ip)}</a>`:"";
@@ -1219,7 +1220,7 @@ $("loc_save").onclick=async()=>{try{if(locPos&&isAdmin())await api("/api/locatio
  if(locR.dirty){await api("/api/presence","PUT",{my_radius:locR.v});locR.dirty=false}msg("Uloženo");loadLoc();loadPres();setTimeout(load,1500)}catch(e){msg("Chyba: "+e.message,6000)}};
 // ---------- zařízení a pluginy ----------
 let plug={plugins:[],devices:[]},cat=[];
-const KINDN={plug:"zásuvky",sensor:"čidla"},plugOf=id=>plug.plugins.find(p=>p.id===id),plugName=id=>{const p=plugOf(id);return p&&p.manifest?p.manifest.name:id};
+const KINDN={plug:"zásuvky",sensor:"čidla",ac:"klimatizace"},plugOf=id=>plug.plugins.find(p=>p.id===id),plugName=id=>{const p=plugOf(id);return p&&p.manifest?p.manifest.name:id};
 async function loadPlugins(){if(!isAdmin())return;try{plug=await api("/api/plugins");renderPlugins()}catch(e){return}
  if(plug.plugins.length)try{cat=await api("/api/plugins/catalog");renderPlugins()}catch(e){}}
 function renderPlugins(){const rooms=id=>ov.rooms.filter(r=>r.heater&&r.heater.device===id).map(r=>r.name).join(", ");
@@ -1247,8 +1248,9 @@ $("p_upl").onchange=async()=>{const f=$("p_upl").files[0];if(!f)return;try{if(f.
 // 2. co plugin chce + heslo administrátora
 async function pConsent(req){const i=await api("/api/plugins/inspect","POST",req),m=i.manifest,nw=new Set(i.new_rights);
  const li=(k,t)=>`<li>${esc(t)}${nw.has(k)?' <span class="warn">nově</span>':""}</li>`;
+ const mq=(ts,k,what)=>ts.length?[`<li>${what} zprávy MQTT v tématech ${ts.map(t=>`<code>${esc(t.replace(/\{(.*?)\}/g,(_,x)=>(m.settings.find(f=>f.key===x)||{}).default||x))}</code>`).join(", ")}${ts.some(t=>nw.has(k+t))?' <span class="warn">nově</span>':""}</li>`]:[];
  const want=[...m.kinds.map(k=>li("kind:"+k,"pracovat s těmito zařízeními: "+(KINDN[k]||k))),...m.device_ports.map(p=>li("port:"+p,`připojit se k nim v domácí síti (port ${p})`)),
-  ...m.mqtt_topics.map(t=>li("mqtt:"+t,"číst a posílat zprávy MQTT v tématu "+t.replace(/\{(.*?)\}/g,(_,k)=>(m.settings.find(f=>f.key===k)||{}).default||k))),
+  ...mq(m.mqtt_topics,"mqtt:",m.mqtt_publish.join()===m.mqtt_topics.join()?"číst a posílat":"číst"),...(m.mqtt_publish.join()===m.mqtt_topics.join()?[]:mq(m.mqtt_publish,"mqttpub:","posílat")),
   ...m.internet_hosts.map(h=>li("internet:"+h,"posílat data na internet: "+h)),...m.settings.filter(f=>f.type!=="topic").map(f=>li("setting:"+f.key,"znát údaj: "+f.label))].join("");
  pShow(i.installed?"Aktualizovat plugin":"Nainstalovat plugin",`<div style="margin-top:8px"><b>${esc(m.name)}</b> ${esc(i.installed&&i.installed!==m.version?i.installed+" → "+m.version:m.version)}${m.author?` <span class="hint">· ${esc(m.author)}</span>`:""}</div><div class="hint">${esc(m.description)}</div>
   ${i.official?"":'<div class="warn" style="margin-top:10px">Plugin není z katalogu. Nahrávej jen pluginy, jejichž autorovi věříš.</div>'}
@@ -1263,7 +1265,7 @@ function pSettings(id,next){const p=plugOf(id);pShow(p.manifest.name,`<form id="
  $("p_form").onsubmit=async e=>{e.preventDefault();try{plug=await api(`/api/plugins/${encodeURIComponent(id)}/settings`,"PUT",pVals());renderPlugins();if(next)pDevice(id);else{$("pDlg").close();msg("Uloženo")}}catch(err){msg("Chyba: "+err.message,7000)}}}
 // 4. zařízení
 function pDevice(id,d){const p=plugOf(id);if(!p||!p.manifest)return msg("Plugin není nainstalovaný");
- if(!p.manifest.device.length){pShow(p.manifest.name,`<div style="margin:10px 0">Zařízení se tu objeví sama, jakmile je plugin najde.</div>${p.manifest.pairing?'<button class="b p" id="p_pair">Spárovat nové zařízení</button>':""}`);if($("p_pair"))$("p_pair").onclick=()=>{$("pDlg").close();openPair(id)};return}
+ if(!p.manifest.device.length){pShow(p.manifest.name,`<div style="margin:10px 0">${esc(p.manifest.setup||"Zařízení se tu objeví sama, jakmile je plugin najde.")}</div>${p.manifest.pairing?'<button class="b p" id="p_pair">Spárovat nové zařízení</button>':""}`);if($("p_pair"))$("p_pair").onclick=()=>{$("pDlg").close();openPair(id)};return}
  let info=null;
  pShow(d?d.name:"Přidat: "+p.manifest.name,`<form id="p_form">${pFields(p.manifest.device,d&&d.config)}<label>Název</label><input type="text" id="p_name" maxlength="40" value="${esc(d?d.name:"")}" placeholder="např. Přímotop ložnice">
   <div id="p_res" style="margin-top:10px;font-size:14px"></div><div class="row" style="margin-top:14px"><button class="b p" id="p_save">Uložit</button><button class="b" type="button" id="p_test">Vyzkoušet</button><span class="sp"></span>${d?'<button class="b d" type="button" id="p_del">Odebrat</button>':""}</div></form>`);
@@ -1381,7 +1383,7 @@ async function checkUpdates(){if(Date.now()-updAt<20000||beBusy)return;updAt=Dat
 function renderUpdExtra(){const u=updInfo;if(!u)return;let av=null;try{av=window.HCApp&&window.HCApp.version()}catch(e){}
  const appNew=!!(av&&u.app&&u.app.latest&&vgt(u.app.latest,av));$("updApp").style.display=appNew?"":"none";
  if(appNew)$("updAppText").innerHTML=`Je k dispozici nová verze aplikace <b>${esc(u.app.latest)}</b> (máš ${esc(av)}).`;
- const fl=u.firmware&&u.firmware.latest,old=fl&&ov?ov.acs.filter(a=>a.online&&a.state&&a.state.fw&&vgt(fl,a.state.fw)):[];
+ const fl=u.firmware&&u.firmware.latest,old=fl&&ov?slwfAcs().filter(a=>a.online&&a.state&&a.state.fw&&vgt(fl,a.state.fw)):[];
  let snz=0;try{snz=+(localStorage.getItem("hcFwSnooze")||0)}catch(e){}
  const fwShow=old.length>0&&isAdmin()&&Date.now()>snz;$("updFw").style.display=fwShow?"":"none";
  if(fwShow)$("updFwText").innerHTML=`Je k dispozici nový firmware modulů <b>${esc(fl)}</b> (${old.map(a=>esc(a.name)).join(", ")}).`;

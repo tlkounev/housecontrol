@@ -62,6 +62,7 @@
     sleep: ms => ask("sleep", {ms: Number(ms) || 0}),
     mqtt: Object.freeze({publish: (topic, payload, o) => ask("mqtt", {topic: String(topic), retain: !!(o && o.retain),
       payload: typeof payload === "string" ? payload : JSON.stringify(payload)})}),
+    acs: Object.freeze({update: (id, state) => tell("acs.update", {id, state}), online: (id, online) => tell("acs.online", {id, online: !!online})}),
     sensors: Object.freeze({replace: list => tell("sensors.replace", list), update: (name, values) => tell("sensors.update", {name, values})}),
     plugs: Object.freeze({replace: list => tell("plugs.replace", list)}),
     pairing: Object.freeze({status: o => tell("pairing.status", o), event: o => tell("pairing.event", o)}),

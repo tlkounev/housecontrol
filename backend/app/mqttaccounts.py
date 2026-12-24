@@ -189,7 +189,7 @@ class ModuleAccounts:
         return {"mqtt_user": new, "mqtt_pass": a["pw"]}
 
     def status(self) -> dict[str, Any]:
-        bases = {b for b in self.reg.acs if valid_user(b)}
+        bases = {b for b, a in self.reg.acs.items() if valid_user(b) and a.plugin in (None, "slwf01pro")}
         mods = {b: {"state": (self.state.get(b) or {}).get("state", "waiting"), "error": (self.state.get(b) or {}).get("error")}
                 for b in sorted(bases)}
         for b in mods:  # a new address waiting for the administrator (also without own accounts)
@@ -211,7 +211,7 @@ class ModuleAccounts:
                 now = time.time()
                 for base, ac in list(self.reg.acs.items()):
                     ip = (ac.state.get("wifi") or {}).get("ip")
-                    if not ip or not valid_user(base):
+                    if not ip or not valid_user(base) or ac.plugin not in (None, "slwf01pro"):
                         continue
                     online = ac.online is not False
                     if online and self._due(self.web_state.get(base) or {}, now):

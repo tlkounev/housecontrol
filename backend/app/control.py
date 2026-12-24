@@ -18,7 +18,6 @@ from typing import Any
 
 from .automation import Scheduler, clean_control
 from .config import Config
-from .mqtt_service import MqttService
 from .registry import Registry
 from .remote import RemoteWatch, off_hours
 from .store import Store
@@ -26,6 +25,7 @@ from .store import Store
 log = logging.getLogger("control")
 
 REGULATIONS = ("offset", "ir", "ac")
+MODULE_PLUGINS = (None, "slwf01pro")  # units with the module's web API (discovery.py)
 OFFSET_MODES = ("heat", "cool")
 TARGET_MODES = ("heat", "cool", "auto", "dry")  # modes with a target temperature (not off / fan_only)
 TARGET_MIN, TARGET_MAX = 16.0, 30.0
@@ -92,8 +92,8 @@ def clamp_for(ac, t: float, mode: str | None = None, known: dict[str, Any] | Non
 
 
 class RoomControl:
-    def __init__(self, cfg: Config, reg: Registry, store: Store, mqtt: MqttService, plugs=None, modules=None, presence=None) -> None:
-        self.cfg, self.reg, self.store, self.mqtt = cfg, reg, store, mqtt
+    def __init__(self, cfg: Config, reg: Registry, store: Store, units: Any, plugs=None, modules=None, presence=None) -> None:
+        self.cfg, self.reg, self.store, self.units = cfg, reg, store  , units
         self.presence = presence    # Presence: lower heated rooms while nobody is home
         self.away_applied: dict[str, bool] = {}
         self.plugs = plugs          # Plugins
@@ -131,7 +131,7 @@ class RoomControl:
         """Read the unit's target range for its current mode from the module's /api/status (caps.min/max)."""
         st = ac.state or {}
         mode, ip = st.get("mode"), (st.get("wifi") or {}).get("ip")
-        if not self.modules or mode not in TARGET_MODES or not ip:
+        if not self.modules or ac.plugin not in MODULE_PLUGINS or mode not in TARGET_MODES or not ip:
             return
         k = (self.limits.get(ac.id) or {}).get(mode) or {}
         now = time.time()
@@ -242,7 +242,7 @@ class RoomControl:
                 if ac_cmd["target"] is None:
                     del ac_cmd["target"]
             if ac_cmd:
-                await self.mqtt.publish(f"{room['ac']}/set", ac_cmd)
+                await self.units.send(room["ac"], ac_cmd)
         if regulation_of(room) == "offset":
             self.sent.pop(room["id"], None)  # recompute right away (also after a mode/power change)
             if "target" in cmd:
@@ -345,7 +345,7 @@ class RoomControl:
             last = self.sent.get(room["id"])
             want = self.learn_limit(room, ac, self.clamp(ac, d, mode))
             if isinstance(cur, (int, float)) and abs(float(cur) - want) >= 0.5 and (not last or time.time() - last["ts"] >= MIN_RESEND):
-                await self.mqtt.publish(f"{room['ac']}/set", {"target": want})
+                await self.units.send(room["ac"], {"target": want})
                 self.sent[room["id"]] = {"target": want, "ts": time.time(), "mode": mode}
             return
         heat = mode == "heat"
@@ -374,7 +374,7 @@ class RoomControl:
             return
         if last and not switched and now - last["ts"] < MIN_RESEND:
             return
-        await self.mqtt.publish(f"{room['ac']}/set", {"target": target})
+        await self.units.send(room["ac"], {"target": target})
         self.sent[room["id"]] = {"target": target, "ts": now, "mode": mode}
         log.info("%s: místnost %.1f °C, chci %.1f °C -> %s, klimatizace %.1f °C",
                  room["name"], r, d, "pracuje" if ph["work"] else "odpočívá", target)
@@ -397,14 +397,14 @@ class RoomControl:
             want = self.clamp(ac, want, "heat")
         cur = ac.state.get("target")
         if want is not None and (not isinstance(cur, (int, float)) or abs(float(cur) - want) >= 0.5):
-            await self.mqtt.publish(f"{room['ac']}/set", {"target": want})
+            await self.units.send(room["ac"], {"target": want})
             log.info("%s: %s -> cílová teplota %.1f °C", room["name"], "nikdo doma" if away else "někdo doma", want)
         self.away_applied[room["id"]] = away
 
     async def sync_followme(self, room: dict[str, Any]) -> None:
         """Turn the module's Follow Me setting on exactly for rooms regulated by IR Follow Me."""
         ac = self.ac_of(room)
-        if not ac or not self.modules:
+        if not ac or not self.modules or ac.plugin not in MODULE_PLUGINS:
             return
         fm = ac.state.get("followme")
         ip = (ac.state.get("wifi") or {}).get("ip")

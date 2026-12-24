@@ -81,6 +81,7 @@ class Discovery:
         self.claims: Callable[[str], list[str]] = lambda ip: []
         # Mosquitto with ACL (hc-host.sh lock): only the module itself can publish <base>/state (set by main)
         self.locked: Callable[[], bool] = lambda: False
+        self.active: Callable[[], bool] = lambda: True  # is the plugin for the modules installed? (set by main)
 
     # --- settings (stored in config.json under "discovery") ---------------------
     @property
@@ -324,7 +325,7 @@ class Discovery:
         await asyncio.sleep(30)
         while True:
             s = self.settings
-            if s["auto"] and s["subnet"]:
+            if s["auto"] and s["subnet"] and self.active():
                 try:
                     await self.scan()
                     if self.settings["broker"]:

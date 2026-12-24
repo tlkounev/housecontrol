@@ -2,7 +2,7 @@
 
 A plugin adds support for devices of one vendor. It is a single JavaScript file; an administrator installs it from the
 catalogue or uploads it in the web UI or the app (Nastavení → Zařízení → Přidat zařízení). Kinds of devices: `plug` (a switching
-plug for heating) and `sensor`; air conditioners are planned.
+plug for heating), `sensor` and `ac` (an air conditioner).
 
 ## What a plugin can and cannot do
 
@@ -11,7 +11,8 @@ only the object `hc` below. Connections are made by the backend, only
 
 - to the devices the administrator added (fields of type `host`), on the ports in `device_ports`,
 - to the hosts in `internet_hosts`, over https on port 443,
-- to MQTT topics in `mqtt_topics` (reading and publishing), through the backend's broker.
+- to MQTT topics through the backend's broker: it reads `mqtt_topics` and publishes to `mqtt_publish` (when missing, to the
+  same topics); never to the backend's own `housecontrol/…`.
 
 Never to the backend's own machine (loopback). Redirects are not followed. The administrator sees all of this before the
 installation and confirms it with their password; an update shows what is new. Memory is limited to 32 MB, and a plugin that
@@ -93,6 +94,18 @@ the broker sends it the retained ones again. `{key}` in a topic is a setting of 
 - `hc.status(ok, text)` – shown in Settings → Stav
 
 `zigbee2mqtt.js` is a complete example.
+
+## Air conditioners
+
+- `hc.acs.update(id, state)` – the complete state on every change; `id` is permanent (letters, digits, `_.-`, one `/`).
+  Required: `power` (boolean) and `mode` (`heat`, `cool`, `auto`, `dry`, `fan_only`, `off`). Further `target` (°C, 16–30), `indoor`,
+  `outdoor`, `fan`, `swing`, `preset`, `name`, `caps: {min, max}` with the range the unit accepts.
+- `hc.acs.online(id, true|false)`
+- the backend calls `ac.set(ctx, id, command)`, where command has only what is to change (the same fields as the state), and
+  `ac.followme(ctx, id, temperature)` with the room temperature for units that regulate by it themselves
+- `"setup"` in the description is shown to the administrator after the installation: what to do to make the device appear
+
+`slwf01pro.js` is a complete example.
 
 ## Adding a plugin to the catalogue
 

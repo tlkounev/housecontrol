@@ -9,14 +9,16 @@ from typing import Any
 
 @dataclass
 class AirConditioner:
-    id: str                       # MQTT base topic of the SLWF module, e.g. "klima-obyvak"
+    id: str                       # given by its plugin; for SLWF modules the MQTT base topic, e.g. "klima-obyvak"
+    plugin: str | None = None
     state: dict[str, Any] = field(default_factory=dict)
-    online: bool | None = None    # from <base>/availability
+    online: bool | None = None
     last_seen: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "id": self.id,
+            "plugin": self.plugin,
             "name": self.state.get("name") or self.id,
             "online": self.online if self.online is not None else bool(self.last_seen),
             "age": round(time.time() - self.last_seen) if self.last_seen else None,

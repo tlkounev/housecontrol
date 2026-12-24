@@ -212,9 +212,10 @@ def env():
                            cwd=ROOT, env=envv, stdout=open(tmp / "backend.log", "w"), stderr=subprocess.STDOUT)
     base = f"http://127.0.0.1:{hport}"
     wait_for(lambda: httpx.get(base + "/api/info").json()["mqtt"]["connected"])
-    zigbee = (ROOT.parent / "plugins" / "zigbee2mqtt.js").read_text(encoding="utf-8")
-    r = httpx.post(base + "/api/plugins/install", json={"source": zigbee}, timeout=40)
-    assert r.status_code == 200, r.text
+    for name in ("zigbee2mqtt", "slwf01pro"):
+        src = (ROOT.parent / "plugins" / f"{name}.js").read_text(encoding="utf-8")
+        r = httpx.post(base + "/api/plugins/install", json={"source": src}, timeout=40)
+        assert r.status_code == 200, r.text
     yield {"base": base, "dev": dev, "received": received, "state": state, "tmp": tmp, "z2m_devices": z2m_devices}
     api.terminate()
     dev.loop_stop()

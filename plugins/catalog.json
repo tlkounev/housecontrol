@@ -1,6 +1,15 @@
 {
   "plugins": [
     {
+      "id": "slwf01pro",
+      "name": "Klimatizace SLWF-01pro",
+      "version": "1.0.0",
+      "api": 1,
+      "description": "Klimatizace Midea a příbuzné značky s Wi-Fi modulem SMLIGHT SLWF-01pro a firmwarem Housecontrol.",
+      "file": "slwf01pro.js",
+      "sha256": "494106ee5018b82860804f51b7b2e6a556310e129cd1f79cd74b18005b99c73b"
+    },
+    {
       "id": "tapo",
       "name": "Tapo",
       "version": "1.0.0",
