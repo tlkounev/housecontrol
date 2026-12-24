@@ -303,7 +303,7 @@ class Discovery:
         async with self._locks.setdefault(ip, asyncio.Lock()), self._client(timeout=timeout, ip=ip) as c:
             r = await c.request(method, self._url(ip, path), json=json)
         if r.status_code == 401:
-            raise PermissionError("Modul vyžaduje heslo webu – zadej ho v Nastavení u hledání modulů")
+            raise PermissionError("Modul vyžaduje heslo webu – zadej ho v Administraci u hledání modulů")
         if r.status_code != 200:
             raise RuntimeError(f"Modul odpověděl HTTP {r.status_code}: {r.text[:200]}")
         return r

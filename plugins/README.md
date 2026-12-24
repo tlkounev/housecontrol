@@ -1,7 +1,7 @@
 # Plugins
 
 A plugin adds support for devices of one vendor. It is a single JavaScript file; an administrator installs it from the
-catalogue or uploads it in the web UI or the app (Nastavení → Zařízení → Přidat zařízení). Kinds of devices: `plug` (a switching
+catalogue or uploads it in the web UI or the app (Nastavení → Administrace → Zařízení → Přidat zařízení). Kinds of devices: `plug` (a switching
 plug for heating), `sensor` and `ac` (an air conditioner).
 
 ## What a plugin can and cannot do
@@ -91,7 +91,7 @@ the broker sends it the retained ones again. `{key}` in a topic is a setting of 
 - `"pairing": true` in the description and `pairing.start(ctx, seconds)` (0 = stop); report with `hc.pairing.status({version, until})`
   (until in ms since 1970, 0 = off) and `hc.pairing.event({type, name, uid, status, model, vendor, description})`, where type is
   `device_joined` or `device_interview` and status `successful` or `failed`
-- `hc.status(ok, text)` – shown in Settings → Stav
+- `hc.status(ok, text)` – shown in Administrace → Stav
 
 `zigbee2mqtt.js` is a complete example.
 

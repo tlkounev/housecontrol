@@ -3,10 +3,10 @@
   "api": 1,
   "id": "slwf01pro",
   "name": "Klimatizace SLWF-01pro",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "tlkounev",
   "description": "Klimatizace Midea a příbuzné značky s Wi-Fi modulem SMLIGHT SLWF-01pro a firmwarem Housecontrol.",
-  "setup": "Modul s firmwarem Housecontrol připoj k domácí Wi-Fi. Pak ho najdeš v Nastavení → Klimatizace tlačítkem Hledat moduly.",
+  "setup": "Modul s firmwarem Housecontrol připoj k domácí Wi-Fi. Pak ho najdeš v Administraci pod Klimatizace tlačítkem Hledat moduly.",
   "kinds": ["ac"],
   "mqtt_topics": ["+/state", "+/+/state", "+/availability", "+/+/availability"],
   "mqtt_publish": ["+/set", "+/+/set", "+/followme", "+/+/followme"]

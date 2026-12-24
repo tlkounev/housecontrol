@@ -1,4 +1,4 @@
-"""Plugins: support for devices of any vendor, added by an administrator (web UI: Nastavení → Zařízení).
+"""Plugins: support for devices of any vendor, added by an administrator (web UI: Administrace → Zařízení).
 
 A plugin is one JavaScript file that starts with its description (manifest) in a comment, so what it wants is known
 without running it. It runs in a closed engine in its own process (plugin_worker.py); every connection goes through

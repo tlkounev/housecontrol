@@ -196,7 +196,7 @@ def spawn(coro) -> asyncio.Task:
 
 
 class RingLog(logging.Handler):
-    """Last lines of the backend log for Settings → Stav (no need for docker logs when something fails)."""
+    """Last lines of the backend log for Administrace → Stav (no need for docker logs when something fails)."""
     def __init__(self, size: int = 400) -> None:
         super().__init__(logging.INFO)
         self.lines: collections.deque[str] = collections.deque(maxlen=size)
