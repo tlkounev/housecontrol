@@ -1,8 +1,115 @@
-# Plugins
+# How to make a plugin
 
-A plugin adds support for devices of one vendor. It is a single JavaScript file; an administrator installs it from the
-catalogue or uploads it in the web UI or the app (Nastavení → Administrace → Zařízení → Přidat zařízení). Kinds of devices: `plug` (a switching
-plug for heating), `sensor` and `ac` (an air conditioner).
+A plugin teaches Housecontrol to work with devices of another vendor. It is a single JavaScript file: no build, no
+libraries, nothing to install. You write it in any text editor, upload it in the web UI or the app and it runs.
+
+The interface of Housecontrol is in Czech; this guide names its parts in English.
+
+- [Is a plugin possible for my device?](#is-a-plugin-possible-for-my-device)
+- [Your first plugin](#your-first-plugin)
+- [Upload it and try it](#upload-it-and-try-it)
+- [When it does not work](#when-it-does-not-work)
+- [Complete examples](#complete-examples)
+- [What a plugin can and cannot do](#what-a-plugin-can-and-cannot-do)
+- [The description](#the-description)
+- [Reference: plugs](#plugs) · [hc](#hc) · [MQTT, sensors, pairing](#mqtt-sensors-pairing) · [air conditioners](#air-conditioners)
+- [Share your plugin](#share-your-plugin)
+
+## Is a plugin possible for my device?
+
+| Device (`kinds`) | What it does in Housecontrol | How the plugin can reach it |
+|---|---|---|
+| `plug` | switches a heater by the room temperature | HTTP(S) in the home network, the vendor's cloud over HTTPS, or MQTT |
+| `sensor` | measures a room | MQTT |
+| `ac` | an air conditioner | MQTT |
+
+Only a plugin with MQTT topics runs all the time. Others run when Housecontrol asks for something, which is enough for a plug but not
+for a sensor or an air conditioner that has to report by itself. Bluetooth, raw TCP/UDP and WebSocket are not available.
+
+You need to know how the device is controlled: look for "local API", "HTTP API" or "MQTT" in its documentation. Try it first without
+Housecontrol, for example `curl "http://192.168.1.50/relay/0?turn=on"`. When that works, the plugin is easy.
+
+## Your first plugin
+
+A plug that is switched by opening an address. Save this as `myplug.js`:
+
+```js
+/* housecontrol-plugin
+{
+  "api": 1,
+  "id": "myplug",
+  "name": "My plug",
+  "version": "1.0.0",
+  "author": "Your name",
+  "description": "Plugs with a simple HTTP API.",
+  "kinds": ["plug"],
+  "device_ports": [80],
+  "device": [
+    {"key": "host", "label": "IP address of the plug", "type": "host"}
+  ]
+}
+*/
+definePlugin({
+  plug: {
+    // the state of the plug
+    async state(ctx) {
+      const r = await hc.http({url: `http://${ctx.device.host}/relay/0`});
+      return {on: r.json().ison, auto_off: false};
+    },
+    // switch it on or off
+    async set(ctx, on) {
+      await hc.http({url: `http://${ctx.device.host}/relay/0?turn=${on ? "on" : "off"}`});
+      return {on, auto_off: false};
+    },
+  },
+});
+```
+
+Three things are in it:
+
+1. **The description** in the comment at the very beginning, as plain JSON. It says what the plugin is and what it needs: here port 80
+   of the devices the administrator adds.
+2. **The form**: `device` lists what the administrator fills in for every plug. The values arrive in `ctx.device`.
+3. **The code**: `definePlugin` with the functions Housecontrol calls. The object `hc` is the only way out of the plugin.
+
+Change the two addresses and the field `ison` to what your device uses.
+
+## Upload it and try it
+
+As an administrator:
+
+1. **Settings → Administration → Plugins → Upload plugin** and choose the file.
+2. Housecontrol shows what the plugin wants. Confirm it with your password.
+3. A form for the first device opens. Fill it in and press **Try**: this calls your `state` and shows the result or your error.
+4. Save the device and choose it as the heater in **Rooms → Edit**. To switch it, turn the heating of the room on.
+
+To change the plugin, edit the file and upload it again. Its settings and devices stay. Raise `version` so that you can tell which one is running.
+
+## When it does not work
+
+- **Write to the log:** `hc.log("answer", r.status, r.text())` appears in **Administration → Status → Backend log**. Do not log passwords.
+- **Throw readable errors:** `throw new Error("The plug refused the password")`. The administrator sees the text.
+- **Listening plugins** can report their condition with `hc.status(false, "no connection to the gateway")`.
+
+| What happens | Usual reason |
+|---|---|
+| The file is refused as not being a plugin | the description is not at the very beginning, or it does not start with `/* housecontrol-plugin` |
+| The description is not valid JSON | a comment or a trailing comma in it |
+| A port or an address is not allowed | it is missing in `device_ports` or `internet_hosts`, or the address is not in a field of type `host` |
+| The plugin did not return the state of the plug | `on` must be `true` or `false`, not `"on"` or `1` |
+| The plug did not accept the command | `set` returned another `on` than was asked for |
+| The plugin was stopped because of a loop | it computed for more than 5 s without `await` |
+| `fetch`, `console`, `setTimeout`, `require` is not defined | there are none; use `hc.http`, `hc.log`, `hc.sleep` |
+
+## Complete examples
+
+- [`examples/shelly-plug.js`](examples/shelly-plug.js) – a plug over HTTP that can also switch itself off
+- [`examples/mqtt-sensors.js`](examples/mqtt-sensors.js) – sensors over MQTT
+- [`tapo.js`](tapo.js) – a plug with a login and an encrypted protocol
+- [`zigbee2mqtt.js`](zigbee2mqtt.js) – sensors and plugs with pairing, renaming and their own settings
+- [`slwf01pro.js`](slwf01pro.js) – air conditioners
+
+Both files in `examples` can be uploaded as they are. The Shelly one was tested against a simulated plug, not real hardware.
 
 ## What a plugin can and cannot do
 
@@ -18,47 +125,48 @@ Never to the backend's own machine (loopback). Redirects are not followed. The a
 installation and confirms it with their password; an update shows what is new. Memory is limited to 32 MB, and a plugin that
 computes for more than 5 s without a break is stopped (and started again by the next call).
 
-## The file
+## The description
 
-It starts with its description as JSON in a comment:
+| Key | Meaning |
+|---|---|
+| `api` | always `1` |
+| `id` | permanent name of the plugin: 2–31 characters `a-z 0-9 -`, starts with a letter. The same `id` replaces the installed plugin. |
+| `name`, `version` | shown to the administrator; the version has the form `1.2.3` |
+| `author`, `description` | optional |
+| `kinds` | one or more of `plug`, `sensor`, `ac` |
+| `device_ports` | ports of the devices in the home network, 10 at most |
+| `internet_hosts` | hosts on the internet, exact names without `https://`, 10 at most |
+| `settings` | fields filled in once for the whole plugin → `ctx.settings` |
+| `device` | fields filled in for every device → `ctx.device`; leave it out when the plugin finds its devices by itself |
+| `mqtt_topics`, `mqtt_publish`, `mqtt_skip` | see [MQTT](#mqtt-sensors-pairing) |
+| `pairing` | `true` when the plugin can pair new devices |
+| `setup` | what to do to make the devices appear; shown after the installation |
 
-```js
-/* housecontrol-plugin
-{
-  "api": 1,
-  "id": "mujplug",                    // a-z 0-9 -
-  "name": "Můj plug",
-  "version": "1.0.0",
-  "author": "…", "description": "…",
-  "kinds": ["plug"],
-  "device_ports": [80],
-  "internet_hosts": [],
-  "settings": [{"key": "password", "label": "Heslo", "type": "secret", "hint": "…", "required": true}],
-  "device": [{"key": "host", "label": "IP adresa", "type": "host"}]
-}
-*/
-definePlugin({
-  plug: {
-    async state(ctx) {
-      const r = await hc.http({url: `http://${ctx.device.host}/relay/0`});
-      return {on: r.json().ison, auto_off: false, model: "…", name: "…"};
-    },
-    async set(ctx, on, {auto_off}) {
-      await hc.http({url: `http://${ctx.device.host}/relay/0?turn=${on ? "on" : "off"}`});
-      return {on, auto_off: false};
-    },
-  },
-});
-```
+A field is `{"key", "label", "type", "hint", "default", "required"}`; only `key` and `label` are needed. Fields are required unless you
+write `"required": false`. All values arrive as strings.
 
-(The real description must be plain JSON, without the comments shown here.) `settings` are filled in once for the plugin,
-`device` for every device; types: `text`, `secret` (never shown again), `host`, `number`, `topic`. Values arrive as strings in
-`ctx.settings` and `ctx.device`.
+| `type` | |
+|---|---|
+| `text` | the default |
+| `secret` | a password; never shown again |
+| `host` | an IP address or a name, without `http://` and without a port. In `device` it also allows the connection to that address. |
+| `number` | checked to be a number, still a string |
+| `topic` | an MQTT topic, used as `{key}` in `mqtt_topics` |
 
-`state` and `set` return `{on, auto_off, remain, model, name}`: `auto_off` says whether the plug can switch itself off after
-a time. When it can, `set` must arrange it for the given number of minutes (`null` = never) and return the remaining seconds
-in `remain`. This is the safety for a heater when the backend stops working. Throw an `Error` with a readable text when
-something fails; the administrator sees it.
+The file may have 256 kB.
+
+## Plugs
+
+- `plug.state(ctx)` → the state
+- `plug.set(ctx, on, {auto_off})` → the state after the command
+
+The state is `{on, auto_off, remain, model, name}`; only `on` is required.
+
+`auto_off` is the safety of a heater: when the backend stops working, the plug has to switch itself off. Return `auto_off: true` only when
+your plug can do that. Then `set` must arrange it for the given number of minutes (`null` = never) every time it is called, and return
+the remaining seconds in `remain`. The backend keeps renewing it. A plug that returns `false` works, too, but the administrator is warned.
+
+One call may take 40 s at most.
 
 ## hc
 
@@ -91,7 +199,7 @@ the broker sends it the retained ones again. `{key}` in a topic is a setting of 
 - `"pairing": true` in the description and `pairing.start(ctx, seconds)` (0 = stop); report with `hc.pairing.status({version, until})`
   (until in ms since 1970, 0 = off) and `hc.pairing.event({type, name, uid, status, model, vendor, description})`, where type is
   `device_joined` or `device_interview` and status `successful` or `failed`
-- `hc.status(ok, text)` – shown in Administrace → Stav
+- `hc.status(ok, text)` – shown in Administration → Status
 
 `zigbee2mqtt.js` is a complete example.
 
@@ -107,6 +215,11 @@ the broker sends it the retained ones again. `{key}` in a topic is a setting of 
 
 `slwf01pro.js` is a complete example.
 
-## Adding a plugin to the catalogue
+## Share your plugin
 
-Put the file here, raise its `version`, run `python3 plugins/make_catalog.py` and commit both. `tapo.js` is a complete example of a plug.
+- **Give the file to anybody**, for example from your own GitHub repository. They upload it the same way.
+- **Offer it to the catalogue**, which every Housecontrol shows when adding a device: open a pull request that adds the file to this folder
+  and run `python3 plugins/make_catalog.py`, which updates `catalog.json`. Raise `version` with every change, otherwise nobody gets it.
+  Say which devices you tried it with.
+
+Never put your own passwords, tokens or addresses into the file.

@@ -58,7 +58,7 @@ static bool readJson(const char *path, JsonDocument &d) {
 }
 
 static String randomPass() {
-  static const char A[] = "abcdefghijkmnpqrstuvwxyz23456789";  // bez 0/o/1/l
+  static const char A[] = "abcdefghijkmnpqrstuvwxyz23456789";  // without 0/o/1/l
   String s;
   for (int i = 0; i < 12; i++)
     s += A[ESP.random() % (sizeof(A) - 1)];
@@ -68,7 +68,7 @@ static String randomPass() {
 bool loadSettings() {
   applyDefaults();
   JsonDocument d;
-  // Výpadek napájení během ukládání: platný zůstane buď starý soubor, nebo dokončený nový (CFG_TMP)
+  // Power cut while saving: either the old file or the finished new one (CFG_TMP) stays valid
   if (!readJson(CFG_PATH, d) && !readJson(CFG_TMP, d)) {
     cfg.apPass = randomPass();
     return false;
@@ -94,7 +94,7 @@ bool loadSettings() {
   cfg.debugLog = getNum<bool>(d["debug_log"], false);
   cfg.updateUrl = getStr(d["update_url"], "");
   cfg.updateCheck = getNum<bool>(d["update_check"], true);
-  // Až po načtení všech položek: uložení uprostřed by zbytek souboru přepsalo výchozími hodnotami
+  // Only after all items are loaded: saving in the middle would overwrite the rest of the file with defaults
   if (cfg.apPass.length() < 8) {
     cfg.apPass = randomPass();
     saveSettings();
@@ -130,7 +130,7 @@ bool saveSettings() {
   f.close();
   if (n == 0)
     return false;
-  // LittleFS přejmenuje přes existující soubor atomicky – starý soubor se předem nemaže
+  // LittleFS renames over an existing file atomically – the old file is not deleted first
   if (LittleFS.rename(CFG_TMP, CFG_PATH))
     return true;
   LittleFS.remove(CFG_PATH);

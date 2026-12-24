@@ -21,7 +21,7 @@ extern "C" {
 
 UpdateInfo upd;
 
-static int16_t imageModeByte = -1;  // bajt režimu flash z hlavičky právě nahrávaného obrazu (-1 = neznámý)
+static int16_t imageModeByte = -1;  // flash mode byte from the header of the image being uploaded (-1 = unknown)
 
 void updNoteHeader(const uint8_t *data, size_t len) {
   imageModeByte = (len > 2 && data[0] == 0xE9) ? data[2] : -1;
@@ -53,12 +53,12 @@ namespace {
 const char *TAG = "update";
 const char *REQ_PATH = "/upd_req.txt";
 const char *RES_PATH = "/upd_res.json";
-const char *LOG_PATH = "/upd_log.txt";        // log posledního aktualizačního režimu
+const char *LOG_PATH = "/upd_log.txt";        // log of the last update mode
 const char *DONE_MARK = "-- konec --";
 constexpr time_t VALID_TIME = 1700000000;
-constexpr uint32_t MIN_BLOCK = 17500;  // TLS potřebuje souvislý 16 kB RX buffer
+constexpr uint32_t MIN_BLOCK = 17500;  // TLS needs a contiguous 16 kB RX buffer
 
-// "0.1.12" -> {0,1,12}; cokoliv jiného (např. "dev-abc") -> {0,0,0}
+// "0.1.12" -> {0,1,12}; anything else (e.g. "dev-abc") -> {0,0,0}
 void parseVer(const String &v, long out[3]) {
   out[0] = out[1] = out[2] = 0;
   if (!v.length() || !isDigit(v[0]))
@@ -91,7 +91,7 @@ bool heapOk() {
   return false;
 }
 
-// Text chyby HTTP klienta doplněný o chybu TLS (BearSSL) a stav paměti
+// HTTP client error text with the TLS error (BearSSL) and the memory state added
 String netError(const __FlashStringHelper *what, int code, BearSSL::WiFiClientSecure &client) {
   String e = String(what) + F(": ");
   if (code > 0)
@@ -206,8 +206,8 @@ bool doInstall() {
   LOGI(TAG, "Stahuji firmware %s", upd.latest.c_str());
   bool ok = false;
   {
-    // Spojení pro .bin se neověřuje certifikátem (GitHub přesměrovává na CDN s měnícími se certifikáty).
-    // Integritu zaručuje MD5 z manifestu staženého přes ověřené HTTPS. Bez shody se nic neaktivuje.
+    // The connection for the .bin is not verified by a certificate (GitHub redirects to a CDN with changing certificates).
+    // Integrity is guaranteed by the MD5 of the manifest downloaded over verified HTTPS. Without a match nothing is activated.
     BearSSL::WiFiClientSecure client;
     client.setInsecure();
     HTTPClient http;
@@ -272,12 +272,12 @@ bool doInstall() {
   return ok;
 }
 
-// Aktualizační režim: jen Wi-Fi + NTP + akce, nic dalšího neběží (maximum volné RAM).
-// Celý průběh se zapisuje do LOG_PATH, aby byl vidět i po pádu nebo restartu.
+// Update mode: only Wi-Fi + NTP + the action, nothing else runs (as much free RAM as possible).
+// Everything is written to LOG_PATH so that it can be seen even after a crash or a restart.
 [[noreturn]] void runUpdateMode(const String &action) {
   LittleFS.remove(LOG_PATH);
   logMirrorToFile(LOG_PATH);
-  // Ověření certifikátu a výměna klíčů TLS trvají při 80 MHz i přes 3 s a shodí je softwarový watchdog
+  // Certificate verification and the TLS key exchange take over 3 s at 80 MHz and the software watchdog would kill them
   system_update_cpu_freq(SYS_CPU_160MHZ);
   LOGI(TAG, "Aktualizační režim: %s, firmware %s, %u MHz (%s)", action.c_str(), FW_VERSION, system_get_cpu_freq(),
        heapStr().c_str());
@@ -297,7 +297,7 @@ bool doInstall() {
   if (WiFi.status() != WL_CONNECTED) {
     upd.error = F("Wi-Fi se nepřipojila");
   } else {
-    configTime("CET-1CEST,M3.5.0,M10.5.0/3", "pool.ntp.org", "time.cloudflare.com");  // log v místním čase
+    configTime("CET-1CEST,M3.5.0,M10.5.0/3", "pool.ntp.org", "time.cloudflare.com");  // log in local time
     t0 = millis();
     while (!nowOrZero() && millis() - t0 < 15000)
       delay(100);
@@ -305,9 +305,9 @@ bool doInstall() {
     if (!nowOrZero())
       upd.error = F("nepodařilo se získat čas (NTP)");
     else if (action == "install" && upd.available && upd.md5.length() == 32)
-      doInstall();  // cíl z poslední kontroly nebo od backendu – manifest se znovu nestahuje
+      doInstall();  // target from the last check or from the backend – the manifest is not downloaded again
     else if (doCheck() && action == "install")
-      doInstall();  // při úspěchu se níž restartuje rovnou do nového firmwaru
+      doInstall();  // on success the restart below goes straight into the new firmware
   }
   upd.ts = nowOrZero();
   saveResult();
@@ -334,7 +334,7 @@ int compareVersions(const String &a, const String &b) {
 
 void updBootHook() {
   loadResult();
-  // Aktualizační režim, který nedoběhl do konce (pád, výpadek): ukázat to místo tichého "nic"
+  // An update mode that did not finish (crash, power cut): show it instead of a silent nothing
   File lf = LittleFS.open(LOG_PATH, "r");
   if (lf) {
     const String text = lf.readString();
@@ -356,7 +356,7 @@ void updBootHook() {
   String action = f.readString();
   f.close();
   action.trim();
-  // Požadavek se smaže dřív, než se cokoliv zkusí – nikdy nevznikne smyčka restartů
+  // The request is deleted before anything is tried – a restart loop can never arise
   LittleFS.remove(REQ_PATH);
   if (action == "check" || action == "install")
     runUpdateMode(action);
@@ -397,7 +397,7 @@ bool updRequest(const char *action) {
 
 void updLoop() {
   static uint32_t lastTry = 0;
-  // S MQTT (backend) o kontrole rozhoduje backend – modul se kvůli ní sám nerestartuje
+  // With MQTT (a backend) the backend decides about checks – the module does not restart itself for them
   if (!cfg.updateCheck || cfg.mqttHost.length() || millis() < 10UL * 60UL * 1000UL)
     return;
   if (lastTry && millis() - lastTry < 60UL * 60UL * 1000UL)

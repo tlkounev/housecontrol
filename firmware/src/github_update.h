@@ -3,31 +3,31 @@
 #include <ArduinoJson.h>
 #include <Updater.h>
 
-// Aktualizace firmwaru z GitHubu.
+// Firmware update from GitHub.
 //
-// HTTPS na ESP8266 potřebuje ~30 kB RAM, což při běžném provozu (web, MQTT, klimatizace) není volné.
-// Kontrola i instalace proto běží v samostatném "aktualizačním režimu": modul si zapíše požadavek,
-// restartuje se, spustí jen Wi-Fi, provede akci, výsledek uloží do LittleFS a restartuje se zpět
-// (po úspěšné instalaci rovnou do nového firmwaru). Trvá to ~15–60 s, klimatizace běží dál sama.
+// HTTPS on the ESP8266 needs ~30 kB RAM, which is not free in normal operation (web, MQTT, air conditioner).
+// The check and the installation therefore run in a separate "update mode": the module stores the request,
+// restarts, starts only Wi-Fi, does the action, stores the result in LittleFS and restarts back
+// (after a successful installation straight into the new firmware). It takes ~15–60 s, the AC keeps running by itself.
 //
-// Manifest (JSON: version, url, size, md5) se stahuje přes HTTPS s ověřením certifikátu,
-// .bin z GitHub Releases se před aktivací ověří MD5 z manifestu.
+// The manifest (JSON: version, url, size, md5) is downloaded over HTTPS with certificate verification,
+// the .bin from GitHub Releases is verified with the MD5 of the manifest before it is activated.
 struct UpdateInfo {
-  bool checked = false;     // existuje výsledek úspěšné kontroly
-  bool available = false;   // na GitHubu je novější verze
-  String latest;            // verze z manifestu
+  bool checked = false;     // a result of a successful check exists
+  bool available = false;   // there is a newer version on GitHub
+  String latest;            // version from the manifest
   String url;
   String md5;
   uint32_t size = 0;
-  String error;             // chyba poslední akce (prázdné = bez chyby)
-  uint32_t ts = 0;          // čas (epoch) poslední akce, 0 = neznámý
+  String error;             // error of the last action (empty = none)
+  uint32_t ts = 0;          // time (epoch) of the last action, 0 = unknown
 };
 
 extern UpdateInfo upd;
 
-// Ověření podpisu: Updater při zápisu přepíše v hlavičce obrazu bajt režimu flash (offset 2) na režim čipu, pokud
-// se liší, a hash pak počítá z flash – s přepsaným bajtem podpis nesedí (Arduino core 3.1.2). Původní bajt se
-// proto zaznamená z prvních dat (updNoteHeader) a HeaderFixHash ho při hashování vrátí.
+// Signature check: while writing, Updater changes the flash mode byte in the image header (offset 2) to the chip's mode
+// if they differ, and then computes the hash from the flash – with the byte changed the signature does not match (Arduino core
+// 3.1.2). The original byte is therefore noted from the first data (updNoteHeader) and HeaderFixHash puts it back for hashing.
 void updNoteHeader(const uint8_t *data, size_t len);
 class HeaderFixHash : public UpdaterHashClass {
 public:
@@ -46,16 +46,16 @@ private:
 
 int compareVersions(const String &a, const String &b);
 
-// Volat v setup() hned po loadSettings(). Pokud čeká požadavek, provede ho a modul restartuje (nevrací se).
-// Jinak jen načte výsledek poslední akce.
+// Call in setup() right after loadSettings(). If a request is waiting, does it and restarts the module (does not return).
+// Otherwise only loads the result of the last action.
 void updBootHook();
-// Zapíše požadavek ("check" nebo "install"); volající pak modul restartuje
+// Stores a request ("check" or "install"); the caller then restarts the module
 bool updRequest(const char *action);
-// Cíl instalace zadaný zvenku (backend zná manifest): instalace pak manifest znovu nestahuje.
-// Vrací chybu, nebo prázdný řetězec. Integritu hlídá MD5 a (s klíčem) podpis firmwaru.
+// Installation target given from outside (the backend knows the manifest): the manifest is not downloaded again.
+// Returns an error or an empty string. Integrity is guarded by the MD5 and (with a key) the firmware signature.
 String updSetTarget(const String &version, const String &url, const String &md5, uint32_t size);
-// Denní automatická kontrola (kolem 3:00, jen když je zapnutá a modul nemá MQTT); sama restartuje modul
+// Daily automatic check (around 3:00, only when enabled and without MQTT); restarts the module itself
 void updLoop();
 void updToJson(JsonObject o);
-// Text logu posledního aktualizačního režimu (prázdný, pokud ještě neproběhl)
+// Log text of the last update mode (empty if there was none yet)
 String updLastLog();

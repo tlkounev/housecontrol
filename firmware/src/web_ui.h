@@ -1,7 +1,7 @@
 #pragma once
 #include <Arduino.h>
 
-// Webové rozhraní (jedna stránka, bez externích zdrojů – funguje i v AP bez internetu)
+// Web UI (one page, no external sources – works in the AP without the internet, too)
 static const char INDEX_HTML[] PROGMEM = R"HTML(<!doctype html>
 <html lang="cs"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -219,7 +219,7 @@ function renderUpd(){if(!st||!st.update)return;const u=st.update;let t=`Nainstal
  if(u.error)t+=`<div class="hint" style="color:var(--err)">${esc(u.error)}</div>`;
  $("ghInfo").innerHTML=t;const ib=$("ghInstall");ib.style.display=u.available?"":"none";ib.textContent="Nainstalovat "+(u.latest||"")}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-// Kontrola i instalace probíhají po restartu modulu v aktualizačním režimu – čekáme, až se vrátí s novým výsledkem
+// The check and the installation run in the update mode after the module restarts – wait until it returns with a new result
 async function updAction(path,text,done){const prev=st&&st.update?st.update.ts||0:0;updWait=true;$("ghCheck").disabled=$("ghInstall").disabled=true;
  try{await api(path,{})}catch(e){updWait=false;$("ghCheck").disabled=$("ghInstall").disabled=false;return msg("Chyba: "+e.message,6000)}
  $("ghInfo").innerHTML=text;let ok=false;

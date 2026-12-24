@@ -1,14 +1,14 @@
-// Trvale zhasnutý displej jednotky. UART umí displej jen přepnout, proto se přepíná jedině tehdy, když jednotka
-// sama hlásí, že svítí (stav 0xC0, bajt 14: 0x70 = zhasnutý, ověřeno na Midea MA-09NXD0-I).
-// Bez závislosti na Arduinu, testuje se na PC: firmware/test/display_guard_test.cpp
+// Keeps the unit's display off. UART can only toggle the display, so it is toggled only when the unit itself
+// reports that it is lit (state 0xC0, byte 14: 0x70 = off, verified on a Midea MA-09NXD0-I).
+// Independent of Arduino, tested on a PC: firmware/test/display_guard_test.cpp
 #pragma once
 #include <cstdint>
 
 class DisplayGuard {
  public:
-  // true = teď poslat přepnutí displeje
+  // true = send the display toggle now
   bool step(uint32_t now, bool power, bool wantOff, bool known, bool lit) {
-    if (power != power_) {  // po zapnutí jednotka displej rozsvítí; chvíli počkat, až se stav ustálí
+    if (power != power_) {  // the unit lights the display when it is switched on; wait a while until the state settles
       power_ = power;
       tries_ = 0;
       wait(now, SETTLE);
@@ -23,10 +23,10 @@ class DisplayGuard {
     if (tries_ >= MAX_TRIES)
       tries_ = 0;
     tries_++;
-    wait(now, tries_ >= MAX_TRIES ? BACKOFF : RETRY);  // jednotka povel neposlechla: nezkoušet to pořád dokola
+    wait(now, tries_ >= MAX_TRIES ? BACKOFF : RETRY);  // the unit did not obey: do not keep trying forever
     return true;
   }
-  // nový povel uživatele: hned, bez čekání
+  // a new command of the user: at once, no waiting
   void reset() {
     tries_ = 0;
     waiting_ = false;

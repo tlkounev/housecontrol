@@ -1,6 +1,6 @@
 #pragma once
-// Kořenové certifikáty pro ověření HTTPS manifestu (raw.githubusercontent.com používá Let's Encrypt).
-// Jen ISRG Root X1/X2 – každý další certifikát stojí RAM, které je na ESP8266 málo.
+// Root certificates for verifying the HTTPS manifest (raw.githubusercontent.com uses Let's Encrypt).
+// Only ISRG Root X1/X2 – every other certificate costs RAM, which is scarce on the ESP8266.
 static const char UPDATE_ROOTS_PEM[] PROGMEM = R"PEM(
 -----BEGIN CERTIFICATE-----
 MIIFazCCA1OgAwIBAgIRAIIQz7DSQONZRGPgu2OCiwAwDQYJKoZIhvcNAQELBQAw

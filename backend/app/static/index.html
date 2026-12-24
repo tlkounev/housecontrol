@@ -52,7 +52,7 @@ table{width:100%;border-collapse:collapse}th,td{padding:7px 6px;border-bottom:1p
 .days{display:flex;gap:3px}.days button{width:30px;padding:4px 0;font-size:12px}
 .banner{max-width:960px;margin:10px auto 0;padding:0 16px;display:none}
 #updBanner{position:fixed;left:0;right:0;top:0;margin:8px auto 0;z-index:40}
-body[data-view=plans] #updBanner,body[data-view=settings] #updBanner,body[data-view=admin] #updBanner{top:calc(var(--toph,56px) + env(safe-area-inset-top,0px))}  /* pod lištou se Zpět */#updBanner .card{box-shadow:0 4px 16px rgba(0,0,0,.25)}
+body[data-view=plans] #updBanner,body[data-view=settings] #updBanner,body[data-view=admin] #updBanner{top:calc(var(--toph,56px) + env(safe-area-inset-top,0px))}  /* below the bar with Back */#updBanner .card{box-shadow:0 4px 16px rgba(0,0,0,.25)}
 .ord.hid span{color:var(--mut);text-decoration:line-through}#updBanner .card+.card{margin-top:6px}.banner .card{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0;border-color:var(--acc)}
 code.cmd{display:block;padding:6px 8px;background:var(--bg);border-radius:6px;margin-top:6px;overflow-x:auto;white-space:nowrap}
 #msg{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:9px 14px;border-radius:8px;display:none;max-width:90%;z-index:20}
@@ -65,9 +65,9 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .pbar i{position:absolute;top:0;bottom:0;border-right:2px solid var(--card)}.pax{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-top:2px}
 .sched td{padding:5px 4px}.sched input[type=time]{width:96px}.sched select{width:auto}.sched input[type=number]{width:70px}
 .wide{overflow-x:auto}
-/* barvy režimů */
+/* colours of the modes */
 .m-heat{--mc:#f97316}.m-cool{--mc:#3b82f6}.m-dry{--mc:#14b8a6}.m-fan_only{--mc:#64748b}.m-auto{--mc:#8b5cf6}
-/* dlaždice místností */
+/* room tiles */
 .tiles{--cols:2;--gap:6px;display:grid;grid-template-columns:repeat(var(--cols),1fr);gap:var(--gap);container-type:inline-size}@media(min-width:600px){.tiles{--cols:3;--gap:8px}}
 .tiles[data-cols="2"]{--cols:2}.tiles[data-cols="3"]{--cols:3}.tiles[data-cols="4"]{--cols:4;--gap:5px}
 .tiles .tile{container-type:inline-size;padding:clamp(6px,calc((100cqw - (var(--cols) - 1)*var(--gap))/var(--cols)*.075),14px);border-radius:clamp(10px,calc(100cqw/var(--cols)*.075),14px)}
@@ -102,7 +102,7 @@ html.mouse .tile:hover:active:not(.lift){transform:scale(1.01)}
 .otog{display:flex;gap:16px;flex-wrap:wrap}.otb{background:none;border:0;padding:6px 0;color:var(--acc);font:inherit;font-size:15px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px}
 .otb::before{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .15s;margin:0 4px 0 2px}.otb.open::before{transform:rotate(45deg)}
 .opanel{margin-bottom:6px}
-/* nastavení a administrace: všechny nadpisy karet stejné, rozbalovací modře se šipkou, tlačítko karty vpravo nahoře */
+/* settings and administration: all card titles look the same, folding ones blue with an arrow, the card's button top right */
 #settings .lbl,#admin .lbl{font-size:15px;font-weight:600;line-height:20px;color:var(--fg);text-transform:none;letter-spacing:0}
 #settings .xsum>summary,#admin .xsum>summary{line-height:20px;padding:5px 0}
 .sub{color:var(--mut);font-size:13px;line-height:20px}.sub b{font-weight:600}
@@ -139,7 +139,7 @@ details.hlp .hint{margin-top:4px}
 .chip .pres{display:inline-flex;opacity:.9}.chip .pres svg{width:15px;height:15px}.tiles .chip .pres svg{width:clamp(10px,7.5cqw,15px);height:clamp(10px,7.5cqw,15px)}
 .chip{display:inline-block;margin-top:10px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;background:var(--line);color:var(--mut);white-space:nowrap}
 .tile.on .chip{background:var(--mc);color:#fff}.chip.offline{background:color-mix(in srgb,var(--err) 20%,var(--card));color:var(--err)}
-/* ovládací okno */
+/* control window */
 input[type=range]{width:100%;accent-color:var(--mc,var(--acc));height:28px}
 .ctlmid{display:flex;flex-direction:column;align-items:center;gap:12px;margin:14px 0 8px}
 .vs{position:relative;width:132px;height:280px;border-radius:28px;background:var(--line);touch-action:none;cursor:pointer;overflow:hidden;flex:none;outline:none}
@@ -235,7 +235,7 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
   <details class="hlp"><summary>Nápověda</summary><div class="hint">Podporu výrobců přidávají pluginy. Přidej zařízení, vyber plugin a vyplň, co potřebuje. Zásuvku pak přiřadíš místnosti v jejím nastavení (Místnosti → Upravit → Topení).</div></details>
   <div class="wide"><table id="devTable"></table></div></details><button class="b sm p secb" id="devAdd">+ Přidat zařízení</button></div>
  <div class="card adm sec" id="plugBox"><details class="xsum"><summary id="plugSum">Pluginy</summary>
-  <div class="hint">Soubor .js s podporou dalšího výrobce. Pluginy z katalogu nabídne Zařízení → Přidat zařízení.</div>
+  <div class="hint">Soubor .js s podporou dalšího výrobce. Pluginy z katalogu nabídne Zařízení → Přidat zařízení.<br><a style="color:var(--acc);display:inline-block;padding:4px 0" href="https://github.com/tlkounev/housecontrol/blob/main/plugins/README.md" target="_blank" rel="noopener">Jak si udělat vlastní plugin (GitHub)</a></div>
   <div class="wide"><table id="plugTable"></table></div></details><button class="b sm p secb" id="plugUp">Nahrát plugin</button></div>
  <div id="locAdm"><div class="card" id="locCard"><div class="lbl">Poloha domu a můj okruh</div>
   <div class="acwrap" style="margin-top:8px"><input type="search" id="loc_q" placeholder="Začni psát adresu…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="loc_res"><div id="loc_res" class="aclist" role="listbox"></div></div>
@@ -403,7 +403,7 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
 <div id="msg"></div>
 <script>
 const $=id=>document.getElementById(id);
-// Otevřená okna patří do historie, takže tlačítko/gesto Zpět (prohlížeč, Android) zavře okno místo odchodu ze stránky.
+// Open windows belong to the history, so the Back button/gesture (browser, Android) closes the window instead of leaving the page.
 (()=>{const stack=[];let popping=false,pendingBack=false;const show=HTMLDialogElement.prototype.showModal;
  HTMLDialogElement.prototype.showModal=function(){show.call(this);if(this.id==="login")return;
   if(pendingBack){pendingBack=false;history.replaceState({hcDlg:this.id},"")}else history.pushState({hcDlg:this.id},"");
@@ -417,7 +417,7 @@ const MICON={auto:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
  heat:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>',
  dry:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c3.5 4.2 6 7.6 6 10.5a6 6 0 0 1-12 0C6 10.6 8.5 7.2 12 3z"/></svg>',
  fan_only:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1.6"/><path d="M12 10.4c-1-3.4.2-6.4 2.6-6.4 2.3 0 2.6 3.6-1.2 6.9M13.6 12.3c3.4.8 5.5 3.3 4.3 5.4-1.2 2-4.4.4-5.6-4.3M10.5 12.8c-2.4 2.6-5.6 3-6.8.9-1.1-2 1.8-4 6.4-2.6"/></svg>'};
-// lamely: jednotka posílá jen, jestli se kývají (svisle / vodorovně / obojí), ne přesný úhel
+// louvres: the unit only reports whether they swing (vertically / horizontally / both), not the exact angle
 const SWU='<path d="M3.5 4.5h17v5.5a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 10z"/><path d="M7 14h10"/>';
 const SWICON={off:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${SWU}<path d="M9 18h6" opacity=".5"/></svg>`,
  vertical:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${SWU}<g class="av"><path d="M12 16v6M10 18l2-2 2 2M10 20l2 2 2-2"/></g></svg>`,
@@ -426,7 +426,7 @@ const SWICON={off:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 const SWT={off:"Lamely stojí",vertical:"Lamely se kývají nahoru a dolů",horizontal:"Lamely se kývají doleva a doprava",both:"Lamely se kývají do všech stran"};
 const PAUSE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 7v10M15 7v10"/></svg>';
 let powerSeen={};
-// co jednotka právě dělá: podle příkonu (když ho jednotka hlásí), jinak podle regulace backendu, jinak odhad z teplot jednotky
+// what the unit is doing now: by its power input (when it reports it), else by the backend's regulation, else an estimate from its temperatures
 function acActivity(r,a){const st=a.state||{},c=r.control||{};if(!st.power)return null;
  const m=st.mode,pw=typeof st.power_w==="number"?st.power_w:null;if(pw>0)powerSeen[a.id]=true;
  let work=null,how="";
@@ -444,11 +444,11 @@ function esc(x){return String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&l
 const num=v=>{const n=Number(v);return Number.isFinite(n)?n:""};  // numbers from outside data, never markup
 // a modal dialog covers the rest of the page: the message goes into the open one (the last opened)
 function msg(t,ms){const m=$("msg"),ds=[...document.querySelectorAll("dialog[open]")],top=ds.find(d=>d.contains(document.activeElement))||ds.pop()||document.body;if(m.parentNode!==top)top.append(m);m.textContent=t;m.style.display="block";clearTimeout(m._t);m._t=setTimeout(()=>m.style.display="none",ms||2500)}
-// Jednotky: vše se ukládá a řídí ve °C, °F je jen zobrazení (Nastavení → Jednotky teploty)
+// Units: everything is stored and controlled in °C, °F is only a display (Settings → temperature units)
 const isF=()=>!!(ov&&ov.ui&&ov.ui.temp_unit==="F");
 const toU=v=>isF()?v*9/5+32:v;
 const fromU=u=>isF()?Math.round((u-32)*5/9*2)/2:Math.round(u*2)/2;
-const UNIT=()=>"°";  // zobrazují se jen stupně; °C/°F se volí v Nastavení → Jednotky teploty
+const UNIT=()=>"°";  // only degrees are shown; °C/°F is chosen in Settings
 function fmtNum(v,target){const u=toU(+v);return (isF()&&target?Math.round(u).toString():u.toFixed(1)).replace(".",",")}
 function fmtT(v,target){return v==null||v===""?"–":fmtNum(v,target)+UNIT()}
 function ago(s){return s==null?"":s<60?s+" s":s<3600?Math.round(s/60)+" min":Math.round(s/3600)+" h"}
@@ -461,7 +461,7 @@ function render(){if(!ov)return;renderUpdExtra();
 function renderUnit(){document.querySelectorAll("#unitSeg button").forEach(b=>b.classList.toggle("sel",b.dataset.unit===(isF()?"F":"C")));document.querySelectorAll(".unitl").forEach(e=>e.textContent=UNIT())}
 $("unitSeg").onclick=async e=>{const b=e.target.closest("button[data-unit]");if(!b)return;try{ov.ui=await api("/api/ui","PUT",{temp_unit:b.dataset.unit});render();renderUnit();if(pres)renderPres()}catch(err){msg("Chyba: "+err.message,6000)}};
 function renderStatus(){$("sysStatus").innerHTML=`<div><span class="dot ${ov.mqtt?"ok":"bad"}"></span>MQTT ${ov.mqtt?"připojeno":"nepřipojeno"}</div>${ov.plugins.filter(p=>p.listens||p.error).map(p=>{const s=p.status||{};return `<div><span class="dot ${s.ok?"ok":"bad"}"></span>${esc(p.name)} ${esc(p.error||(s.ok?"ok":s.text||"zatím bez dat"))}</div>`}).join("")}`}
-// stav klimatizace = poslední stav z MQTT + právě odeslané příkazy (než je modul potvrdí)
+// state of an air conditioner = the last state from MQTT + commands just sent (until the module confirms them)
 function acState(id){const a=ov&&ov.acs.find(x=>x.id===id);if(!a)return null;const l=local[id];
  if(l&&l.until>Date.now())return {...a,state:{...a.state,...l.cmd}};return a}
 function roomTemp(r){const s=r.sensor_state&&r.sensor_state.values||{};const a=r.ac&&acState(r.ac);
@@ -470,10 +470,10 @@ function roomTemp(r){const s=r.sensor_state&&r.sensor_state.values||{};const a=r
 let localT={};
 function dispTarget(r){const l=localT[r.id];if(l&&l.until>Date.now())return l.v;if(r.control&&r.control.effective_target!=null)return r.control.effective_target;if(r.target!=null)return r.target;const a=r.ac&&acState(r.ac);return a?a.state.target:null}
 function heaterOn(r){return !!(r.heater&&r.control&&r.control.heater&&r.control.heater.on)}
-// ---------- dlaždice ----------
+// ---------- tiles ----------
 const ICONS={plans:'<svg class="ticon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h3M8 17h6"/></svg>',
  settings:'<svg class="ticon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg>'};
-// pořadí dlaždic: uložené pořadí + nové položky na výchozím místě (nové místnosti za poslední místnost)
+// order of the tiles: the stored order + new items at their default place (new rooms after the last room)
 function tileItems(){const h=new Set((ov.ui&&ov.ui.hidden_tiles)||[]);return tileOrder().filter(k=>!h.has(k))}
 function tileOrder(){const def=[...ov.rooms.map(r=>"room:"+r.id),"outdoor","plans","settings"],valid=new Set(def);
  const out=((ov.ui&&ov.ui.tile_order)||[]).filter(x=>valid.has(x));
@@ -491,15 +491,15 @@ function outdoorValue(sel){sel=sel||outdoorSelected();const src=outdoorSources()
  return {t:avg(ts.map(x=>x.t)),h:avg(hs.map(x=>x.h)),n:sel.length,have:ts.length,label:sel.length>1?`průměr (${ts.length} z ${sel.length})`:(src[0]?src[0].name:"bez zdroje")}}
 function fmtD(v,target){return v==null||v===""?"–":fmtNum(v,target)+"°"}
 const DROP='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c3.5 4.2 6 7.6 6 10.5a6 6 0 0 1-12 0C6 10.6 8.5 7.2 12 3z"/></svg>';
-// barva teploty podle požadované teploty místnosti: ±1 °C zelená, chladněji modrá, tepleji oranžová, o víc než 2 °C červená
+// temperature colour by the desired room temperature: ±1 °C green, colder blue, warmer orange, more than 2 °C off red
 function tempClass(r,t){const d=r&&(r.control&&r.control.effective_target!=null?r.control.effective_target:r.target);if(t==null||d==null)return["",""];
  const x=t-d,c=x<-1?"tc-cold":x<=1?"tc-ok":x<=2?"tc-warm":"tc-hot";
  return [c,Math.abs(x)<0.05?"přesně podle požadavku":`o ${(Math.abs(x)*(isF()?9/5:1)).toFixed(1).replace(".",",")}${UNIT()} ${x<0?"pod":"nad"} požadovanou ${fmtT(d,1)}`]}
-// nepřítomnost: domeček = někdo je doma (platí teplota místnosti), přeškrtnutý = nikdo doma (snížená teplota)
+// presence: a house = somebody is home (the room's temperature applies), crossed out = nobody home (lowered temperature)
 const HOME_I='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/></svg>';
 const AWAY_I='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/><path d="M3 3l18 18"/></svg>';
 const REM_I='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7.5" y="2.5" width="9" height="19" rx="2.5"/><path d="M12 6.5v.01M10.5 11h3M10.5 15h3"/></svg>';
-// nastaveno ovladačem klimatizace: dokdy to platí ("" = bez konce)
+// set by the AC's remote: until when it holds ("" = no end)
 function remoteTill(r){const m=r&&r.plan&&r.plan.remote;if(!m)return null;return m.until?hm(new Date(m.until*1000)):m.next||""}
 function presIcon(r){const p=ov&&ov.presence;if(!p||!p.enabled)return "";
  if(p.away&&r&&r.plan&&r.plan.remote)return "";
@@ -508,7 +508,7 @@ function tbot(h,chip){return `<div class="tbot"><span class="thum">${h!=null?DRO
 function renderTiles(){const g=$("tiles");if(sortActive&&!sortActive.el.isConnected)sortActive=null;if(sortActive||sortHeld)return;
  g.innerHTML=tileItems().map(k=>{
   if(k==="outdoor"){const o=outdoorValue();const fn=fc&&fc.source===fcSource()?fcNowRow():null;
-   // icon of the forecast model chosen in the outdoor window (its "Teď"), else the backend's current weather
+   // icon of the forecast model chosen in the outdoor window (its current hour), else the backend's current weather
    const wc=fn&&fn.code!=null?fn.code:ov.weather?ov.weather.code:null,wd=fn&&fn.code!=null?isDayAt(fn):ov.weather&&ov.weather.day;
    return `<button class="tile" data-k="outdoor" data-key="outdoor" aria-label="Venku"><div class="tname tw">${wc!=null?wicon(wc,wd,"wtile"):""}<span class="tplace">${esc(ov.place||(wc==null?"Venku":""))}</span></div><div class="ttemp">${fmtD(o.t)}</div>${tbot(outHum(o).h,"")}</button>`}
   if(k==="plans"||k==="settings")return `<button class="tile nav" data-k="${k}" data-key="${k}"><div class="tname">${k==="plans"?"Plány":"Nastavení"}</div>${ICONS[k]}</button>`;
@@ -522,10 +522,10 @@ function renderTiles(){const g=$("tiles");if(sortActive&&!sortActive.el.isConnec
   return `<button class="${cls}" data-room="${r.id}" data-key="${esc(k)}"><div class="tname">${esc(r.name)}</div><div class="ttemp ${tc[0]}" title="${esc(tc[1])}">${fmtD(rt.t)}</div>${rem!=null?`<div class="trem" title="Nastaveno ovladačem klimatizace">${REM_I}<span>ovladač${rem?" do "+esc(rem.replace("zítra ","")):""}</span></div>`:""}${tbot(rt.h,chip)}</button>`}).join("")}
 $("tiles").addEventListener("click",e=>{const t=e.target.closest(".tile");if(!t||Date.now()<sortNoClick)return;if(t.dataset.room)return openCtl(t.dataset.room);
  const k=t.dataset.k;if(k==="outdoor")openOut();else if(k){fromHome=true;location.hash=k}});
-// ---------- graf historie místnosti ----------
+// ---------- room history chart ----------
 const MCOL={heat:"#9ca3af",cool:"#06b6d4",dry:"#14b8a6",fan_only:"#64748b",auto:"#8b5cf6"};
 let hist={room:null,hours:24,end:null,data:null,v:null};
-const C_TEMP="#3b82f6",C_SET="#f59e0b";  // skutečná / požadovaná teplota
+const C_TEMP="#3b82f6",C_SET="#f59e0b";  // real / desired temperature
 function openHist(roomId){hist={kind:"room",room:roomId,hours:24,end:null,data:null};$("h_sum").style.display="";$("h_runsBox").style.display="";const r=ov.rooms.find(x=>x.id===roomId);$("h_title").textContent=r?r.name:"Historie";$("histDlg").showModal();loadHist()}
 $("c_hist").onclick=()=>openHist(ctlRoom);$("r_hist").onclick=()=>{if(editId){$("dlg").close();openHist(editId)}};
 $("h_range").onclick=e=>{const b=e.target.closest("button[data-h]");if(!b)return;hist.hours=+b.dataset.h;hist.end=null;loadHist()};
@@ -537,7 +537,7 @@ async function loadHist(){hist.v=null;document.querySelectorAll("#h_range button
  try{if(hist.kind==="outdoor"){hist.data=await api("/api/outdoor/history?"+q);drawOutdoor()}else{hist.data=await api(`/api/rooms/${encodeURIComponent(hist.room)}/history?${q}`);drawHist()}}catch(e){$("h_chart").innerHTML=`<div class="err">${esc(e.message)}</div>`}}
 function dur(s){const h=Math.floor(s/3600),m=Math.round(s%3600/60);return h?`${h} h ${m} min`:`${m} min`}
 function fdt(ts,withDate){const d=new Date(ts*1000);const t=d.toLocaleTimeString("cs-CZ",{hour:"2-digit",minute:"2-digit"});return withDate?`${d.getDate()}. ${d.getMonth()+1}. ${t}`:t}
-// ---------- přiblížení grafu bez zadávání času: pás s přehledem, kolečko myši, roztažení prsty, dvojklik ----------
+// ---------- zooming the chart without typing a time: overview strip, mouse wheel, pinch, double click ----------
 const H_MIN_SPAN=900;
 function hView(d){return hist.v||[d.start,d.end]}
 function hRedraw(){if(!hist.raf)hist.raf=requestAnimationFrame(()=>{hist.raf=0;if(hist.data)(hist.kind==="outdoor"?drawOutdoor:drawHist)()})}
@@ -599,10 +599,10 @@ function drawHist(){hGestures();const d=hist.data,box=$("h_chart");hHead(d);cons
  const all=d.points,pts=hVisible(all,v0,v1),showAc=all.some(p=>p.ac_target!=null&&p.target!=null&&Math.abs(p.ac_target-p.target)>=0.5),vals=pts.flatMap(p=>[p.temp,p.target,showAc?p.ac_target:null]).filter(v=>v!=null).map(toU);
  if(!vals.length){box.innerHTML='<div class="hint" style="padding:40px 0;text-align:center">V tomto období nejsou žádná data. Historie se zaznamenává od backendu 0.1.6.</div>';$("h_brush").innerHTML="";$("h_leg").innerHTML="";$("h_sum").innerHTML="";$("h_runs").innerHTML="";return}
  const F=hFrame(box,v0,v1,vals,r=>r>12?4:r>6?2:1),{W,H,L,T,pw,ph,x,y,span}=F;
- // pásy běhu klimatizace (barva podle režimu)
+ // strips of the AC running (colour by the mode)
  const bands=d.runs.filter(r=>r.end>=v0&&r.start<=v1).map(r=>`<rect x="${x(r.start)}" y="${T}" width="${Math.max(1.5,x(r.end)-x(r.start))}" height="${ph}" fill="${MCOL[r.mode]||"#8b5cf6"}" opacity=".22"/>`).join("");
  const path=k=>{let s="",pen=false;for(const p of pts){if(p[k]==null){pen=false;continue}s+=(pen?"L":"M")+x(p.ts).toFixed(1)+","+y(p[k]).toFixed(1);pen=true}return s};
- // požadovaná teplota jako schody: drží se do další změny
+ // desired temperature as steps: holds until the next change
  const steps=k=>{let s="",pen=false;for(const p of pts){if(p[k]==null){pen=false;continue}const X=x(p.ts).toFixed(1),Y=y(p[k]).toFixed(1);s+=pen?`H${X}V${Y}`:`M${X},${Y}`;pen=true}return s};
  box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" height="${H}"><defs>${F.clip}</defs>${F.g}<g clip-path="url(#h_clip)">${bands}${showAc?`<path d="${steps("ac_target")}" fill="none" stroke="${C_SET}" stroke-width="1.2" stroke-dasharray="1 3" opacity=".75"/>`:""}<path d="${steps("target")}" fill="none" stroke="${C_SET}" stroke-width="2" stroke-dasharray="6 4"/>
   <path d="${path("temp")}" fill="none" stroke="${C_TEMP}" stroke-width="2.4" stroke-linejoin="round"/></g><line id="h_x" y1="${T}" y2="${T+ph}" stroke="var(--mut)" stroke-width="1" style="display:none"/>
@@ -613,7 +613,7 @@ function drawHist(){hGestures();const d=hist.data,box=$("h_chart");hHead(d);cons
  const tot=Object.entries(d.on_seconds);
  $("h_sum").innerHTML=tot.length?"Klimatizace běžela: "+tot.map(([m,s])=>`<b>${esc(MODES[m]||m)}</b> ${dur(s)}`).join(" · ")+` <span class="hint">(${d.runs.length}× zapnuto)</span>`:'<span class="hint">Klimatizace v tomto období neběžela.</span>';
  $("h_runs").innerHTML=d.runs.length?'<tr><th>Od</th><th>Do</th><th>Režim</th><th>Doba</th></tr>'+d.runs.slice().reverse().map(r=>`<tr><td>${fdt(r.start,true)}</td><td>${fdt(r.end,true)}</td><td><span class="lb" style="--mc:${MCOL[r.mode]||"#8b5cf6"}"></span>${esc(MODES[r.mode]||r.mode)}</td><td>${dur(r.end-r.start)}</td></tr>`).join(""):"";
- // nitkový kříž + popisek
+ // crosshair + label
  const hit=$("h_hit"),tip=$("h_tip"),xl=$("h_x"),dot=$("h_dot"),dot2=$("h_dot2"),svg=box.querySelector("svg");
  const move=e=>{const rc=svg.getBoundingClientRect(),px=(e.clientX-rc.left)*W/rc.width;const t=v0+(px-L)/pw*(v1-v0);
   let best=null;for(const p of pts)if(p.temp!=null&&(!best||Math.abs(p.ts-t)<Math.abs(best.ts-t)))best=p;if(!best)return;
@@ -629,7 +629,7 @@ function drawHist(){hGestures();const d=hist.data,box=$("h_chart");hHead(d);cons
  hit.addEventListener("pointermove",move);hit.addEventListener("pointerdown",move);
  hit.addEventListener("pointerleave",()=>{tip.style.display="none";xl.style.display="none";dot.style.display="none";dot2.style.display="none"})}
 window.addEventListener("resize",()=>{if($("histDlg").open&&hist.data)(hist.kind==="outdoor"?drawOutdoor:drawHist)()});
-// ---------- graf venkovní teploty (každý zdroj zvlášť) ----------
+// ---------- outdoor temperature chart (every source on its own) ----------
 const SERIES=["#257de0","#f47230","#00b894","#f2a600","#ee7fac","#008a17","#6a4ce2"],SERIES_D=["#338ced","#e76624","#00a888","#d28e05","#e24d8b","#0aac23","#9887ef"];
 function srcName(k){if(k==="weather")return "Počasí (internet)";if(k.startsWith("ac:")){const a=ov.acs.find(x=>"ac:"+x.id===k);return (a?a.name:k.slice(3))+" – venkovní jednotka"}return k.startsWith("sensor:")?k.slice(7):k}
 function openOutHist(){hist={kind:"outdoor",hours:24,end:null,data:null};$("h_title").textContent="Venkovní teplota";$("h_sum").style.display="none";$("h_runsBox").style.display="none";$("outDlg").close();$("histDlg").showModal();loadHist()}
@@ -653,17 +653,17 @@ function drawOutdoor(){hGestures();const d=hist.data,box=$("h_chart"),dark=match
   for(const r of rows.sort((a,b)=>b.p.temp-a.p.temp)){tip.append(document.createElement("br"));const k=document.createElement("span");k.className="lk";k.style.borderColor=r.x.color;const b=document.createElement("b");b.textContent=fmtT(r.p.temp);tip.append(k,b,document.createTextNode(" "+srcName(r.x.key)))}
   tip.style.display="block";const tx=bx*rc.width/W;tip.style.left=Math.min(Math.max(0,tx-tip.offsetWidth/2),rc.width-tip.offsetWidth)+"px"});
  hit.addEventListener("pointerleave",()=>{tip.style.display="none";xl.style.display="none"})}
-// ---------- venkovní teplota ----------
+// ---------- outdoor temperature ----------
 let outSel=[];
 document.querySelector(".otog").onclick=e=>{const b=e.target.closest(".otb");if(!b)return;const id=b.dataset.ot,open=$(id).style.display==="none";
  document.querySelectorAll(".otb").forEach(x=>{x.classList.remove("open");$(x.dataset.ot).style.display="none"});if(open){b.classList.add("open");$(id).style.display=""}};
 function openOut(){outSel=[...outdoorSelected()];document.querySelectorAll(".otb").forEach(x=>{x.classList.remove("open");$(x.dataset.ot).style.display="none"});renderOut();renderFc();$("outDlg").showModal();loadFc()}
-// ---------- předpověď počasí (Open-Meteo) ----------
+// ---------- weather forecast (Open-Meteo) ----------
 let fc=null,fcAt=0;
 const WTXT=[[0,"Jasno"],[1,"Skoro jasno"],[2,"Polojasno"],[3,"Zataženo"],[45,"Mlha"],[51,"Mrholení"],[56,"Mrznoucí mrholení"],[61,"Déšť"],[66,"Mrznoucí déšť / déšť se sněhem"],
  [71,"Sněžení"],[80,"Přeháňky"],[85,"Sněhové přeháňky"],[95,"Bouřka"],[96,"Bouřka s deštěm"]];
 function wtxt(c){let t="";for(const w of WTXT)if(c>=w[0])t=w[1];return t}
-// sady ikon počasí (Meteocons, MIT): barevné, obrysové, jednoduché (barva textu), bílé – volba pro toto zařízení
+// weather icon sets (Meteocons, MIT): colour, outline, simple (text colour), white – chosen for this device
 const WSETS={color:"Barevné",line:"Obrysové",simple:"Jednoduché",white:"Bílé"};
 function wset(){const v=lsGet("hcWIcons");return WSETS[v]?v:"color"}
 function wkey(c,day,set){const d=day===0?"night":"day";
@@ -671,8 +671,8 @@ function wkey(c,day,set){const d=day===0?"night":"day";
  if(c===2)return "partly-cloudy-"+d;if(c===3)return "overcast";if(c<50)return "fog-"+d;if(c<56)return "drizzle";if(c<60)return "sleet";
  if(c<66)return "rain";if(c<70)return "sleet";if(c<80)return "snow";if(c<85)return `partly-cloudy-${d}-rain`;if(c<90)return `partly-cloudy-${d}-snow`;
  return c===95?"thunderstorms-"+d:`thunderstorms-${d}-rain`}
-// „Jednoduché“: obrysové ikony s barevnými částmi (slunce žluté, mrak modrošedý, déšť modrý…) – vendor/meteocons/simple
-// vytvořené skriptem backend/scripts_simple_icons.py z jednobarevných; „Bílé“: celé bílé
+// "simple": outline icons with coloured parts (yellow sun, grey-blue cloud, blue rain…) – vendor/meteocons/simple,
+// made by backend/scripts_simple_icons.py from the single-colour ones; "white": all white
 function wicon(c,day,cls="",set){set=set||wset();const k=wkey(c,day,set),t=esc(c==null?"":wtxt(c));
  if(set==="color"||set==="line"||set==="simple")return `<img class="wi ${cls}" src="vendor/meteocons/${set}/${k}.svg" alt="${t}" title="${t}" draggable="false">`;
  return `<span class="wi wim ${set==="white"?"wiw":""} ${cls}" role="img" aria-label="${t}" title="${t}"><i style="-webkit-mask-image:url(vendor/meteocons/mono/${k}.svg);mask-image:url(vendor/meteocons/mono/${k}.svg)"></i></span>`}
@@ -682,7 +682,7 @@ let fcSeq=0;
 async function loadFc(force){const src=fcSource();if(!force&&fc&&fc.source===src&&Date.now()-fcAt<600000)return;const n=++fcSeq;
  if(fc&&fc.source!==src){fc={...fc,source:src,hourly:null};renderFc()}
  try{const r=await api("/api/weather/forecast?source="+encodeURIComponent(src));if(n!==fcSeq)return;fc=r;fcAt=Date.now();renderFc()}catch(e){if(n===fcSeq){fc={...(fc||{}),source:src,hourly:[],error:e.message};renderFc()}}}
-// dny se počítají z hodinových dat v místním čase: max/min, nejhorší počasí přes den, součet srážek
+// days are computed from hourly data in local time: max/min, the worst weather of the day, total precipitation
 function fcDays(rows){const m=new Map();
  for(const h of rows){const d=new Date(h.ts*1000),k=d.toDateString();if(!m.has(k))m.set(k,{ts:h.ts,k,rows:[]});m.get(k).rows.push(h)}
  const out=[...m.values()].map(x=>{const r=x.rows,dayR=r.filter(h=>{const hr=new Date(h.ts*1000).getHours();return hr>=7&&hr<=21});const src=dayR.length?dayR:r;
@@ -715,7 +715,7 @@ $("fcSrcBox").addEventListener("click",e=>{const t=e.target.closest("button[data
 function outHum(o){if(o.h!=null)return{h:o.h,src:"ze zdrojů",fc:false};const n=fcNowRow&&fcNowRow();
  if(n&&n.hum!=null){const nm=(fc.sources||[]).find(x=>x.id===fc.source);return{h:n.hum,src:"předpověď "+(nm?nm.name:""),fc:true}}
  return ov.weather&&ov.weather.hum!=null?{h:ov.weather.hum,src:"počasí Open-Meteo",fc:true}:{h:null,src:"",fc:false}}
-// vlhkost z předpovědi (venkovní čidlo ji nehlásí): malý mrak vedle kapky
+// humidity from the forecast (the outdoor sensor has none): a small cloud next to the drop
 const FCI='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.6 1.5A3.3 3.3 0 0 0 7 18z"/></svg>';
 function renderOutVal(){const o=outdoorValue(outSel),hu=outHum(o);$("outVal").textContent=fmtT(o.t);
  $("outSub").innerHTML=hu.h!=null?`<span class="ohum" title="Vlhkost${hu.fc?" z předpovědi – "+esc(hu.src):""}">${DROP}${Math.round(hu.h)} %${hu.fc?FCI:""}</span>`:""}
@@ -725,7 +725,7 @@ function renderOut(){const list=outdoorSources();
 $("outSrc").addEventListener("change",e=>{const c=e.target.closest("input[data-src]");if(!c)return;const k=c.dataset.src;outSel=c.checked?[...new Set([...outSel,k])]:outSel.filter(x=>x!==k);renderOutVal()});
 $("outAll").onclick=()=>{outSel=outdoorSources().filter(x=>!x.off).map(x=>x.key);renderOut()};
 $("outSave").onclick=async()=>{if(!outSel.length){msg("Vyber aspoň jeden zdroj");return}try{ov.ui=await api("/api/ui","PUT",{outdoor_sources:outSel});$("outDlg").close();render()}catch(e){msg("Chyba: "+e.message,6000)}};
-// ---------- pořadí dlaždic ----------
+// ---------- order of the tiles ----------
 const EYE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
  EYEOFF='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M3 3l18 18M10.6 5.1A10.9 10.9 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
 function renderOrder(){const it=tileOrder(),h=new Set(ov.ui.hidden_tiles||[]);
@@ -733,7 +733,7 @@ function renderOrder(){const it=tileOrder(),h=new Set(ov.ui.hidden_tiles||[]);
 $("ordList").addEventListener("click",async e=>{const hb=e.target.closest("button[data-hide]");
  if(hb){const h=new Set(ov.ui.hidden_tiles||[]),k=hb.dataset.hide;h.has(k)?h.delete(k):h.add(k);ov.ui.hidden_tiles=[...h];renderOrder();try{ov.ui=await api("/api/ui","PUT",{hidden_tiles:[...h]})}catch(err){msg("Chyba: "+err.message,6000)}return}
  });
-// ---------- přesouvání podržením (dlaždice na přehledu i seznam v Nastavení) ----------
+// ---------- moving by holding (tiles on the overview and the list in Settings) ----------
 const GRIP='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
 let sortActive=null,sortHeld=false,sortNoClick=0;  // sortHeld: mouse button down on an item, do not redraw it
 function makeSortable(box,onDrop){box.classList.add("sortable");let pend=null;
@@ -747,7 +747,7 @@ function makeSortable(box,onDrop){box.classList.add("sortable");let pend=null;
  const cancel=()=>{if(pend){clearTimeout(pend.timer);pend=null}};
  const move=(x,y)=>{if(pend&&Math.hypot(x-pend.x,y-pend.y)>(pend.mouse?6:10))pend.mouse?lift():cancel();const a=sortActive;if(!a||a.box!==box)return false;a.x=x;a.y=y;
   a.el.style.pointerEvents="none";const under=document.elementFromPoint(x,y),t=under&&under.closest("[data-key]");a.el.style.pointerEvents="";
-  // bez skákání: přehodit jen nad prostředkem dlaždice, která se zrovna nehýbe, a ne znovu tutéž, dokud z ní prst neodjede
+  // no jumping: swap only above the middle of a tile that is not moving, and not with the same one again until the finger leaves it
   let ok=false;if(t&&t!==a.el&&box.contains(t)&&t!==a.last&&!(t._animUntil>Date.now())){const rc=t.getBoundingClientRect();
    ok=x>rc.left+rc.width*.2&&x<rc.right-rc.width*.2&&y>rc.top+rc.height*.2&&y<rc.bottom-rc.height*.2}
   if(!ok&&t!==a.last&&!(t&&t._animUntil>Date.now()))a.last=null;
@@ -766,12 +766,12 @@ function makeSortable(box,onDrop){box.classList.add("sortable");let pend=null;
  window.addEventListener("pointermove",e=>{if(e.pointerType==="mouse")move(e.clientX,e.clientY)});
  for(const t of ["pointerup","pointercancel"])window.addEventListener(t,e=>{if(e.pointerType==="mouse")end()});window.addEventListener("blur",end);
  box.addEventListener("contextmenu",e=>{if(e.target.closest("[data-key]"))e.preventDefault()})}
-// nové pořadí viditelných položek vloží zpět do celého pořadí (skryté dlaždice zůstanou na svých místech)
+// puts the new order of the visible items back into the whole order (hidden tiles keep their places)
 async function saveOrder(keys){const all=tileOrder(),set=new Set(keys);let i=0;const it=all.map(k=>set.has(k)?keys[i++]:k);
  ov.ui.tile_order=it;try{ov.ui=await api("/api/ui","PUT",{tile_order:it})}catch(err){msg("Chyba: "+err.message,6000)}render()}
 makeSortable($("tiles"),saveOrder);
-// počet dlaždic vedle sebe – nastavení jen pro toto zařízení (telefon / tablet / počítač)
-// v aplikaci je drží aplikace: úložiště stránky je pro domácí a veřejnou adresu zvlášť (null = most ještě nemluví, "" = nenastaveno)
+// number of tiles in a row – a setting of this device only (phone / tablet / computer)
+// in the app they are kept by the app: the page's storage is separate for the home and the public address (null = the bridge does not answer yet, "" = not set)
 function lsGet(k){let v=null;try{v=localStorage.getItem(k)}catch(e){}const A=window.HCApp;
  if(A&&A.pref)try{const n=A.pref(k);if(n)return n;if(n===""&&v)A.setPref(k,v)}catch(e){}return v}
 function lsSet(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}try{const A=window.HCApp;if(A&&A.setPref)A.setPref(k,v||"")}catch(e){}}
@@ -782,13 +782,13 @@ applyCols();
 function renderWsets(){const cur=wset();$("wsetBox").innerHTML=Object.keys(WSETS).map(k=>`<button class="${k===cur?"sel":""}" data-wset="${k}">${wicon(2,1,"",k)}<span class="row1">${wicon(3,1,"",k)}${wicon(63,1,"",k)}${wicon(73,1,"",k)}</span>${WSETS[k]}</button>`).join("")}
 $("wsetBox").onclick=e=>{const b=e.target.closest("button[data-wset]");if(!b)return;lsSet("hcWIcons",b.dataset.wset);renderWsets();renderTiles();if($("outDlg").open)renderFc()};
 renderWsets();makeSortable($("ordList"),saveOrder);
-// ---------- ovládací okno ----------
+// ---------- control window ----------
 function openCtl(id){ctlRoom=id;renderCtl();$("ctl").showModal()}
 $("c_close").onclick=()=>$("ctl").close();
 $("ctl").addEventListener("click",e=>{if(e.target===$("ctl"))$("ctl").close()});
 function segTxt(a){if(!a)return "";if(isOffA(a))return "vypnuto";return [a.mode?MODES[a.mode]:(a.power?"zapnuto":""),a.target!=null?fmtT(a.target,1):""].filter(Boolean).join(" ").toLowerCase()}
-// délka ručního nastavení (jako u tado): posuvník = čas od teď, tečky = začátky úseků plánu, konec = natrvalo
-// stupnice: 15 min krok do 6 h, pak 30 min do 24 h, poslední poloha = natrvalo
+// duration of a manual setting: slider = time from now, dots = starts of plan segments, the end = permanently
+// scale: 15 min steps up to 6 h, then 30 min up to 24 h, the last position = permanently
 const HMIN=[...Array(24)].map((_,i)=>(i+1)*15).concat([...Array(36)].map((_,i)=>390+i*30)),HMAX=HMIN.length;let holdSliding=false,holdTimer=null;
 const hIdx=m=>{let b=0;for(let i=0;i<HMIN.length;i++)if(Math.abs(HMIN[i]-m)<Math.abs(HMIN[b]-m))b=i;return b};
 function planStarts(r){const out=[],now=new Date();for(let d=0;d<2;d++){const day=new Date(now);day.setDate(now.getDate()+d);const wd=(day.getDay()+6)%7;
@@ -796,7 +796,7 @@ function planStarts(r){const out=[],now=new Date();for(let d=0;d<2;d++){const da
   const m=(t-now)/60000;if(m>1&&m<=1440)out.push({m,t})}}return out.sort((a,b)=>a.m-b.m)}
 const hm=d=>d.toLocaleTimeString("cs-CZ",{hour:"2-digit",minute:"2-digit"});
 function dur(sec){sec=Math.max(0,Math.round(sec));const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60;return h?`${h}h ${m}m`:`${m}m ${String(s).padStart(2,"0")}s`}
-// hodnota posuvníku -> {kind:"next"|"min"|"forever", minutes, until}
+// slider value -> {kind:"next"|"min"|"forever", minutes, until}
 function holdOf(i,r){const ps=planStarts(r);if(i>=HMAX)return{kind:"forever"};const m=HMIN[i];
  if(ps.length&&r.plan&&r.plan.has_plan&&Math.abs(i-hIdx(ps[0].m))<=1)return{kind:"next",until:ps[0].t};return{kind:"min",minutes:m,until:new Date(Date.now()+m*60000)}}
 function setHoldUI(i,r,live){const R=$("c_holdR");R.value=i;R.style.setProperty("--p",(i/HMAX*100)+"%");const p=r.plan||{},h=p.hold,v=holdOf(i,r);
@@ -821,7 +821,7 @@ function renderCtl(){const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r){$("ctl").cl
  dlg.className=st.power?"m-"+st.mode:(heaterOn(r)||(!r.ac&&r.heater&&r.heater.enabled)?"m-heat":"");
  const l=localT[r.id],tgt=l&&l.until>Date.now()?l.v:(r.target??dispTarget(r));if(!sliding)setVS(tgt??22,tgt==null)
  $("c_tbox").style.display=a||r.heater?"":"none";
- // jeden vypínač a jedna ikona režimu: klimatizace, nebo (bez klimatizace) topení zásuvkou
+ // one switch and one mode icon: the air conditioner, or (without one) heating by a plug
  const heaterOnly=!r.ac&&!!r.heater,hs=c.heater||{};
  $("c_heat").style.display=r.ac&&r.heater?"":"none";
  if(r.heater){$("c_heatPw").classList.toggle("on",!!r.heater.enabled);$("c_heatInfo").textContent=heaterReason(r,rt,hs)}
@@ -847,14 +847,14 @@ function renderCtl(){const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r){$("ctl").cl
  $("c_act").innerHTML=act?`<span class="acact ${act.work!==false?"on":""}" style="margin:0" title="Teplota nastavená na klimatizaci">${act.icon}${esc(act.txt)}</span>`:"";
  const rem=remoteTill(r);$("c_info").innerHTML=(away?`<div>${esc(away.slice(3))}</div>`:"")+(rem!=null?`<div>${esc("Nastaveno ovladačem"+(rem?`, platí do ${rem}`:"")+(rem&&r.plan.remote.until&&!r.plan.has_plan?", pak se vypne":""))}</div>`:"");return}
 function heaterReason(r,rt,h){return h.error?"chyba zásuvky: "+h.error:!r.heater.enabled?"vypnuto":rt.t==null||rt.src!=="čidlo"?"čeká na teplotu z čidla":dispTarget(r)==null?"nastav teplotu":h.on?"topí":"netopí"}
-// režim: jedna ikona s aktuálním režimem, klepnutí otevře výběr
+// mode: one icon with the current mode, a tap opens the choice
 function renderModePop(st){const caps=(st.caps&&st.caps.modes)||Object.keys(MODES);
  $("c_mpop").innerHTML=Object.keys(MODES).filter(m=>caps.includes(m)).map(m=>`<button class="m-${m} ${st.power&&st.mode===m?"sel":""}" data-mode="${m}">${MICON[m]}${esc(MODES[m])}</button>`).join("")}
 $("c_modeB").onclick=()=>{const r=ov.rooms.find(x=>x.id===ctlRoom),a=r&&r.ac&&acState(r.ac);if(!a)return;const p=$("c_mpop"),open=p.classList.toggle("open");if(open)renderModePop(a.state||{})};
 $("c_mpop").onclick=e=>{const b=e.target.closest("button[data-mode]");if(!b)return;$("c_mpop").classList.remove("open");const r=ov.rooms.find(x=>x.id===ctlRoom),a=r&&acState(r.ac);
  send(a&&a.state.power?{mode:b.dataset.mode}:{power:true,mode:b.dataset.mode})};
 $("ctl").addEventListener("close",()=>$("c_mpop").classList.remove("open"));
-// ventilátor a lamely: ikona ukazuje stav, klepnutí otevře výběr
+// fan and louvres: the icon shows the state, a tap opens the choice
 function fanSvg(f){const n={silent:1,low:2,medium:3,high:4,turbo:5}[f];
  if(!n)return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1.6"/><path d="M12 10.4c-1-3.4.2-6.4 2.6-6.4 2.3 0 2.6 3.6-1.2 6.9M13.6 12.3c3.4.8 5.5 3.3 4.3 5.4-1.2 2-4.4.4-5.6-4.3M10.5 12.8c-2.4 2.6-5.6 3-6.8 1-1.1-2 1.8-4.2 5.8-2.9"/></svg>';
  return `<svg viewBox="0 0 24 24">${[0,1,2,3,4].map(i=>`<rect x="${2+i*4.3}" y="${18-(i+1)*3}" width="3" height="${(i+1)*3+2}" rx="1" fill="currentColor" opacity="${i<n?1:.22}"/>`).join("")}</svg>`}
@@ -879,10 +879,10 @@ async function send(cmd){const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r)return;
  setTimeout(load,1500)}
 $("c_pw").onclick=()=>{const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r)return;const a=r.ac&&acState(r.ac);if(a)send({power:!a.state.power});else if(r.heater)send({heater:!r.heater.enabled})};
 $("c_heatPw").onclick=()=>{const r=ov.rooms.find(x=>x.id===ctlRoom);if(r&&r.heater)send({heater:!r.heater.enabled})};
-// ventilátor: vodorovný posuvník
+// fan: horizontal slider
 const FANK=Object.keys(FANS);
-// požadovaná teplota: svislý posuvník (16–30 °C po 0,5)
-// vsVal je v zobrazovaných jednotkách (°C po 0,5 / °F po 1), odesílá se vždy ve °C
+// desired temperature: vertical slider (16–30 °C by 0.5)
+// vsVal is in displayed units (°C by 0.5 / °F by 1), °C is always what is sent
 const VR=()=>isF()?{min:61,max:86,step:1}:{min:16,max:30,step:.5};let vsVal=22;
 function vsSet(u,unknown){const r=VR();vsVal=Math.max(r.min,Math.min(r.max,Math.round(u/r.step)*r.step));const p=(vsVal-r.min)/(r.max-r.min)*100;
  $("c_vf").style.height=p+"%";$("c_vk").style.bottom=`calc(${p}% - 3px)`;$("c_vk").style.transform="none";
@@ -897,7 +897,7 @@ $("c_vs").addEventListener("pointerup",e=>{if($("c_vs").hasPointerCapture(e.poin
 $("c_vs").addEventListener("pointercancel",()=>{sliding=false});
 $("c_vs").addEventListener("keydown",e=>{const d={ArrowUp:.5,ArrowRight:.5,ArrowDown:-.5,ArrowLeft:-.5}[e.key];if(!d)return;e.preventDefault();sliding=true;vsSet(vsVal+d*(VR().step/.5));clearTimeout(vsKeyT);vsKeyT=setTimeout(vsCommit,700)});
 let vsKeyT=null;
-// ---------- nastavení: místnosti ----------
+// ---------- settings: rooms ----------
 function opts(list,cur,empty){return `<option value="">${empty}</option>`+list.map(x=>`<option value="${esc(x.v)}" ${x.v===cur?"selected":""}>${esc(x.t)}</option>`).join("")}
 const REGHINT={offset:"Funguje bez úprav hardwaru: backend jako termostat podle čidla v místnosti nastavuje klimatizaci vysokou cílovou teplotu (topí) nebo nízkou (odpočívá).",ir:"Jen s připájeným padem FOLLOW ME na modulu. Backend Follow Me v modulu zapne sám.",ac:"Zobrazuje se teplota z čidla klimatizace (u jednotky bývá vyšší než v místnosti)."};
 function openRoom(id){editId=id||null;const r=id?ov.rooms.find(x=>x.id===id):{};$("dlgTitle").textContent=id?"Upravit místnost":"Nová místnost";
@@ -923,15 +923,15 @@ $("r_delete").onclick=async()=>{if(!confirm("Smazat místnost včetně jejího p
 $("roomTable").addEventListener("click",e=>{const b=e.target.closest("button[data-edit]");if(b)openRoom(b.dataset.edit)});
 function renderSettings(){
  if(view==="admin"&&!isAdmin()){location.hash="settings";return}
- // běžný uživatel ovládá místnosti, plány a svůj okruh; zařízení, síť a účty nastavuje administrátor
+ // an ordinary user controls rooms, plans and his radius; devices, network and accounts are set by an administrator
  document.querySelectorAll(".adm").forEach(e=>e.style.display=isAdmin()?"":"none");
  $("roomsSum").textContent=`Místnosti (${ov.rooms.length})`;
  $("roomTable").innerHTML=ov.rooms.length?'<tr><th>Místnost</th><th>Klimatizace</th><th>Čidlo</th><th>Řízení</th><th></th></tr>'+ov.rooms.map(r=>{const a=r.ac&&ov.acs.find(x=>x.id===r.ac);
   return `<tr><td>${esc(r.name)}</td><td>${r.ac?esc(a?a.name:r.ac):"–"}</td><td>${esc(r.sensor||"–")}</td><td>${[r.ac?{offset:"podle čidla",ir:"Follow Me (IR)",ac:"čidlo klimatizace"}[r.regulation||"ac"]:"",r.heater?"zásuvka "+esc(r.heater_name||""):""].filter(Boolean).join(", ")||"–"}</td><td><button class="b sm" data-edit="${r.id}">Upravit</button></td></tr>`}).join(""):'<tr><td class="hint">Zatím žádná místnost.</td></tr>';
  renderModules();renderSensors()}
-// ---------- moduly klimatizací (MQTT + hledání v síti + firmware) ----------
+// ---------- AC modules (MQTT + search in the network + firmware) ----------
 let fwi=null,fwBusy={},fwErr={};
-// vlastní MQTT účty modulů (služba na hostiteli, deploy/hc-host.sh)
+// own MQTT accounts of the modules (host service, deploy/hc-host.sh)
 const HC_LEGACY="Služba na hostiteli je stará verze, která jako root zapisuje do <code>backend/host</code> (bezpečnostní riziko). Na hostiteli: aktualizuj <code>hc-host.sh</code> a <code>docker-compose.yml</code> z repozitáře (přibylo <code>./host-status:/host:ro</code>), spusť <code>sudo ./hc-host.sh install</code> a <code>docker compose up -d</code>.";
 let macc=null;const LOCK='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="vertical-align:-2px"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 async function confirmIp(base){if(!confirm(`Opravdu je modul ${base} na nové adrese? Backend mu tam pošle jeho hesla.`))return;
@@ -984,7 +984,7 @@ async function fwUpdate(ip){const m=moduleRows().find(x=>x.ip===ip);if(!m||!conf
    fwErr[ip]=err||"aktualizace se nedokončila";renderModules();msg(`${m.name}: aktualizace se nedokončila${err?" – "+err:""}`,9000);return}
   setTimeout(poll,5000)};
  setTimeout(poll,8000)}
-// ---------- čidla ----------
+// ---------- sensors ----------
 function renderSensors(){const su=ov.sensors.filter(s=>s.values&&s.values.update&&s.values.update.state==="available").length;
  $("senSum").textContent=`Čidla (${ov.sensors.length})${su?` – aktualizace: ${su}`:""}`;autoOpen("senBox",su>0);
  $("sensorTable").innerHTML=ov.sensors.length?'<tr><th>Čidlo</th><th>Hodnoty</th><th></th></tr>'+ov.sensors.map(s=>{const v=s.values;
@@ -997,7 +997,7 @@ async function removeSensor(n){if(!confirm(`Odebrat čidlo ${n} ? Místnosti, kt
    try{await api(`/api/sensors/${encodeURIComponent(n)}/remove`,"POST",{force:true})}catch(e2){msg("Chyba: "+e2.message,7000);return}}
   msg("Odebráno");if($("sDlg").open)$("sDlg").close();load()}
 $("sensorTable").addEventListener("click",e=>{const o=e.target.closest("button[data-sopen]"),d=e.target.closest("button[data-rm]");if(o)openSensor(o.dataset.sopen);if(d)removeSensor(d.dataset.rm)});
-// ---------- dialog čidla ----------
+// ---------- sensor dialog ----------
 let sCur=null;
 function openSensor(name){sCur=name;renderSensorDlg();$("sDlg").showModal()}
 function fieldHtml(f,kind){const lab=esc(f.label||(f.name||f.property).replace(/_/g," ")),u=f.unit?` (${esc(f.unit)})`:"",d=f.description?`<div class="hint">${esc(f.description)}</div>`:"",k=`data-kind="${esc(kind)}" data-prop="${esc(f.property)}"`;
@@ -1020,7 +1020,7 @@ async function saveField(el){const s=ov.sensors.find(x=>x.name===sCur),kind=el.d
 $("s_rename").onclick=async()=>{const n=$("s_name").value.trim();if(!n||n===sCur)return;try{await api(`/api/sensors/${encodeURIComponent(sCur)}/rename`,"POST",{name:n});sCur=n;msg("Přejmenováno");await load();renderSensorDlg()}catch(e){msg("Chyba: "+e.message,7000)}};
 $("s_name").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();$("s_rename").click()}});
 $("s_del").onclick=()=>removeSensor(sCur);
-// ---------- dialog modulu klimatizace ----------
+// ---------- AC module dialog ----------
 const SWING={off:"Stojí",vertical:"Svisle",horizontal:"Vodorovně",both:"Obojí"},PRESET={none:"Žádná",sleep:"Spánek",eco:"Eco",turbo:"Turbo",freeze_protection:"Ochrana proti mrazu"};
 const MKEYS=["display_name","hostname","mqtt_host","mqtt_port","mqtt_user","mqtt_topic","followme_timeout"],MBOOL=["beeper","followme_inverted","debug_log","update_check"];
 let mCur=null,mSet=null,mLogSeq=0;
@@ -1075,7 +1075,7 @@ function zRender(){if(!zg)return;const left=zg.left;
 $("zFound").addEventListener("click",async e=>{const b=e.target.closest("button[data-zren]");if(!b)return;const old=b.dataset.zren,inp=$("zFound").querySelector(`input[data-newname="${CSS.escape(old)}"]`),n=inp.value.trim();
  if(!n||n===old)return;try{await api(`/api/sensors/${encodeURIComponent(old)}/rename`,"POST",{name:n});msg("Pojmenováno");inp.dataset.newname=n;b.dataset.zren=n;await zLoad();load()}catch(err){msg("Chyba: "+err.message,7000)}});
 async function zPermit(t){try{zg=await api(zUrl(),"POST",{time:t});zRender()}catch(e){msg("Chyba: "+e.message,7000)}}
-// čidlo přidává plugin, který umí párovat; když žádný není, nejdřív se vybere plugin
+// a sensor is added by a plugin that can pair; when there is none, a plugin is chosen first
 $("zAdd").onclick=()=>{const l=ov.plugins.filter(p=>p.pairing);if(l.length===1)return openPair(l[0].id);$("devAdd").click()};
 async function openPair(pid){zPid=pid;zSince=Date.now()-2000;$("zDlg").showModal();await zPermit(254);clearInterval(zTimer);zTimer=setInterval(()=>{if(!$("zDlg").contains(document.activeElement)||document.activeElement.tagName!=="INPUT")zLoad()},2000)}
 $("zStart").onclick=()=>zPermit(254);$("zStop").onclick=()=>zPermit(0);
@@ -1103,9 +1103,9 @@ $("d_all").onclick=()=>configure(null);
 $("d_save").onclick=()=>saveDisc().then(()=>msg("Uloženo")).catch(e=>msg("Chyba: "+e.message,5000));
 $("d_auto").onchange=()=>saveDisc().then(()=>msg("Uloženo")).catch(e=>msg("Chyba: "+e.message,5000));
 // ---------- plans ----------
-// ---------- plány: úseky od–do, každý den rozdělený na úseky ----------
-// Úsek se uplatní na svém začátku a platí do začátku dalšího (ruční změna vydrží do dalšího úseku).
-// Úseky se stejnými dny tvoří skupinu, která pokrývá celý den 00:00–24:00; mezery se doplní úseky „vypnuto“.
+// ---------- plans: segments from–to, every day divided into segments ----------
+// A segment is applied at its start and holds until the next one starts (a manual change lasts until the next segment).
+// Segments with the same days form a group covering the whole day 00:00–24:00; gaps are filled with "off" segments.
 const PWRICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v8M6.3 7.2a8 8 0 1 0 11.4 0"/></svg>';
 let plans={};
 const t2m=t=>t==="24:00"?1440:(+t.slice(0,2))*60+(+t.slice(3,5)),m2t=m=>m>=1440?"24:00":String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
@@ -1121,7 +1121,7 @@ function planNormalize(list,seg){const k=dkey(seg),S=t2m(seg.time),E=t2m(seg.end
  if(prevEnd<S)list.push(segNew(seg.days,m2t(prevEnd),seg.time,{power:false}));
  const nextStart=Math.min(1440,...grp().filter(o=>o!==seg&&t2m(o.time)>=E).map(o=>t2m(o.time)));
  if(E<nextStart)list.push(segNew(seg.days,seg.end,m2t(nextStart),{power:false}));
- // sousední vypnuté úseky sloučit
+ // join neighbouring off segments
  const g=grp().sort((x,y)=>t2m(x.time)-t2m(y.time));
  for(let n=g.length-1;n>0;n--){const a=g[n-1],b=g[n];if(a.end===b.time&&isOffA(a.action)&&isOffA(b.action)&&a.enabled===b.enabled&&a!==seg&&b!==seg){a.end=b.end;list.splice(list.indexOf(b),1)}}}
 function planDelete(list,seg){const k=dkey(seg),g=list.filter(o=>o!==seg&&dkey(o)===k);list.splice(list.indexOf(seg),1);
@@ -1169,10 +1169,10 @@ $("planList").addEventListener("change",e=>{const t=e.target,{id,list,seg}=segOf
  else if(t.classList.contains("p_fan")){if(t.value)seg.action.fan=t.value;else delete seg.action.fan}
  plansDirty.add(id);rerenderPlan(id)});
 function $v(row,sel){const x=row.querySelector(sel);return x?x.value:""}
-// ---------- poloha domu ----------
-// ---------- poloha domu na mapě (Leaflet + OpenStreetMap) ----------
+// ---------- house location ----------
+// ---------- house location on a map (Leaflet + OpenStreetMap) ----------
 let lmap=null,lmark=null,lcirc=null,locPos=null,locR={v:300,dirty:false},fixLayer=null;
-// poloha tohoto telefonu (jen z aplikace; v nastavení; backend ji dostane jen při zapnutém sdílení)
+// position of this phone (only in the app, in the settings; the backend gets it only with sharing on)
 function phoneFix(){try{const A=window.HCApp;if(!A||!A.presenceStatus)return null;return JSON.parse(A.presenceStatus()).fix||null}catch(e){return null}}
 function drawFix(fit){const A=window.HCApp,f=phoneFix();$("fixRow").style.display=$("fixGo").style.display=A&&A.presenceCheck&&!locEdit()?"":"none";
  if(locEdit()){if(fixLayer&&lmap){lmap.removeLayer(fixLayer);fixLayer=null}return}
@@ -1184,7 +1184,7 @@ function drawFix(fit){const A=window.HCApp,f=phoneFix();$("fixRow").style.displa
  if(fit&&lcirc)lmap.fitBounds(lcirc.getBounds().extend([f.lat,f.lon]).pad(.15))}
 $("fixGo").onclick=()=>{const A=window.HCApp;if(!A||!A.presenceCheck)return;const before=(phoneFix()||{}).ts||0;$("fixText").textContent="Zjišťuji polohu…";
  try{A.presenceCheck()}catch(e){}let n=0;const t=setInterval(()=>{const f=phoneFix();if((f&&f.ts!==before)||++n>20){clearInterval(t);drawFix(true);if(!f||f.ts===before)$("fixText").textContent="Polohu se nepodařilo zjistit (je zapnutá poloha a povolená aplikaci?)";else setTimeout(loadPres,3000)}},1000)};
-// sdílené polohy telefonů (jen administrátor; každý si sdílení může v aplikaci vypnout)
+// shared positions of phones (administrators only; everybody can turn his sharing off in the app)
 let usersLayer=null;
 function drawUsers(p){if(!lmap||!window.L)return;if(usersLayer){lmap.removeLayer(usersLayer);usersLayer=null}if(!locEdit()||!p)return;
  const ms=p.devices.filter(d=>d.loc).map(d=>L.circleMarker([d.loc.lat,d.loc.lon],{radius:7,color:"#fff",weight:2,fillColor:d.home?"#16a34a":"#7c3aed",fillOpacity:1})
@@ -1192,7 +1192,7 @@ function drawUsers(p){if(!lmap||!window.L)return;if(usersLayer){lmap.removeLayer
  if(ms.length)usersLayer=L.layerGroup(ms).addTo(lmap)}
 function loadLeaflet(){return window.L?Promise.resolve():new Promise((ok,err)=>{const c=document.createElement("link");c.rel="stylesheet";c.href="vendor/leaflet/leaflet.css";document.head.append(c);
  const sc=document.createElement("script");sc.src="vendor/leaflet/leaflet.js";sc.onload=ok;sc.onerror=err;document.head.append(sc)})}
-// výběr místo posuvníku: při posouvání stránky prstem se okruh nezmění omylem
+// a list instead of a slider: scrolling the page with a finger does not change the radius by mistake
 const RADII=[50,75,100,150,200,250,300,400,500,750,1000,1500,2000,3000,5000,10000,20000];
 const rTxt=r=>r>=1000?(r/1000).toLocaleString("cs-CZ")+" km":r+" m";
 function setRadiusUI(r){locR.v=r;const sel=$("loc_r"),opts=[...new Set([...RADII,r])].sort((a,b)=>a-b);
@@ -1221,7 +1221,7 @@ async function loadLoc(){locAdminUI();try{const l=await api("/api/location");
 $("loc_r").addEventListener("change",e=>{locR.dirty=true;setRadiusUI(+e.target.value)});
 const fitCircle=()=>{if(lmap&&lcirc)lmap.fitBounds(lcirc.getBounds(),{padding:[16,16]})};
 $("loc_r").addEventListener("change",fitCircle);
-// našeptávání adres při psaní (Photon / OpenStreetMap přes backend)
+// address suggestions while typing (Photon / OpenStreetMap through the backend)
 let acSeq=0,acTimer=null,acItems=[],acAct=-1;
 function acClose(){$("loc_res").classList.remove("open");acItems=[];acAct=-1}
 function acRender(){const r=$("loc_res");r.innerHTML=acItems.length?acItems.map((x,i)=>`<button type="button" role="option" class="${i===acAct?"act":""}" data-ac="${i}">${esc(x.name)}${x.detail?`<small>${esc(x.detail)}</small>`:""}</button>`).join(""):'<div class="hint">Nic nenalezeno</div>';r.classList.add("open")}
@@ -1238,7 +1238,7 @@ $("loc_here").onclick=()=>{if(!navigator.geolocation){msg("Zařízení polohu ne
  navigator.geolocation.getCurrentPosition(p=>{setPos(p.coords.latitude,p.coords.longitude,17);msg("Poloha načtena – zkontroluj špendlík a ulož")},e=>msg("Polohu se nepodařilo zjistit: "+e.message,6000),{enableHighAccuracy:true,timeout:15000})};
 $("loc_save").onclick=async()=>{try{if(locPos&&locEdit())await api("/api/location","PUT",{lat:locPos.lat,lon:locPos.lon});
  if(locR.dirty){await api("/api/presence","PUT",{my_radius:locR.v});locR.dirty=false}msg("Uloženo");loadLoc();loadPres();setTimeout(load,1500)}catch(e){msg("Chyba: "+e.message,6000)}};
-// ---------- zařízení a pluginy ----------
+// ---------- devices and plugins ----------
 let plug={plugins:[],devices:[]},cat=[];
 const KINDN={plug:"zásuvky",sensor:"čidla",ac:"klimatizace"},plugOf=id=>plug.plugins.find(p=>p.id===id),plugName=id=>{const p=plugOf(id);return p&&p.manifest?p.manifest.name:id};
 async function loadPlugins(){if(!isAdmin())return;try{plug=await api("/api/plugins");renderPlugins()}catch(e){return}
@@ -1254,10 +1254,10 @@ $("plugTable").onclick=async e=>{const u=e.target.closest("button[data-pup]"),s=
  try{if(u)await pConsent({catalog:u.dataset.pup});else if(s)pSettings(s.dataset.pset);
   else if(d){const n=plug.devices.filter(x=>x.plugin===d.dataset.pdel).length;if(!confirm(`Odebrat plugin ${plugName(d.dataset.pdel)}${n?` i jeho zařízení (${n})`:""}?`))return;plug=await api("/api/plugins/"+encodeURIComponent(d.dataset.pdel),"DELETE");renderPlugins();msg("Odebráno")}}catch(err){msg("Chyba: "+err.message,7000)}};
 function pShow(title,html){$("p_title").textContent=title;$("p_body").innerHTML=html;if(!$("pDlg").open)$("pDlg").showModal()}
-// pole pluginu: hodnoty z backendu, uložené heslo se neukazuje
+// fields of a plugin: values from the backend, a stored password is not shown
 const pFields=(fs,v)=>fs.map(f=>`<label>${esc(f.label)}</label><input data-pf="${esc(f.key)}" type="${f.type==="secret"?"password":"text"}" ${f.type==="number"?'inputmode="decimal"':""} autocomplete="${f.type==="secret"?"new-password":"off"}" autocapitalize="off" spellcheck="false" maxlength="300" value="${esc((v||{})[f.key]||"")}" ${f.type==="secret"&&v&&(v._set||[]).includes(f.key)?'placeholder="•••••• (uloženo)"':""}>${f.hint?`<div class="hint">${esc(f.hint)}</div>`:""}`).join("");
 const pVals=()=>Object.fromEntries([...$("p_body").querySelectorAll("[data-pf]")].map(i=>[i.dataset.pf,i.value]));
-// 1. výběr
+// 1. choice
 $("devAdd").onclick=async()=>{pShow("Přidat zařízení",'<div class="hint">Načítám…</div>');let err="";try{cat=await api("/api/plugins/catalog")}catch(e){err=e.message}
  const rows=plug.plugins.filter(p=>p.manifest).map(p=>({id:p.id,name:p.manifest.name,d:p.manifest.description,have:1})).concat(cat.filter(c=>!plugOf(c.id)).map(c=>({id:c.id,name:c.name,d:c.description})));
  pShow("Přidat zařízení",`<div class="hint" style="margin:6px 0 10px">Co chceš přidat?</div>${rows.map(r=>`<button class="b pick" data-pick="${esc(r.id)}" data-have="${r.have||""}"><b>${esc(r.name)}</b><span class="hint">${esc(r.d)}</span></button>`).join("")}${err?`<div class="err" style="margin:8px 0">${esc(err)}</div>`:""}
@@ -1266,7 +1266,7 @@ $("devAdd").onclick=async()=>{pShow("Přidat zařízení",'<div class="hint">Na�
  $("p_body").querySelectorAll("[data-pick]").forEach(b=>b.onclick=async()=>{try{if(b.dataset.have)pAfter(b.dataset.pick);else{b.disabled=true;await pConsent({catalog:b.dataset.pick})}}catch(e){b.disabled=false;msg("Chyba: "+e.message,7000)}})};
 const pickPlugin=()=>{$("p_upl").value="";$("p_upl").click()};$("plugUp").onclick=pickPlugin;
 $("p_upl").onchange=async()=>{const f=$("p_upl").files[0];if(!f)return;try{if(f.size>262144)throw new Error("soubor je větší než 256 kB");await pConsent({source:await f.text()})}catch(e){msg("Chyba: "+e.message,8000)}};
-// 2. co plugin chce + heslo administrátora
+// 2. what the plugin wants + the administrator's password
 async function pConsent(req){const i=await api("/api/plugins/inspect","POST",req),m=i.manifest,nw=new Set(i.new_rights);
  const li=(k,t)=>`<li>${esc(t)}${nw.has(k)?' <span class="warn">nově</span>':""}</li>`;
  const mq=(ts,k,what)=>ts.length?[`<li>${what} zprávy MQTT v tématech ${ts.map(t=>`<code>${esc(t.replace(/\{(.*?)\}/g,(_,x)=>(m.settings.find(f=>f.key===x)||{}).default||x))}</code>`).join(", ")}${ts.some(t=>nw.has(k+t))?' <span class="warn">nově</span>':""}</li>`]:[];
@@ -1280,11 +1280,11 @@ async function pConsent(req){const i=await api("/api/plugins/inspect","POST",req
   <div class="row" style="margin-top:14px"><button class="b p" id="p_go">${i.installed?"Aktualizovat":"Nainstalovat"}</button></div></form>`);
  $("p_form").onsubmit=async e=>{e.preventDefault();const b=$("p_go"),t=b.textContent;b.disabled=true;b.textContent="Instaluji…";try{const r=await api("/api/plugins/install","POST",{source:i.source,password:$("p_pw")?$("p_pw").value:""});
    await load();await loadPlugins();if(i.installed){$("pDlg").close();msg("Nainstalováno")}else pAfter(r.id)}catch(err){msg("Chyba: "+err.message,8000)}finally{b.disabled=false;b.textContent=t}}}
-// 3. údaje pluginu (jen když chybí), pak zařízení
+// 3. the plugin's settings (only when missing), then the device
 function pAfter(id){const p=plugOf(id),v=p.settings||{};const miss=p.manifest.settings.some(f=>f.required&&!v[f.key]&&!(v._set||[]).includes(f.key));miss?pSettings(id,true):pDevice(id)}
 function pSettings(id,next){const p=plugOf(id);pShow(p.manifest.name,`<form id="p_form">${pFields(p.manifest.settings,p.settings)}<div class="row" style="margin-top:14px"><button class="b p">${next?"Pokračovat":"Uložit"}</button></div></form>`);
  $("p_form").onsubmit=async e=>{e.preventDefault();try{plug=await api(`/api/plugins/${encodeURIComponent(id)}/settings`,"PUT",pVals());renderPlugins();if(next)pDevice(id);else{$("pDlg").close();msg("Uloženo")}}catch(err){msg("Chyba: "+err.message,7000)}}}
-// 4. zařízení
+// 4. device
 function pDevice(id,d){const p=plugOf(id);if(!p||!p.manifest)return msg("Plugin není nainstalovaný");
  if(!p.manifest.device.length){pShow(p.manifest.name,`<div style="margin:10px 0">${esc(p.manifest.setup||"Zařízení se tu objeví sama, jakmile je plugin najde.")}</div>${p.manifest.pairing?'<button class="b p" id="p_pair">Spárovat nové zařízení</button>':""}`);if($("p_pair"))$("p_pair").onclick=()=>{$("pDlg").close();openPair(id)};return}
  let info=null;
@@ -1302,7 +1302,7 @@ function pDevice(id,d){const p=plugOf(id);if(!p||!p.manifest)return msg("Plugin 
 async function loadLog(){try{const r=await api("/api/logs?n=300");const u=r.uptime;$("logInfo").textContent=`běží ${u<3600?Math.round(u/60)+" min":(u/3600).toFixed(1).replace(".",",")+" h"} · posledních ${r.lines.length} řádků`;
  $("beLog").textContent=r.lines.slice().reverse().join("\n")||"(prázdné)"}catch(e){$("beLog").textContent=e.message}}
 $("logBox").addEventListener("toggle",()=>{if($("logBox").open)loadLog()});$("logLoad").onclick=loadLog;
-// ---------- nepřítomnost ----------
+// ---------- presence ----------
 let pres=null;
 $("pr_share").addEventListener("change",e=>{try{window.HCApp.presenceShare(e.target.checked)}catch(err){}msg(e.target.checked?"Sdílení polohy zapnuto":"Sdílení polohy vypnuto",4000);setTimeout(loadPres,4000)});
 async function loadPres(){try{pres=await api("/api/presence");renderPres()}catch(e){}}
@@ -1326,7 +1326,7 @@ for(const t of ["pr_devs","pr_mine"])$(t).addEventListener("click",async e=>{con
  if(!b||!confirm("Odebrat zařízení? Přestane se počítat do přítomnosti."))return;
  try{pres=await api(`/api/presence/devices/${encodeURIComponent(b.dataset.prdel)}`,"DELETE");try{const st=JSON.parse(window.HCApp.presenceStatus());if(st.deviceId===b.dataset.prdel)window.HCApp.presenceDisable()}catch(_){}renderPres()}catch(err){msg("Chyba: "+err.message,6000)}});
 $("pr_phoneOn").onclick=()=>openPhoneDlg();
-// ---------- pojmenování telefonu (aplikace pro Android) ----------
+// ---------- naming the phone (Android app) ----------
 function openPhoneDlg(){let def="";try{def=window.HCApp.deviceName?window.HCApp.deviceName():""}catch(e){}$("ph_name").value=def;$("ph_share").checked=true;$("ph_shareRow").style.display=window.HCApp.presenceShare?"":"none";$("phoneDlg").showModal()}
 $("phoneForm").addEventListener("submit",async e=>{e.preventDefault();const n=$("ph_name").value.trim();if(!n)return;
  try{const d=await api("/api/presence/devices","POST",{name:n});window.HCApp.presenceSetup(JSON.stringify({...d,server:location.origin}));if(window.HCApp.presenceShare)window.HCApp.presenceShare($("ph_share").checked);$("phoneDlg").close();msg("Zařízení pojmenováno");setTimeout(loadPres,1500)}catch(err){msg("Chyba: "+err.message,7000)}});
@@ -1337,7 +1337,7 @@ async function checkPhone(){const A=window.HCApp;if(!A||!A.presenceStatus||!auth
  let p=null;try{p=await api("/api/presence")}catch(e){return}
  if(st.deviceId&&p.devices.some(d=>d.id===st.deviceId))return;
  try{localStorage.setItem(key,"1")}catch(e){}openPhoneDlg()}
-// ---------- uživatelé (administrátor) ----------
+// ---------- users (administrator) ----------
 let users=[];
 async function loadUsers(){if(!isAdmin()||!authSt||!authSt.enabled){$("usersCard").style.display="none";return}$("usersCard").style.display="";try{users=await api("/api/users");renderUsers()}catch(e){}loadPub()}
 function renderUsers(){$("usersSum").textContent=`Uživatelé (${users.length})`;$("usersTable").innerHTML='<tr><th>Jméno</th><th>Role</th><th></th></tr>'+users.map(u=>`<tr><td>${esc(u.username)}${u.username===authSt.username?' <span class="hint">(ty)</span>':""}</td>
@@ -1348,7 +1348,7 @@ $("usersTable").addEventListener("click",async e=>{const p=e.target.closest("but
  if(iv)return openInvite(iv.dataset.uinv);
  if(p){const pw=prompt(`Nové heslo pro ${p.dataset.upass} (min. 8 znaků):`);if(!pw)return;try{users=await api(`/api/users/${encodeURIComponent(p.dataset.upass)}`,"PUT",{password:pw});msg("Heslo změněno, uživatel se musí znovu přihlásit",5000)}catch(err){msg("Chyba: "+err.message,6000)}}
  if(d){if(!confirm(`Smazat uživatele ${d.dataset.udel}? Jeho telefony přestanou hlásit polohu.`))return;try{users=await api(`/api/users/${encodeURIComponent(d.dataset.udel)}`,"DELETE");renderUsers();loadPres()}catch(err){msg("Chyba: "+err.message,6000)}}});
-// veřejná adresa (nastavuje ji jednou administrátor) a pozvánka do aplikace
+// public address (set once by an administrator) and the invitation to the app
 let invText="",invLink="";
 async function loadPub(){if(document.activeElement===$("pub_url"))return;try{renderPub(await api("/api/public"))}catch(e){}}
 function renderPub(p){$("pub_url").value=(p.url||p.suggested||"").replace(/^https:\/\//,"");
@@ -1367,7 +1367,7 @@ $("inv_copy").onclick=async()=>{let ok=false;try{await navigator.clipboard.write
   const t=document.createElement("textarea");t.value=invText;$("invDlg").appendChild(t);t.select();try{ok=document.execCommand("copy")}catch(_){}t.remove()}
  msg(ok?"Pozvánka zkopírována":"Zkopírovat se nepovedlo, označ odkaz ručně")};
 $("userForm").addEventListener("submit",async e=>{e.preventDefault();try{users=await api("/api/users","POST",{username:$("u_name").value,password:$("u_pass").value,role:$("u_role").value});$("u_name").value=$("u_pass").value="";renderUsers();msg("Uživatel přidán")}catch(err){msg("Chyba: "+err.message,6000)}});
-// ---------- aktualizace backendu ----------
+// ---------- backend update ----------
 let be=null,beBusy=false;
 async function loadBe(refresh){try{be=await api("/api/backend"+(refresh?"?refresh=1":""));renderBe()}catch(e){$("beInfo").innerHTML=`<span class="err">${esc(e.message)}</span>`}}
 function renderBe(){if(!be)return;const d=be.docker||{},busy=beBusy||be.state==="pulling"||be.state==="restarting";
@@ -1377,7 +1377,7 @@ function renderBe(){if(!be)return;const d=be.docker||{},busy=beBusy||be.state===
  let note="";if(busy)note=esc(be.message||"Aktualizuji…");else if(be.state==="error")note=`<span class="err">Aktualizace selhala: ${esc(be.message)}</span>`;
  else if(be.last&&be.last.error)note=`<span class="err">Poslední aktualizace selhala: ${esc(be.last.error)}</span>`;
  else if(be.last&&be.last.ok&&be.last.to)note=`Poslední aktualizace: ${esc(be.last.from||"?")} → ${esc(be.last.to)} (${new Date(be.last.ts*1000).toLocaleString("cs-CZ")})`;
- // bez služby na hostiteli tlačítko aktualizovat neumí: návod se ukáže až po klepnutí na něj
+ // without the host service the button cannot update: the instructions appear only after a tap on it
  if(!d.ok&&be.available&&beManual)note+=(note?"<br>":"")+`Tenhle server se sám aktualizovat neumí: ${esc(d.error||"")}. Spusť na něm:<code class="cmd">${esc(be.command)}</code>`;
  else if(d.method==="docker")note+=(note?"<br>":"")+"Aktualizace přes Docker socket (backend běží jako root). Bezpečnější je služba na hostiteli – <code>hc-host.sh install</code> a socket z docker-compose.yml odebrat.";
  if(be.host&&be.host.legacy)note+=(note?"<br>":"")+HC_LEGACY;
@@ -1392,11 +1392,11 @@ async function beUpdate(){if(be&&!(be.docker||{}).ok){beManual=true;location.has
  const poll=async()=>{try{const i=await api("/api/backend");be=i;
    if(i.current!==from){msg("Backend aktualizován na "+i.current);setTimeout(()=>location.reload(),1200);return}
    if(i.state==="error"||(i.state==="idle"&&i.last&&i.last.error&&i.last.ts*1000>t0)){beBusy=false;renderBe();msg("Aktualizace selhala",6000);return}
-   renderBe()}catch(e){/* backend se právě restartuje */}
+   renderBe()}catch(e){/* the backend is just restarting */}
   if(Date.now()-t0>240000){beBusy=false;msg("Aktualizace trvá příliš dlouho – zkontroluj kontejner na Docker hostu",8000);loadBe();return}
   setTimeout(poll,2500)};
  setTimeout(poll,2500)}
-// kontrola aktualizací (backend, aplikace, firmware modulů) při každém otevření aplikace a návratu na hlavní stránku
+// update check (backend, app, module firmware) whenever the app is opened and the home page is shown
 let updAt=0,updInfo=null;
 function vgt(a,b){const x=String(a||"").split(".").map(Number),y=String(b||"").split(".").map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0}return false}
 function updBannerVis(){$("updBanner").style.display=["updBe","updApp","updFw"].some(id=>$(id).style.display!=="none")?"block":"none"}
@@ -1414,7 +1414,7 @@ $("updAppGo").onclick=()=>{try{window.HCApp.checkUpdate()}catch(e){}};
 $("updFwGo").onclick=()=>{try{localStorage.setItem("hcFwSnooze",String(Date.now()+3600000))}catch(e){}$("updFw").style.display="none";updBannerVis();location.hash="admin";setTimeout(()=>$("acTable").scrollIntoView({block:"center"}),300)};
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&started)checkUpdates()});
 $("beCheck").onclick=async()=>{try{const r=await api("/api/updates?refresh=force");updInfo=r;be=r.backend;renderBe();renderUpdExtra()}catch(e){loadBe(true)}};$("beUpdate").onclick=beUpdate;$("updGo").onclick=beUpdate;
-// ---------- přihlášení ----------
+// ---------- login ----------
 let authSt=null,started=false;
 function showLogin(){if($("login").open)return;const setup=authSt&&authSt.setup_required;
  $("lgTitle").textContent=setup?"Vytvoř účet":"Přihlášení";$("lgHint").textContent=setup?"Backend zatím nemá účet. Ten, který teď vytvoříš, bude jediný s přístupem.":"";
@@ -1429,7 +1429,7 @@ $("loginForm").addEventListener("submit",async e=>{e.preventDefault();const setu
 async function loadAcc(){try{authSt=await api("/api/auth/status")}catch(e){return}
  $("accCard").style.display=authSt.enabled||window.HCApp?"":"none";for(const i of ["accUser","accPass","accOut"])$(i).style.display=authSt.enabled?"":"none";$("appServer").style.display=window.HCApp&&window.HCApp.serverSettings?"":"none";renderAcc();loadUsers();
  try{srvName=(await api("/api/lan")).domain||"";renderAcc()}catch(e){}}
-// jen doména; vnitřní adresa se uživateli nikdy neukazuje
+// only the domain; an address of the home network is never shown to users
 let srvName="";
 function renderAcc(){$("accUser").innerHTML=`Přihlášen jako <b>${esc(authSt.username||"")}</b>${srvName?` na <b>${esc(srvName)}</b>`:""}`}
 $("accOut").onclick=async()=>{await api("/api/auth/logout","POST",{});location.reload()};
@@ -1441,9 +1441,9 @@ function start(){if(started){load();checkUpdates();setView();return}started=true
  setInterval(()=>{if(!document.hidden&&!$("dlg").open&&!$("login").open&&!sliding)load()},5000);
  setInterval(()=>{if(!document.hidden&&!beBusy&&!$("login").open)loadBe();if(!document.hidden&&fc)loadFc()},600000)}
 (async()=>{try{authSt=await api("/api/auth/status")}catch(e){authSt={logged_in:true}}if(authSt.logged_in)start();else showLogin()})();
-// ---------- záložky ----------
+// ---------- views ----------
 function setView(){const v=(location.hash||"").slice(1);const was=view;view=["plans","settings","admin"].includes(v)?v:"home";if(view!=="admin")fromSet=false;
- // jedna mapa pro obojí: v administraci se posouvá dům, v nastavení jen vlastní okruh; neuložená změna se zahodí
+ // one map for both: the administration moves the house, the settings only the own radius; an unsaved change is dropped
  if(view==="settings"||view==="admin"){$(view==="admin"?"locAdm":"locUser").appendChild($("locCard"));$("locCard").classList.toggle("card",view==="admin");if(was!==view){locPos=null;locR.dirty=false;acClose();$("loc_q").value=""}}
  document.querySelectorAll("main>section").forEach(x=>x.classList.toggle("a",x.id===view));window.scrollTo(0,0);
  document.body.dataset.view=view;const tb=document.querySelector(`#${view} .top`);if(tb)document.documentElement.style.setProperty("--toph",tb.offsetHeight+"px");
@@ -1453,7 +1453,7 @@ function setView(){const v=(location.hash||"").slice(1);const was=view;view=["pl
 window.addEventListener("hashchange",setView);
 document.querySelectorAll("[data-back]").forEach(b=>b.onclick=()=>{if(b.dataset.back){if(fromSet)history.back();else location.hash=b.dataset.back}else if(fromHome){fromHome=false;history.back()}else location.hash=""});
 $("goAdmin").onclick=()=>{fromSet=true;location.hash="admin"};
-// ---------- aplikace pro Android (most z WebView) ----------
+// ---------- Android app (the bridge from the WebView) ----------
 function renderApp(){const A=window.HCApp;if(!A){$("appCard").style.display="none";return}$("appCard").style.display="";
  try{$("appInfo").innerHTML=`verze <b>${esc(A.version())}</b>`}catch(e){}}
 $("appCheck").onclick=()=>{try{window.HCApp.checkUpdate()}catch(e){}};

@@ -1,126 +1,139 @@
-# Firmware pro SLWF-01pro v2.1 (Midea klimatizace)
+# Firmware for the SLWF-01pro v2.1 (Midea air conditioners)
 
-Vlastní firmware pro dongle SMLIGHT SLWF-01pro v2.1 (ESP8266, ESP-12E). Nahrazuje tovární ESPHome. Ovládá jednotku Midea přes UART a nepotřebuje žádný server ani Home Assistant.
+Own firmware for the SMLIGHT SLWF-01pro v2.1 dongle (ESP8266, ESP-12E). It replaces the factory ESPHome, controls a Midea unit over UART and
+needs neither a server nor Home Assistant.
 
-- Webové rozhraní v češtině: ovládání, nastavení, aktualizace firmwaru a log.
-- REST API pro vlastní backend.
-- MQTT je volitelné. Zapne se, jakmile vyplníš adresu brokeru.
-- Nastavitelné jméno zařízení (s diakritikou) a hostname. Hostname se použije pro DHCP, mDNS, AP, MQTT client ID a topic.
-- OTA aktualizace přes web. Záložní AP s captive portálem.
-- Follow Me: jednotka může regulovat podle teploty z externího čidla, kterou jí firmware posílá přes IR pad.
-- Vlhkost se zobrazuje jen tehdy, když ji jednotka podle autoconf hlásí. Spotřeba se nezobrazuje vůbec.
+- Web UI (in Czech): control, settings, firmware update and log.
+- REST API for your own backend.
+- MQTT is optional. It turns on as soon as you fill in the broker address.
+- Configurable device name (diacritics allowed) and hostname. The hostname is used for DHCP, mDNS, the AP, the MQTT client ID and the topic.
+- OTA updates through the web. Fallback AP with a captive portal.
+- Follow Me: the unit can regulate by the temperature of an external sensor, which the firmware sends to it through the IR pad.
+- Humidity is shown only when the unit reports it in its autoconf. Consumption is not shown at all.
 
-## Sestavení
+## Building
 
-Potřebuješ [PlatformIO](https://platformio.org/install/cli). Stačí CLI nebo rozšíření do VS Code.
+You need [PlatformIO](https://platformio.org/install/cli), either the CLI or the VS Code extension.
 
 ```bash
-cd slwf-midea-fw
+cd firmware
 pio run
 ```
 
-Výsledek najdeš v `.pio/build/slwf01pro/firmware.bin`. Hotové soubory jsou také v GitHub Releases (nové vydání vznikne změnou verze v `firmware/VERSION`).
+The result is `.pio/build/slwf01pro/firmware.bin`. Ready-made files are also in GitHub Releases (a new release is made by changing the version in
+`firmware/VERSION`).
 
-Knihovny se stáhnou automaticky:
+The libraries are downloaded automatically:
 
-- MideaUART: fork remcom, připnutý na konkrétní commit.
+- MideaUART: the remcom fork, pinned to a commit.
 - PubSubClient 2.8.
 - ArduinoJson 7.
 
-Platforma je `espressif8266` (Arduino core 3.1.x). Překládá se s C++20, který MideaUART vyžaduje.
+The platform is `espressif8266` (Arduino core 3.1.x). It is compiled as C++20, which MideaUART requires.
 
-## První nahrání (z továrního ESPHome)
+## First upload (from the factory ESPHome)
 
-1. Otevři webové rozhraní modulu (například `http://10.0.0.202`).
-2. Dole v sekci **OTA Update** vyber `firmware.bin` a nahraj ho. Modul se restartuje.
-3. Firmware se pokusí převzít Wi-Fi uloženou v SDK. ESPHome ji tam ale obvykle neukládá, takže počítej s druhou variantou:
-   - Objeví se AP **`klima-xxxxxx`**. Poslední 3 bajty jsou z MAC adresy. Heslo je `slwf01pro`.
-   - Po připojení se otevře captive portál. Když se neotevře, jdi ručně na `http://192.168.4.1`.
-   - V záložce **Nastavení** vyplň Wi-Fi a zvol hostname, například `klima-obyvak` nebo `klima-loznice`. Zobrazované jméno může být „Obývák“. Ulož, modul se restartuje.
-4. Modul je pak dostupný na `http://klima-obyvak.local`. Dostupný zůstává i na IP adrese z DHCP, takže rezervace 10.0.0.202/203 na routeru dál platí, protože MAC se nemění.
+1. Open the module's web UI (for example `http://10.0.0.202`).
+2. At the bottom, in the section **OTA Update**, choose `firmware.bin` and upload it. The module restarts.
+3. The firmware tries to take over the Wi-Fi stored in the SDK. ESPHome usually does not store it there, so expect the other case:
+   - The AP **`klima-xxxxxx`** appears. The last 3 bytes come from the MAC address. The password is `slwf01pro`.
+   - After connecting, the captive portal opens. If it does not, go to `http://192.168.4.1`.
+   - In the tab **Settings** fill in the Wi-Fi and choose a hostname, for example `klima-livingroom` or `klima-bedroom`. The displayed name can be
+     "Living room". Save, the module restarts.
+4. The module is then available at `http://klima-livingroom.local`. It also stays available at its IP address from DHCP: the MAC does not change, so a
+   reservation in the router keeps working.
 
-Další aktualizace řešíš v záložce **Firmware**:
+Further updates are done in the tab **Firmware**:
 
-- **Aktualizace z GitHubu:** „Zkontrolovat“ načte `firmware/manifest.json` z repozitáře (HTTPS s ověřením certifikátu). Je-li tam novější verze, „Nainstalovat“ ji stáhne z GitHub Releases, ověří MD5 z manifestu a teprve pak ji aktivuje a restartuje modul. Bez MQTT volitelně jednou denně kontroluje sám, ale jen oznámí (v rozhraní a v MQTT stavu `update`), neinstaluje. S MQTT o kontrole rozhoduje backend a modul se kvůli ní sám nerestartuje.
-- **Ruční nahrání** souboru `.bin` (`POST /update`).
+- **Update from GitHub:** the check reads `firmware/manifest.json` from the repository (HTTPS with certificate verification). When there is a newer
+  version, the installation downloads it from GitHub Releases, verifies the MD5 from the manifest and only then activates it and restarts the module. Without
+  MQTT the module can check once a day by itself, but it only announces the version (in the UI and in the MQTT state `update`) and does not install it. With
+  MQTT the backend decides about checks and the module does not restart itself for them.
+- **Manual upload** of a `.bin` file (`POST /update`).
 
-**Podepsané aktualizace.** Je-li v repozitáři `firmware/signing/public.pem`, firmware ho obsahuje a přijme jen soubor podepsaný odpovídajícím soukromým klíčem (RSA-2048, SHA-256, formát `signing.py` z Arduino core: data + podpis + délka podpisu). Platí pro nahrání z webu i pro aktualizaci z GitHubu. CI podepisuje secretem `FW_SIGNING_KEY` a před vydáním podpis ověří veřejným klíčem. Podepsaný soubor jde nahrát i do starších verzí a přes USB.
+**Signed updates.** When the repository contains `firmware/signing/public.pem`, the firmware includes it and accepts only a file signed with the matching private
+key (RSA-2048, SHA-256, the format of `signing.py` from the Arduino core: data + signature + signature length). This applies to uploads from the web and to
+updates from GitHub. CI signs with the secret `FW_SIGNING_KEY` and verifies the signature with the public key before a release. A signed file can also be
+uploaded to older versions and over USB.
 
-Zdroj aktualizací (adresa manifestu) jde v Nastavení změnit, např. na vlastní fork.
+The source of updates (the manifest address) can be changed in the settings, for example to your own fork.
 
-**Záložní AP.** Připojování k Wi-Fi běží pořád dál, AP se k němu jen přidá:
+**Fallback AP.** The module keeps connecting to Wi-Fi all the time, the AP is only added to it:
 
-- bez uložené Wi-Fi (první nastavení, Wi-Fi z ESPHome nefunguje 30 s): AP s výchozím heslem `slwf01pro`,
-- uložená Wi-Fi je nedostupná 15 minut (změněné heslo, jiný router): AP s **heslem zařízení**. To je náhodné, vznikne při prvním startu a ukazuje ho nastavení modulu i backend (Nastavení → Moduly → nastavení modulu),
-- podržení tlačítka 3 s: AP s výchozím heslem.
+- no stored Wi-Fi (first setup, the Wi-Fi from ESPHome does not work for 30 s): AP with the default password `slwf01pro`,
+- the stored Wi-Fi is unavailable for 15 minutes (changed password, another router): AP with the **device password**. It is random, made on the first start, and shown
+  in the module's settings and in the backend (Administration → Modules → module settings),
+- holding the button for 3 s: AP with the default password.
 
-Jakmile Wi-Fi funguje a k AP není nikdo připojený, AP se po 30 s sám vypne.
+As soon as Wi-Fi works and nobody is connected to the AP, the AP turns itself off after 30 s.
 
-**Přístup k webu.** Modul odpovídá jen na adresu IP, `hostname`, `hostname.local` (a `.lan`, `.home`, `.localdomain`, `.home.arpa`, `.internal`) – ochrana před DNS rebindingem. Zápisy (POST) s hlavičkou `Origin` jiné stránky odmítne, takže je nemůže poslat cizí web otevřený v prohlížeči.
+**Access to the web.** The module answers only to its IP address, `hostname` and `hostname.local` (also `.lan`, `.home`, `.localdomain`, `.home.arpa`,
+`.internal`) – protection against DNS rebinding. Writes (POST) with an `Origin` header of another page are refused, so a foreign website open in the browser
+cannot send them.
 
-Zdroj aktualizací (adresa manifestu) jde v Nastavení změnit, např. na vlastní fork.
+## The button on the module
 
-## Tlačítko na modulu
+- Held for 3–9 s and released: fallback AP with the default password `slwf01pro`, and until a restart the module also accepts **unsigned** firmware (rescue
+  without USB in case the signature breaks).
+- Held for 10 s: factory reset. Wi-Fi, name and MQTT are deleted and the module starts as an AP.
 
-- Podržení 3–9 s a puštění: záložní AP s výchozím heslem `slwf01pro` a do restartu modul přijme i **nepodepsaný** firmware (záchrana bez USB, když by se podpis rozbil).
-- Podržení 10 s: tovární nastavení. Smaže se Wi-Fi, jméno i MQTT a modul se spustí jako AP.
+## Rescue over USB-C
 
-## Záchrana přes USB-C
+When a new upload fails and the module does not start:
 
-Když nové nahrání selže a modul nenaběhne:
-
-1. Vytáhni modul z klimatizace.
-2. Drž tlačítko a připoj USB-C.
-3. Nahraj firmware přes `esptool.py` nebo webový flasher SMLIGHT:
+1. Take the module out of the air conditioner.
+2. Hold the button and connect USB-C.
+3. Upload the firmware with `esptool.py` or the SMLIGHT web flasher:
 
 ```bash
 esptool.py --port /dev/ttyUSB0 --baud 460800 write_flash 0x0 .pio/build/slwf01pro/firmware.bin
 ```
 
-Případně `pio run -t upload`. Sériový log je na stejném portu, 115200 Bd.
+Or `pio run -t upload`. The serial log is on the same port, 115200 Bd.
 
 ## REST API
 
-Pokud je nastavené heslo webu, všechna volání kromě `/api/hello` vyžadují HTTP Basic auth s uživatelem `admin`.
+When a web password is set, all calls except `/api/hello` need HTTP Digest authentication with the user `admin`.
 
-| Metoda | Cesta | Popis |
+| Method | Path | Description |
 |---|---|---|
-| GET | `/api/hello` | Bez přihlášení: `device`, `fw`, `hostname`, `auth` (je nastavené heslo). Backend podle něj pozná modul dřív, než pošle heslo. |
-| GET | `/api/status` | Kompletní stav (viz níže) |
-| POST | `/api/control` | Příkaz, JSON (viz níže) |
-| POST | `/api/followme` | `{"temp": 21.4}`: teplota pro Follow Me |
-| GET/POST | `/api/settings` | Nastavení. Hesla Wi-Fi, MQTT a webu se nevracejí, jen příznak `*_set`; vrací heslo záložního AP (`ap_pass`) a `signed_updates`. |
-| GET | `/api/wifi/scan` | Sken Wi-Fi. Vrací 202, dokud sken běží. |
-| GET | `/api/logs?since=N` | Log od pořadového čísla N |
+| GET | `/api/hello` | Without a login: `device`, `fw`, `hostname`, `auth` (a password is set). The backend recognizes the module by it before it sends a password. |
+| GET | `/api/status` | The complete state (see below) |
+| POST | `/api/control` | Command, JSON (see below) |
+| POST | `/api/followme` | `{"temp": 21.4}`: temperature for Follow Me |
+| GET/POST | `/api/settings` | Settings. The Wi-Fi, MQTT and web passwords are not returned, only a flag `*_set`; the password of the fallback AP (`ap_pass`) and `signed_updates` are. |
+| GET | `/api/wifi/scan` | Wi-Fi scan. Returns 202 while the scan is running. |
+| GET | `/api/logs?since=N` | Log from the sequence number N |
 | POST | `/api/reboot` | Restart |
-| POST | `/api/factory-reset` | Tovární nastavení |
-| POST | `/api/update/check` | Kontrola GitHubu (restart do aktualizačního režimu, ~20 s) |
-| POST | `/api/update/install` | Instalace verze nalezené kontrolou; od 0.1.10 volitelně JSON `{"version","url","md5","size"}` z manifestu, který zná backend – modul pak GitHub nekontroluje |
-| GET | `/api/update/log` | Log posledního aktualizačního režimu (text) |
-| POST | `/update` | OTA, multipart s polem `firmware` (s klíčem jen podepsaný soubor) |
+| POST | `/api/factory-reset` | Factory reset |
+| POST | `/api/update/check` | Check GitHub (restart into the update mode, ~20 s) |
+| POST | `/api/update/install` | Install the version found by the check; since 0.1.10 optionally with JSON `{"version","url","md5","size"}` from the manifest known to the backend – the module then does not ask GitHub |
+| GET | `/api/update/log` | Log of the last update mode (text) |
+| POST | `/update` | OTA, multipart with the field `firmware` (with a key only a signed file) |
 
-### Příkaz (`/api/control`, MQTT `…/set`)
+### Command (`/api/control`, MQTT `…/set`)
 
-Pošli libovolnou kombinaci polí:
+Send any combination of the fields:
 
 ```json
 {"power": true, "mode": "heat", "target": 22.5, "fan": "auto", "swing": "vertical", "preset": "none"}
 ```
 
-- `power`: `true`/`false`, případně `"on"`/`"off"`. Zapnutí bez `mode` obnoví poslední režim.
+- `power`: `true`/`false`, or `"on"`/`"off"`. Switching on without `mode` restores the last mode.
 - `mode`: `off`, `auto`, `cool`, `dry`, `heat`, `fan_only`.
-- `target`: zaokrouhlí se na 0,5 °C a ořízne na rozsah, který hlásí jednotka. Bez autoconf je rozsah 17–30 °C.
+- `target`: rounded to 0.5 °C and cut to the range the unit reports. Without autoconf the range is 17–30 °C.
 - `fan`: `auto`, `silent`, `low`, `medium`, `high`, `turbo`.
 - `swing`: `off`, `vertical`, `horizontal`, `both`.
 - `preset`: `none`, `sleep`, `eco`, `turbo`, `freeze_protection`.
-- `display`: `false` = displej trvale zhasnutý (volba se uloží; když ho jednotka po zapnutí rozsvítí, modul ho znovu zhasne), `true` = svítí. `display_toggle`: `true` volbu obrátí. Ve stavu je volba jako `display_off` a skutečný stav displeje jako `display`.
+- `display`: `false` = the display stays off (the choice is stored; when the unit lights it after being switched on, the module turns it off again), `true` = lit.
+  `display_toggle`: `true` reverses the choice. In the state the choice is `display_off` and the real state of the display is `display`.
 
-Když jednotka ještě zpracovává předchozí příkaz, nový se nezahodí. Počká ve frontě a sloučí se s dalšími.
+When the unit is still processing the previous command, the new one is not lost. It waits in a queue and is merged with further ones.
 
-### Stav (`/api/status`, MQTT `…/state`)
+### State (`/api/status`, MQTT `…/state`)
 
 ```json
-{"name":"Obývák","hostname":"klima-obyvak","fw":"0.1.0","link":true,
+{"name":"Living room","hostname":"klima-livingroom","fw":"0.1.0","link":true,
  "power":true,"mode":"heat","target":22.5,"indoor":21.0,"outdoor":4.0,
  "fan":"auto","swing":"off","preset":"none","beeper":false,
  "followme":{"enabled":true,"active":true,"temp":21.4,"age":35},
@@ -130,45 +143,47 @@ Když jednotka ještě zpracovává předchozí příkaz, nový se nezahodí. Po
          "presets":["none","sleep","eco","turbo"],"fan":true,"min":17,"max":30}}
 ```
 
-`link` říká, jestli jednotka v posledních 15 s odpověděla po UART. `humidity` se objeví jen u jednotek, které vlhkost hlásí. Do MQTT se posílá bez `caps`.
+`link` says whether the unit has answered over UART in the last 15 s. `humidity` appears only with units that report it. MQTT gets the state without `caps`.
 
 ## MQTT
 
-Základní topic je hostname. V nastavení ho můžeš změnit.
+The base topic is the hostname. It can be changed in the settings.
 
-| Topic | Směr | Obsah |
+| Topic | Direction | Content |
 |---|---|---|
-| `<base>/state` | modul → | JSON stavu. Retained, posílá se při změně a jinak každých 60 s. |
-| `<base>/availability` | modul → | `online` / `offline`. Retained, `offline` je LWT. |
-| `<base>/set` | → modul | JSON příkazu, stejný jako u REST |
-| `<base>/followme` | → modul | Teplota jako prosté číslo, například `21.4` |
+| `<base>/state` | module → | JSON of the state. Retained, sent on a change and otherwise every 60 s. |
+| `<base>/availability` | module → | `online` / `offline`. Retained, `offline` is the LWT. |
+| `<base>/set` | → module | JSON of a command, the same as in REST |
+| `<base>/followme` | → module | The temperature as a plain number, for example `21.4` |
 
-Bez dostupného brokeru firmware funguje normálně dál. Spojení zkouší znovu, interval se prodlužuje od 10 s až na 2 min.
+Without an available broker the firmware keeps working normally. It tries to connect again, the interval grows from 10 s up to 2 min.
 
 ## Follow Me
 
-Při Follow Me jednotka reguluje podle teploty, kterou jí posíláš, a ne podle čidla ve výparníku.
+With Follow Me the unit regulates by the temperature you send to it, not by the sensor in its evaporator.
 
-1. Propoj pad **FOLLOW ME** na SLWF-01pro v2.1 s IR přijímačem jednotky podle návodu SMLIGHT.
-2. V nastavení zapni **Posílat teplotu do jednotky přes IR pad**.
-3. Backend posílá teplotu přes `POST /api/followme` nebo MQTT `<base>/followme`, ideálně při každé změně z čidla.
+1. Connect the pad **FOLLOW ME** on the SLWF-01pro v2.1 to the unit's IR receiver according to the SMLIGHT instructions.
+2. In the settings turn on sending the temperature to the unit through the IR pad.
+3. The backend sends the temperature with `POST /api/followme` or MQTT `<base>/followme`, best on every change of the sensor.
 
-Jak firmware s teplotou zachází:
+What the firmware does with the temperature:
 
-- Teplota se posílá jako celé číslo od 0 do 37 °C. Jednotka jiné hodnoty neumí.
-- Změněná hodnota se odešle hned, nejčastěji jednou za 5 s.
-- Teplota se opakuje každé 2 minuty, jinak se jednotka vrátí na vlastní čidlo.
-- Když backend nepošle novou hodnotu déle, než je nastavený timeout (výchozí 600 s), opakování se zastaví a jednotka se vrátí na vlastní čidlo.
+- It is sent as a whole number from 0 to 37 °C. The unit does not know other values.
+- A changed value is sent at once, at most every 5 s.
+- The temperature is repeated every 2 minutes, otherwise the unit returns to its own sensor.
+- When the backend sends no new value for longer than the set timeout (600 s by default), the repeating stops and the unit returns to its own sensor.
 
-Volbu **Invertovaný výstup** zapni, jen pokud jednotka na výchozí nastavení nereaguje.
+Turn on the inverted output only when the unit does not react with the default setting.
 
-## Struktura
+## Structure
 
 ```
 platformio.ini
-src/main.cpp         – Wi-Fi/AP, web, REST, MQTT, řízení jednotky, Follow Me
-src/settings.*       – nastavení v LittleFS (/config.json)
-src/logbuf.*         – kruhový log pro web + Serial
-src/followme_ir.*    – IR rámec Midea Follow Me (bit-bang, bez nosné)
-src/web_ui.h         – webové rozhraní
+src/main.cpp         – Wi-Fi/AP, web, REST, MQTT, control of the unit, Follow Me
+src/settings.*       – settings in LittleFS (/config.json)
+src/logbuf.*         – ring log for the web + Serial
+src/github_update.*  – update from GitHub
+src/display_guard.h  – keeps the unit's display off
+src/followme_ir.*    – Midea Follow Me IR frame (bit-bang, no carrier)
+src/web_ui.h         – web UI
 ```

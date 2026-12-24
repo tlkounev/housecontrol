@@ -33,14 +33,14 @@ say() { printf '%s\n' "$*"; }
 die() { printf 'CHYBA: %s\n' "$*" >&2; exit 1; }
 now() { date +%s; }
 dc() { docker compose "$@"; }
-need_root() { [ "$(id -u)" = 0 ] || die "spusť jako root (sudo $0 $*)"; }
+need_root() { [ "$(id -u)" = 0 ] || die "run as root (sudo $0 $*)"; }
 randpw() { tr -dc 'A-Za-z0-9' </dev/urandom | head -c "${1:-24}"; }
 mode() { cat "$MQ/hc-mode" 2>/dev/null || echo none; }
 
 # --- files shared with the container -----------------------------------------------------------
 # results: written to a temporary file in OUT and renamed, so the backend never reads half a file
 prepare_out() {
-  [ -L "$OUT" ] && die "$OUT je symlink"
+  [ -L "$OUT" ] && die "$OUT is a symlink"
   mkdir -p "$OUT"
   if [ "$(id -u)" = 0 ]; then chown -h 0:0 "$OUT"; fi
   chmod 755 "$OUT"
@@ -108,7 +108,7 @@ do_update() {
   req_take update-request.json || return 0
   log=$(mktemp "$OUT/.update.log.XXXXXX")
   chmod 644 "$log"
-  say "$(date '+%F %T') aktualizace backendu" >"$log"
+  say "$(date '+%F %T') backend update" >"$log"
   rc=0
   rolled=false
   cid=$(dc ps -q backend 2>/dev/null | head -n1)
@@ -117,7 +117,7 @@ do_update() {
   { dc pull -q backend && dc up -d --no-deps backend; } >>"$log" 2>&1 || rc=$?
   if [ "$rc" = 0 ] && ! wait_healthy; then
     rc=90
-    say "Nová verze neodpovídá – vracím předchozí image" >>"$log"
+    say "The new version does not answer – going back to the previous image" >>"$log"
     dc logs --tail 20 backend >>"$log" 2>&1 || true
     if [ -n "$old" ] && [ -n "$ref" ]; then
       docker tag "$old" "$ref" >>"$log" 2>&1 && dc up -d --no-deps backend >>"$log" 2>&1 && rolled=true
@@ -161,7 +161,7 @@ sync_mqtt() {
   if ! cmp -s "$tmp" "$MQ/passwd" 2>/dev/null; then
     mq_install_file "$tmp" "$MQ/passwd"
     dc kill -s SIGHUP mosquitto >/dev/null 2>&1 || true
-    say "MQTT účty: $(($(wc -l <"$tmp"))) (Mosquitto načetl změnu)"
+    say "MQTT accounts: $(($(wc -l <"$tmp"))) (Mosquitto loaded the change)"
   fi
   rm -f "$tmp"
   if [ "$have" = true ]; then  # sha of exactly the bytes that were applied
@@ -218,13 +218,13 @@ set_env() {  # KEY VALUE in .env (read by docker compose)
 }
 
 mqtt_init() {
-  [ -f "$MQ/passwd.base" ] && { say "MQTT účty už existují ($MQ/passwd.base)"; return 0; }
-  [ -n "$(dc ps -q --status running mosquitto 2>/dev/null)" ] || die "Mosquitto neběží (docker compose up -d mosquitto)"
+  [ -f "$MQ/passwd.base" ] && { say "MQTT accounts already exist ($MQ/passwd.base)"; return 0; }
+  [ -n "$(dc ps -q --status running mosquitto 2>/dev/null)" ] || die "Mosquitto is not running (docker compose up -d mosquitto)"
   bpw=$(randpw); zpw=$(randpw); tok=$(randpw 32)
   tmp=$(mktemp)
   mq_hash housecontrol "$bpw" >"$tmp"
   mq_hash zigbee2mqtt "$zpw" >>"$tmp"
-  [ "$(grep -c '^[a-z0-9]*:\$7\$' "$tmp")" = 2 ] || { rm -f "$tmp"; die "mosquitto_passwd v kontejneru nevytvořil hesla"; }
+  [ "$(grep -c '^[a-z0-9]*:\$7\$' "$tmp")" = 2 ] || { rm -f "$tmp"; die "mosquitto_passwd in the container did not make the passwords"; }
   mq_install_file "$tmp" "$MQ/passwd.base"
   rm -f "$tmp"
   set_env HC_MQTT_USER housecontrol
@@ -236,8 +236,8 @@ mqtt_init() {
   write_conf open
   echo $(($(now) + 1800)) >"$MQ/hc-lock-at"  # transition window: then "run" locks Mosquitto by itself
   dc restart mosquitto >/dev/null
-  say "MQTT účty housecontrol a zigbee2mqtt vytvořeny, hesla jsou v $DIR/.env"
-  say "Anonymní přístup zůstane povolený 30 minut, pak služba Mosquitto sama zamkne (dřív: $0 lock)."
+  say "MQTT accounts housecontrol and zigbee2mqtt created, their passwords are in $DIR/.env"
+  say "Anonymous access stays allowed for 30 minutes, then the service locks Mosquitto by itself (sooner: $0 lock)."
 }
 
 # both own accounts in use = docker-compose.yml passes the passwords from .env (else locking would cut them off)
@@ -264,18 +264,18 @@ auto_lock() {
   case "$at" in ''|*[!0-9]*) at=0 ;; esac
   [ "$(now)" -ge "$at" ] || return 0
   if accounts_used; then
-    say "Konec přechodného okna: zamykám Mosquitto"
+    say "End of the transition window: locking Mosquitto"
     do_lock
   else
     echo $(($(now) + 1800)) >"$MQ/hc-lock-at"
-    say "Přechodné okno prodlouženo o 30 min: backend nebo Zigbee2MQTT zatím nepoužívá svůj účet"
+    say "Transition window prolonged by 30 min: the backend or Zigbee2MQTT does not use its account yet"
   fi
 }
 
 # --- systemd -----------------------------------------------------------------------------------
 install_units() {
-  command -v systemctl >/dev/null || die "systemd nenalezen – na tomto hostiteli použij Docker socket (viz README)"
-  if [ -L "$DATA" ] || [ -L "$H" ]; then die "$DATA nebo $H je symlink"; fi
+  command -v systemctl >/dev/null || die "systemd not found – use the Docker socket on this host (see README)"
+  if [ -L "$DATA" ] || [ -L "$H" ]; then die "$DATA or $H is a symlink"; fi
   mkdir -p "$H"
   chown -h "$APP_UID:$APP_UID" "$H"
   prepare_out
@@ -320,9 +320,9 @@ EOF
 }
 
 check_compose() {
-  dc config --services >/dev/null 2>&1 || die "v $DIR není docker-compose.yml, nebo docker compose nefunguje"
+  dc config --services >/dev/null 2>&1 || die "no docker-compose.yml in $DIR, or docker compose does not work"
   for s in backend mosquitto; do
-    dc config --services | grep -qx "$s" || die "v docker-compose.yml chybí služba $s"
+    dc config --services | grep -qx "$s" || die "service $s is missing in docker-compose.yml"
   done
 }
 
@@ -346,18 +346,18 @@ case "$cmd" in
     install_units
     heartbeat
     say ""
-    say "Hotovo. Služba: systemctl status $UNIT.path $UNIT.timer"
-    say "Další krok: v docker-compose.yml použij proměnné z .env a připojení ./host-status:/host:ro, pak: docker compose up -d"
-    [ "$(mode)" = locked ] || say "Mosquitto se zamkne samo po přechodném okně (nebo hned: sudo $0 lock)"
+    say "Done. Service: systemctl status $UNIT.path $UNIT.timer"
+    say "Next step: use the variables from .env and the mount ./host-status:/host:ro in docker-compose.yml, then: docker compose up -d"
+    [ "$(mode)" = locked ] || say "Mosquitto locks itself after the transition window (or right now: sudo $0 lock)"
     ;;
   lock)
     need_root lock
-    [ -f "$MQ/passwd.base" ] || die "nejdřív: $0 install"
+    [ -f "$MQ/passwd.base" ] || die "first: $0 install"
     if [ "${2:-}" != --force ] && ! accounts_used; then
-      die "účty housecontrol a zigbee2mqtt se zatím nepřihlásily (proměnné z .env v docker-compose.yml a docker compose up -d?) – přesto: $0 lock --force"
+      die "the accounts housecontrol and zigbee2mqtt have not signed in yet (variables from .env in docker-compose.yml and docker compose up -d?) – anyway: $0 lock --force"
     fi
     do_lock
-    say "Mosquitto: jen účty + ACL. Zpět: sudo $0 unlock"
+    say "Mosquitto: accounts + ACL only. Back: sudo $0 unlock"
     ;;
   unlock)
     need_root unlock
@@ -365,13 +365,13 @@ case "$cmd" in
     write_conf open
     dc restart mosquitto
     heartbeat
-    say "Mosquitto: anonymní přístup znovu povolen"
+    say "Mosquitto: anonymous access allowed again"
     ;;
   status)
-    say "Režim Mosquitta: $(mode)"
-    [ -f "$MQ/hc-lock-at" ] && [ "$(mode)" = open ] && say "Automatické zamčení: $(date -d "@$(cat "$MQ/hc-lock-at")" 2>/dev/null || cat "$MQ/hc-lock-at")"
-    [ -f "$MQ/passwd" ] && say "MQTT účty: $(($(wc -l <"$MQ/passwd")))"
-    [ -f "$OUT/hc-host.json" ] && say "Poslední běh: $(cat "$OUT/hc-host.json")"
+    say "Mosquitto mode: $(mode)"
+    [ -f "$MQ/hc-lock-at" ] && [ "$(mode)" = open ] && say "Automatic lock: $(date -d "@$(cat "$MQ/hc-lock-at")" 2>/dev/null || cat "$MQ/hc-lock-at")"
+    [ -f "$MQ/passwd" ] && say "MQTT accounts: $(($(wc -l <"$MQ/passwd")))"
+    [ -f "$OUT/hc-host.json" ] && say "Last run: $(cat "$OUT/hc-host.json")"
     systemctl --no-pager status "$UNIT.path" "$UNIT.timer" 2>/dev/null | grep -E '●|Active:' || true
     ;;
   uninstall)
@@ -379,7 +379,7 @@ case "$cmd" in
     systemctl disable --now "$UNIT.path" "$UNIT.timer" >/dev/null 2>&1 || true
     rm -f "$SD/$UNIT.service" "$SD/$UNIT.path" "$SD/$UNIT.timer" "$OUT/hc-host.json"
     systemctl daemon-reload
-    say "Služba odebrána."
+    say "Service removed."
     ;;
   *)
     sed -n '2,16p' "$0"

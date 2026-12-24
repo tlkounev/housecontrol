@@ -29,7 +29,7 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Verze
+      - name: Version
         id: ver
         env:
           GH_TOKEN: ${{ github.token }}
@@ -38,7 +38,7 @@ jobs:
           echo "version=$V" >> "$GITHUB_OUTPUT"
           if gh release view "app-v$V" >/dev/null 2>&1; then echo "release=false" >> "$GITHUB_OUTPUT"; else echo "release=true" >> "$GITHUB_OUTPUT"; fi
 
-      - name: Podpisový klíč
+      - name: Signing key
         env:
           KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -50,11 +50,11 @@ jobs:
           [ -n "$KS_PASS" ] || missing="$missing ANDROID_KEYSTORE_PASSWORD"
           [ -n "$KEY_ALIAS" ] || missing="$missing ANDROID_KEY_ALIAS"
           [ -n "$KEY_PASS" ] || missing="$missing ANDROID_KEY_PASSWORD"
-          if [ -n "$missing" ]; then echo "::error::Chybí GitHub secrets:$missing (Settings → Secrets and variables → Actions)"; exit 1; fi
+          if [ -n "$missing" ]; then echo "::error::Missing GitHub secrets:$missing (Settings → Secrets and variables → Actions)"; exit 1; fi
           echo "$KS" | base64 -d > "$RUNNER_TEMP/release.jks"
           echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
 
-      - name: Sestavení APK
+      - name: Build the APK
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -86,7 +86,7 @@ jobs:
             out/housecontrol-${{ steps.ver.outputs.version }}.apk
             out/SHA256SUMS
 
-      - name: Manifest (oznámí aplikacím novou verzi)
+      - name: Manifest (tells the apps about the new version)
         if: steps.ver.outputs.release == 'true'
         run: |
           V="${{ steps.ver.outputs.version }}"

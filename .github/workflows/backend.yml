@@ -34,18 +34,18 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
-      - name: Mosquitto pro test
+      - name: Mosquitto for the test
         run: sudo apt-get update -q && sudo apt-get install -y -q mosquitto
-      - name: Závislosti
+      - name: Dependencies
         run: pip install -r requirements.txt pytest paho-mqtt python-kasa==0.13.0 ruff==0.17.8 pip-audit
-      # N17: pravidla v backend/ruff.toml (E, F, B, ASYNC); zranitelná závislost build zastaví
-      - name: Lint a audit závislostí
+      # N17: rules in backend/ruff.toml (E, F, B, ASYNC); a vulnerable dependency stops the build
+      - name: Lint and dependency audit
         run: |
           ruff check app tests
           pip-audit -r requirements.txt --progress-spinner off
-      - name: Testy
+      - name: Tests
         env:
-          TEST_MQTT_PORT: '1883'  # systémová služba Mosquitto (poslouchá na localhost)
+          TEST_MQTT_PORT: '1883'  # the Mosquitto system service (listens on localhost)
         run: |
           sudo systemctl start mosquitto
           python -m pytest -q tests
@@ -59,15 +59,15 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Verze
+      - name: Version
         id: ver
         run: echo "version=$(tr -d '[:space:]' < backend/VERSION)" >> "$GITHUB_OUTPUT"
-      - name: Je to nová verze?
+      - name: Is it a new version?
         id: new
         run: |
-          # obraz s číslem verze je neměnný: existuje-li, nic se nesestavuje ani nepublikuje (změna kódu = nová VERSION)
+          # an image with a version number never changes: when it exists, nothing is built or published (changed code = new VERSION)
           if docker manifest inspect "$IMAGE:${{ steps.ver.outputs.version }}" >/dev/null 2>&1; then
-            echo "new=false" >> "$GITHUB_OUTPUT"; echo "::notice::Verze ${{ steps.ver.outputs.version }} už existuje – obraz se nepublikuje"
+            echo "new=false" >> "$GITHUB_OUTPUT"; echo "::notice::Version ${{ steps.ver.outputs.version }} already exists – the image is not published"
           else
             echo "new=true" >> "$GITHUB_OUTPUT"
           fi
@@ -80,7 +80,7 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Sestavení a push (amd64 + arm64)
+      - name: Build and push (amd64 + arm64)
         if: steps.new.outputs.new == 'true'
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
@@ -97,7 +97,7 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - name: Manifest (oznámí běžícím backendům novou verzi)
+      - name: Manifest (tells running backends about the new version)
         if: steps.new.outputs.new == 'true'
         run: |
           V="${{ steps.ver.outputs.version }}"
@@ -106,7 +106,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           for i in 1 2 3; do
             git fetch --depth=1 origin main && git checkout -B main origin/main
-            if cmp -s /tmp/manifest.json backend/manifest.json; then echo "beze změny"; exit 0; fi
+            if cmp -s /tmp/manifest.json backend/manifest.json; then echo "no change"; exit 0; fi
             cp /tmp/manifest.json backend/manifest.json
             git add backend/manifest.json
             git commit -m "Backend manifest $V [skip ci]"

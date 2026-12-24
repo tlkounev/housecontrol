@@ -5,9 +5,11 @@ import hashlib
 import http.server
 import importlib.util
 import json
+import re
 import threading
 import time
 from pathlib import Path
+from urllib.parse import parse_qsl, urlsplit
 
 import pytest
 
@@ -459,3 +461,77 @@ def test_older_installation_gets_the_module_plugin_once(tmp_path):
         assert not again.broken and "slwf01pro" in again.manifests
         await again.close()
     asyncio.run(main())
+
+
+# --- examples of the guide (plugins/README.md) ------------------------------------------------------
+class Shelly(http.server.BaseHTTPRequestHandler):
+    on, timer, asked = False, None, []
+
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        c, u = Shelly, urlsplit(self.path)
+        q = dict(parse_qsl(u.query))
+        c.asked.append(self.path)
+        if u.path == "/rpc/Switch.Set":
+            r, c.on = {"was_on": c.on}, q["on"] == "true"
+            c.timer = (time.time(), int(q["toggle_after"])) if "toggle_after" in q else None
+        elif u.path == "/rpc/Switch.GetStatus":
+            r = {"id": 0, "output": c.on, **({"timer_started_at": c.timer[0], "timer_duration": c.timer[1]} if c.timer else {})}
+        else:
+            r = {"name": None, "model": "SNPL-00112EU"}
+        body = json.dumps(r).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def test_example_of_a_plug(tmp_path, loopback_ok):
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Shelly)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    port = srv.server_address[1]
+    src = (FOLDER / "examples" / "shelly-plug.js").read_text(encoding="utf-8")
+    src = src.replace("[80]", f"[{port}]").replace("http://${host}/", f"http://${{host}}:{port}/")
+
+    async def main():
+        pl = plugins(Store(tmp_path / "c.json"), tmp_path)
+        await pl.install(src, "upload")
+        r = await pl.test("shelly-plug", {"host": "10.0.0.50"})
+        assert r == {"on": False, "auto_off": True, "remain": None, "model": "SNPL-00112EU", "name": ""}
+        d = pl.save_device("shelly-plug", "plug", "Heater", {"host": "10.0.0.50"})
+        r = await pl.set(d["id"], True, 60)
+        assert r["on"] and r["auto_off"] and 3590 <= r["remain"] <= 3600
+        r = await pl.set(d["id"], False, None)
+        assert not r["on"] and r["remain"] is None
+        assert "/rpc/Switch.Set?id=0&on=true&toggle_after=3600" in Shelly.asked and "/rpc/Switch.Set?id=0&on=false" in Shelly.asked
+        await pl.close()
+    asyncio.run(main())
+    srv.shutdown()
+
+
+def test_example_of_sensors(tmp_path):
+    store, mq = Store(tmp_path / "c.json"), FakeMqtt()
+    pl = mq.pl = plugins(store, tmp_path, mq)
+
+    async def main():
+        await pl.install((FOLDER / "examples" / "mqtt-sensors.js").read_text(encoding="utf-8"), "upload")
+        assert mq.routes == {"mqtt-sensors": ["sensors/+"]}
+        mq.say("sensors/bedroom", {"temperature": 20.5, "humidity": 40})
+        mq.say("sensors/junk", "hello")
+        mq.say("sensors/kitchen", {"temperature": 22})
+        reg = pl.sink.reg
+        await until(lambda: len(reg.sensors) == 2 and reg.sensors["kitchen"].temperature == 22)
+        assert reg.sensors["bedroom"].temperature == 20.5 and pl.sink.status["mqtt-sensors"] == {"ok": True, "text": "2 sensors"}
+        await pl.close()
+    asyncio.run(main())
+
+
+def test_first_plugin_of_the_guide(run, loopback_ok):
+    """The code in the guide must install as it is written there."""
+    guide = (FOLDER / "README.md").read_text(encoding="utf-8")
+    (src,) = [b for b in re.findall(r"```js\n(.*?)```", guide, re.S) if "housecontrol-plugin" in b]
+    assert parse_manifest(src)["id"] == "myplug"
+    src = src.replace('"id": "myplug"', '"id": "demo"').replace("await hc.http(", "await fake(")
+    assert run(src + "\nconst fake = async () => ({json: () => ({ison: true})});", "10.0.0.50") == {"on": True, "auto_off": False}

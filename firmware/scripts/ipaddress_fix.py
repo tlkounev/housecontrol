@@ -1,4 +1,4 @@
-# MideaUART (Frame/FrameData.h) používá IPAddress, ale na ESP8266 ho nikde neinkluduje.
-# Vnutí <IPAddress.h> všem C++ souborům včetně knihoven.
+# MideaUART (Frame/FrameData.h) uses IPAddress but includes it nowhere on the ESP8266.
+# Forces <IPAddress.h> into all C++ files including the libraries.
 Import("env")
 env.Append(CXXFLAGS=["-include", "IPAddress.h"])

@@ -1,8 +1,8 @@
-// Vlastní firmware pro SMLIGHT SLWF-01pro v2.1 + klimatizace Midea (UART)
-// - webové rozhraní + REST API (funguje samostatně, bez serveru)
-// - volitelné MQTT (zapne se vyplněním adresy brokeru)
-// - nastavitelné jméno/hostname, OTA přes web, záložní AP s captive portálem
-// - IR Follow Me přes pad FOLLOW ME (GPIO13)
+// Own firmware for the SMLIGHT SLWF-01pro v2.1 + Midea air conditioners (UART)
+// - web UI + REST API (works on its own, without a server)
+// - optional MQTT (turned on by filling in the broker address)
+// - configurable name/hostname, OTA through the web, fallback AP with a captive portal
+// - IR Follow Me through the FOLLOW ME pad (GPIO13)
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -30,8 +30,8 @@
 #ifndef FW_VERSION
 #define FW_VERSION "dev"
 #endif
-// Značka verze v obrazu (N10): modul ji hledá v nahrávaném souboru a starší verzi odmítne. Používá se i ve výpisu
-// při startu, aby ji linker neodstranil.
+// Version mark in the image (N10): the module looks for it in the uploaded file and refuses an older version. Also used in
+// the start-up output so that the linker does not remove it.
 static const char FW_MARK[] = "HCFWVER:" FW_VERSION;
 
 using dudanov::Optional;
@@ -39,21 +39,21 @@ using namespace dudanov::midea;
 using namespace dudanov::midea::ac;
 
 // ---------------------------------------------------------------------------
-// Hardware SLWF-01pro v2.1 (podle slwf01pro_v2.1.yaml od SMLIGHT)
+// Hardware of the SLWF-01pro v2.1 (from slwf01pro_v2.1.yaml by SMLIGHT)
 // ---------------------------------------------------------------------------
 static constexpr uint8_t PIN_UART_RX = 14;
 static constexpr uint8_t PIN_UART_TX = 12;
 static constexpr uint8_t PIN_IR = 13;
-static constexpr uint8_t PIN_BUTTON = 0;  // tlačítko FLH: podržet 10 s = tovární nastavení
+static constexpr uint8_t PIN_BUTTON = 0;  // FLH button: hold 10 s = factory reset
 
-static const char *AP_PASSWORD = "slwf01pro";  // jen bez uložené Wi-Fi a po stisku tlačítka (výchozí, viz README)
+static const char *AP_PASSWORD = "slwf01pro";  // only without a stored Wi-Fi and after pressing the button (default, see README)
 static const char *DEVICE = "SMLIGHT SLWF-01pro v2.1";
-static constexpr uint32_t AP_AFTER_OUTAGE = 15UL * 60UL * 1000UL;  // uložená Wi-Fi nedostupná tak dlouho -> AP s heslem zařízení
+static constexpr uint32_t AP_AFTER_OUTAGE = 15UL * 60UL * 1000UL;  // the stored Wi-Fi unavailable for this long -> AP with the device password
 static const char *TZ_INFO = "CET-1CEST,M3.5.0,M10.5.0/3";
 static const char *TAG = "main";
 
 // ---------------------------------------------------------------------------
-// UART se sledováním posledního příjmu (indikace spojení s jednotkou)
+// UART that notes the last reception (indicates the connection to the unit)
 // ---------------------------------------------------------------------------
 class CountingStream : public Stream {
  public:
@@ -75,13 +75,13 @@ class CountingStream : public Stream {
   Stream &s_;
 };
 
-// Přístup k chráněným členům knihovny
+// Access to protected members of the library
 class MideaAC : public AirConditioner {
  public:
   bool isBusy() const { return this->m_sendControl; }
   Mode lastMode() const { return this->m_status.getRawMode(); }
 
-  // Stav displeje knihovna nečte: vlastní dotaz na stav (stejný jako v knihovně) s přečtením bajtu 14
+  // The library does not read the display state: own state query (the same as in the library) that reads byte 14
   bool displayKnown = false;
   bool displayLit = false;
   void m_onIdle() override {
@@ -89,7 +89,7 @@ class MideaAC : public AirConditioner {
     this->m_queueRequest(FrameType::DEVICE_QUERY, std::move(data),
                          [this](FrameData d) -> ResponseStatus { return this->readStatus(std::move(d)); });
   }
-  // Přepnutí displeje; beep = stejná zpráva jako v knihovně (jednotka pípne), jinak bez bitu 0x40
+  // Display toggle; beep = the same message as in the library (the unit beeps), otherwise without bit 0x40
   void toggleDisplay(bool beep) {
     const uint8_t payload[] = {0x41, (uint8_t)(beep ? 0x61 : 0x21), 0x00, 0xFF, 0x02, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00,
                                0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, (uint8_t)random(256)};
@@ -114,9 +114,9 @@ class MideaAC : public AirConditioner {
 
  public:
 
-  // Experimentální dotaz na sériové číslo jednotky (zpráva 0x07 GET_ELECTRONIC_ID, kterou používá
-  // originální Midea dongle). Formát odpovědi není zdokumentovaný: celou odpověď zalogujeme
-  // a jako SN vezmeme nejdelší úsek tisknutelných ASCII znaků (aspoň 8).
+  // Experimental query for the unit's serial number (message 0x07 GET_ELECTRONIC_ID used by
+  // the original Midea dongle). The answer format is not documented: the whole answer is logged
+  // and the longest run of printable ASCII characters (at least 8) is taken as the SN.
   bool snRequested = false;
   String sn;
   void requestSerial() {
@@ -159,11 +159,11 @@ class MideaAC : public AirConditioner {
 
 static SoftwareSerial acSerial(PIN_UART_RX, PIN_UART_TX);
 static CountingStream acStream(acSerial);
-static MideaAC aircon;  // ne "ac" – kolize s namespace dudanov::midea::ac
+static MideaAC aircon;  // not "ac" – collides with the namespace dudanov::midea::ac
 
 static ESP8266WebServer server(80);
-// Podepsané aktualizace: veřejný klíč v src/signing_key.h (vzniká v CI z firmware/signing/public.pem).
-// S klíčem modul přijme jen firmware podepsaný soukromým klíčem projektu – z webu i z GitHubu.
+// Signed updates: public key in src/signing_key.h (made in CI from firmware/signing/public.pem).
+// With a key the module accepts only firmware signed with the project's private key – from the web and from GitHub.
 #if __has_include("signing_key.h")
 #include "signing_key.h"
 static BearSSL::PublicKey signPubKey(SIGNING_PUBKEY_PEM);
@@ -178,20 +178,20 @@ static constexpr bool SIGNING = false;
 #define SIGNING_HASH nullptr
 #define SIGNING_VERIFY nullptr
 #endif
-static bool unsignedAllowed = !SIGNING;  // tlačítkem (3–9 s) povoleno do restartu – záchrana bez USB
+static bool unsignedAllowed = !SIGNING;  // allowed by the button (3–9 s) until a restart – rescue without USB
 static DNSServer dns;
 static WiFiClient mqttNet;
 static PubSubClient mqtt(mqttNet);
 
 // ---------------------------------------------------------------------------
-// Stav
+// State
 // ---------------------------------------------------------------------------
 static bool apActive = false;
 static uint32_t apStarted = 0;
 static bool wasConnected = false;
 static uint32_t lastConnected = 0;
 static bool mdnsStarted = false;
-static bool legacyCreds = false;  // zkouší se Wi-Fi uložená v SDK (po přechodu z ESPHome)
+static bool legacyCreds = false;  // trying the Wi-Fi stored in the SDK (after moving from ESPHome)
 static uint32_t rebootAt = 0;
 static bool stateDirty = true;
 static uint32_t lastStatePublish = 0;
@@ -199,7 +199,7 @@ static uint32_t mqttLastTry = 0;
 static uint8_t mqttFailures = 0;
 static uint32_t buttonPressed = 0;
 static uint32_t pubRetryAt = 0;
-static bool apDefaultPass = false;  // AP běží s výchozím heslem (bez uložené Wi-Fi / tlačítko)
+static bool apDefaultPass = false;  // the AP runs with the default password (no stored Wi-Fi / button)
 
 struct PendingCmd {
   bool has = false;
@@ -209,7 +209,7 @@ struct PendingCmd {
   Optional<FanMode> fan;
   Optional<SwingMode> swing;
   Optional<Preset> preset;
-  Optional<bool> display;  // true = má svítit, false = má být trvale zhasnutý
+  Optional<bool> display;  // true = should be lit, false = should stay off
 };
 static PendingCmd pending;
 static DisplayGuard displayGuard;
@@ -222,7 +222,7 @@ static uint32_t fmLastSent = 0;
 static int fmLastSentValue = -1;
 
 // ---------------------------------------------------------------------------
-// Převody názvů
+// Name conversions
 // ---------------------------------------------------------------------------
 static const char *modeName(Mode m) {
   switch (m) {
@@ -311,7 +311,7 @@ static bool parsePreset(const String &s, Preset &p) {
 }
 
 // ---------------------------------------------------------------------------
-// Schopnosti jednotky (autoconf) a limity teploty
+// Capabilities of the unit (autoconf) and temperature limits
 // ---------------------------------------------------------------------------
 static bool capsOk() { return aircon.getAutoconfStatus() == AUTOCONF_OK; }
 
@@ -378,7 +378,7 @@ static void sendFollowMe() {
 }
 
 static void setFollowMe(float t) {
-  if (!isfinite(t) || t < 0 || t > 40) {  // nesmyslná teplota by jednotku rozjela naplno
+  if (!isfinite(t) || t < 0 || t > 40) {  // a nonsensical temperature would run the unit at full power
     LOGW(TAG, "Follow Me: teplota mimo rozsah 0–40 °C ignorována");
     return;
   }
@@ -394,13 +394,13 @@ static void setFollowMe(float t) {
 }
 
 static void followMeLoop() {
-  // Jednotka bez obnovy přejde zpět na vlastní čidlo, proto se teplota opakuje každé 2 minuty
+  // Without a refresh the unit returns to its own sensor, so the temperature is repeated every 2 minutes
   if (followMeActive() && millis() - fmLastSent > 120000UL)
     sendFollowMe();
 }
 
 // ---------------------------------------------------------------------------
-// Stav jako JSON
+// State as JSON
 // ---------------------------------------------------------------------------
 static void addFloat(JsonObject o, const char *key, float v) { o[key] = serialized(String(v, 1)); }
 
@@ -422,7 +422,7 @@ static void buildState(JsonDocument &d) {
     addFloat(o, "humidity", aircon.getIndoorHum());
   o["fan"] = fanName(aircon.getFanMode());
   o["swing"] = swingName(aircon.getSwingMode());
-  // okamžitý příkon (W) z dotazu 0x41 power usage, který knihovna posílá každých 30 s; jednotky bez podpory vrací 0
+  // current power input (W) from query 0x41 power usage, which the library sends every 30 s; units without support return 0
   addFloat(o, "power_w", aircon.getPowerUsage());
   o["preset"] = presetName(aircon.getPreset());
   o["beeper"] = cfg.beeper;
@@ -448,7 +448,7 @@ static void buildState(JsonDocument &d) {
     o["mqtt"] = mqtt.connected() ? "connected" : "disconnected";
   o["uptime"] = millis() / 1000;
   o["reset_reason"] = ESP.getResetReason();
-  if (ESP.getResetInfoPtr()->reason == REASON_EXCEPTION_RST)  // kód výjimky a adresa pro diagnostiku pádu
+  if (ESP.getResetInfoPtr()->reason == REASON_EXCEPTION_RST)  // exception code and address for crash diagnostics
     o["reset_info"] = ESP.getResetInfo();
   updToJson(o["update"].to<JsonObject>());
   JsonObject heap = o["heap"].to<JsonObject>();
@@ -458,7 +458,7 @@ static void buildState(JsonDocument &d) {
 }
 
 // ---------------------------------------------------------------------------
-// Příkazy (REST i MQTT)
+// Commands (REST and MQTT)
 // ---------------------------------------------------------------------------
 static String applyCommand(JsonVariantConst d) {
   PendingCmd p = pending;
@@ -518,7 +518,7 @@ static String applyCommand(JsonVariantConst d) {
     any = true;
   }
   if (d["display_toggle"].is<bool>() && d["display_toggle"].as<bool>()) {
-    // přepnutí = opačná volba, než je teď (podle skutečného stavu, když ho jednotka hlásí)
+    // toggle = the opposite of the current choice (by the real state when the unit reports it)
     p.display = aircon.getPowerState() && aircon.displayKnown ? !aircon.displayLit : cfg.displayOff;
     any = true;
   }
@@ -535,7 +535,7 @@ static String applyCommand(JsonVariantConst d) {
   return "";
 }
 
-// Volba displeje se ukládá do modulu; zhasnutí a jeho udržení řeší displayLoop()
+// The display choice is stored in the module; switching it off and keeping it off is done by displayLoop()
 static void setDisplay(bool on) {
   if (cfg.displayOff == on) {
     cfg.displayOff = !on;
@@ -554,7 +554,7 @@ static void displayLoop() {
     return;
   if (displayGuard.step(millis(), aircon.getPowerState(), cfg.displayOff, aircon.displayKnown, aircon.displayLit)) {
     LOGI(TAG, "Displej svítí, má být zhasnutý: zhasínám");
-    aircon.toggleDisplay(displayGuard.tries() > 1);  // potichu; když to jednotka nepřijme, ověřenou zprávou s pípnutím
+    aircon.toggleDisplay(displayGuard.tries() > 1);  // silently; when the unit does not accept it, with the proven message that beeps
   }
 }
 
@@ -602,8 +602,8 @@ static void publishState() {
     return;
   JsonDocument d;
   buildState(d);
-  // N20: do MQTT jen provozní stav – schopnosti, stav aktualizace a info o pádu jsou v HTTP /api/status, aby se
-  // zpráva vešla do bufferu i s dlouhým jménem a chybou aktualizace
+  // N20: only the operating state goes to MQTT – capabilities, update state and crash info are in HTTP /api/status so that the
+  // message fits into the buffer even with a long name and an update error
   d.remove("caps");
   d.remove("update");
   d.remove("reset_info");
@@ -612,7 +612,7 @@ static void publishState() {
   lastStatePublish = millis();
   if (!mqtt.publish(topic("state").c_str(), out.c_str(), true)) {
     LOGW(TAG, "MQTT: odeslání stavu selhalo (%u B)", out.length());
-    pubRetryAt = millis() + 5000;  // stav zůstává neodeslaný, další pokus za 5 s
+    pubRetryAt = millis() + 5000;  // the state stays unsent, next try in 5 s
     return;
   }
   stateDirty = false;
@@ -651,8 +651,8 @@ static void mqttLoop() {
     return;
   }
   if (!mqtt.connected()) {
-    // Pokus o spojení blokuje smyčku (DNS ≤ 1,5 s, TCP ≤ 1 s, odpověď brokeru ≤ 1 s), proto se interval
-    // při neúspěchu prodlužuje až na 2 min
+    // A connection attempt blocks the loop (DNS ≤ 1.5 s, TCP ≤ 1 s, broker answer ≤ 1 s), so on failure the interval
+    // grows up to 2 min
     const uint32_t interval = min<uint32_t>(10000UL << min<uint8_t>(mqttFailures, 4), 120000UL);
     if (mqttLastTry != 0 && millis() - mqttLastTry < interval)
       return;
@@ -665,8 +665,8 @@ static void mqttLoop() {
       return;
     }
     mqtt.setServer(brokerIp, cfg.mqttPort);
-    // WiFiClient má jeden timeout pro TCP spojení i pro zápis: krátký pro spojení k nedostupnému brokeru (výchozí
-    // 5 s), po připojení delší, aby odeslání stavu na slabém Wi-Fi nerozpadlo spojení
+    // WiFiClient has one timeout for the TCP connection and for writing: short for connecting to an unavailable broker (default
+    // 5 s), longer after the connection so that sending the state over a weak Wi-Fi does not break it
     mqttNet.setTimeout(1000);
     const String avail = topic("availability");
     bool ok;
@@ -698,8 +698,8 @@ static void mqttLoop() {
 // ---------------------------------------------------------------------------
 // Wi-Fi, AP, mDNS
 // ---------------------------------------------------------------------------
-// defaultPass: výchozí heslo (modul bez Wi-Fi, stisk tlačítka); jinak náhodné heslo zařízení (výpadek uložené Wi-Fi),
-// které ukazuje backend a nastavení modulu
+// defaultPass: default password (module without Wi-Fi, button press); otherwise the random device password (stored Wi-Fi down),
+// shown by the backend and in the module settings
 static void startAP(bool defaultPass) {
   if (apActive)
     return;
@@ -736,7 +736,7 @@ static void setupWifi() {
     LOGI(TAG, "Připojuji k Wi-Fi %s", cfg.wifiSsid.c_str());
     return;
   }
-  // Po přechodu z továrního firmwaru zkusit Wi-Fi uloženou v SDK
+  // After moving from the factory firmware try the Wi-Fi stored in the SDK
   struct station_config sc;
   memset(&sc, 0, sizeof(sc));
   if (wifi_station_get_config_default(&sc) && sc.ssid[0]) {
@@ -774,15 +774,15 @@ static void wifiLoop() {
     lastConnected = millis();
     if (!wasConnected)
       onConnected();
-    // AP vypnout, jakmile funguje Wi-Fi a k AP není nikdo připojený
+    // Turn the AP off as soon as Wi-Fi works and nobody is connected to the AP
     if (apActive && WiFi.softAPgetStationNum() == 0 && millis() - apStarted > 30000UL)
       stopAP();
   } else {
     if (wasConnected)
       LOGW(TAG, "Wi-Fi odpojeno");
-    // Záložní AP, připojování k Wi-Fi běží dál:
-    //  - Wi-Fi z ESPHome (zatím neuložená) nefunguje 30 s -> AP s výchozím heslem (první nastavení)
-    //  - uložená Wi-Fi nefunguje 15 min (změněné heslo, jiný router) -> AP s heslem zařízení
+    // Fallback AP, connecting to Wi-Fi goes on:
+    //  - Wi-Fi from ESPHome (not stored yet) does not work for 30 s -> AP with the default password (first setup)
+    //  - stored Wi-Fi does not work for 15 min (changed password, another router) -> AP with the device password
     if (!apActive) {
       if (!cfg.wifiSsid.length() && millis() - lastConnected > 30000UL)
         startAP(true);
@@ -794,9 +794,9 @@ static void wifiLoop() {
 }
 
 // ---------------------------------------------------------------------------
-// Webový server
+// Web server
 // ---------------------------------------------------------------------------
-// Ochrana před DNS rebindingem: jen přístup přes IP, hostname modulu, nebo hostname v místní doméně
+// Protection against DNS rebinding: access only through the IP, the module's hostname or the hostname in a local domain
 static bool hostAllowed() {
   String h = server.hostHeader();
   const int colon = h.indexOf(':');
@@ -815,7 +815,7 @@ static bool hostAllowed() {
   return false;
 }
 
-// Zápis jen z vlastní stránky modulu nebo z backendu: prohlížeč u požadavku z cizí stránky pošle její Origin
+// Writes only from the module's own page or from the backend: for a request from another page the browser sends its Origin
 static bool originAllowed() {
   const String o = server.header("Origin");
   return o.length() == 0 || o == String("http://") + server.hostHeader();
@@ -833,7 +833,7 @@ static bool guard(bool write) {
   return true;
 }
 
-// N19: jen Digest – heslo nejde po síti čitelně (Basic je jen base64). Backend 0.1.71+ i prohlížeče Digest umí.
+// N19: Digest only – the password does not travel readable (Basic is just base64). Backend 0.1.71+ and browsers know Digest.
 static bool authOk() {
   if (cfg.webPass.length() == 0)
     return true;
@@ -872,7 +872,7 @@ static void sendOk() {
 }
 
 static bool captiveRedirect() {
-  // Přesměrování jen pro klienty připojené k záložnímu AP, ne pro přístup z domácí sítě
+  // Redirect only clients connected to the fallback AP, not access from the home network
   if (!apActive || server.client().localIP() != WiFi.softAPIP())
     return false;
   const String host = server.hostHeader();
@@ -897,8 +897,8 @@ static void handleStatus() {
     return;
   JsonDocument d;
   buildState(d);
-  // Jen pro HTTP: adresa, ze které dotaz přišel (backend z ní pozná IP hostitele = brokeru)
-  // a nastavený broker (backend pozná, jestli modul potřebuje nastavit)
+  // Only for HTTP: the address the request came from (the backend learns the IP of the host = broker from it)
+  // and the configured broker (the backend sees whether the module needs to be set up)
   d["client_ip"] = server.client().remoteIP().toString();
   d["mqtt_host"] = cfg.mqttHost;
   d["mqtt_port"] = cfg.mqttPort;
@@ -1139,7 +1139,7 @@ static void handleFactoryReset() {
   rebootAt = millis() + 800;
 }
 
-// Kontrola i instalace běží po restartu v aktualizačním režimu (viz github_update.h)
+// The check and the installation run after a restart in the update mode (see github_update.h)
 static void handleUpdateCheck() {
   if (!checkAuth(true))
     return;
@@ -1149,7 +1149,7 @@ static void handleUpdateCheck() {
   rebootAt = millis() + 500;
 }
 
-// Volitelně JSON {"version","url","md5","size"} z manifestu, který zná backend – modul pak GitHub nekontroluje
+// Optionally JSON {"version","url","md5","size"} from the manifest known to the backend – the module then does not ask GitHub
 static void handleUpdateInstall() {
   if (!checkAuth(true))
     return;
@@ -1171,7 +1171,7 @@ static void handleUpdateInstall() {
   rebootAt = millis() + 500;
 }
 
-// Identifikace bez přihlášení (backend při hledání v síti pozná modul dřív, než pošle heslo)
+// Identification without a login (when searching the network the backend recognizes the module before it sends a password)
 static void handleHello() {
   if (!guard(false))
     return;
@@ -1184,13 +1184,13 @@ static void handleHello() {
   sendJson(200, d);
 }
 
-// Nahrání firmwaru z webu: POST /update (multipart, pole "firmware"). S klíčem jen podepsaný soubor.
+// Firmware upload from the web: POST /update (multipart, field "firmware"). With a key only a signed file.
 static String uploadError;
 static bool uploadAuthorized = false;
 static bool uploadFirst = false;
-// N10 – ochrana proti návratu: verze nahrávaného obrazu ze značky "HCFWVER:<verze>" (hledá se během zápisu,
-// i přes hranice bloků). Starší verzi (nebo obraz bez značky, tj. starší než 0.1.17) modul nepřijme; v záchranném
-// režimu (tlačítko FLH 3–9 s, dovolí i nepodepsaný soubor) ano – návrat na starší verzi jen vědomě u modulu.
+// N10 – downgrade protection: version of the uploaded image from the mark "HCFWVER:<version>" (looked for while writing,
+// also across block boundaries). An older version (or an image without the mark, i.e. older than 0.1.17) is refused; in rescue
+// mode (FLH button 3–9 s, allows an unsigned file, too) it is accepted – going back only knowingly, at the module.
 static uint8_t markPos = 0;
 static char upVer[16];
 static uint8_t upVerLen = 0;
@@ -1204,7 +1204,7 @@ static void markReset() {
 }
 
 static void markScan(const uint8_t *buf, size_t n) {
-  // prefix složený za běhu, aby se v obrazu nenašel jako řetězec tohoto skeneru
+  // prefix put together at run time so that this scanner's string is not found in the image
   const char pre[8] = {'H', 'C', 'F', 'W', 'V', 'E', 'R', ':'};
   for (size_t i = 0; i < n && !upVerDone; i++) {
     const char c = (char)buf[i];
@@ -1219,15 +1219,15 @@ static void markScan(const uint8_t *buf, size_t n) {
     }
     upVer[upVerLen] = 0;
     if (upVerLen && upVer[0] >= '0' && upVer[0] <= '9')
-      upVerDone = true;  // platná verze
-    else {               // jiný výskyt (např. text), hledej dál
+      upVerDone = true;  // valid version
+    else {               // another occurrence (e.g. a text), keep looking
       markPos = c == pre[0] ? 1 : 0;
       upVerLen = 0;
     }
   }
 }
 
-// -1 / 0 / 1 pro "a.b.c"; nečíselná verze (dev) je nejstarší
+// -1 / 0 / 1 for "a.b.c"; a non-numeric version (dev) is the oldest
 static int verCmp(const char *a, const char *b) {
   for (int k = 0; k < 4; k++) {
     long x = 0, y = 0;
@@ -1244,7 +1244,7 @@ static int verCmp(const char *a, const char *b) {
   return 0;
 }
 
-static bool udpStopped = false;  // WiFiUDP::stopAll() při nahrávání zastavil DNS server AP (mDNS ne, má vlastní UDP)
+static bool udpStopped = false;  // WiFiUDP::stopAll() stopped the DNS server of the AP during the upload (not mDNS, it has its own UDP)
 
 static void handleUpload() {
   HTTPUpload &up = server.upload();
@@ -1317,7 +1317,7 @@ static void handleNotFound() {
 }
 
 static void setupWeb() {
-  server.collectHeaders("Origin");  // + Authorization (vždy)
+  server.collectHeaders("Origin");  // + Authorization (always)
   server.on("/", HTTP_GET, handleRoot);
   server.on("/api/hello", HTTP_GET, handleHello);
   server.on("/api/status", HTTP_GET, handleStatus);
@@ -1337,21 +1337,21 @@ static void setupWeb() {
     server.sendHeader("Cache-Control", "no-store");
     server.send(200, "text/plain; charset=utf-8", updLastLog());
   });
-  // Detekce captive portálu (Android/iOS/Windows)
+  // Captive portal detection (Android/iOS/Windows)
   server.on("/generate_204", HTTP_GET, handleRoot);
   server.on("/hotspot-detect.html", HTTP_GET, handleRoot);
   server.on("/connecttest.txt", HTTP_GET, handleRoot);
   server.onNotFound(handleNotFound);
-  // OTA: POST /update (multipart, pole "firmware")
+  // OTA: POST /update (multipart, field "firmware")
   server.on("/update", HTTP_POST, handleUploadDone, handleUpload);
   server.begin();
 }
 
 // ---------------------------------------------------------------------------
-// Tlačítko: podržení 10 s = tovární nastavení
+// Button: holding 10 s = factory reset
 // ---------------------------------------------------------------------------
-// Tlačítko: podržení 3–9 s = záložní AP s výchozím heslem a do restartu i nepodepsaný firmware (záchrana bez USB),
-// podržení 10 s = tovární nastavení
+// Button: holding 3–9 s = fallback AP with the default password and unsigned firmware until a restart (rescue without USB),
+// holding 10 s = factory reset
 static void buttonLoop() {
   if (digitalRead(PIN_BUTTON) == LOW) {
     if (buttonPressed == 0)
@@ -1382,8 +1382,8 @@ void setup() {
   LittleFS.begin();
   loadSettings();
   LOGI(TAG, "Start, firmware %s, hostname %s", FW_MARK + 8, cfg.hostname.c_str());
-  Update.installSignature(SIGNING_HASH, SIGNING_VERIFY);  // platí i pro aktualizace z GitHubu níže
-  // Čeká-li požadavek na aktualizaci, provede se teď v aktualizačním režimu a modul se restartuje
+  Update.installSignature(SIGNING_HASH, SIGNING_VERIFY);  // also applies to the updates from GitHub below
+  // If an update request is waiting, it is done now in the update mode and the module restarts
   updBootHook();
 
   irInit(PIN_IR, cfg.followMeInverted);
@@ -1400,7 +1400,7 @@ void setup() {
   aircon.setup();
 
   mqtt.setBufferSize(1024);
-  // Čekání na CONNACK a na zbytek rozpracovaného paketu; v LAN jde o milisekundy, víc by blokovalo obsluhu klimatizace
+  // Waiting for CONNACK and the rest of an unfinished packet; milliseconds in a LAN, more would block serving the air conditioner
   mqtt.setSocketTimeout(2);
   mqtt.setKeepAlive(30);
   mqtt.setCallback(mqttCallback);
@@ -1423,7 +1423,7 @@ void loop() {
   if (!aircon.snRequested && capsOk() && !aircon.isBusy())
     aircon.requestSerial();
   buttonLoop();
-  if (udpStopped && !Update.isRunning() && rebootAt == 0) {  // nahrání selhalo nebo bylo přerušeno, modul běží dál
+  if (udpStopped && !Update.isRunning() && rebootAt == 0) {  // the upload failed or was interrupted, the module keeps running
     udpStopped = false;
     if (apActive) {
       dns.stop();

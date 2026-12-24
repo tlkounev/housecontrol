@@ -59,7 +59,7 @@ void irSendFollowMe(uint8_t tempC, bool beeper) {
     return;
   if (tempC > 37)
     tempC = 37;
-  // 0xA4 = Follow Me, výchozí bajty jako ESPHome IrFollowMeData
+  // 0xA4 = Follow Me, default bytes as in ESPHome IrFollowMeData
   uint8_t d[6] = {0xA4, 0x82, 0x48, 0x7F, 0x1F, 0x00};
   if (beeper)
     d[3] |= 0x80;
@@ -69,7 +69,7 @@ void irSendFollowMe(uint8_t tempC, bool beeper) {
     cs -= reverseBits(d[i]);
   d[5] = reverseBits(cs);
 
-  // Rámec + invertovaná kopie (MSB first), celkem cca 190 ms
+  // Frame + inverted copy (MSB first), about 190 ms in total
   mark(HEADER_MARK_US);
   space(HEADER_SPACE_US);
   sendBytes(d, sizeof(d), false);

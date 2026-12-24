@@ -7,7 +7,7 @@
 
 #define CHECK(x) do { if (!(x)) { printf("%d: %s\n", __LINE__, #x); exit(1); } } while (0)
 
-// Jednotka: po zapnutí displej rozsvítí, přepnutí ho otočí (pokud poslouchá)
+// Unit: lights the display when switched on, a toggle flips it (if it obeys)
 struct Unit {
   bool power = false, lit = false, obeys = true;
   int toggles = 0;
@@ -22,19 +22,19 @@ struct Unit {
 };
 
 int main() {
-  for (uint32_t start : {0u, 4294960000u}) {  // i přes přetečení millis()
+  for (uint32_t start : {0u, 4294960000u}) {  // also over a millis() overflow
     uint32_t now = start;
     DisplayGuard g;
     Unit u;
     u.set(true);
     u.run(g, now, 60000, false);
-    CHECK(u.toggles == 0 && u.lit);  // nechce se zhasnout: nic
+    CHECK(u.toggles == 0 && u.lit);  // should not be off: nothing
     u.run(g, now, 60000, true);
-    CHECK(u.toggles == 1 && !u.lit);  // zhasne jednou
-    for (int i = 0; i < 5; i++) {     // vypnutí/zapnutí: vždy znovu zhasne
+    CHECK(u.toggles == 1 && !u.lit);  // goes off once
+    for (int i = 0; i < 5; i++) {     // off/on: goes off again every time
       u.set(false);
       u.run(g, now, 20000, true);
-      CHECK(u.toggles == 1 + i);  // u vypnuté jednotky se nic neposílá
+      CHECK(u.toggles == 1 + i);  // nothing is sent to a unit that is off
       u.set(true);
       u.run(g, now, 20000, true);
       CHECK(u.toggles == 2 + i && !u.lit);
@@ -44,9 +44,9 @@ int main() {
     DisplayGuard g2;
     deaf.set(true);
     deaf.run(g2, now, 3600000, true);
-    CHECK(deaf.toggles >= 3 && deaf.toggles <= 21);  // neposlouchá: nejvýš 3 pokusy za 10 minut
+    CHECK(deaf.toggles >= 3 && deaf.toggles <= 21);  // does not obey: at most 3 tries in 10 minutes
     DisplayGuard g3;
-    CHECK(!g3.step(now, true, true, false, true));  // neznámý stav: nepřepínat naslepo
+    CHECK(!g3.step(now, true, true, false, true));  // unknown state: do not toggle blindly
   }
   puts("OK");
 }
