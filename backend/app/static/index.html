@@ -215,7 +215,7 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
   <div id="locUser"></div></div>
  <div class="card" id="appCard" style="display:none"><div class="row"><div class="lbl">Aplikace pro Android</div><span class="sub" id="appInfo"></span></div>
    <div class="row" style="margin-top:8px"><button class="b sm" id="appCheck">Zkontrolovat aktualizaci</button></div></div>
- <button class="card adm" id="goAdmin" type="button"><span class="sp"><b>Administrace</b><span class="hint">Aktualizace, místnosti, zařízení, čidla, uživatelé a log</span></span><span aria-hidden="true">›</span></button>
+ <button class="card adm" id="goAdmin" type="button"><span class="sp"><b>Administrace</b><span class="hint">Aktualizace, místnosti, zařízení, Zigbee zařízení, uživatelé a log</span></span><span aria-hidden="true">›</span></button>
 </section>
 <section id="admin"><div class="top"><button class="b sm" data-back="settings">‹ Zpět</button><h2>Administrace</h2></div>
  <div class="card"><div class="row"><div class="lbl">Aktualizace</div><span class="sub">Backend <span id="beInfo">…</span></span></div>
@@ -235,7 +235,7 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
    <div class="ck"><input type="checkbox" id="d_auto"><span>Automaticky každých 10 minut hledat nové moduly a nastavit jim broker (jen modulům, které žádný broker nemají)</span></div>
    <button class="b sm" id="d_save">Uložit</button>
   </details></details><button class="b sm p secb" id="d_scan">Hledat moduly</button></div>
- <div class="card adm sec"><details class="xsum" id="senBox"><summary id="senSum">Čidla</summary><div class="wide"><table id="sensorTable"></table></div></details><button class="b sm p secb" id="zAdd">+ Přidat čidla</button></div>
+ <div class="card adm sec"><details class="xsum" id="senBox"><summary id="senSum">Zigbee zařízení</summary><div class="wide"><table id="sensorTable"></table></div></details><button class="b sm p secb" id="zAdd">+ Přidat</button></div>
  <div class="card adm sec" id="devCard"><details class="xsum"><summary id="devSum">Zařízení</summary>
   <details class="hlp"><summary>Nápověda</summary><div class="hint">Podporu výrobců přidávají pluginy. Přidej zařízení, vyber plugin a vyplň, co potřebuje. Zásuvku pak přiřadíš místnosti v jejím nastavení (Místnosti → Upravit → Topení).</div></details>
   <div class="wide"><table id="devTable"></table></div></details><button class="b sm p secb" id="devAdd">+ Přidat zařízení</button></div>
@@ -329,12 +329,12 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
 
 </dialog>
 <dialog id="sDlg">
- <div class="row"><h2 class="sp" id="s_title">Čidlo</h2><button class="b sm" onclick="$('sDlg').close()" aria-label="Zavřít">✕</button></div>
+ <div class="row"><h2 class="sp" id="s_title">Zařízení</h2><button class="b sm" onclick="$('sDlg').close()" aria-label="Zavřít">✕</button></div>
  <label>Název</label><div class="row" style="flex-wrap:nowrap"><input type="text" id="s_name" maxlength="60"><button class="b sm p" id="s_rename">Uložit</button></div>
  <div class="hint" id="s_info" style="margin-top:10px"></div>
- <div id="s_featBox" style="margin-top:12px"><div class="lbl">Nastavení čidla</div><div class="hint">Bateriová čidla převezmou změnu, až se probudí (třeba při další změně teploty).</div><div id="s_feat"></div></div>
+ <div id="s_featBox" style="margin-top:12px"><div class="lbl">Nastavení zařízení</div><div class="hint" id="s_sleep">Bateriová čidla převezmou změnu, až se probudí (třeba při další změně teploty).</div><div id="s_feat"></div></div>
  <div id="s_optBox" style="margin-top:12px"><div class="lbl">Úpravy hodnot</div><div id="s_opt"></div></div>
- <div class="row" style="margin-top:14px"><span class="sp"></span><button class="b d" id="s_del"><svg style="width:16px;height:16px;vertical-align:-3px;margin-right:6px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>Odebrat čidlo</button></div>
+ <div class="row" style="margin-top:14px"><span class="sp"></span><button class="b d" id="s_del"><svg style="width:16px;height:16px;vertical-align:-3px;margin-right:6px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>Odebrat zařízení</button></div>
 </dialog>
 <dialog id="mDlg">
  <div class="row"><h2 class="sp" id="m_title">Modul</h2><button class="b sm" onclick="$('mDlg').close()" aria-label="Zavřít">✕</button></div>
@@ -365,9 +365,9 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
  <div class="log" id="m_log" style="display:none"></div>
 </dialog>
 <dialog id="zDlg">
- <div class="row"><h2 class="sp">Přidat čidlo</h2><button class="b sm" id="zClose" aria-label="Zavřít">✕</button></div>
+ <div class="row"><h2 class="sp">Přidat Zigbee zařízení</h2><button class="b sm" id="zClose" aria-label="Zavřít">✕</button></div>
  <div id="zState" style="margin:12px 0"></div>
- <div class="hint">Uveď čidlo do párovacího režimu podle jeho návodu. Párování je otevřené nejvýš 254 s, pak ho můžeš spustit znovu.</div>
+ <div class="hint">Uveď zařízení do párovacího režimu podle jeho návodu. Párování je otevřené nejvýš 254 s, pak ho můžeš spustit znovu.</div>
  <div id="zFound" style="margin-top:12px"></div>
  <div class="row" style="margin-top:14px"><button class="b p" id="zStart">Hledat znovu</button><button class="b" id="zStop">Ukončit hledání</button></div>
 </dialog>
@@ -1001,14 +1001,14 @@ async function fwUpdate(ip){const m=moduleRows().find(x=>x.ip===ip);if(!m||!conf
  setTimeout(poll,8000)}
 // ---------- sensors ----------
 function renderSensors(){const su=ov.sensors.filter(s=>s.values&&s.values.update&&s.values.update.state==="available").length;
- $("senSum").textContent=`Čidla (${ov.sensors.length})${su?` – aktualizace: ${su}`:""}`;autoOpen("senBox",su>0);
- $("sensorTable").innerHTML=ov.sensors.length?'<tr><th>Čidlo</th><th>Hodnoty</th><th></th></tr>'+ov.sensors.map(s=>{const v=s.values;
+ $("senSum").textContent=`Zigbee zařízení (${ov.sensors.length})${su?` – aktualizace: ${su}`:""}`;autoOpen("senBox",su>0);
+ $("sensorTable").innerHTML=ov.sensors.length?'<tr><th>Zařízení</th><th>Hodnoty</th><th></th></tr>'+ov.sensors.map(s=>{const v=s.values;
   const vals=[v.temperature!=null?`<b>${fmtT(v.temperature)}</b>`:"",v.humidity!=null?Math.round(v.humidity)+" %":"",v.battery!=null?"baterie "+Math.round(v.battery)+" %":""].filter(Boolean).join(" · ");
-  return `<tr><td><button class="lnk" data-sopen="${esc(s.name)}">${esc(s.name)}</button><div class="hint">${esc([s.vendor,s.model].filter(Boolean).join(" "))}</div></td><td>${vals||"–"}<div class="hint">${s.age!=null?"před "+ago(s.age):"zatím žádná data"}</div></td><td style="text-align:right"><button class="b sm d ico" data-rm="${esc(s.name)}" title="Odebrat čidlo" aria-label="Odebrat čidlo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button></td></tr>`}).join("")
-  :'<tr><td class="hint">Žádné čidlo. Přidej ho tlačítkem + Přidat čidla.</td></tr>'}
-async function removeSensor(n){if(!confirm(`Odebrat čidlo ${n} ? Místnosti, které ho používají, zůstanou bez čidla.`))return;
+  return `<tr><td><button class="lnk" data-sopen="${esc(s.name)}">${esc(s.name)}</button><div class="hint">${esc([s.vendor,s.model].filter(Boolean).join(" "))}</div></td><td>${vals||"–"}<div class="hint">${s.age!=null?"před "+ago(s.age):"zatím žádná data"}</div></td><td style="text-align:right"><button class="b sm d ico" data-rm="${esc(s.name)}" title="Odebrat zařízení" aria-label="Odebrat zařízení"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button></td></tr>`}).join("")
+  :'<tr><td class="hint">Žádné zařízení. Přidej ho tlačítkem + Přidat.</td></tr>'}
+async function removeSensor(n){if(!confirm(`Odebrat zařízení ${n}? Místnosti, které ho používají, zůstanou bez něj.`))return;
   try{await api(`/api/sensors/${encodeURIComponent(n)}/remove`,"POST",{})}
-  catch(err){if(!confirm(`Čidlo neodpovědělo (bateriová čidla spí): ${err.message}\n\nOdebrat ho přesto? Pak ho resetuj ručně.`))return;
+  catch(err){if(!confirm(`Zařízení neodpovědělo (bateriová čidla spí): ${err.message}\n\nOdebrat ho přesto? Pak ho resetuj ručně.`))return;
    try{await api(`/api/sensors/${encodeURIComponent(n)}/remove`,"POST",{force:true})}catch(e2){msg("Chyba: "+e2.message,7000);return}}
   msg("Odebráno");if($("sDlg").open)$("sDlg").close();load()}
 $("sensorTable").addEventListener("click",e=>{const o=e.target.closest("button[data-sopen]"),d=e.target.closest("button[data-rm]");if(o)openSensor(o.dataset.sopen);if(d)removeSensor(d.dataset.rm)});
@@ -1024,12 +1024,12 @@ function renderSensorDlg(){const s=ov.sensors.find(x=>x.name===sCur);if(!s){$("s
  const ae=document.activeElement,editing=$("sDlg").contains(ae)&&["INPUT","SELECT"].includes(ae.tagName);
  $("s_title").textContent=s.name;if(document.activeElement!==$("s_name"))$("s_name").value=s.name;const v=s.values;
  $("s_info").innerHTML=[[s.vendor,s.model].filter(Boolean).join(" "),s.description,s.ieee?s.ieee:"",v.battery!=null?"baterie "+Math.round(v.battery)+" %":"",v.linkquality!=null?"signál "+v.linkquality:"",s.age!=null?"data před "+ago(s.age):"zatím žádná data"].filter(Boolean).map(esc).join(" · ");
- if(editing)return;
+ $("s_sleep").style.display=v.battery!=null?"":"none";if(editing)return;
  $("s_featBox").style.display=s.features.length?"":"none";$("s_feat").innerHTML=s.features.map(f=>fieldHtml(f,"set")).join("");
  $("s_optBox").style.display=s.options.length?"":"none";$("s_opt").innerHTML=s.options.map(f=>fieldHtml(f,"options")).join("")}
 async function saveField(el){const s=ov.sensors.find(x=>x.name===sCur),kind=el.dataset.kind,prop=el.dataset.prop,f=(kind==="set"?s.features:s.options).find(x=>x.property===prop);
  let val=el.type==="checkbox"?(el.checked?(f.value_on??true):(f.value_off??false)):el.tagName==="SELECT"?el.value:el.value===""?null:+el.value;if(val===null)return;
- try{await api(`/api/sensors/${encodeURIComponent(sCur)}/${kind}`,"POST",{[prop]:val});msg(kind==="set"?"Odesláno do čidla":"Uloženo");f.value=val;setTimeout(load,2000)}catch(e){msg("Chyba: "+e.message,7000);renderSensorDlg()}}
+ try{await api(`/api/sensors/${encodeURIComponent(sCur)}/${kind}`,"POST",{[prop]:val});msg(kind==="set"?"Odesláno do zařízení":"Uloženo");f.value=val;setTimeout(load,2000)}catch(e){msg("Chyba: "+e.message,7000);renderSensorDlg()}}
 ["s_feat","s_opt"].forEach(id=>{$(id).addEventListener("change",e=>{const el=e.target;if(el.dataset.prop&&el.type!=="number")saveField(el)});
  $(id).addEventListener("click",e=>{if(e.target.closest("[data-savefld]"))saveField(e.target.closest(".fld").querySelector("input[data-prop]"))})});
 $("s_rename").onclick=async()=>{const n=$("s_name").value.trim();if(!n||n===sCur)return;try{await api(`/api/sensors/${encodeURIComponent(sCur)}/rename`,"POST",{name:n});sCur=n;msg("Přejmenováno");await load();renderSensorDlg()}catch(e){msg("Chyba: "+e.message,7000)}};

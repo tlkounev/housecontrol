@@ -1195,11 +1195,11 @@ async def sensor_rename(name: str, body: dict[str, Any]) -> dict[str, Any]:
         raise HTTPException(400, "Neplatný název (1–60 znaků, bez # a +)")
     s = registry.sensors.get(name)
     if not s:
-        raise HTTPException(404, "Čidlo nenalezeno")
+        raise HTTPException(404, "Zařízení nenalezeno")
     if new == name:
         return {"ok": True, "name": new}
     if new in registry.sensors:
-        raise HTTPException(409, "Čidlo s tímto názvem už existuje")
+        raise HTTPException(409, "Zařízení s tímto názvem už existuje")
     await by_plugin(s.plugin, "sensor.rename", name, new)
     if name in registry.sensors:
         registry.rename_sensor(name, new)
@@ -1233,7 +1233,7 @@ def check_value(field: dict[str, Any], value: Any) -> Any:
 async def sensor_set(name: str, body: dict[str, Any]) -> dict[str, Any]:
     s = registry.sensors.get(name)
     if not s:
-        raise HTTPException(404, "Čidlo nenalezeno")
+        raise HTTPException(404, "Zařízení nenalezeno")
     fields = {f["property"]: f for f in s.features}
     if len(body) != 1 or next(iter(body)) not in fields:
         raise HTTPException(400, "Neznámé nastavení")
@@ -1247,7 +1247,7 @@ async def sensor_set(name: str, body: dict[str, Any]) -> dict[str, Any]:
 async def sensor_options(name: str, body: dict[str, Any]) -> dict[str, Any]:
     s = registry.sensors.get(name)
     if not s:
-        raise HTTPException(404, "Čidlo nenalezeno")
+        raise HTTPException(404, "Zařízení nenalezeno")
     fields = {f["property"]: f for f in s.options}
     if len(body) != 1 or next(iter(body)) not in fields:
         raise HTTPException(400, "Neznámé nastavení")
@@ -1262,7 +1262,7 @@ async def sensor_options(name: str, body: dict[str, Any]) -> dict[str, Any]:
 async def sensor_remove(name: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
     s = registry.sensors.get(name)
     if not s:
-        raise HTTPException(404, "Čidlo nenalezeno")
+        raise HTTPException(404, "Zařízení nenalezeno")
     await by_plugin(s.plugin, "sensor.remove", name, bool((body or {}).get("force")))
     registry.sensors.pop(name, None)
     registry.save_sensors()
