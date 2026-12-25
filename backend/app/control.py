@@ -35,6 +35,10 @@ GAIN = 1.0            # … plus this much per °C the room is still missing
 SETBACK = 3.0         # "rest": target this far on the other side, so the AC stops
 MIN_WORK = 480        # s the AC keeps working before it may rest (inverter: avoid short cycles)
 MIN_REST = 300        # s the AC rests before it may work again
+IDLE_CONFIRM = 60     # s for the AC to report that it was switched off / on, then the command counts as lost
+IDLE_SENSOR_GRACE = 300  # s after a start of the backend before a missing sensor switches the AC on again
+FAN_VALUES = ("auto", "silent", "low", "medium", "high", "turbo")
+SWING_VALUES = ("off", "vertical", "horizontal", "both")
 MIN_RESEND = 120      # s between automatic target changes within one phase
 HEATER_HYST = 0.2     # °C below/above the desired temperature to switch the heater on/off
 HEATER_MIN_SWITCH = 120
@@ -109,6 +113,7 @@ class RoomControl:
                 del per_mode[m]
         self.lim_try: dict[tuple[str, str], float] = {}  # (ac, mode) -> last attempt to read the range
         self._tasks: set[asyncio.Task] = set()
+        self.started = time.time()
         self.remote = RemoteWatch()
         self.scheduler: Scheduler | None = None  # set in main (the current plan segment)
 
@@ -201,7 +206,87 @@ class RoomControl:
 
     def heating(self, room: dict[str, Any]) -> bool:
         ac = self.ac_of(room)
-        return bool(room.get("heater")) or bool(ac and ac.state.get("mode") == "heat")
+        return bool(room.get("heater")) or self.idle(room) is not None or bool(ac and ac.state.get("mode") == "heat")
+
+    # --- heated: the AC is switched off so that its fan does not blow unheated air ----------------------------
+    # room["idle"] = {"ac", "ts", "fan", "swing", "start"?}: the backend switched the AC off because the room is warm
+    # and switches it on again. Stored, so that a restart of the backend does not leave the room without heating.
+    @staticmethod
+    def idle(room: dict[str, Any]) -> dict[str, Any] | None:
+        i = room.get("idle")
+        return i if isinstance(i, dict) and i.get("ac") == room.get("ac") else None
+
+    @staticmethod
+    def off_when_warm(room: dict[str, Any]) -> bool:
+        return regulation_of(room) == "offset" and room.get("off_when_warm", True) is not False
+
+    def idle_end(self, room: dict[str, Any]) -> None:
+        if room.pop("idle", None) is not None:
+            self.store.save()
+
+    async def idle_enter(self, room: dict[str, Any], ac, r: float, d: float) -> None:
+        st = ac.state
+        await self.units.send(room["ac"], {"power": False})
+        room["idle"] = {"ac": room["ac"], "ts": time.time(), "fan": st.get("fan"), "swing": st.get("swing")}
+        self.store.save()
+        self.sent.pop(room["id"], None)
+        log.info("%s: místnost %.1f °C, chci %.1f °C -> natopeno, klimatizace vypnuta", room["name"], r, d)
+
+    async def tick_idle(self, room: dict[str, Any], ac, r: float | None, d: float | None) -> bool:
+        """The room waits with the AC off. True = nothing more to do now."""
+        i, now = self.idle(room), time.time()
+        if i is None:
+            room.pop("idle", None)  # the room has got another AC meanwhile
+            return False
+        if ac.state.get("power"):
+            if not i.get("start") and now - i["ts"] < IDLE_CONFIRM:
+                return True  # it has not reported yet that it is off
+            self.idle_end(room)  # on again: by us, by the remote, or the command to switch off got lost
+            if i.get("start") and self.off_when_warm(room):
+                self.phase[room["id"]] = {"work": True, "ts": i["start"], "mode": "heat"}
+            return False
+        if i.get("start") and now - i["start"] < IDLE_CONFIRM:
+            return True
+        if d is None:
+            return True
+        if self.off_when_warm(room):
+            if r is None:
+                if now - self.started < IDLE_SENSOR_GRACE:
+                    return True
+            elif not i.get("start") and (d - r < HYST or now - i["ts"] < MIN_REST):
+                return True
+        # cold again, no fresh room temperature (better to heat by the AC's own sensor), or the function was turned off
+        shift = BOOST + GAIN * max(0.0, d - r) if r is not None and self.off_when_warm(room) else 0.0
+        cmd = {"power": True, "mode": "heat", "target": self.clamp(ac, d + shift, "heat")}
+        if i.get("fan") in FAN_VALUES:
+            cmd["fan"] = i["fan"]
+        if i.get("swing") in SWING_VALUES:
+            cmd["swing"] = i["swing"]
+        await self.units.send(room["ac"], cmd)
+        i["start"] = now
+        self.store.save()
+        self.sent[room["id"]] = {"target": cmd["target"], "ts": now, "mode": "heat"}
+        log.info("%s: místnost %s °C, chci %.1f °C -> klimatizace zapnuta, %.1f °C", room["name"], r, d, cmd["target"])
+        return True
+
+    def idle_command(self, room: dict[str, Any], cmd: dict[str, Any], ac_cmd: dict[str, Any]) -> dict[str, Any]:
+        """A command for a room that waits with the AC off: for the user the heating is on."""
+        i = self.idle(room)
+        if i is None:
+            return ac_cmd
+        if ac_cmd.get("power") is False or ac_cmd.get("mode") == "off":
+            self.idle_end(room)  # switched off for good
+            return ac_cmd
+        if ac_cmd.get("mode") not in (None, "heat"):
+            self.idle_end(room)
+            return {"power": True, **{k: i[k] for k in ("fan", "swing") if i.get(k) in FAN_VALUES + SWING_VALUES}, **ac_cmd}
+        for k in ("fan", "swing"):
+            if k in ac_cmd:
+                i[k] = ac_cmd[k]
+        if "target" in cmd and not i.get("start"):
+            i["ts"] = 0  # a new desired temperature may start the heating at once
+        self.store.save()
+        return {k: v for k, v in ac_cmd.items() if k in ("display", "display_toggle")}
 
     def status(self, room: dict[str, Any]) -> dict[str, Any]:
         out: dict[str, Any] = {"regulation": regulation_of(room)}
@@ -212,6 +297,8 @@ class RoomControl:
             out["ac_target"] = self.sent[room["id"]]["target"]
         if room["id"] in self.phase:
             out["working"] = self.phase[room["id"]]["work"]
+        if self.idle(room):
+            out["idle"], out["working"] = True, False
         if room.get("heater"):
             out["heater"] = self.heater.get(room["id"], {})
         return out
@@ -234,7 +321,8 @@ class RoomControl:
             self.store.save()
         ac_cmd = clean_control({k: v for k, v in cmd.items() if k != "target"})
         if room.get("ac"):
-            if "target" in cmd and regulation_of(room) != "offset":
+            ac_cmd = self.idle_command(room, cmd, ac_cmd)
+            if "target" in cmd and regulation_of(room) != "offset" and not self.idle(room):
                 ac = self.ac_of(room)
                 mode = cmd.get("mode") or (ac.state.get("mode") if ac else None)
                 eff = self.effective_target(room, mode == "heat")
@@ -275,6 +363,9 @@ class RoomControl:
         """Settings from the remote hold until the next plan segment; without a plan the AC is switched off after
         some hours (off_hours). A longer manual setting is only interrupted: "restore" is what it goes back to."""
         now, old, on = time.time(), room.get("remote"), bool(state.get("power"))
+        if on and self.idle(room):
+            before = {**before, "power": True, "mode": "heat"}  # it was only waiting for the room to cool down
+            self.idle_end(room)
         hold = room.get("hold") or {}
         if Scheduler.has_plan(room):
             rem = {"ts": now, "seg": old.get("seg") if old else self.scheduler.current_key(room) if self.scheduler else None}
@@ -321,7 +412,7 @@ class RoomControl:
 
     # --- regulation by the room sensor ---------------------------------------------------
     async def tick_room(self, room: dict[str, Any]) -> None:
-        if regulation_of(room) != "offset":
+        if regulation_of(room) != "offset" and not room.get("idle"):
             return
         ac = self.ac_of(room)
         if not ac:
@@ -332,7 +423,9 @@ class RoomControl:
         if room.get("target") is None and isinstance(st.get("target"), (int, float)):
             room["target"] = float(st["target"])  # first start: take over the AC's current target
             self.store.save()
-        r, d = self.room_temp(room), self.effective_target(room, st.get("mode") == "heat")
+        r, d = self.room_temp(room), self.effective_target(room, self.idle(room) is not None or st.get("mode") == "heat")
+        if room.get("idle") and await self.tick_idle(room, ac, r, d) or regulation_of(room) != "offset":
+            return
         if r is None or d is None:
             return
         mode = st.get("mode")
@@ -353,13 +446,16 @@ class RoomControl:
         now = time.time()
         ph = self.phase.get(room["id"])
         if ph is None or ph.get("mode") != mode:
-            ph = {"work": missing > 0, "ts": now, "mode": mode}
+            ph = {"work": missing > (-HYST if heat and self.off_when_warm(room) else 0), "ts": now, "mode": mode}
         elif ph["work"] and missing <= -HYST and now - ph["ts"] >= MIN_WORK:
             ph = {"work": False, "ts": now, "mode": mode}
         elif not ph["work"] and missing >= HYST and now - ph["ts"] >= MIN_REST:
             ph = {"work": True, "ts": now, "mode": mode}
         switched = self.phase.get(room["id"]) is not ph
         self.phase[room["id"]] = ph
+        if heat and not ph["work"] and self.off_when_warm(room):
+            await self.idle_enter(room, ac, r, d)
+            return
         if ph["work"]:
             shift = BOOST + GAIN * max(0.0, missing)
             target = d + shift if heat else d - shift

@@ -290,7 +290,9 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
   <option value="offset">čidla v místnosti (doporučeno)</option>
   <option value="ir">čidla v místnosti – Follow Me přes IR</option>
   <option value="ac">vlastního čidla klimatizace</option></select>
-  <div class="hint" id="r_regHint"></div></div>
+  <div class="hint" id="r_regHint"></div>
+  <div id="r_owBox"><label style="margin-top:10px"><input type="checkbox" id="r_ow"> Po natopení klimatizaci vypnout</label>
+  <div class="hint">Klimatizace pak nefouká nepřihřátý vzduch. Zapne se sama, až místnost vychladne o 0,2°. Bez zaškrtnutí zůstane zapnutá a jen přestane topit.</div></div></div>
  <label>Topení (zásuvka s přímotopem)</label><select id="r_heater"></select>
  <div class="hint">Zásuvka se zapíná a vypíná podle čidla v místnosti (±0,2° kolem požadované teploty). Bez aktuální teploty z čidla zůstane vypnutá. Pojistka: zásuvka, která to umí, má nastavené automatické vypnutí po 60 minutách, které backend průběžně obnovuje – kdyby backend přestal fungovat, přímotop se sám vypne. S vypnutým termostatem se automatické vypnutí ruší.</div>
  <label>Teplota, když nikdo není doma</label><input type="number" id="r_away" step="0.5" min="5" max="30" inputmode="decimal">
@@ -428,6 +430,7 @@ const PAUSE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
 let powerSeen={};
 // what the unit is doing now: by its power input (when it reports it), else by the backend's regulation, else an estimate from its temperatures
 function acActivity(r,a){const st=a.state||{},c=r.control||{};if(!st.power)return null;
+ if(st.idle&&st.mode==="heat")return {work:false,txt:"natopeno, čeká",icon:PAUSE};
  const m=st.mode,pw=typeof st.power_w==="number"?st.power_w:null;if(pw>0)powerSeen[a.id]=true;
  let work=null,how="";
  if(pw!=null&&powerSeen[a.id]){work=pw>=60;how=Math.round(pw)+" W"}
@@ -462,7 +465,9 @@ function renderUnit(){document.querySelectorAll("#unitSeg button").forEach(b=>b.
 $("unitSeg").onclick=async e=>{const b=e.target.closest("button[data-unit]");if(!b)return;try{ov.ui=await api("/api/ui","PUT",{temp_unit:b.dataset.unit});render();renderUnit();if(pres)renderPres()}catch(err){msg("Chyba: "+err.message,6000)}};
 function renderStatus(){$("sysStatus").innerHTML=`<div><span class="dot ${ov.mqtt?"ok":"bad"}"></span>MQTT ${ov.mqtt?"připojeno":"nepřipojeno"}</div>${ov.plugins.filter(p=>p.listens||p.error).map(p=>{const s=p.status||{};return `<div><span class="dot ${s.ok?"ok":"bad"}"></span>${esc(p.name)} ${esc(p.error||(s.ok?"ok":s.text||"zatím bez dat"))}</div>`}).join("")}`}
 // state of an air conditioner = the last state from MQTT + commands just sent (until the module confirms them)
-function acState(id){const a=ov&&ov.acs.find(x=>x.id===id);if(!a)return null;const l=local[id];
+// a warm room waits with the AC switched off by the backend: for the user the heating is still on
+function acState(id){let a=ov&&ov.acs.find(x=>x.id===id);if(!a)return null;const l=local[id],w=ov.rooms.find(r=>r.ac===id&&r.control&&r.control.idle);
+ if(w)a={...a,state:{...a.state,power:true,mode:"heat",fan:w.idle.fan||a.state.fan,swing:w.idle.swing||a.state.swing,idle:true}};
  if(l&&l.until>Date.now())return {...a,state:{...a.state,...l.cmd}};return a}
 function roomTemp(r){const s=r.sensor_state&&r.sensor_state.values||{};const a=r.ac&&acState(r.ac);
  const useSensor=s.temperature!=null&&(r.regulation!=="ac"||!r.ac);
@@ -901,7 +906,7 @@ let vsKeyT=null;
 function opts(list,cur,empty){return `<option value="">${empty}</option>`+list.map(x=>`<option value="${esc(x.v)}" ${x.v===cur?"selected":""}>${esc(x.t)}</option>`).join("")}
 const REGHINT={offset:"Funguje bez úprav hardwaru: backend jako termostat podle čidla v místnosti nastavuje klimatizaci vysokou cílovou teplotu (topí) nebo nízkou (odpočívá).",ir:"Jen s připájeným padem FOLLOW ME na modulu. Backend Follow Me v modulu zapne sám.",ac:"Zobrazuje se teplota z čidla klimatizace (u jednotky bývá vyšší než v místnosti)."};
 function openRoom(id){editId=id||null;const r=id?ov.rooms.find(x=>x.id===id):{};$("dlgTitle").textContent=id?"Upravit místnost":"Nová místnost";
- $("r_name").value=r.name||"";$("r_reg").value=r.regulation||"offset";const hd=r.heater&&r.heater.device;
+ $("r_name").value=r.name||"";$("r_reg").value=r.regulation||"offset";$("r_ow").checked=r.off_when_warm!==false;const hd=r.heater&&r.heater.device;
  $("r_heater").innerHTML=opts((ov.devices||[]).filter(d=>d.kind==="plug").map(d=>({v:d.id,t:d.name})),hd,"— bez topení —");
  const gA=(ov.presence||{}).away_temp;$("r_away").step=isF()?1:.5;$("r_away").min=isF()?41:5;$("r_away").max=isF()?86:30;$("r_away").value=r.away_temp!=null?(isF()?Math.round(toU(r.away_temp)):r.away_temp):"";
  $("r_away").placeholder=gA!=null?`výchozí ${fmtNum(gA,1)}°`:"výchozí";$("r_awayHint").textContent=`Prázdné = výchozí teplota z Administrace → Nepřítomnost${gA!=null?` (${fmtT(gA,1)})`:""}. Platí jen při topení.`;
@@ -909,12 +914,12 @@ function openRoom(id){editId=id||null;const r=id?ov.rooms.find(x=>x.id===id):{};
  $("r_ac").innerHTML=opts(ov.acs.map(a=>({v:a.id,t:a.name+" ("+a.id+")"})),r.ac,"— bez klimatizace —");
  $("r_sensor").innerHTML=opts(ov.sensors.filter(s=>s.values.temperature!=null||s.name===r.sensor).map(s=>({v:s.name,t:s.name+(s.values.temperature!=null?" · "+fmtT(s.values.temperature):"")})),r.sensor,"— bez čidla —");
  srcVis();$("dlg").showModal()}
-function srcVis(){$("r_regBox").style.display=$("r_sensor").value&&$("r_ac").value?"":"none";$("r_regHint").textContent=REGHINT[$("r_reg").value]||""}
+function srcVis(){$("r_regBox").style.display=$("r_sensor").value&&$("r_ac").value?"":"none";$("r_regHint").textContent=REGHINT[$("r_reg").value]||"";$("r_owBox").style.display=$("r_reg").value==="offset"?"":"none"}
 $("r_sensor").onchange=srcVis;$("r_ac").onchange=srcVis;$("r_reg").onchange=srcVis;
 $("addRoom").onclick=()=>openRoom(null);
 $("roomForm").addEventListener("submit",async e=>{if(e.submitter&&e.submitter.value!=="save")return;e.preventDefault();
  const old=editId?ov.rooms.find(x=>x.id===editId):null,hh=$("r_heater").value;
- const body={name:$("r_name").value,ac:$("r_ac").value||null,sensor:$("r_sensor").value||null,regulation:$("r_sensor").value&&$("r_ac").value?$("r_reg").value:"ac",
+ const body={name:$("r_name").value,ac:$("r_ac").value||null,sensor:$("r_sensor").value||null,regulation:$("r_sensor").value&&$("r_ac").value?$("r_reg").value:"ac",off_when_warm:$("r_ow").checked,
   heater:hh?{device:hh,enabled:old&&old.heater?old.heater.enabled:true}:null,
   away_temp:$("r_away").value===""?null:fromU(+String($("r_away").value).replace(",","."))};
  if(!body.sensor)body.regulation="ac";

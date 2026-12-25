@@ -29,7 +29,8 @@ class FakePlugs:
 
 def setup(tmp_path, room_extra=None):
     reg, store, mqtt, plugs = Registry(), Store(tmp_path / "c.json"), FakeMqtt(), FakePlugs()
-    room = store.upsert_room({"name": "Obývák", "ac": "klima", "sensor": "t", "regulation": "offset", "target": 21.5, **(room_extra or {})})
+    room = store.upsert_room({"name": "Obývák", "ac": "klima", "sensor": "t", "regulation": "offset", "target": 21.5,
+                              "off_when_warm": False, **(room_extra or {})})
     ctl = RoomControl(Config(), reg, store, mqtt, plugs)
     return ctl, reg, room, mqtt, plugs
 
@@ -140,7 +141,8 @@ def test_away_lowers_heated_rooms(tmp_path):
     pres.update_settings({"enabled": True, "away_temp": 17})
     a, _ = pres.register("Ondra")
     b, _ = pres.register("Jana")
-    off = store.upsert_room({"name": "Obývák", "ac": "klima", "sensor": "t", "regulation": "offset", "target": 21.5})
+    off = store.upsert_room({"name": "Obývák", "ac": "klima", "sensor": "t", "regulation": "offset", "target": 21.5,
+                             "off_when_warm": False})
     heat = store.upsert_room({"name": "Pracovna", "ac": None, "sensor": "t", "regulation": "ac", "target": 21.0,
                               "heater": {"device": "10.0.0.50", "enabled": True}})
     ctl = RoomControl(Config(), reg, store, mqtt, plugs, None, pres)
@@ -441,3 +443,114 @@ def test_presence_home_network_beats_position(tmp_path, monkeypatch):
     assert p.away is True
     p.report(did, None, lan=True)  # back on the home Wi-Fi, no position yet
     assert p.away is False
+
+
+# --- heated: the AC is switched off, so its fan does not blow unheated air ----------------------------
+def _idle_room(tmp_path, **extra):
+    """A room at 22 °C that wants 21.5: the backend has just switched the AC off."""
+    ctl, reg, room, mqtt, plugs = setup(tmp_path, {"off_when_warm": True, **extra})
+    ctl.started -= 1000
+    set_state(reg, 22.0, 26.0, 26.5)
+    reg.ac("klima").state.update(fan="silent", swing="vertical")
+    asyncio.run(ctl.tick_room(room))
+    assert mqtt.sent == [("klima/set", {"power": False})] and ctl.status(room)["idle"] is True
+    mqtt.sent.clear()
+    return ctl, reg, room, mqtt
+
+
+def _off(reg, room_t):
+    set_state(reg, room_t, 24.0, 26.5, power=False)
+
+
+def _tick(ctl, room):
+    asyncio.run(ctl.tick_room(room))
+
+
+def test_idle_switches_off_and_on(tmp_path):
+    ctl, reg, room, mqtt = _idle_room(tmp_path)
+    _tick(ctl, room)                         # not confirmed yet: no second command
+    _off(reg, 21.6)
+    _tick(ctl, room)                         # warm enough
+    _off(reg, 21.2)
+    _tick(ctl, room)                         # cold, but it has to rest at least 5 minutes
+    assert mqtt.sent == []
+    room["idle"]["ts"] -= 301
+    _tick(ctl, room)
+    assert mqtt.sent == [("klima/set", {"power": True, "mode": "heat", "target": 27.0, "fan": "silent", "swing": "vertical"})]
+    _tick(ctl, room)                         # waiting for the confirmation
+    assert len(mqtt.sent) == 1
+    room["idle"]["start"] -= 61              # the command got lost: once more, even if it is warmer now
+    _off(reg, 21.4)
+    _tick(ctl, room)
+    assert len(mqtt.sent) == 2 and mqtt.sent[1][1]["power"] is True
+    set_state(reg, 21.8, 24.0, mqtt.sent[1][1]["target"])
+    mqtt.sent.clear()
+    _tick(ctl, room)                         # it runs: at least 8 minutes, although the room is warm
+    assert "idle" not in room and ctl.status(room)["working"] is True and all("power" not in c for _, c in mqtt.sent)
+    ctl.phase[room["id"]]["ts"] -= 481
+    _tick(ctl, room)
+    assert mqtt.sent[-1] == ("klima/set", {"power": False})
+
+
+def test_idle_survives_restart_and_lost_sensor(tmp_path):
+    ctl, reg, room, mqtt = _idle_room(tmp_path)
+    _off(reg, 21.0)
+    store = Store(tmp_path / "c.json")       # a new backend reads it from the disk
+    room = store.rooms[0]
+    ctl = RoomControl(Config(), reg, store, mqtt, FakePlugs())
+    room["idle"]["ts"] -= 400
+    reg.sensor("t").last_seen -= 100000
+    _tick(ctl, room)                         # just started: the sensor may still report
+    assert mqtt.sent == []
+    ctl.started -= 301
+    _tick(ctl, room)                         # without a sensor the AC heats by its own
+    assert mqtt.sent[0][1]["power"] is True and mqtt.sent[0][1]["target"] == 21.5
+    set_state(reg, 21.0, 24.0, 21.5)
+    reg.sensor("t").last_seen -= 100000
+    _tick(ctl, room)
+    _tick(ctl, room)
+    assert "idle" not in room and len(mqtt.sent) == 1
+
+
+def test_idle_and_the_user(tmp_path):
+    ctl, reg, room, mqtt = _idle_room(tmp_path)
+    _off(reg, 21.0)
+
+    async def act(cmd):
+        mqtt.sent.clear()
+        ctl._later = lambda delay, coro: coro.close()
+        await ctl.apply(room, cmd)
+        return [c for _, c in mqtt.sent]
+    assert asyncio.run(act({"fan": "low"})) == [] and room["idle"]["fan"] == "low"      # kept for later
+    assert asyncio.run(act({"power": True, "mode": "heat"})) == [] and room["idle"]     # the plan starts heating
+    assert asyncio.run(act({"target": 23})) == [] and room["idle"]["ts"] == 0
+    _tick(ctl, room)                                                                     # wanted warmer: at once
+    assert mqtt.sent[0][1] == {"power": True, "mode": "heat", "target": 30.0, "fan": "low", "swing": "vertical"}
+    assert asyncio.run(act({"power": False})) == [{"power": False}] and "idle" not in room
+    room["target"] = 20
+    _tick(ctl, room)
+    assert [c for _, c in mqtt.sent] == [{"power": False}]                               # stays off
+
+
+def test_idle_other_mode_and_settings(tmp_path):
+    ctl, reg, room, mqtt = _idle_room(tmp_path)
+    _off(reg, 22.0)
+    ctl._later = lambda delay, coro: coro.close()
+    asyncio.run(ctl.apply(room, {"mode": "cool"}))
+    assert mqtt.sent == [("klima/set", {"power": True, "fan": "silent", "swing": "vertical", "mode": "cool"})] and "idle" not in room
+    # the function or the regulation turned off while waiting: the AC goes on again
+    for change in ({"off_when_warm": False}, {"regulation": "ac"}):
+        mqtt.sent.clear()
+        room.pop("idle", None)
+        room.update({"off_when_warm": True, "regulation": "offset"})
+        room["idle"] = {"ac": "klima", "ts": time.time(), "fan": "auto", "swing": "off"}
+        room.update(change)
+        _tick(ctl, room)
+        assert mqtt.sent == [("klima/set", {"power": True, "mode": "heat", "target": 21.5, "fan": "auto", "swing": "off"})]
+
+
+def test_idle_not_for_cooling(tmp_path):
+    ctl, reg, room, mqtt, _ = setup(tmp_path, {"off_when_warm": True})
+    set_state(reg, 20.0, 20.0, 17.0, mode="cool")
+    asyncio.run(ctl.tick_room(room))
+    assert mqtt.sent == [("klima/set", {"target": 24.5})]   # cooling rests as before

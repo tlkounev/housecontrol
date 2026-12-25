@@ -367,6 +367,8 @@ def validate_room(body: dict[str, Any]) -> dict[str, Any]:
         "followme": regulation == "ir",
         "temp_source": "ac" if regulation == "ac" else "sensor",
     }
+    if "off_when_warm" in body:
+        out["off_when_warm"] = bool(body["off_when_warm"])
     heater = body.get("heater")
     if isinstance(heater, dict) and heater.get("device"):
         d = plugins.device(str(heater["device"]))
