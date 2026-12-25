@@ -514,7 +514,7 @@ def test_idle_survives_restart_and_lost_sensor(tmp_path):
 
 def test_idle_and_the_user(tmp_path):
     ctl, reg, room, mqtt = _idle_room(tmp_path)
-    _off(reg, 21.0)
+    _off(reg, 21.4)
 
     async def act(cmd):
         mqtt.sent.clear()
@@ -522,10 +522,11 @@ def test_idle_and_the_user(tmp_path):
         await ctl.apply(room, cmd)
         return [c for _, c in mqtt.sent]
     assert asyncio.run(act({"fan": "low"})) == [] and room["idle"]["fan"] == "low"      # kept for later
-    assert asyncio.run(act({"power": True, "mode": "heat"})) == [] and room["idle"]     # the plan starts heating
-    assert asyncio.run(act({"target": 23})) == [] and room["idle"]["ts"] == 0
-    _tick(ctl, room)                                                                     # wanted warmer: at once
-    assert mqtt.sent[0][1] == {"power": True, "mode": "heat", "target": 30.0, "fan": "low", "swing": "vertical"}
+    assert asyncio.run(act({"power": True, "mode": "heat"})) == [] and room["idle"]     # the plan heats, but it is warm
+    want = {"power": True, "mode": "heat", "target": 29.5, "fan": "low", "swing": "vertical"}
+    assert asyncio.run(act({"target": 23})) == [want]                                    # wanted warmer: at once
+    _tick(ctl, room)
+    assert len(mqtt.sent) == 1 and ctl.status(room)["idle"]                              # waits for the confirmation
     assert asyncio.run(act({"power": False})) == [{"power": False}] and "idle" not in room
     room["target"] = 20
     _tick(ctl, room)

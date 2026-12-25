@@ -256,18 +256,24 @@ class RoomControl:
             elif not i.get("start") and (d - r < HYST or now - i["ts"] < MIN_REST):
                 return True
         # cold again, no fresh room temperature (better to heat by the AC's own sensor), or the function was turned off
+        cmd = self.idle_wake(room, ac, r, d)
+        await self.units.send(room["ac"], cmd)
+        return True
+
+    def idle_wake(self, room: dict[str, Any], ac, r: float | None, d: float) -> dict[str, Any]:
+        """The command that starts the heating again."""
+        i, now = room["idle"], time.time()
         shift = BOOST + GAIN * max(0.0, d - r) if r is not None and self.off_when_warm(room) else 0.0
         cmd = {"power": True, "mode": "heat", "target": self.clamp(ac, d + shift, "heat")}
         if i.get("fan") in FAN_VALUES:
             cmd["fan"] = i["fan"]
         if i.get("swing") in SWING_VALUES:
             cmd["swing"] = i["swing"]
-        await self.units.send(room["ac"], cmd)
         i["start"] = now
         self.store.save()
         self.sent[room["id"]] = {"target": cmd["target"], "ts": now, "mode": "heat"}
         log.info("%s: místnost %s °C, chci %.1f °C -> klimatizace zapnuta, %.1f °C", room["name"], r, d, cmd["target"])
-        return True
+        return cmd
 
     def idle_command(self, room: dict[str, Any], cmd: dict[str, Any], ac_cmd: dict[str, Any]) -> dict[str, Any]:
         """A command for a room that waits with the AC off: for the user the heating is on."""
@@ -283,10 +289,12 @@ class RoomControl:
         for k in ("fan", "swing"):
             if k in ac_cmd:
                 i[k] = ac_cmd[k]
-        if "target" in cmd and not i.get("start"):
-            i["ts"] = 0  # a new desired temperature may start the heating at once
         self.store.save()
-        return {k: v for k, v in ac_cmd.items() if k in ("display", "display_toggle")}
+        rest = {k: v for k, v in ac_cmd.items() if k in ("display", "display_toggle")}
+        ac, r, d = self.ac_of(room), self.room_temp(room), self.effective_target(room, True)
+        if any(k in cmd for k in ("target", "power", "mode")) and ac and r is not None and d is not None and d - r >= HYST:
+            return {**self.idle_wake(room, ac, r, d), **rest}  # somebody wants it warmer: at once
+        return rest
 
     def status(self, room: dict[str, Any]) -> dict[str, Any]:
         out: dict[str, Any] = {"regulation": regulation_of(room)}

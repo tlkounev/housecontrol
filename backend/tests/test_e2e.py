@@ -543,7 +543,8 @@ def test_module_firmware_update_never_falls_back_to_module_https(env):
 
 def test_hold(env):
     base, rid = env["base"], env["room"]
-    seg = {"time": "00:00", "end": "24:00", "days": list(range(7)), "action": {"power": True, "mode": "heat", "target": 21}}
+    seg = {"time": "00:00", "end": "24:00", "days": list(range(7)), "action": {"power": True, "mode": "heat", "target": 24}}
+    # 24 °C: warmer than the room, otherwise the AC may rightly stay off (off_when_warm)
     assert httpx.put(f"{base}/api/rooms/{rid}/schedule", json=[seg]).status_code == 200
     r = httpx.post(f"{base}/api/rooms/{rid}/hold", json={"hold": 30}).json()["room"]
     assert r["plan"]["hold"]["until"] > time.time() + 1700 and r["plan"]["segment"]["time"] == "00:00"
