@@ -20,6 +20,7 @@ The interface of Housecontrol is in Czech; this guide names its parts in English
 | Device (`kinds`) | What it does in Housecontrol | How the plugin can reach it |
 |---|---|---|
 | `plug` | switches a heater by the room temperature | HTTP(S) in the home network, the vendor's cloud over HTTPS, or MQTT |
+| `light` | on/off, brightness and white temperature on its own tile | MQTT |
 | `sensor` | measures a room | MQTT |
 | `ac` | an air conditioner | MQTT |
 
@@ -106,7 +107,7 @@ To change the plugin, edit the file and upload it again. Its settings and device
 - [`examples/shelly-plug.js`](examples/shelly-plug.js) – a plug over HTTP that can also switch itself off
 - [`examples/mqtt-sensors.js`](examples/mqtt-sensors.js) – sensors over MQTT
 - [`tapo.js`](tapo.js) – a plug with a login and an encrypted protocol
-- [`zigbee2mqtt.js`](zigbee2mqtt.js) – sensors and plugs with pairing, renaming and their own settings
+- [`zigbee2mqtt.js`](zigbee2mqtt.js) – sensors, plugs and lights with pairing, renaming and their own settings
 - [`slwf01pro.js`](slwf01pro.js) – air conditioners
 
 Both files in `examples` can be uploaded as they are. The Shelly one was tested against a simulated plug, not real hardware.
@@ -133,7 +134,7 @@ computes for more than 5 s without a break is stopped (and started again by the 
 | `id` | permanent name of the plugin: 2–31 characters `a-z 0-9 -`, starts with a letter. The same `id` replaces the installed plugin. |
 | `name`, `version` | shown to the administrator; the version has the form `1.2.3` |
 | `author`, `description` | optional |
-| `kinds` | one or more of `plug`, `sensor`, `ac` |
+| `kinds` | one or more of `plug`, `light`, `sensor`, `ac` |
 | `device_ports` | ports of the devices in the home network, 10 at most |
 | `internet_hosts` | hosts on the internet, exact names without `https://`, 10 at most |
 | `settings` | fields filled in once for the whole plugin → `ctx.settings` |
@@ -173,7 +174,7 @@ One call may take 40 s at most.
 - `await hc.http({method, url, headers, body, timeout})` → `{status, headers, body, text(), json()}`; body = string or bytes,
   timeout in ms (20 s at most), the answer up to 1 MB. Cookies are yours to handle (`headers["set-cookie"]`).
 - `await hc.mqtt.publish(topic, payload, {retain})`; objects are sent as JSON
-- `hc.sensors`, `hc.plugs`, `hc.pairing`, `hc.status` – see below
+- `hc.sensors`, `hc.plugs`, `hc.lights`, `hc.pairing`, `hc.status` – see below
 - `await hc.sleep(ms)`, `hc.log(…)` (backend log)
 - bytes are `Uint8Array`: `hc.bytes(text)`, `hc.text(bytes)`, `hc.concat(…)`, `hc.toHex`, `hc.fromHex`, `hc.base64`, `hc.fromBase64`
 - `hc.random(n)`, `hc.md5`, `hc.sha1`, `hc.sha256`, `hc.sha512`, `hc.hmacSha1(key, data)`, `hc.hmacSha256(key, data)`,
@@ -196,6 +197,11 @@ the broker sends it the retained ones again. `{key}` in a topic is a setting of 
   values, value_on, value_off, unit, description}` the administrator can set; the backend then calls `sensor.set(ctx, name,
   property, value)` or `sensor.option(…)`. Also `sensor.rename(ctx, from, to)` and `sensor.remove(ctx, name, force)`.
 - `hc.plugs.replace([{uid, name, model}])` – plugs the plugin finds by itself; `plug.set` gets `ctx.device.uid`
+- `hc.lights.replace([{uid, name, model, brightness, temp}])` – the complete list of lights; `brightness`: `true` when it can be
+  dimmed, `temp`: `{min, max}` in kelvins when its white can be changed (else `null`). The administrator can correct both.
+- `hc.lights.update(uid, {on, brightness, temp, online})` – what has changed: brightness 1–100 %, temp in K
+- the backend calls `light.set(ctx, {on, brightness, temp})` with only what is to change (`ctx.device.uid`); throw an error when the
+  light does not answer and report the new state with `hc.lights.update` before the function ends
 - `"pairing": true` in the description and `pairing.start(ctx, seconds)` (0 = stop); report with `hc.pairing.status({version, until})`
   (until in ms since 1970, 0 = off) and `hc.pairing.event({type, name, uid, status, model, vendor, description})`, where type is
   `device_joined` or `device_interview` and status `successful` or `failed`

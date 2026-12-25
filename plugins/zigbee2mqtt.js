@@ -3,10 +3,10 @@
   "api": 1,
   "id": "zigbee2mqtt",
   "name": "Zigbee",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "tlkounev",
-  "description": "Zigbee čidla a zásuvky všech výrobců přes Zigbee2MQTT. Potřebuje Zigbee adaptér a běžící Zigbee2MQTT.",
-  "kinds": ["plug", "sensor"],
+  "description": "Zigbee čidla, zásuvky a světla všech výrobců přes Zigbee2MQTT. Potřebuje Zigbee adaptér a běžící Zigbee2MQTT.",
+  "kinds": ["plug", "light", "sensor"],
   "pairing": true,
   "mqtt_topics": ["{topic}/#"],
   "mqtt_skip": ["{topic}/bridge/logging", "{topic}/bridge/definitions", "{topic}/bridge/extensions", "{topic}/bridge/converters"],
@@ -23,6 +23,9 @@ const waiting = new Set();   // {name, on, resolve}: a plug is to report its new
 let known = null;            // names from bridge/devices; null = the list has not come yet
 let early = new Map();       // values that came before it
 let devices = [], options = {}, plugs = new Map();  // plugs: ieee -> {name, on, off, model}
+let base = "", lights = new Map();  // lights: ieee -> {name, on, off, max, mired: [min, max] | null}
+const asked = new Set();     // lights asked for their state (Zigbee2MQTT does not repeat it after our restart)
+const lit = new Set();       // {name, resolve}: a light is to report its new state
 let join = {on: false, end: 0}, version = "";
 
 // settable values of a device (Zigbee2MQTT "exposes") as a flat list
@@ -49,7 +52,31 @@ function announce() {
     const st = sw && (sw.features || []).find(f => f.property === "state");
     if (st) plugs.set(d.ieee_address, {name: d.friendly_name, on: st.value_on ?? "ON", off: st.value_off ?? "OFF", model: def.model || ""});
   }
+  lights = new Map();
+  for (const d of devices) {
+    const e = ((d.definition || {}).exposes || []).find(e => e && e.type === "light"), f = p => e && (e.features || []).find(x => x.property === p);
+    const st = f("state"), br = f("brightness"), ct = f("color_temp");
+    if (st) lights.set(d.ieee_address, {name: d.friendly_name, on: st.value_on ?? "ON", off: st.value_off ?? "OFF", model: d.definition.model || "",
+      max: br ? br.value_max || 254 : 0, mired: ct && ct.value_min > 0 && ct.value_max > ct.value_min ? [ct.value_min, ct.value_max] : null});
+  }
+  hc.lights.replace([...lights].map(([uid, l]) => ({uid, name: l.name, model: l.model, brightness: l.max > 0,
+    temp: l.mired && {min: Math.ceil(1e6 / l.mired[1]), max: Math.floor(1e6 / l.mired[0])}})));
+  for (const [uid, l] of lights) if (!asked.has(uid)) {
+    asked.add(uid);
+    hc.mqtt.publish(`${base}/${l.name}/get`, {state: "", ...(l.max && {brightness: ""}), ...(l.mired && {color_temp: ""})}).catch(() => asked.delete(uid));
+  }
   hc.plugs.replace([...plugs].map(([uid, p]) => ({uid, name: p.name, model: p.model})));
+}
+
+// what a light reports: brightness in %, white in K
+function lightValues(name, data) {
+  for (const [uid, l] of lights) if (l.name === name) {
+    const v = {};
+    if (typeof data.state === "string") v.on = data.state === l.on;
+    if (typeof data.brightness === "number") v.brightness = Math.max(1, Math.round(data.brightness / (l.max || 254) * 100));
+    if (data.color_temp > 0) v.temp = Math.round(1e6 / data.color_temp);
+    if (Object.keys(v).length) { hc.lights.update(uid, {...v, online: true}); for (const w of [...lit]) if (w.name === name) w.resolve(true); }
+  }
 }
 
 function pairing() {
@@ -63,7 +90,7 @@ function bridge(sub, data) {
     hc.status(true, "");
     known = new Set(devices.map(d => d.friendly_name));
     announce();
-    for (const [name, v] of early) if (known.has(name)) hc.sensors.update(name, v);
+    for (const [name, v] of early) if (known.has(name)) { hc.sensors.update(name, v); lightValues(name, v); }
     early.clear();
   } else if (sub === "info" && data) {
     hc.status(true, "");
@@ -98,11 +125,16 @@ definePlugin({
     message(ctx, topic, payload) {
       const sub = topic.slice(ctx.settings.topic.length + 1);
       let data;
+      base = ctx.settings.topic;
       try { data = JSON.parse(payload); } catch (e) { data = payload; }
       if (sub.startsWith("bridge/")) return bridge(sub.slice(7), data);
-      if (/\/(set|get|availability)$/.test(sub) || !data || typeof data !== "object" || Array.isArray(data)) return;
+      if (sub.endsWith("/availability")) {  // reported only when it is switched on in Zigbee2MQTT
+        for (const [uid, l] of lights) if (sub === l.name + "/availability") hc.lights.update(uid, {online: (data && data.state || data) === "online"});
+        return;
+      }
+      if (/\/(set|get)$/.test(sub) || !data || typeof data !== "object" || Array.isArray(data)) return;
       if (!known) { if (early.size < 500) early.set(sub, {...early.get(sub), ...data}); return; }
-      if (known.has(sub)) hc.sensors.update(sub, data);
+      if (known.has(sub)) { hc.sensors.update(sub, data); lightValues(sub, data); }
       for (const w of [...waiting]) if (w.name === sub && data.state === w.value) w.resolve(true);
     },
   },
@@ -118,6 +150,23 @@ definePlugin({
     option: async (ctx, name, property, value) => { await request(ctx, "device/options", {id: name, options: {[property]: value}}); },
     rename: async (ctx, from, to) => { await request(ctx, "device/rename", {from, to, homeassistant_rename: false}); },
     remove: async (ctx, name, force) => { await request(ctx, "device/remove", {id: name, force}, 30); },
+  },
+  light: {
+    async set(ctx, cmd) {
+      const l = lights.get(ctx.device.uid);
+      if (!l) throw new Error("světlo není v síti Zigbee");
+      const [lo, hi] = l.mired || [153, 500], msg = {};
+      if (cmd.on != null) msg.state = cmd.on ? l.on : l.off;
+      if (cmd.on !== false && cmd.brightness) msg.brightness = Math.max(1, Math.round(cmd.brightness / 100 * (l.max || 254)));
+      if (cmd.on !== false && cmd.temp) msg.color_temp = Math.max(lo, Math.min(hi, Math.round(1e6 / cmd.temp)));
+      const w = {name: l.name};
+      const done = new Promise(r => { w.resolve = r; });
+      lit.add(w);
+      try {
+        await hc.mqtt.publish(`${ctx.settings.topic}/${l.name}/set`, msg);
+        if (!await Promise.race([done, hc.sleep(10000)])) throw new Error("světlo neodpovědělo, možná je bez proudu");
+      } finally { lit.delete(w); }
+    },
   },
   plug: {
     async set(ctx, on) {

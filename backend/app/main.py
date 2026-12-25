@@ -444,6 +444,7 @@ async def overview() -> dict[str, Any]:
         "acs": [{**a.to_dict(), "remote_hours": off_hours(store.data, a.id)} for a in sorted(registry.acs.values(), key=lambda a: a.id)],
         "sensors": [s.to_dict() for s in sorted(registry.sensors.values(), key=lambda s: s.name)],
         "devices": [{k: d.get(k) for k in ("id", "kind", "name")} for d in plugins.devices],
+        "lights": [sink.light(d) for d in plugins.devices if d["kind"] == "light"],
         "mqtt": mqtt.connected,
         "plugins": [{"id": k, "name": m["name"], "pairing": m["pairing"], "status": sink.status.get(k), "error": plugins.broken.get(k),
                      "listens": bool(m["mqtt_topics"])} for k, m in plugins.manifests.items()],
@@ -994,6 +995,51 @@ async def devices_delete(did: str) -> dict[str, Any]:
     except PluginError as e:
         raise plugin_errors(e) from None
     return plugins.public()
+
+
+# --- lights -----------------------------------------------------------------------------
+def light_device(did: str) -> dict[str, Any]:
+    d = plugins.device(did)
+    if not d or d["kind"] != "light":
+        raise HTTPException(404, "Světlo nenalezeno")
+    return d
+
+
+@app.post("/api/lights/{did}/control", dependencies=[Depends(auth)])
+async def light_control(did: str, body: dict[str, Any]) -> dict[str, Any]:
+    """{on, brightness: 1–100 %, temp: K} – only what is to change."""
+    d = light_device(did)
+    v, cmd = sink.light(d), {}
+    for k, val in body.items():
+        if k == "on" and isinstance(val, bool):
+            cmd[k] = val
+        elif k in ("brightness", "temp") and isinstance(val, (int, float)) and not isinstance(val, bool):
+            if not v["can"][k]:
+                raise HTTPException(400, "Tohle světlo neumí měnit " + ("jas" if k == "brightness" else "teplotu bílé"))
+            lo, hi = (1, 100) if k == "brightness" else (v["temp_min"], v["temp_max"])
+            if not lo <= val <= hi:
+                raise HTTPException(400, f"Hodnota musí být {lo}–{hi}")
+            cmd[k] = round(val)
+        else:
+            raise HTTPException(400, "Neplatný příkaz pro světlo")
+    if not cmd:
+        raise HTTPException(400, "Neplatný příkaz pro světlo")
+    try:
+        await plugins.set_light(d, cmd)
+    except PluginError as e:
+        raise plugin_errors(e) from None
+    return sink.light(d)
+
+
+@app.put("/api/lights/{did}/settings", dependencies=[Depends(admin)])
+async def light_settings(did: str, body: dict[str, Any]) -> dict[str, Any]:
+    """What the light can do; the sliders in the UI follow it."""
+    d = light_device(did)
+    if not body or not set(body) <= {"brightness", "temp"} or not all(isinstance(x, bool) for x in body.values()):
+        raise HTTPException(400, "Neplatné nastavení světla")
+    d["can"] = {**(d.get("can") or {}), **body}
+    store.save()
+    return sink.light(d)
 
 
 # --- UI settings (tile order, outdoor temperature sources) ------------------------------

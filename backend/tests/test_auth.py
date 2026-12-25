@@ -86,10 +86,13 @@ def test_users_admin(srv):
                                ("get", "/api/discovery", None), ("put", "/api/discovery", {"password": "x"}),
                                ("post", "/api/rooms", {"name": "x"}), ("delete", "/api/rooms/x", None),
                                ("get", "/api/modules/10.0.0.1/settings", None), ("post", "/api/pairing/zigbee2mqtt", {"time": 10}),
-                               ("post", "/api/sensors/x/remove", None), ("put", "/api/location", {"lat": 1, "lon": 1})):
+                               ("post", "/api/sensors/x/remove", None), ("put", "/api/location", {"lat": 1, "lon": 1}),
+                               ("put", "/api/lights/x/settings", {"temp": False})):
         r = getattr(j, method)(path, **({"json": body} if body is not None else {}))
         assert r.status_code == 403, (path, r.status_code)
     assert j.put("/api/presence", json={"away_temp": 10}).status_code == 403
+    assert j.post("/api/lights/x/control", json={"on": True}).status_code == 404  # lights are for everybody, this one does not exist
+    assert httpx.post(base + "/api/lights/x/control", json={"on": True}).status_code == 401
     # admin resets Jana's password -> her sessions end; admin cannot delete himself; delete Jana
     assert a.put("/api/users/jana", json={"password": "jinéheslo12"}).status_code == 200
     assert j.get("/api/overview").status_code == 401

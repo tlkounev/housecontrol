@@ -74,8 +74,12 @@ def main() -> None:
                 ctx.eval(m["source"])
             else:
                 receive(line)
+            n = 0
             while ctx.execute_pending_job():
-                pass
+                n += 1
+                # an endless chain of promises can run out of memory without any error: the plugin would only stop answering
+                if n % 1000 == 0 and ctx.memory()["malloc_size"] > JS_MEMORY * 0.9:
+                    raise quickjs.JSException("došla paměť")
             if m["t"] == "load":
                 post(json.dumps({"t": "loaded"}))
         except quickjs.JSException as e:

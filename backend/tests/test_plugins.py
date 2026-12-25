@@ -349,7 +349,7 @@ def test_zigbee_plugin(tmp_path):
         assert mq.routes == {"zigbee2mqtt": ["zigbee2mqtt/#"]}
         pl.set_settings("zigbee2mqtt", {"topic": "z"})
         task = asyncio.create_task(pl.loop())
-        await until(lambda: "z/#" in mq.subscribed)
+        await until(lambda: "z/#" in mq.subscribed and (w := pl.workers.get("zigbee2mqtt")) and w.running)
         mq.say("z/Ložnice/teplota", {"temperature": 20.5, "humidity": 40, "update": {"state": "idle"}})  # before the list of devices
         mq.say("z/bridge/info", {"version": "2.7.0", "permit_join": False, "config": {"devices": {"0x1": {"temperature_calibration": 1}}}})
         mq.say("z/bridge/devices", [{"type": "Coordinator", "friendly_name": "Coordinator"}, z2m_device("Ložnice/teplota", "0x1", t), z2m_device("Zásuvka", "0x2", sw)])
@@ -385,6 +385,61 @@ def test_zigbee_plugin(tmp_path):
         await pl.sink.tell("zigbee2mqtt", "sensors.update", {"name": "Cizí", "values": {"temperature": 99}})
         await pl.sink.tell("zigbee2mqtt", "sensors.replace", [{"name": "Cizí", "uid": "x"}])
         assert reg.sensors["Cizí"].plugin == "jiny" and not reg.sensors["Cizí"].data and "Pokoj" not in reg.sensors
+        task.cancel()
+        await pl.close()
+    asyncio.run(main())
+
+
+def test_zigbee_light(tmp_path):
+    store, mq = Store(tmp_path / "c.json"), FakeMqtt()
+    pl = mq.pl = plugins(store, tmp_path, mq)
+    bulb = {"type": "light", "features": [
+        {"type": "binary", "property": "state", "value_on": "ON", "value_off": "OFF"},
+        {"type": "numeric", "property": "brightness", "value_min": 0, "value_max": 254},
+        {"type": "numeric", "property": "color_temp", "value_min": 153, "value_max": 454}]}
+    simple = {"type": "light", "features": bulb["features"][:1]}
+    sw = {"type": "switch", "features": bulb["features"][:1]}
+
+    async def main():
+        # the version without lights came with the backend: the new one is taken over without asking for approval
+        old = (FOLDER / "zigbee2mqtt.js").read_text(encoding="utf-8").replace('"version": "1.1.0"', '"version": "1.0.0"').replace('"light", ', "", 1)
+        await pl.install(old, "catalog")
+        await pl.prepare("zigbee2mqtt")
+        assert pl.manifest("zigbee2mqtt")["version"] == "1.1.0" and "light" in pl.manifest("zigbee2mqtt")["kinds"]
+        pl.set_settings("zigbee2mqtt", {"topic": "z"})
+        task = asyncio.create_task(pl.loop())
+        await until(lambda: "z/#" in mq.subscribed and (w := pl.workers.get("zigbee2mqtt")) and w.running)
+        mq.say("z/bridge/devices", [z2m_device("Lampa", "0x1", bulb), z2m_device("Sklep", "0x2", simple), z2m_device("Zásuvka", "0x3", sw)])
+        await until(lambda: len(pl.devices) == 3)
+        lamp, cellar = (next(d for d in pl.devices if d["name"] == n) for n in ("Lampa", "Sklep"))
+        assert [d["kind"] for d in (lamp, cellar)] == ["light", "light"]
+        v = pl.sink.light(lamp)
+        assert v["can"] == {"brightness": True, "temp": True} and (v["temp_min"], v["temp_max"]) == (2203, 6535) and v["on"] is None
+        assert pl.sink.light(cellar)["can"] == {"brightness": False, "temp": False}
+        await until(lambda: ("z/Lampa/get", {"state": "", "brightness": "", "color_temp": ""}) in mq.sent)
+        mq.say("z/Lampa", {"state": "OFF", "brightness": 127, "color_temp": 370})
+        await until(lambda: pl.sink.light(lamp)["on"] is False)
+        assert (pl.sink.light(lamp)["brightness"], pl.sink.light(lamp)["temp"]) == (50, 2703)
+
+        async def command(cmd, sent, answer):
+            job = asyncio.create_task(pl.set_light(lamp, cmd))
+            await until(lambda: ("z/Lampa/set", sent) in mq.sent)
+            mq.say("z/Lampa", answer)
+            await job
+        await command({"on": True, "brightness": 100}, {"state": "ON", "brightness": 254}, {"state": "ON", "brightness": 254})
+        assert pl.sink.light(lamp)["on"] and pl.sink.light(lamp)["brightness"] == 100
+        await command({"temp": 2203}, {"color_temp": 454}, {"color_temp": 454})
+        mq.say("z/Lampa/availability", {"state": "offline"})
+        await until(lambda: not pl.sink.light(lamp)["online"])
+        # the administrator's choice stays when the light is renamed
+        lamp["can"] = {"temp": False}
+        mq.say("z/bridge/devices", [z2m_device("Lampička", "0x1", bulb), z2m_device("Zásuvka", "0x3", sw)])
+        await until(lambda: len(pl.devices) == 2)
+        (d,) = [d for d in pl.devices if d["kind"] == "light"]
+        assert d["id"] == lamp["id"] and d["name"] == "Lampička" and pl.sink.light(d)["can"] == {"brightness": True, "temp": False}
+        # only its own lights
+        await pl.sink.tell("jiny", "lights.update", {"uid": "0x1", "values": {"on": False}})
+        assert pl.sink.light(d)["on"] is True
         task.cancel()
         await pl.close()
     asyncio.run(main())

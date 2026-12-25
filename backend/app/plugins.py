@@ -6,7 +6,8 @@ Plugins.request here, which lets it only to the addresses of devices the adminis
 in the approved manifest. How to write one: plugins/README.md in the repository.
 
 config.json: "plugins" {id: {version, sha256, settings, source}}, "devices" [{id, plugin, kind, name, config, info, auto}]
-(auto = found by the plugin itself); the files are in <data>/plugins/<id>.js. The plugins of the catalogue come with the backend, too."""
+(auto = found by the plugin itself; "can" of a light = the administrator's choice of what it can do);
+the files are in <data>/plugins/<id>.js. The plugins of the catalogue come with the backend, too."""
 from __future__ import annotations
 
 import asyncio
@@ -33,7 +34,7 @@ from .store import Store, new_id
 log = logging.getLogger("plugins")
 
 API = 1
-KINDS = {"plug", "sensor", "ac"}
+KINDS = {"plug", "light", "sensor", "ac"}
 MAX_SOURCE = 256 * 1024
 MAX_BODY = 1 << 20          # one HTTP answer for a plugin
 MAX_LINE = 4 << 20          # one message from the worker
@@ -500,7 +501,8 @@ class Plugins:
             p = self.installed.get(x["id"])
             if p and p.get("source") == "catalog" and version(x["version"]) > version(str(p.get("version"))):
                 new = parse_manifest(await asyncio.to_thread((BUNDLED / x["file"]).read_text, encoding="utf-8"))
-                if rights(new) <= rights(self.manifests.get(x["id"])):
+                # a new kind of device alone is no new access: it comes with this backend and reaches the same addresses
+                if {r for r in rights(new) if not r.startswith("kind:")} <= rights(self.manifests.get(x["id"])):
                     await self._bundled(x["id"])
             elif p and p.get("source") == "catalog" and x["id"] in self.broken:  # e.g. only config.json restored from a backup
                 await self._bundled(x["id"])
@@ -698,6 +700,10 @@ class Plugins:
         if r["on"] != on:
             raise PluginError("zásuvka příkaz nepřijala")
         return r
+
+    async def set_light(self, d: dict[str, Any], cmd: dict[str, Any]) -> None:
+        """cmd: on, brightness (1–100 %), temp (K) – only what is to change; the new state comes from the plugin."""
+        await self.call(d["plugin"], "light.set", d["config"], cmd)
 
     async def close(self) -> None:
         await asyncio.gather(*(w.close() for w in self.workers.values()))

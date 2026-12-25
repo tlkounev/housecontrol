@@ -1,4 +1,4 @@
-"""What plugins tell about their devices: air conditioners, sensors, plugs found by themselves, pairing and their own condition.
+"""What plugins tell about their devices: air conditioners, sensors, plugs and lights found by themselves, pairing and their own condition.
 
 Everything here comes from a plugin, so it is checked and cut to size; a plugin can change only its own devices."""
 from __future__ import annotations
@@ -19,6 +19,8 @@ from .store import Store
 log = logging.getLogger("plugins")
 MAX_DEVICES = 500
 MAX_AC_STATE = 16 * 1024
+WHITE = (1000, 10000)       # K, what is accepted from a plugin
+WHITE_DEFAULT = (2200, 6500)  # K, for a light the administrator says can change its white, but the plugin does not know the range
 AC_ID_RE = re.compile(r"[A-Za-z0-9_.-]{1,64}(/[A-Za-z0-9_.-]{1,64})?")
 FIELD_KEYS = {"property", "name", "label", "type", "unit", "value_min", "value_max", "value_step", "values", "value_on", "value_off",
               "description"}
@@ -54,6 +56,10 @@ def _values(raw: Any) -> dict[str, Any]:
     return out
 
 
+def _int(v: Any, lo: int, hi: int) -> int | None:
+    return max(lo, min(hi, round(v))) if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) < 1e9 else None
+
+
 def device_id(pid: str, uid: str) -> str:
     return "dev_" + hashlib.sha256(f"{pid}\n{uid}".encode()).hexdigest()[:8]
 
@@ -63,6 +69,7 @@ class PluginDevices:
         self.store, self.reg = store, reg
         self.status: dict[str, dict[str, Any]] = {}
         self.pairing: dict[str, dict[str, Any]] = {}
+        self.lights: dict[str, dict[str, Any]] = {}  # device id -> {on, brightness, temp, online}; not stored, the plugin asks for it
         self.on_ac: Callable[[str], Awaitable[None]] | None = None
         self.on_sensor: Callable[[str], Awaitable[None]] | None = None
         self.on_sensor_renamed: Callable[[str, str], Awaitable[None]] | None = None
@@ -99,6 +106,10 @@ class PluginDevices:
                 ac.online = arg.get("online") is True
         elif op == "plugs.replace":
             self._plugs(pid, arg)
+        elif op == "lights.replace":
+            self._lights(pid, arg)
+        elif op == "lights.update" and isinstance(arg, dict):
+            self._light(pid, arg.get("uid"), arg.get("values"))
         elif op == "status" and isinstance(arg, dict):
             self.status[pid] = {"ok": arg.get("ok") is True, "text": _str(arg.get("text"), 200) or ""}
         elif op == "pairing.status" and isinstance(arg, dict):
@@ -186,28 +197,66 @@ class PluginDevices:
         if "temperature" in values:
             self._event(self.on_sensor, name)
 
-    # --- plugs a plugin finds by itself -----------------------------------------------------------
+    # --- plugs and lights a plugin finds by itself ------------------------------------------------
     def used(self, did: str) -> bool:
         return any((r.get("heater") or {}).get("device") == did for r in self.store.rooms)
 
     def _plugs(self, pid: str, raw: Any) -> None:
+        self._found(pid, "plug", raw, lambda d: {"auto_off": False})
+
+    def _lights(self, pid: str, raw: Any) -> None:
+        def info(d: dict[str, Any]) -> dict[str, Any]:
+            t = d.get("temp") if isinstance(d.get("temp"), dict) else {}
+            lo, hi = _int(t.get("min"), *WHITE), _int(t.get("max"), *WHITE)
+            return {"brightness": d.get("brightness") is True, "temp": [lo, hi] if lo and hi and lo < hi else None}
+        self._found(pid, "light", raw, info)
+        known = {d["id"] for d in self.store.data["devices"]}
+        self.lights = {k: v for k, v in self.lights.items() if k in known}
+
+    def _found(self, pid: str, kind: str, raw: Any, info: Callable[[dict[str, Any]], dict[str, Any]]) -> None:
+        """The complete list of the plugin's devices of one kind."""
         devices = self.store.data.setdefault("devices", [])
         found = {}
         for d in raw[:MAX_DEVICES] if isinstance(raw, list) else []:
             uid = _str(d.get("uid")) if isinstance(d, dict) else None
             if uid:
-                found[device_id(pid, uid)] = (uid, _str(d.get("name"), 60) or uid, _str(d.get("model"), 60) or "")
+                found[device_id(pid, uid if kind == "plug" else f"{kind}:{uid}")] = (
+                    uid, _str(d.get("name"), 60) or uid, {"model": _str(d.get("model"), 60) or "", **info(d)})
         before = [dict(d) for d in devices]
-        for did, (uid, name, model) in found.items():
+        for did, (uid, name, about) in found.items():
             d = next((x for x in devices if x["id"] == did), None)
             if not d:
-                d = {"id": did, "plugin": pid, "kind": "plug", "auto": True}
+                d = {"id": did, "plugin": pid, "kind": kind, "auto": True}
                 devices.append(d)
-            d.update(name=name, config={"uid": uid}, info={"model": model, "auto_off": False})
+            d.update(name=name, config={"uid": uid}, info=about)
         # one that disappeared stays while a room uses it (the room then shows the error)
-        devices[:] = [d for d in devices if d["plugin"] != pid or not d.get("auto") or d["id"] in found or self.used(d["id"])]
+        devices[:] = [d for d in devices if d["plugin"] != pid or d["kind"] != kind or not d.get("auto")
+                      or d["id"] in found or self.used(d["id"])]
         if devices != before:
             self.store.save()
+
+    # --- lights --------------------------------------------------------------------------------
+    def _light(self, pid: str, uid: Any, values: Any) -> None:
+        did = device_id(pid, f"light:{uid}")
+        if not isinstance(values, dict) or not any(d["id"] == did and d["plugin"] == pid for d in self.store.data.get("devices", [])):
+            return
+        st = self.lights.setdefault(did, {})
+        for k in ("on", "online"):
+            if isinstance(values.get(k), bool):
+                st[k] = values[k]
+        for k, (lo, hi) in (("brightness", (1, 100)), ("temp", WHITE)):
+            v = _int(values.get(k), lo, hi)
+            if v is not None:
+                st[k] = v
+
+    def light(self, d: dict[str, Any]) -> dict[str, Any]:
+        """A light for the UI. What it can do is found by the plugin; the administrator's own choice wins."""
+        info, own, st = d.get("info") or {}, d.get("can") or {}, self.lights.get(d["id"], {})
+        lo, hi = info.get("temp") or WHITE_DEFAULT
+        return {"id": d["id"], "plugin": d["plugin"], "uid": d["config"].get("uid"), "name": d["name"], "model": info.get("model") or "",
+                "on": st.get("on"), "brightness": st.get("brightness"), "temp": st.get("temp"), "online": st.get("online", True),
+                "can": {"brightness": own.get("brightness", bool(info.get("brightness"))), "temp": own.get("temp", bool(info.get("temp")))},
+                "temp_min": lo, "temp_max": hi}
 
     def forget(self, pid: str) -> None:
         self.status.pop(pid, None)

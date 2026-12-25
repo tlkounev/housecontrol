@@ -71,7 +71,13 @@ dialog{overscroll-behavior:contain}html:has(dialog[open]){overflow:hidden}
 .sched td{padding:5px 4px}.sched input[type=time]{width:96px}.sched select{width:auto}.sched input[type=number]{width:70px}
 .wide{overflow-x:auto}
 /* colours of the modes */
-.m-heat{--mc:#f97316}.m-cool{--mc:#3b82f6}.m-dry{--mc:#14b8a6}.m-fan_only{--mc:#64748b}.m-auto{--mc:#8b5cf6}
+.m-heat{--mc:#f97316}.m-cool{--mc:#3b82f6}.m-dry{--mc:#14b8a6}.m-fan_only{--mc:#64748b}.m-auto{--mc:#8b5cf6}.m-light{--mc:#f5b301}
+/* lights */
+.tile .lbulb{margin:auto 0;width:52%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;border-radius:50%;color:var(--mut)}.lbulb svg{width:84%;height:84%}
+.tile.on .lbulb{color:var(--mc)}.tile.on.m-light .chip{color:#1c1917}html.mouse .lbulb:hover{background:color-mix(in srgb,var(--fg) 8%,transparent)}
+.lrow{margin-top:16px}.lrow .lh{display:flex;justify-content:space-between;margin-bottom:2px}.lrow .lh b{font-weight:600}
+#l_temp::-webkit-slider-runnable-track{background:linear-gradient(90deg,#ffb45e,#fff3df 55%,#cfe3ff)}#l_temp::-moz-range-track{background:linear-gradient(90deg,#ffb45e,#fff3df 55%,#cfe3ff)}
+input.thick:disabled{opacity:.45}
 /* room tiles */
 .tiles{--cols:2;--gap:6px;display:grid;grid-template-columns:repeat(var(--cols),1fr);gap:var(--gap);container-type:inline-size}@media(min-width:600px){.tiles{--cols:3;--gap:8px}}
 .tiles[data-cols="2"]{--cols:2}.tiles[data-cols="3"]{--cols:3}.tiles[data-cols="4"]{--cols:4;--gap:5px}
@@ -286,6 +292,12 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
  <div class="acset" id="c_info"></div>
  <div id="c_noac" class="hint" style="margin-top:12px"></div>
 </dialog>
+<dialog id="lDlg" class="m-light">
+ <div class="row"><h2 class="sp" id="l_name"></h2><button class="b sm" onclick="$('lDlg').close()" aria-label="Zavřít">✕</button></div>
+ <div class="row" style="margin-top:12px"><div class="big sp" id="l_state"></div><button class="pw" id="l_pw" aria-label="Rozsvítit/zhasnout"></button></div>
+ <div class="lrow" id="l_brBox"><div class="lh"><span>Jas</span><b id="l_brV"></b></div><input type="range" class="thick" id="l_br" min="1" max="100" step="1" aria-label="Jas"></div>
+ <div class="lrow" id="l_tempBox"><div class="lh"><span>Teplota světla</span><b id="l_tempV"></b></div><input type="range" class="thick" id="l_temp" step="50" aria-label="Teplota světla"></div>
+</dialog>
 <dialog id="dlg"><form method="dialog" id="roomForm">
  <h2 id="dlgTitle">Místnost</h2>
  <label>Název</label><input type="text" id="r_name" maxlength="40" required>
@@ -332,6 +344,7 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
  <div class="row"><h2 class="sp" id="s_title">Zařízení</h2><button class="b sm" onclick="$('sDlg').close()" aria-label="Zavřít">✕</button></div>
  <label>Název</label><div class="row" style="flex-wrap:nowrap"><input type="text" id="s_name" maxlength="60"><button class="b sm p" id="s_rename">Uložit</button></div>
  <div class="hint" id="s_info" style="margin-top:10px"></div>
+ <div id="s_lightBox" style="margin-top:12px"><div class="lbl">Světlo</div><div id="s_light"></div></div>
  <div id="s_featBox" style="margin-top:12px"><div class="lbl">Nastavení zařízení</div><div class="hint" id="s_sleep">Bateriová čidla převezmou změnu, až se probudí (třeba při další změně teploty).</div><div id="s_feat"></div></div>
  <div id="s_optBox" style="margin-top:12px"><div class="lbl">Úpravy hodnot</div><div id="s_opt"></div></div>
  <div class="row" style="margin-top:14px"><span class="sp"></span><button class="b d" id="s_del"><svg style="width:16px;height:16px;vertical-align:-3px;margin-right:6px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>Odebrat zařízení</button></div>
@@ -467,7 +480,7 @@ async function api(path,method,body){const o={method:method||"GET",headers:{}};i
  let j=null;try{j=await r.json()}catch(e){}if(!r.ok)throw new Error((j&&(j.error||(typeof j.detail==="string"?j.detail:null)))||("HTTP "+r.status));return j}
 async function load(){try{ov=await api("/api/overview");$("errBar").style.display="none";render()}catch(e){if(e.message!=="Nepřihlášeno"){$("errText").textContent="Backend je nedostupný: "+e.message;$("errBar").style.display="block"}}}
 function render(){if(!ov)return;renderUpdExtra();
- if(view==="home")renderTiles();if(view==="settings"||view==="admin"){renderSettings();renderStatus();renderOrder();renderUnit()}if(view==="plans")renderPlans();if($("ctl").open)renderCtl();if($("outDlg").open)renderOutVal();if($("sDlg").open)renderSensorDlg();if($("mDlg").open)renderModuleDlg()}
+ if(view==="home")renderTiles();if(view==="settings"||view==="admin"){renderSettings();renderStatus();renderOrder();renderUnit()}if(view==="plans")renderPlans();if($("ctl").open)renderCtl();if($("lDlg").open)renderLight();if($("outDlg").open)renderOutVal();if($("sDlg").open)renderSensorDlg();if($("mDlg").open)renderModuleDlg()}
 function renderUnit(){document.querySelectorAll("#unitSeg button").forEach(b=>b.classList.toggle("sel",b.dataset.unit===(isF()?"F":"C")));document.querySelectorAll(".unitl").forEach(e=>e.textContent=UNIT())}
 $("unitSeg").onclick=async e=>{const b=e.target.closest("button[data-unit]");if(!b)return;try{ov.ui=await api("/api/ui","PUT",{temp_unit:b.dataset.unit});render();renderUnit();if(pres)renderPres()}catch(err){msg("Chyba: "+err.message,6000)}};
 function renderStatus(){$("sysStatus").innerHTML=`<div><span class="dot ${ov.mqtt?"ok":"bad"}"></span>MQTT ${ov.mqtt?"připojeno":"nepřipojeno"}</div>${ov.plugins.filter(p=>p.listens||p.error).map(p=>{const s=p.status||{};return `<div><span class="dot ${s.ok?"ok":"bad"}"></span>${esc(p.name)} ${esc(p.error||(s.ok?"ok":s.text||"zatím bez dat"))}</div>`}).join("")}`}
@@ -487,11 +500,12 @@ const ICONS={plans:'<svg class="ticon" viewBox="0 0 24 24" fill="none" stroke="c
  settings:'<svg class="ticon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg>'};
 // order of the tiles: the stored order + new items at their default place (new rooms after the last room)
 function tileItems(){const h=new Set((ov.ui&&ov.ui.hidden_tiles)||[]);return tileOrder().filter(k=>!h.has(k))}
-function tileOrder(){const def=[...ov.rooms.map(r=>"room:"+r.id),"outdoor","plans","settings"],valid=new Set(def);
+function tileOrder(){const def=[...ov.rooms.map(r=>"room:"+r.id),...(ov.lights||[]).map(l=>"light:"+l.id),"outdoor","plans","settings"],valid=new Set(def);
  const out=((ov.ui&&ov.ui.tile_order)||[]).filter(x=>valid.has(x));
- for(const k of def){if(out.includes(k))continue;if(k.startsWith("room:")){let p=-1;out.forEach((x,i)=>{if(x.startsWith("room:"))p=i});out.splice(p+1,0,k)}else out.push(k)}
+ for(const k of def){if(out.includes(k))continue;const t=k.split(":")[0]+":";
+  if(t==="room:"||t==="light:"){let p=-1;out.forEach((x,i)=>{if(x.startsWith("room:")||t==="light:"&&x.startsWith(t))p=i});out.splice(p+1,0,k)}else out.push(k)}
  return out}
-function tileName(k){if(k==="outdoor")return "Venkovní teplota";if(k==="plans")return "Plány";if(k==="settings")return "Nastavení";const r=ov.rooms.find(x=>"room:"+x.id===k);return r?r.name:k}
+function tileName(k){if(k==="outdoor")return "Venkovní teplota";if(k==="plans")return "Plány";if(k==="settings")return "Nastavení";const r=ov.rooms.find(x=>"room:"+x.id===k)||(ov.lights||[]).find(x=>"light:"+x.id===k);return r?r.name:k}
 function outdoorSources(){const list=[];
  for(const a of ov.acs){const v=a.state&&a.state.outdoor;list.push({key:"ac:"+a.id,name:a.name,kind:"venkovní jednotka klimatizace · jen teplota",t:a.online&&typeof v==="number"?v:null,h:null})}
  for(const s of ov.sensors)if(s.values.temperature!=null||(ov.ui.outdoor_sources||[]).includes("sensor:"+s.name))list.push({key:"sensor:"+s.name,name:s.name,kind:s.values.humidity!=null?"čidlo · teplota a vlhkost":"čidlo · teplota",t:s.values.temperature??null,h:s.values.humidity??null});
@@ -524,6 +538,7 @@ function renderTiles(){const g=$("tiles");if(sortActive&&!sortActive.el.isConnec
    const wc=fn&&fn.code!=null?fn.code:ov.weather?ov.weather.code:null,wd=fn&&fn.code!=null?isDayAt(fn):ov.weather&&ov.weather.day;
    return `<button class="tile" data-k="outdoor" data-key="outdoor" aria-label="Venku"><div class="tname tw">${wc!=null?wicon(wc,wd,"wtile"):""}<span class="tplace">${esc(ov.place||(wc==null?"Venku":""))}</span></div><div class="ttemp">${fmtD(o.t)}</div>${tbot(outHum(o).h,"")}</button>`}
   if(k==="plans"||k==="settings")return `<button class="tile nav" data-k="${k}" data-key="${k}"><div class="tname">${k==="plans"?"Plány":"Nastavení"}</div>${ICONS[k]}</button>`;
+  if(k.startsWith("light:")){const l=lightOf(k.slice(6));return l?lightTile(l,k):""}
   const r=ov.rooms.find(x=>"room:"+x.id===k);if(!r)return "";
   const a=r.ac&&acState(r.ac),st=a&&a.state||{},rt=roomTemp(r),tc=tempClass(r,rt.t);
   const acOn=a&&a.online&&st.power,ht=heaterOn(r),on=acOn||!!(r.heater&&r.heater.enabled),cls="tile"+(on?" on m-"+(acOn?st.mode:"heat"):"");
@@ -533,7 +548,31 @@ function renderTiles(){const g=$("tiles");if(sortActive&&!sortActive.el.isConnec
   else if(r.heater)chip='<span class="chip">Vypnuto</span>';
   return `<button class="${cls}" data-room="${r.id}" data-key="${esc(k)}"><div class="tname">${esc(r.name)}</div><div class="ttemp ${tc[0]}" title="${esc(tc[1])}">${fmtD(rt.t)}</div>${rem!=null?`<div class="trem" title="Nastaveno ovladačem klimatizace">${REM_I}<span>ovladač${rem?" do "+esc(rem.replace("zítra ","")):""}</span></div>`:""}${tbot(rt.h,chip)}</button>`}).join("")}
 $("tiles").addEventListener("click",e=>{const t=e.target.closest(".tile");if(!t||Date.now()<sortNoClick)return;if(t.dataset.room)return openCtl(t.dataset.room);
+ if(t.dataset.light)return e.target.closest(".lbulb")?lightToggle(t.dataset.light):openLight(t.dataset.light);
  const k=t.dataset.k;if(k==="outdoor")openOut();else if(k){fromHome=true;location.hash=k}});
+// ---------- lights ----------
+const BULB='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="g" d="M8.5 15.5C6.9 14.4 6 12.5 6 10.5a6 6 0 0 1 12 0c0 2-.9 3.9-2.5 5-.5.4-.8 1-.8 1.6v.4H9.3v-.4c0-.6-.3-1.200-.8-1.600z"/><path d="M9.800 20.500h4.400"/></svg>';
+let lCur=null,lBusy=false,lNext=null,lHold=0;const lLocal={};  // id -> {v, until}: what was just asked for, until the light reports it
+const lightOf=id=>{const l=(ov.lights||[]).find(x=>x.id===id),o=lLocal[id];return l&&o&&o.until>Date.now()?{...l,...o.v}:l};
+const lightText=l=>!l.online?"Nedostupné":l.on==null?"Neznámý stav":!l.on?"Zhasnuto":l.can.brightness&&l.brightness!=null?l.brightness+" %":"Svítí";
+function lightTile(l,k){const on=l.online&&l.on;return `<button class="tile${on?" on m-light":""}" data-light="${esc(l.id)}" data-key="${esc(k)}"><div class="tname">${esc(l.name)}</div><span class="lbulb" title="${on?"Zhasnout":"Rozsvítit"}">${on?BULB.replace('class="g"','fill="currentColor" fill-opacity=".35"'):BULB}</span><div class="tbot"><span></span><span class="chip${l.online?"":" offline"}">${esc(lightText(l))}</span></div></button>`}
+async function lightSend(id,cmd){lLocal[id]={v:{...((lLocal[id]||{}).until>Date.now()?lLocal[id].v:{}),...cmd,...(cmd.brightness?{on:true}:{})},until:Date.now()+12000};renderTiles();if($("lDlg").open)renderLight();
+ // one command at a time: while a slider moves, only the last value waits for its turn
+ if(lBusy){lNext=lNext&&lNext[0]===id?[id,{...lNext[1],...cmd}]:[id,cmd];return}
+ lBusy=true;try{const l=await api(`/api/lights/${encodeURIComponent(id)}/control`,"POST",cmd);if(!lNext){ov.lights=ov.lights.map(x=>x.id===id?l:x);delete lLocal[id]}}
+ catch(e){delete lLocal[id];lNext=null;msg("Chyba: "+e.message,6000)}
+ lBusy=false;if(lNext){const [i,c]=lNext;lNext=null;return lightSend(i,c)}
+ renderTiles();if($("lDlg").open)renderLight()}
+const lightToggle=id=>{const l=lightOf(id);if(l)lightSend(id,{on:!l.on})};
+function openLight(id){lCur=id;lHold=0;renderLight();$("lDlg").showModal()}
+function renderLight(){const l=lightOf(lCur);if(!l){$("lDlg").close();return}
+ $("l_name").textContent=l.name;$("l_state").textContent=lightText(l);$("l_pw").classList.toggle("on",!!(l.online&&l.on));
+ $("l_brBox").style.display=l.can.brightness?"":"none";$("l_tempBox").style.display=l.can.temp?"":"none";$("l_temp").disabled=!l.on;
+ if(lHold>Date.now())return;
+ $("l_br").value=l.brightness??100;$("l_temp").min=Math.ceil(l.temp_min/50)*50;$("l_temp").max=Math.floor(l.temp_max/50)*50;$("l_temp").value=l.temp??l.temp_min;lightLabels()}
+function lightLabels(){$("l_brV").textContent=$("l_br").value+" %";$("l_tempV").textContent=(+$("l_temp").value).toLocaleString("cs-CZ")+" K"}
+$("l_pw").onclick=()=>lightToggle(lCur);
+for(const [id,k] of [["l_br","brightness"],["l_temp","temp"]]){$(id).addEventListener("input",()=>{lHold=Date.now()+1500;lightLabels();lightSend(lCur,{[k]:+$(id).value})})}
 // ---------- room history chart ----------
 const MCOL={heat:"#9ca3af",cool:"#06b6d4",dry:"#14b8a6",fan_only:"#64748b",auto:"#8b5cf6"};
 let hist={room:null,hours:24,end:null,data:null,v:null};
@@ -1003,8 +1042,8 @@ async function fwUpdate(ip){const m=moduleRows().find(x=>x.ip===ip);if(!m||!conf
 function renderSensors(){const su=ov.sensors.filter(s=>s.values&&s.values.update&&s.values.update.state==="available").length;
  $("senSum").textContent=`Zigbee zařízení (${ov.sensors.length})${su?` – aktualizace: ${su}`:""}`;autoOpen("senBox",su>0);
  $("sensorTable").innerHTML=ov.sensors.length?'<tr><th>Zařízení</th><th>Hodnoty</th><th></th></tr>'+ov.sensors.map(s=>{const v=s.values;
-  const vals=[v.temperature!=null?`<b>${fmtT(v.temperature)}</b>`:"",v.humidity!=null?Math.round(v.humidity)+" %":"",v.battery!=null?"baterie "+Math.round(v.battery)+" %":""].filter(Boolean).join(" · ");
-  return `<tr><td><button class="lnk" data-sopen="${esc(s.name)}">${esc(s.name)}</button><div class="hint">${esc([s.vendor,s.model].filter(Boolean).join(" "))}</div></td><td>${vals||"–"}<div class="hint">${s.age!=null?"před "+ago(s.age):"zatím žádná data"}</div></td><td style="text-align:right"><button class="b sm d ico" data-rm="${esc(s.name)}" title="Odebrat zařízení" aria-label="Odebrat zařízení"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button></td></tr>`}).join("")
+  const vals=[v.temperature!=null?`<b>${fmtT(v.temperature)}</b>`:"",v.humidity!=null?Math.round(v.humidity)+" %":"",v.battery!=null?"baterie "+Math.round(v.battery)+" %":""].filter(Boolean).join(" · "),li=lightBy(s);
+  return `<tr><td><button class="lnk" data-sopen="${esc(s.name)}">${esc(s.name)}</button><div class="hint">${esc([s.vendor,s.model].filter(Boolean).join(" "))}</div></td><td>${vals||(li?esc(lightText(li)):"–")}<div class="hint">${s.age!=null?"před "+ago(s.age):"zatím žádná data"}</div></td><td style="text-align:right"><button class="b sm d ico" data-rm="${esc(s.name)}" title="Odebrat zařízení" aria-label="Odebrat zařízení"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button></td></tr>`}).join("")
   :'<tr><td class="hint">Žádné zařízení. Přidej ho tlačítkem + Přidat.</td></tr>'}
 async function removeSensor(n){if(!confirm(`Odebrat zařízení ${n}? Místnosti, které ho používají, zůstanou bez něj.`))return;
   try{await api(`/api/sensors/${encodeURIComponent(n)}/remove`,"POST",{})}
@@ -1020,12 +1059,18 @@ function fieldHtml(f,kind){const lab=esc(f.label||(f.name||f.property).replace(/
  else if(f.type==="enum"){ctl=`<select ${k}>${(f.values||[]).map(v=>`<option ${v===f.value?"selected":""}>${esc(v)}</option>`).join("")}${f.value==null?'<option value="" selected>–</option>':""}</select>`}
  else ctl=`<input type="number" ${k} value="${num(f.value)}" ${f.value_min!=null?`min="${num(f.value_min)}"`:""} ${f.value_max!=null?`max="${num(f.value_max)}"`:""} step="${num(f.value_step)||"any"}"><button class="b sm" type="button" data-savefld>Uložit</button>`;
  return `<div class="fld"><div class="sp">${lab}${u}${d}</div>${ctl}</div>`}
+// what a light can do: found by itself, the administrator can correct it
+const lightCan=l=>`<div class="ck"><input type="checkbox" data-can="brightness" ${l.can.brightness?"checked":""}><span>Umí měnit jas</span></div><div class="ck"><input type="checkbox" data-can="temp" ${l.can.temp?"checked":""}><span>Umí měnit teplotu světla</span></div><div class="hint">Podle toho má dlaždice světla posuvníky.</div>`;
+async function saveCan(el,id){try{const l=await api(`/api/lights/${encodeURIComponent(id)}/settings`,"PUT",{[el.dataset.can]:el.checked});ov.lights=ov.lights.map(x=>x.id===id?l:x);msg("Uloženo")}catch(e){el.checked=!el.checked;msg("Chyba: "+e.message,6000)}}
+const lightBy=s=>(ov.lights||[]).find(l=>l.plugin===s.plugin&&l.uid===s.ieee);
+$("s_light").addEventListener("change",e=>{const s=ov.sensors.find(x=>x.name===sCur),l=s&&lightBy(s);if(l&&e.target.dataset.can)saveCan(e.target,l.id)});
 function renderSensorDlg(){const s=ov.sensors.find(x=>x.name===sCur);if(!s){$("sDlg").close();return}
  const ae=document.activeElement,editing=$("sDlg").contains(ae)&&["INPUT","SELECT"].includes(ae.tagName);
  $("s_title").textContent=s.name;if(document.activeElement!==$("s_name"))$("s_name").value=s.name;const v=s.values;
  $("s_info").innerHTML=[[s.vendor,s.model].filter(Boolean).join(" "),s.description,s.ieee?s.ieee:"",v.battery!=null?"baterie "+Math.round(v.battery)+" %":"",v.linkquality!=null?"signál "+v.linkquality:"",s.age!=null?"data před "+ago(s.age):"zatím žádná data"].filter(Boolean).map(esc).join(" · ");
  $("s_sleep").style.display=v.battery!=null?"":"none";if(editing)return;
- $("s_featBox").style.display=s.features.length?"":"none";$("s_feat").innerHTML=s.features.map(f=>fieldHtml(f,"set")).join("");
+ const li=lightBy(s),fs=li?s.features.filter(f=>!["state","brightness","color_temp"].includes(f.property)):s.features;$("s_lightBox").style.display=li?"":"none";$("s_light").innerHTML=li?lightCan(li):"";
+ $("s_featBox").style.display=fs.length?"":"none";$("s_feat").innerHTML=fs.map(f=>fieldHtml(f,"set")).join("");
  $("s_optBox").style.display=s.options.length?"":"none";$("s_opt").innerHTML=s.options.map(f=>fieldHtml(f,"options")).join("")}
 async function saveField(el){const s=ov.sensors.find(x=>x.name===sCur),kind=el.dataset.kind,prop=el.dataset.prop,f=(kind==="set"?s.features:s.options).find(x=>x.property===prop);
  let val=el.type==="checkbox"?(el.checked?(f.value_on??true):(f.value_off??false)):el.tagName==="SELECT"?el.value:el.value===""?null:+el.value;if(val===null)return;
@@ -1264,16 +1309,17 @@ $("loc_save").onclick=async()=>{try{if(locPos&&locEdit())await api("/api/locatio
  if(locR.dirty){await api("/api/presence","PUT",{my_radius:locR.v});locR.dirty=false}msg("Uloženo");loadLoc();loadPres();setTimeout(load,1500)}catch(e){msg("Chyba: "+e.message,6000)}};
 // ---------- devices and plugins ----------
 let plug={plugins:[],devices:[]},cat=[];
-const KINDN={plug:"zásuvky",sensor:"čidla",ac:"klimatizace"},plugOf=id=>plug.plugins.find(p=>p.id===id),plugName=id=>{const p=plugOf(id);return p&&p.manifest?p.manifest.name:id};
+const KINDN={plug:"zásuvky",light:"světla",sensor:"čidla",ac:"klimatizace"},plugOf=id=>plug.plugins.find(p=>p.id===id),plugName=id=>{const p=plugOf(id);return p&&p.manifest?p.manifest.name:id};
 async function loadPlugins(){if(!isAdmin())return;try{plug=await api("/api/plugins");renderPlugins()}catch(e){return}
  if(plug.plugins.length)try{cat=await api("/api/plugins/catalog");renderPlugins()}catch(e){}}
 function renderPlugins(){$("devSum").textContent=`Zařízení (${plug.devices.length})`;$("plugSum").textContent=`Pluginy (${plug.plugins.length})`;
  const rooms=id=>ov.rooms.filter(r=>r.heater&&r.heater.device===id).map(r=>r.name).join(", ");
- $("devTable").innerHTML=plug.devices.length?"<tr><th>Zařízení</th><th>Místnost</th><th></th></tr>"+plug.devices.map(d=>`<tr><td>${esc(d.name)}<div class="hint">${esc([plugName(d.plugin),d.info&&d.info.model].filter(Boolean).join(" · "))}</div></td><td>${esc(rooms(d.id)||"–")}</td><td style="text-align:right">${d.auto?"":`<button class="b sm" data-dev="${esc(d.id)}">Upravit</button>`}</td></tr>`).join(""):'<tr><td class="hint">Zatím žádné zařízení.</td></tr>';
+ $("devTable").innerHTML=plug.devices.length?"<tr><th>Zařízení</th><th>Místnost</th><th></th></tr>"+plug.devices.map(d=>`<tr><td>${esc(d.name)}<div class="hint">${esc([plugName(d.plugin),d.info&&d.info.model].filter(Boolean).join(" · "))}</div></td><td>${esc(rooms(d.id)||"–")}</td><td style="text-align:right">${d.auto&&d.kind!=="light"?"":`<button class="b sm" data-dev="${esc(d.id)}">Upravit</button>`}</td></tr>`).join(""):'<tr><td class="hint">Zatím žádné zařízení.</td></tr>';
  $("plugTable").innerHTML=plug.plugins.map(p=>{const c=cat.find(x=>x.id===p.id),up=c&&p.source==="catalog"&&vcmp(p.version,c.version)<0,has=p.manifest&&p.manifest.settings.length;
   return `<tr><td>${esc(plugName(p.id))} <span class="hint">${esc(p.version)}${p.source==="upload"?" · vlastní soubor":""}</span>${p.error?`<div class="err">${esc(p.error)}</div>`:""}</td><td style="text-align:right;white-space:nowrap">${up?`<button class="b sm p" data-pup="${esc(p.id)}">Aktualizovat</button> `:""}${has?`<button class="b sm" data-pset="${esc(p.id)}">Nastavení</button> `:""}<button class="b sm d" data-pdel="${esc(p.id)}">Odebrat</button></td></tr>`}).join("");
 }
-$("devTable").onclick=e=>{const b=e.target.closest("button[data-dev]");if(!b)return;const d=plug.devices.find(x=>x.id===b.dataset.dev);if(d)pDevice(d.plugin,d)};
+$("devTable").onclick=e=>{const b=e.target.closest("button[data-dev]");if(!b)return;const d=plug.devices.find(x=>x.id===b.dataset.dev);if(!d)return;if(d.kind!=="light")return pDevice(d.plugin,d);
+ const l=lightOf(d.id);if(!l)return;pShow(l.name,`<div style="margin-top:10px">${lightCan(l)}</div>`);$("p_body").querySelectorAll("[data-can]").forEach(i=>i.onchange=()=>saveCan(i,l.id))};
 $("plugTable").onclick=async e=>{const u=e.target.closest("button[data-pup]"),s=e.target.closest("button[data-pset]"),d=e.target.closest("button[data-pdel]");
  try{if(u)await pConsent({catalog:u.dataset.pup});else if(s)pSettings(s.dataset.pset);
   else if(d){const n=plug.devices.filter(x=>x.plugin===d.dataset.pdel).length;if(!confirm(`Odebrat plugin ${plugName(d.dataset.pdel)}${n?` i jeho zařízení (${n})`:""}?`))return;plug=await api("/api/plugins/"+encodeURIComponent(d.dataset.pdel),"DELETE");renderPlugins();msg("Odebráno")}}catch(err){msg("Chyba: "+err.message,7000)}};
