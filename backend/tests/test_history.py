@@ -1,3 +1,4 @@
+import sqlite3
 import time
 
 from app.history import History
@@ -90,3 +91,34 @@ def test_runs_merge_and_tiny_runs_dropped(tmp_path):
     q = h.query(rid, t0, t0 + 3600)
     assert [(r["mode"], r["start"] - t0, r["end"] - t0) for r in q["runs"]] == [("heat", 0, 245)]
     assert q["on_seconds"] == {"heat": 245}
+
+
+def test_target_while_the_room_waits_heated(tmp_path):
+    """0.1.90: the desired temperature is drawn also when the AC is off only because the room is warm."""
+    h, reg, rid = make(tmp_path)
+    room = h.store.room(rid)
+    room["target"] = 21.5
+    reg.ac("klima").state = {"power": False, "target": 24}
+    reg.ac("klima").online = True
+    t0 = (int(time.time()) - 3600) // 60 * 60
+    assert h.snapshot(room)["idle"] == 0                       # switched off by the user or the plan
+    h.record(rid, h.snapshot(room), t0)
+    room["idle"] = {"ac": "klima", "ts": 0}                    # the backend waits for the room to cool down
+    h.record(rid, h.snapshot(room), t0 + 60)
+    reg.ac("klima").state["power"], reg.ac("klima").state["mode"] = True, "heat"
+    h.record(rid, h.snapshot(room), t0 + 120)
+    p = h.query(rid, t0, t0 + 180)["points"]
+    assert [(x["target"], x["idle"], x["power"]) for x in p] == [(None, False, False), (21.5, True, False), (21.5, False, True)]
+    assert p[1]["ac_target"] is None
+
+
+def test_old_history_without_the_new_columns(tmp_path):
+    db = sqlite3.connect(tmp_path / "h.db")
+    db.execute("CREATE TABLE samples (room TEXT NOT NULL, ts INTEGER NOT NULL, temp REAL, t_sensor REAL, t_ac REAL, hum REAL,"
+               " power INTEGER, mode TEXT, target REAL, outdoor REAL, ac_target REAL)")
+    h0 = int(time.time()) - 600
+    db.execute("INSERT INTO samples (room, ts, temp, power, target) VALUES ('x', ?, 21, 0, 22)", (h0,))
+    db.commit()
+    db.close()
+    h, _, _ = make(tmp_path)
+    assert h.query("x", h0 - 60, h0 + 60)["points"][0]["target"] is None

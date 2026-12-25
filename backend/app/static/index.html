@@ -628,7 +628,7 @@ function drawHist(){hGestures();const d=hist.data,box=$("h_chart");hHead(d);cons
   tip.textContent="";const b=document.createElement("b");b.textContent=fmtT(best.temp);b.style.color=C_TEMP;tip.append(b);
   if(best.target!=null){const s2=document.createElement("span");s2.style.color=C_SET;s2.textContent="  požadováno "+fmtT(best.target,1);tip.append(s2)}
   tip.append(document.createElement("br"));
-  const lines=[fdt(best.ts,span>86400)+(best.hum!=null?` · ${Math.round(best.hum)} %`:""),run?`${MODES[run.mode]||run.mode}${best.ac_target!=null&&best.target!=null&&Math.abs(best.ac_target-best.target)>=0.5?" (klimatizace "+fmtT(best.ac_target,1)+")":""}`:"klimatizace vypnutá"];
+  const lines=[fdt(best.ts,span>86400)+(best.hum!=null?` · ${Math.round(best.hum)} %`:""),run?`${MODES[run.mode]||run.mode}${best.ac_target!=null&&best.target!=null&&Math.abs(best.ac_target-best.target)>=0.5?" (klimatizace "+fmtT(best.ac_target,1)+")":""}`:best.idle?"natopeno, čeká":"klimatizace vypnutá"];
   lines.forEach((l,i)=>{tip.append(document.createTextNode(l));if(i<lines.length-1)tip.append(document.createElement("br"))});
   tip.style.display="block";const tx=bx*rc.width/W;tip.style.left=Math.min(Math.max(0,tx-tip.offsetWidth/2),rc.width-tip.offsetWidth)+"px"};
  hit.addEventListener("pointermove",move);hit.addEventListener("pointerdown",move);
