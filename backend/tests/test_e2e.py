@@ -333,6 +333,11 @@ def test_discovery_and_configure(env):
     d = httpx.post(base + "/api/discovery/scan", timeout=30).json()
     assert d["results"][0]["needs_broker"] is False and d["results"][0]["mqtt"] == "connected"
     assert "password" not in d["settings"] and d["settings"]["password_set"] is False
+    # the old address of a moved module can be dropped from the list, a new search finds it again if it answers
+    assert httpx.delete(base + "/api/discovery/results/192.0.2.99").json()["results"] == d["results"]
+    assert httpx.delete(base + "/api/discovery/results/127.0.0.1").json()["results"] == []
+    assert httpx.get(base + "/api/discovery").json()["results"] == []
+    assert len(httpx.post(base + "/api/discovery/scan", timeout=30).json()["results"]) == 1
 
 
 def test_zigbee_pairing_rename_and_persistence(env):

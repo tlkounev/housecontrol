@@ -1504,6 +1504,13 @@ async def discovery_scan() -> dict[str, Any]:
     return await discovery_get()
 
 
+@app.delete("/api/discovery/results/{ip}", dependencies=[Depends(admin)])
+async def discovery_forget(ip: str) -> dict[str, Any]:
+    """Drops a found module from the list, e.g. the old address of a moved one (a search lists it again if it answers)."""
+    discovery.results = [m for m in discovery.results if m["ip"] != ip]
+    return await discovery_get()
+
+
 @app.post("/api/discovery/configure", dependencies=[Depends(admin)])
 async def discovery_configure(body: dict[str, Any]) -> dict[str, Any]:
     try:

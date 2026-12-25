@@ -57,8 +57,13 @@ body[data-view=plans] #updBanner,body[data-view=settings] #updBanner,body[data-v
 code.cmd{display:block;padding:6px 8px;background:var(--bg);border-radius:6px;margin-top:6px;overflow-x:auto;white-space:nowrap}
 #msg{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:9px 14px;border-radius:8px;display:none;max-width:90%;z-index:20}
 dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);padding:18px;width:min(440px,94vw)}
-#mDlg{padding-top:0}#mDlg>.row:first-child{position:sticky;top:0;z-index:5;background:var(--card);margin:0 -18px;padding:14px 18px 10px;border-bottom:1px solid var(--line)}
+#m_info a{color:var(--acc)}#mDlg{padding-top:0}#mDlg>.row:first-child{position:sticky;top:0;z-index:5;background:var(--card);margin:0 -18px;padding:14px 18px 10px;border-bottom:1px solid var(--line)}
 dialog::backdrop{background:rgba(0,0,0,.45)}
+/* only the open window scrolls, never the page under it */
+dialog{overscroll-behavior:contain}html:has(dialog[open]){overflow:hidden}
+.cred{background:var(--bg);border-radius:10px;padding:10px 12px;margin-top:8px}.cred>b{display:block;font-weight:600}
+.cred .cr{display:flex;align-items:center;gap:10px;min-height:34px}.cred .cr>span:first-child{flex:0 0 76px;color:var(--mut);font-size:13px}
+.cred .cv{flex:1;min-width:0;overflow-wrap:anywhere}.cred .cv.pwv{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}
 .seg{border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-top:8px}.seg.dis{opacity:.55}.seg input[type=time]{width:auto;padding:5px 6px}
 .seg .p_target{width:64px}.seg select{width:auto}.modes.pm button{width:40px;height:40px;border-radius:11px}.modes.pm button svg{width:21px;height:21px}
 .modes button.m-off.sel{--mc:#64748b}.pgrp{margin-top:14px}.pbar{position:relative;height:14px;border-radius:7px;background:var(--bg);overflow:hidden;margin-top:6px}
@@ -339,8 +344,8 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
   <div class="fld"><span class="sp">Předvolba</span><select id="m_preset"></select></div>
  </div>
  <div id="m_remBox"><div class="fld"><div class="sp">Po použití ovladače vypnout<div class="hint">Jen v místnosti bez časového plánu. S plánem platí nastavení z ovladače do dalšího úseku.</div></div><select id="m_rem"><option value="1">za 1 h</option><option value="2">za 2 h</option><option value="3">za 3 h</option><option value="4">za 4 h</option><option value="6">za 6 h</option><option value="8">za 8 h</option><option value="12">za 12 h</option><option value="24">za 24 h</option><option value="0">nevypínat</option></select></div></div>
+ <div id="m_secrets"></div>
  <div class="lbl" style="margin-top:14px">Nastavení modulu</div><div id="m_load" class="hint">Načítám…</div>
- <div id="m_secrets" style="margin:6px 0 10px"></div>
  <form id="m_form" style="display:none">
   <div class="row"><div style="flex:1;min-width:140px"><label>Název</label><input type="text" id="m_display_name" maxlength="40"></div><div style="flex:1;min-width:140px"><label>Hostname</label><input type="text" id="m_hostname" maxlength="32"></div></div>
   <div class="ck"><input type="checkbox" id="m_beeper"><span>Pípání klimatizace při příkazech</span></div>
@@ -406,8 +411,10 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
 <script>
 const $=id=>document.getElementById(id);
 // Open windows belong to the history, so the Back button/gesture (browser, Android) closes the window instead of leaving the page.
+history.scrollRestoration="manual";  // closing a window goes back in the history, the page must stay where it was
 (()=>{const stack=[];let popping=false,pendingBack=false;const show=HTMLDialogElement.prototype.showModal;
- HTMLDialogElement.prototype.showModal=function(){show.call(this);if(this.id==="login")return;
+ HTMLDialogElement.prototype.showModal=function(){const h=document.documentElement;h.style.scrollbarGutter=innerWidth>h.clientWidth?"stable":"";  // the page under it must not jump when its scrollbar goes
+  show.call(this);if(this.id==="login")return;
   if(pendingBack){pendingBack=false;history.replaceState({hcDlg:this.id},"")}else history.pushState({hcDlg:this.id},"");
   stack.push(this);
   if(!this._hcBound){this._hcBound=1;this.addEventListener("close",()=>{const i=stack.lastIndexOf(this);if(i<0)return;stack.splice(i,1);
@@ -961,22 +968,25 @@ function fwCell(m){if(!m.fw)return "–";const b=m.ip&&fwBusy[m.ip];
  if(vcmp(m.fw,latest)>=0)return `${esc(m.fw)} · <span class="ok">aktuální</span>`;
  return `${esc(m.fw)} · <span class="warn">nový ${esc(latest)}</span>${m.ip&&!m.noMqtt?` <button class="b sm p" data-fw="${esc(m.ip)}">Aktualizovat</button>`:""}${m.ip&&fwErr[m.ip]?`<div class="err" style="font-size:13px;margin-top:4px">Poslední pokus: ${esc(fwErr[m.ip])}</div>`:""}`}
 const GEAR='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
+const BIN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>';
 let autoOpened={};
 function autoOpen(id,want){if(want&&!autoOpened[id]){autoOpened[id]=true;$(id).open=true}if(!want)autoOpened[id]=false}
 function renderModules(){if(!ov)return;const has=ov.plugins.some(p=>p.id===SLWF);$("modCard").style.display=has?"":"none";if(!has)return;const rows=moduleRows();const upd=rows.filter(m=>m.fw&&fwi&&fwi.latest&&vcmp(m.fw,fwi.latest)<0&&!m.noMqtt).length;
  $("modSum").textContent=`Moduly (${rows.length})${upd?` – aktualizace: ${upd}`:""}`;autoOpen("modBox",upd>0);
- $("acTable").innerHTML=rows.length?'<tr><th>Modul</th><th>Stav</th><th>Uvnitř</th><th>Firmware</th></tr>'+rows.map(m=>{
+ $("acTable").innerHTML=rows.length?'<tr><th>Modul</th><th>Stav</th><th>Uvnitř</th><th>Firmware</th><th></th></tr>'+rows.map(m=>{
   const link=m.ip?` <a class="hint" href="http://${esc(m.ip)}" target="_blank" rel="noopener">${esc(m.ip)}</a>`:"";
   let st;if(m.noMqtt){const d=m.d;st=d.auth_required?'<span class="warn">chce heslo webu</span>':`<span class="warn">nepřipojen k MQTT</span>${d.needs_broker?` <button class="b sm p" data-cfg="${esc(m.ip)}">Nastavit broker</button>`:""}`}
   else st=`<span class="dot ${m.online?"ok":"bad"}"></span>${m.online?(m.s.power?esc(MODES[m.s.mode]||m.s.mode):"vypnuto"):"offline"}${maccCell(m)}${m.d&&m.d.needs_broker?` <button class="b sm" data-cfg="${esc(m.ip)}">Nastavit broker</button>`:""}`;
-  return `<tr><td>${m.ip?`<button class="lnk mset" data-mopen="${esc(m.ip)}" title="Nastavení modulu">${esc(m.name)}${GEAR}</button>`:esc(m.name)}${link}${m.topic&&m.topic!==m.name?`<div class="hint">${esc(m.topic)}</div>`:""}</td><td>${st}</td><td>${m.noMqtt?"–":fmtT(m.s.indoor)}</td><td>${fwCell(m)}</td></tr>`}).join("")
+  return `<tr><td>${m.ip?`<button class="lnk mset" data-mopen="${esc(m.ip)}" title="Nastavení modulu">${esc(m.name)}${GEAR}</button>`:esc(m.name)}${link}${m.topic&&m.topic!==m.name?`<div class="hint">${esc(m.topic)}</div>`:""}</td><td>${st}</td><td>${m.noMqtt?"–":fmtT(m.s.indoor)}</td><td>${fwCell(m)}</td><td style="text-align:right">${m.noMqtt?`<button class="b sm d ico" data-mrm="${esc(m.ip)}" title="Odebrat ze seznamu" aria-label="Odebrat ze seznamu">${BIN}</button>`:""}</td></tr>`}).join("")
   :'<tr><td class="hint">Zatím žádný modul. Klikni na Hledat moduly.</td></tr>';
  const h=macc&&macc.host||{};$("maccNote").innerHTML=(h.legacy?HC_LEGACY+"<br>":"")+(!macc||!macc.enabled?"":h.mqtt_mode==="locked"?`${LOCK} MQTT: každý modul má vlastní účet, anonymní přístup je vypnutý.`
   :macc.all_ok?`${LOCK} Všechny moduly mají vlastní MQTT účet. Na hostiteli teď můžeš vypnout anonymní přístup:<code class="cmd">sudo ./hc-host.sh lock</code>`
   :`${LOCK} Backend zakládá modulům vlastní MQTT účty…`)}
 $("acTable").addEventListener("click",e=>{const mo=e.target.closest("button[data-mopen]");if(mo)return openModule(mo.dataset.mopen);
- const mi=e.target.closest("button[data-mip]");if(mi)return confirmIp(mi.dataset.mip);const c=e.target.closest("button[data-cfg]");if(c)return configure(c.dataset.cfg);
+ const rm=e.target.closest("button[data-mrm]");if(rm)return forgetModule(rm.dataset.mrm);const mi=e.target.closest("button[data-mip]");if(mi)return confirmIp(mi.dataset.mip);const c=e.target.closest("button[data-cfg]");if(c)return configure(c.dataset.cfg);
  const f=e.target.closest("button[data-fw]");if(f)fwUpdate(f.dataset.fw)});
+async function forgetModule(ip){const m=moduleRows().find(x=>x.ip===ip);if(!m||!confirm(`Odebrat ${m.name} (${ip}) ze seznamu?`))return;
+ try{disc=await api("/api/discovery/results/"+encodeURIComponent(ip),"DELETE");renderDisc();renderModules();msg("Odebráno")}catch(e){msg("Chyba: "+e.message,6000)}}
 async function fwUpdate(ip){const m=moduleRows().find(x=>x.ip===ip);if(!m||!confirm(`Aktualizovat firmware modulu ${m.name} z ${m.fw} na ${fwi.latest}? Modul si nejdřív ověří novou verzi a pak se aktualizuje (několikrát se restartuje), klimatizace mezitím běží dál.`))return;
  delete fwErr[ip];try{await api(`/api/modules/${encodeURIComponent(ip)}/firmware-update`,"POST",{})}catch(e){msg("Chyba: "+e.message,7000);return}
  const from=m.fw,t0=Date.now();fwBusy[ip]={text:"aktualizuji…"};renderModules();
@@ -1044,11 +1054,20 @@ function renderModuleDlg(){const m=curModule();if(!m)return;const st=m.s||{},w=s
  if(oa&&document.activeElement!==$("m_rem")){const s=$("m_rem"),v=String(oa.remote_hours);if(![...s.options].some(o=>o.value===v))s.add(new Option(`za ${v} h`,v));s.value=v}
  const room=ov.rooms.find(r=>r.ac===m.topic);
  $("m_fm").textContent=room?`Follow Me zapíná a vypíná backend podle řízení místnosti „${room.name}“ (teď ${room.regulation==="ir"?"zapnuto":"vypnuto"}).`:"Follow Me zapíná backend, když místnost používá řízení Follow Me přes IR."}
+const COPY='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>';
+// a block with login details; rows: [label, value, 1 = a password (with a copy button)]
+const cred=(title,note,rows)=>`<div class="cred"><b>${esc(title)}</b>${note?`<div class="hint">${esc(note)}</div>`:""}${rows.map(([l,v,pw])=>`<div class="cr"><span>${esc(l)}</span><span class="cv${pw?" pwv":""}">${esc(v)}</span>${pw?`<button class="b sm ico" type="button" data-copy="${esc(v)}" title="Kopírovat" aria-label="Kopírovat">${COPY}</button>`:""}</div>`).join("")}</div>`;
+async function copyText(text,box){try{await navigator.clipboard.writeText(text);return true}catch(e){  // clipboard API only on https
+  const t=document.createElement("textarea");t.value=text;box.appendChild(t);t.select();let ok=false;try{ok=document.execCommand("copy")}catch(_){}t.remove();return ok}}
+$("m_secrets").addEventListener("click",async e=>{const b=e.target.closest("button[data-copy]");if(b)msg(await copyText(b.dataset.copy,$("mDlg"))?"Zkopírováno":"Kopírování se nepovedlo")});
 async function loadModuleSettings(){try{mSet=await api(`/api/modules/${encodeURIComponent(mCur)}/settings`);
   for(const k of MKEYS)$("m_"+k).value=mSet[k]??"";for(const k of MBOOL)$("m_"+k).checked=!!mSet[k];$("m_mqtt_pass").value="";$("m_web_pass").value="";
-  $("m_secrets").innerHTML=[mSet.backend_web_pass?`Přihlášení do webu modulu: uživatel <code>admin</code>, heslo <code>${esc(mSet.backend_web_pass)}</code>`:mSet.web_pass_set===false?'<span class="warn">Web modulu není chráněný heslem – backend ho nastaví sám do pár minut.</span>':"",
-   mSet.ap_pass?`Heslo záložní Wi-Fi modulu (AP ${esc(mSet.hostname||"")}, spustí se po 15 min bez Wi-Fi): <code>${esc(mSet.ap_pass)}</code>`:""].filter(Boolean).join("<br>");const mm=!!(macc&&macc.enabled);$("m_mqtt_user").disabled=$("m_mqtt_pass").disabled=mm;$("m_mqtt_pass").placeholder=mm?"účet spravuje backend":"beze změny";
-  $("m_load").style.display="none";$("m_form").style.display=""}catch(e){$("m_load").innerHTML=`<span class="err">${esc(e.message)}</span>`}}
+  const web=mSet.backend_web_pass?cred("Web modulu","",[["Uživatel","admin"],["Heslo",mSet.backend_web_pass,1]]):mSet.web_pass_set===false?'<div class="cred"><b>Web modulu</b><span class="hint warn">Zatím bez hesla. Backend ho nastaví sám do pár minut.</span></div>':"";
+  const ap=mSet.ap_pass?cred("Záložní Wi-Fi","Modul ji zapne po 15 minutách bez Wi-Fi.",[["Síť",mSet.hostname||""],["Heslo",mSet.ap_pass,1]]):"";
+  $("m_secrets").innerHTML=web||ap?`<div class="lbl" style="margin-top:14px">Přihlášení do modulu</div>${web}${ap}`:"";
+  const mm=!!(macc&&macc.enabled);$("m_mqtt_user").disabled=$("m_mqtt_pass").disabled=mm;$("m_mqtt_pass").placeholder=mm?"účet spravuje backend":"beze změny";
+  $("m_load").style.display="none";$("m_form").style.display=""}catch(e){  // the tunnel replaces the text of a 502 with its own page
+  $("m_load").innerHTML=`<span class="err">${esc(/^HTTP 50\d$/.test(e.message)?`Modul na adrese ${mCur} neodpovídá.`:e.message)}</span>`}}
 $("m_form").addEventListener("submit",async e=>{e.preventDefault();if(!mSet)return;const body={};
  for(const k of MKEYS){let v=$("m_"+k).value;if(k==="mqtt_port"||k==="followme_timeout")v=+v;if(v!==(mSet[k]??(typeof v==="number"?0:"")))body[k]=v}
  for(const k of MBOOL)if($("m_"+k).checked!==!!mSet[k])body[k]=$("m_"+k).checked;
@@ -1368,8 +1387,7 @@ async function openInvite(name){try{const i=await api("/api/invite");invLink=i.l
   $("inv_note").textContent=i.home_only?"Veřejná adresa není nastavená, takže pozvánka funguje jen na domácí Wi-Fi.":"";
   $("inv_share").style.display=(window.HCApp&&window.HCApp.share)||navigator.share?"":"none";$("invDlg").showModal()}catch(err){msg("Chyba: "+err.message,6000)}}
 $("inv_share").onclick=()=>{const A=window.HCApp;if(A&&A.share)A.share(invText);else navigator.share({text:invText}).catch(()=>{})};
-$("inv_copy").onclick=async()=>{let ok=false;try{await navigator.clipboard.writeText(invText);ok=true}catch(e){  // clipboard API only on https
-  const t=document.createElement("textarea");t.value=invText;$("invDlg").appendChild(t);t.select();try{ok=document.execCommand("copy")}catch(_){}t.remove()}
+$("inv_copy").onclick=async()=>{const ok=await copyText(invText,$("invDlg"));
  msg(ok?"Pozvánka zkopírována":"Zkopírovat se nepovedlo, označ odkaz ručně")};
 $("userForm").addEventListener("submit",async e=>{e.preventDefault();try{users=await api("/api/users","POST",{username:$("u_name").value,password:$("u_pass").value,role:$("u_role").value});$("u_name").value=$("u_pass").value="";renderUsers();msg("Uživatel přidán")}catch(err){msg("Chyba: "+err.message,6000)}});
 // ---------- backend update ----------
