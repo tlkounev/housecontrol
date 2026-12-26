@@ -93,6 +93,20 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- Android Auto, see CarService: only Android Auto itself gets an answer from it -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+        <service
+            android:name=".CarService"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".ProximityReceiver"
             android:exported="false" />

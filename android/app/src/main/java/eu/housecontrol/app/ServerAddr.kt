@@ -113,6 +113,17 @@ object ServerAddr {
         copySession(from, to)
     }
 
+    /** Cookies for a call to one of the two addresses; the login is taken from the address the app used last, it is the newest one. */
+    fun cookies(ctx: Context, base: String): String? {
+        val cm = CookieManager.getInstance()
+        fun of(url: String) = cm.getCookie(url)?.split(";")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
+        val last = prefs(ctx).getString(KEY_LAST, "") ?: ""
+        val own = of(base)
+        val login = (if (last.isNotEmpty() && (last == local(ctx) || last == publicUrl(ctx))) of(last) else emptyList())
+            .firstOrNull { it.startsWith("$SESSION=") } ?: own.firstOrNull { it.startsWith("$SESSION=") }
+        return (own.filterNot { it.startsWith("$SESSION=") } + listOfNotNull(login)).joinToString("; ").ifEmpty { null }
+    }
+
     private fun copySession(from: String, to: String) {
         if (from.isEmpty() || from == to) return
         val cm = CookieManager.getInstance()
