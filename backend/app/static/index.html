@@ -78,6 +78,9 @@ dialog{overscroll-behavior:contain}html:has(dialog[open]){overflow:hidden}
 .lrow{margin-top:16px}.lrow .lh{display:flex;justify-content:space-between;margin-bottom:2px}.lrow .lh b{font-weight:600}
 #l_temp::-webkit-slider-runnable-track{background:linear-gradient(90deg,#ffb45e,#fff3df 55%,#cfe3ff)}#l_temp::-moz-range-track{background:linear-gradient(90deg,#ffb45e,#fff3df 55%,#cfe3ff)}
 input.thick:disabled{opacity:.45}
+/* Google TV: no touch, the focused control must be seen from the sofa */
+html.tv{scroll-padding:80px 0}html.tv:has(body[data-view=home]){scroll-padding:24px 0}html.tv #home,html.tv #areaBar{padding-left:24px;padding-right:24px}html.tv :focus{outline:3px solid var(--fg);outline-offset:2px}html.tv .tiles .tile:focus{transform:scale(1.04);z-index:5;outline-width:4px}
+html.tv .tiles:not([data-cols]){--cols:5}
 /* vacuum cleaners */
 .tile .vico{margin:auto 0;width:46%;color:var(--mut)}.vico svg{display:block;width:100%}.tile.on .vico{color:var(--mc)}
 .vact{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px}.vact button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 4px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:inherit;font-size:13px;cursor:pointer}
@@ -1639,6 +1642,40 @@ function setView(){const v=(location.hash||"").slice(1);const was=view;view=["pl
  if(view==="settings"){loadAcc();renderApp();loadLoc();loadPres()}
  if(view==="admin"&&isAdmin()){loadDisc();loadBe();loadMacc();loadFwInfo();loadAcc();loadLoc();loadPlugins();loadPres()}}
 window.addEventListener("hashchange",setView);
+// ---------- Google TV: arrows of the remote move between controls ----------
+if(/HousecontrolApp\/\S+ TV/.test(navigator.userAgent)){document.documentElement.classList.add("tv");
+ const FOC='button,input,select,textarea,summary,a[href],[tabindex="0"]',last=new Map(),  // window or page -> where the focus was
+  scope=()=>[...document.querySelectorAll("dialog[open]")].pop()||document.body,spot=()=>{const s=scope();return s===document.body?"page:"+view:s.id};
+ const items=()=>[...scope().querySelectorAll(FOC)].filter(e=>{if(e.disabled||e.getAttribute("tabindex")==="-1"||e.closest(".leaflet-container")||!e.checkVisibility({visibilityProperty:true}))return false;const r=e.getBoundingClientRect();return r.width>0&&r.height>0});
+ const abs=e=>{const r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2+(e.closest("dialog")?0:scrollY)}};
+ const focused=()=>{const a=document.activeElement;return a&&a!==document.body&&a.tagName!=="DIALOG"&&scope().contains(a)?a:null};
+ const go=e=>{e.focus({preventScroll:true});e.scrollIntoView({block:"nearest"})};
+ // the page redraws itself every few seconds: the focus returns to the same place
+ function keep(){if(focused())return;const l=last.get(spot()),it=items();if(!it.length)return;
+  if(!l){const first=scope()===document.body?it.find(e=>e.classList.contains("tile"))||it[0]:it.find(e=>e.id==="c_vs")||it.find(e=>e.tagName==="INPUT")||it.find(e=>!e.closest("dialog>.row:first-child"))||it[0];return go(first)}
+  let b=null,m=1e9;for(const e of it){const p=abs(e),d=(l.key&&e.dataset.key===l.key?-1e6:0)+Math.hypot(p.x-l.x,p.y-l.y);if(d<m){m=d;b=e}}b.focus({preventScroll:true})}
+ document.addEventListener("focusin",e=>{if(focused())last.set(spot(),{...abs(e.target),key:e.target.dataset.key})});
+ let kt=0;new MutationObserver(l=>{for(const m of l)if(m.attributeName==="open"&&m.target.tagName==="DIALOG"&&m.target.open){last.delete(m.target.id);document.activeElement.blur()}  // not on the closing cross
+  if(!kt)kt=requestAnimationFrame(()=>{kt=0;keep()})}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:["open","class","style"]});
+ function move(dir){const a=focused();if(!a)return keep();const r=a.getBoundingClientRect(),v=dir==="ArrowUp"||dir==="ArrowDown",s=dir==="ArrowDown"||dir==="ArrowRight"?1:-1;let b=null,m=1e9;
+  for(const e of items()){if(e===a||a.contains(e))continue;const q=e.getBoundingClientRect(),main=s*(v?q.top+q.height/2-r.top-r.height/2:q.left+q.width/2-r.left-r.width/2),edge=s>0?(v?q.top-r.bottom:q.left-r.right):(v?r.top-q.bottom:r.left-q.right);
+   if(main<=1||edge<-Math.min(v?r.height:r.width,v?q.height:q.width)/2)continue;
+   const gap=v?Math.max(0,q.left-r.right,r.left-q.right):Math.max(0,q.top-r.bottom,r.top-q.bottom),off=v?Math.abs(q.left+q.width/2-r.left-r.width/2):Math.abs(q.top+q.height/2-r.top-r.height/2);if(!v&&gap>0)continue;
+   // up and down go line by line, so nothing is skipped; the bar that stays on top is the last one on the way up
+   const d=Math.max(0,edge)*(v?20:1)+gap+off*.2+(v&&s<0&&scrollY>0&&e.closest(".top")?1e6:0);if(d<m){m=d;b=e}}
+  const box=scope()===document.body?null:scope();
+  const far=b&&v&&(s>0?b.getBoundingClientRect().top-innerHeight:-b.getBoundingClientRect().bottom)>innerHeight*.5,end=v&&!box&&(s>0?scrollY+innerHeight>=document.documentElement.scrollHeight-2:scrollY<=0);
+  if(v&&(!b||far)&&!(b&&end))(box||window).scrollBy({top:s*innerHeight*.4,behavior:"smooth"});else if(b)go(b)}
+ window.addEventListener("keydown",e=>{const a=document.activeElement,k=e.key,t=a&&a.type;
+  if(k==="Enter"){if(t==="checkbox"||t==="radio"){e.preventDefault();a.click()}else if(a&&a.tagName==="SELECT"&&a.showPicker){e.preventDefault();try{a.showPicker()}catch(err){}}return}
+  if(!/^Arrow/.test(k))return;const v=k==="ArrowUp"||k==="ArrowDown";
+  if(a&&a.id==="c_vs"?v:!v&&a&&(t==="range"||/^(text|search|password|email|number|time)$/.test(t||"")||a.tagName==="TEXTAREA"))return;  // the control itself uses these arrows
+  e.preventDefault();e.stopPropagation();
+  if(a&&a.id==="c_vs"){const it=items(),n=it[it.indexOf(a)+(k==="ArrowRight"?1:-1)];return n&&go(n)}  // up and down set the temperature, the sides leave the slider
+  move(k)},true);
+ // Back on the remote; false = nothing to close, the app ends
+ window.tvBack=()=>{const d=[...document.querySelectorAll("dialog[open]")].pop();if(d){if(d.id==="login")return false;d.close();return true}
+  if(!location.hash)return false;const b=document.querySelector("section.a [data-back]")||document.querySelector("[data-back]");b?b.click():location.hash="";return true}}
 document.querySelectorAll("[data-back]").forEach(b=>b.onclick=()=>{if(b.dataset.back){if(fromSet)history.back();else location.hash=b.dataset.back}else if(fromHome){fromHome=false;history.back()}else location.hash=""});
 $("goAdmin").onclick=()=>{fromSet=true;location.hash="admin"};
 // ---------- Android app (the bridge from the WebView) ----------

@@ -92,7 +92,15 @@ class Updater(private val act: WebActivity) {
             .setMessage("Android potřebuje jednorázově povolit, aby tato aplikace mohla instalovat svoje aktualizace. V dalším okně zapni „Povolit z tohoto zdroje“ a vrať se zpět.")
             .setPositiveButton("Otevřít nastavení") { _, _ ->
                 waitingForPermission = m
-                act.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + act.packageName)))
+                try {
+                    act.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + act.packageName)))
+                } catch (_: Exception) {  // some TVs have only the list of all apps
+                    try {
+                        act.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES))
+                    } catch (_: Exception) {
+                        act.toast("Povol instalaci v nastavení televize: Aplikace → Zabezpečení a omezení → Neznámé zdroje")
+                    }
+                }
             }
             .setNegativeButton("Zrušit", null)
             .show()

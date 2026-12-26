@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.UiModeManager
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
@@ -44,8 +45,10 @@ import kotlin.concurrent.thread
 class WebActivity : Activity() {
     private lateinit var prefs: SharedPreferences
     private lateinit var web: WebView
+    private var tv = false                // Google TV: a remote with arrows instead of touch, no presence
     private lateinit var errorBox: LinearLayout
     private lateinit var errorText: TextView
+    private lateinit var retryButton: Button
     lateinit var updater: Updater
         private set
     private var active = ""       // address loaded now (home network or public)
@@ -60,6 +63,7 @@ class WebActivity : Activity() {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         updater = Updater(this)
+        tv = getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
         AppIcon.dropOldShortcut(this)
 
         val root = FrameLayout(this)
@@ -72,9 +76,9 @@ class WebActivity : Activity() {
 
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
-        web.settings.userAgentString = web.settings.userAgentString + " HousecontrolApp/" + updater.currentVersion()
+        web.settings.userAgentString = web.settings.userAgentString + " HousecontrolApp/" + updater.currentVersion() + if (tv) " TV" else ""
         CookieManager.getInstance().setAcceptCookie(true)
-        web.addJavascriptInterface(Bridge(), "HCApp")
+        web.addJavascriptInterface(if (tv) Bridge() else PhoneBridge(), "HCApp")
         web.webChromeClient = object : WebChromeClient() { // enables alert/confirm/prompt of the web UI
             // <input type="file">: a plugin uploaded by the administrator
             override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
@@ -133,6 +137,7 @@ class WebActivity : Activity() {
         } else if (!handleInvite(intent)) {
             pickAndLoad(force = true)
         }
+        if (tv) web.requestFocus()
         watchNetwork()
         updater.handleIntent(intent)
         updater.checkIfDue(manual = false)
@@ -178,6 +183,14 @@ class WebActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (tv && errorBox.visibility != View.VISIBLE) {
+            // Back on the remote closes a window or returns to the tiles; on the tiles (or a page that is not ours) it leaves the app
+            web.evaluateJavascript("!!(window.tvBack&&tvBack())") { handled ->
+                if (handled == "true") return@evaluateJavascript
+                if (!pageTrusted && web.canGoBack()) web.goBack() else finish()
+            }
+            return
+        }
         if (errorBox.visibility != View.VISIBLE && web.canGoBack()) web.goBack()
         else @Suppress("DEPRECATION") super.onBackPressed()
     }
@@ -216,6 +229,7 @@ class WebActivity : Activity() {
                     active = chosen
                     ServerAddr.carryLogin(this, chosen)
                     errorBox.visibility = View.GONE
+                    if (tv) web.requestFocus()
                     web.clearHistory()
                     web.loadUrl(chosen)
                 }
@@ -320,7 +334,8 @@ class WebActivity : Activity() {
         val dlg = AlertDialog.Builder(this)
             .setTitle("Adresa serveru")
             .setMessage(
-                if (first) "Máš pozvánku? Otevři ji v telefonu a klepni na „Otevřít v aplikaci“, adresa se vyplní sama. Jinak ji zadej tady."
+                if (tv) "Zadej adresu, na které Housecontrol otevíráš v telefonu nebo v prohlížeči."
+                else if (first) "Máš pozvánku? Otevři ji v telefonu a klepni na „Otevřít v aplikaci“, adresa se vyplní sama. Jinak ji zadej tady."
                 else "Adresu nastavuje administrátor a aplikace si ji bere sama. Měň ji jen pro připojení k jinému serveru."
             )
             .setView(box)
@@ -411,6 +426,7 @@ class WebActivity : Activity() {
         errorText.gravity = Gravity.CENTER
         errorText.setPadding(0, dp(8), 0, dp(20))
         val retry = Button(this)
+        retryButton = retry
         retry.text = "Zkusit znovu"
         retry.setOnClickListener {
             box.visibility = View.GONE
@@ -430,6 +446,7 @@ class WebActivity : Activity() {
         // only the domain: the address in the home network is nothing for the user
         errorText.text = listOf(publicUrl().removePrefix("https://").removePrefix("http://"), text).filter { it.isNotEmpty() }.joinToString("\n")
         errorBox.visibility = View.VISIBLE
+        if (tv) retryButton.requestFocus()
     }
 
     // --- system bars ----------------------------------------------------------------------
@@ -467,8 +484,8 @@ class WebActivity : Activity() {
     fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
     /** Exposed to the web UI as window.HCApp (Settings → Aplikace pro Android) – only while the page is the backend's. */
-    inner class Bridge {
-        private fun ok(): Boolean = pageTrusted
+    open inner class Bridge {
+        protected fun ok(): Boolean = pageTrusted
 
         @JavascriptInterface
         fun version(): String = if (ok()) updater.currentVersion() else ""
@@ -486,6 +503,35 @@ class WebActivity : Activity() {
             if (ok()) runOnUiThread { askServer(first = false) }
         }
 
+        /** The backend's address in the home network and the key to recognize it ({"url", "key"} from /api/lan). */
+        @JavascriptInterface
+        fun setLan(json: String) {
+            if (!ok()) return
+            try {
+                if (!ServerAddr.setLan(applicationContext, json)) return
+            } catch (_: Exception) {
+                return
+            }
+            runOnUiThread {
+                watchNetwork()
+                pickAndLoad(force = false)
+            }
+            thread { try { Presence.beat(applicationContext) } catch (_: Exception) {} }
+        }
+
+        /** Look of the web UI chosen on this device. The page's own storage is separate for the home and the public address.
+         *  null = the page is not trusted (yet), "" = not set. */
+        @JavascriptInterface
+        fun pref(key: String): String? = if (ok() && key in UI_PREFS) prefs.getString("ui.$key", "") else null
+
+        @JavascriptInterface
+        fun setPref(key: String, value: String) {
+            if (ok() && key in UI_PREFS) prefs.edit().putString("ui.$key", value.take(40)).apply()
+        }
+    }
+
+    /** What only a phone has: presence and sharing. The web UI offers it when these functions exist. */
+    inner class PhoneBridge : Bridge() {
         @JavascriptInterface
         fun deviceName(): String = if (!ok()) "" else listOf(Build.MANUFACTURER, Build.MODEL).filterNotNull().joinToString(" ")
             .split(" ").distinct().joinToString(" ").replaceFirstChar { it.uppercase() }
@@ -513,22 +559,6 @@ class WebActivity : Activity() {
             if (ok()) runOnUiThread { Presence.checkNow(this@WebActivity) }
         }
 
-        /** The backend's address in the home network and the key to recognize it ({"url", "key"} from /api/lan). */
-        @JavascriptInterface
-        fun setLan(json: String) {
-            if (!ok()) return
-            try {
-                if (!ServerAddr.setLan(applicationContext, json)) return
-            } catch (_: Exception) {
-                return
-            }
-            runOnUiThread {
-                watchNetwork()
-                pickAndLoad(force = false)
-            }
-            thread { try { Presence.beat(applicationContext) } catch (_: Exception) {} }
-        }
-
         /** The system share sheet (invitation for another user). */
         @JavascriptInterface
         fun share(text: String) {
@@ -539,16 +569,6 @@ class WebActivity : Activity() {
                 } catch (_: Exception) {
                 }
             }
-        }
-
-        /** Look of the web UI chosen on this device. The page's own storage is separate for the home and the public address.
-         *  null = the page is not trusted (yet), "" = not set. */
-        @JavascriptInterface
-        fun pref(key: String): String? = if (ok() && key in UI_PREFS) prefs.getString("ui.$key", "") else null
-
-        @JavascriptInterface
-        fun setPref(key: String, value: String) {
-            if (ok() && key in UI_PREFS) prefs.edit().putString("ui.$key", value.take(40)).apply()
         }
 
         /** Share this phone's position with administrators (shown on the house map). */
