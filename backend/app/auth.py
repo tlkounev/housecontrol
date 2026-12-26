@@ -219,6 +219,20 @@ class Auth:
             user = next(iter(users))
         return user if user in users else None
 
+    @staticmethod
+    def session_key(token: str) -> str:
+        """What a session is stored under; the token itself is not kept."""
+        return hashlib.sha256(token.encode()).hexdigest()
+
+    def session_keys(self) -> set[str]:
+        return set(self._sessions())
+
+    def drop_key(self, key: str) -> None:
+        with self._lock:
+            s = self._sessions()
+            if s.pop(key, None):
+                _write(self.sess_path, s)
+
     def valid_session(self, token: str | None) -> bool:
         return self.session_user(token) is not None
 

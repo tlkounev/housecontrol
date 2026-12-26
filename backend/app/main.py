@@ -31,6 +31,7 @@ from .remotes import Remotes
 from .registry import Registry
 from .remote import MAX_HOURS, off_hours
 from .selfupdate import SelfUpdate
+from .screens import Screens
 from .store import Store, new_id
 from .geo import photon_item
 from .ghfetch import fetch_json
@@ -91,6 +92,7 @@ mqtt.on_plugin = plugins.on_message
 sink.on_remote = Remotes(store, sink, plugins).press
 followme = FollowMe(cfg, registry, store, plugins)
 presence = Presence(store)
+screens = Screens(store, authm)
 control = RoomControl(cfg, registry, store, plugins, plugins, discovery, presence)
 scheduler = Scheduler(cfg, store, plugins, apply=control.apply, reg=registry)
 control.scheduler = scheduler
@@ -482,6 +484,9 @@ async def info() -> dict[str, Any]:
 
 @app.get("/api/overview", dependencies=[Depends(auth)])
 async def overview(request: Request) -> dict[str, Any]:
+    token = session_token(request)
+    if token and authm.session_user(token) == request.state.user:
+        screens.touch(request.state.user, authm.session_key(token), request.headers.get("user-agent", ""))
     return {
         "rooms": [room_view(r) for r in store.rooms],
         "acs": [{**a.to_dict(), "remote_hours": off_hours(store.data, a.id)} for a in sorted(registry.acs.values(), key=lambda a: a.id)],
@@ -738,11 +743,14 @@ async def presence_get(request: Request) -> dict[str, Any]:
     p = presence.public()
     if request.state.role != "admin":  # users see only their own phones, admins all (and their shared positions)
         p["devices"] = [{**d, "loc": None} for d in p["devices"] if d.get("user") == request.state.user]
+    token = session_token(request)
+    tvs = screens.public(authm.session_key(token) if token else None)
+    p["screens"] = [d for d in tvs if request.state.role == "admin" or d["user"] == request.state.user]
     return {**p, "location": weather.location, "my_radius": presence.radius_for(request.state.user)}
 
 
 def own_device(did: str, request: Request) -> dict[str, Any]:
-    d = presence.data["devices"].get(did)
+    d = presence.data["devices"].get(did) or screens.data.get(did)
     if not d:
         raise HTTPException(404, "Zařízení nenalezeno")
     if request.state.role != "admin" and d.get("user") != request.state.user:
@@ -783,7 +791,9 @@ async def presence_register(body: dict[str, Any], request: Request) -> dict[str,
 @app.delete("/api/presence/devices/{did}", dependencies=[Depends(auth)])
 async def presence_remove(did: str, request: Request) -> dict[str, Any]:
     own_device(did, request)
-    if not presence.remove(did):
+    if did in screens.data:
+        screens.remove(did)
+    elif not presence.remove(did):
         raise HTTPException(404, "Zařízení nenalezeno")
     return await presence_get(request)
 
@@ -1366,6 +1376,7 @@ async def users_delete(name: str, request: Request) -> list[dict[str, Any]]:
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
     presence.remove_user(name)
+    screens.remove_user(user or name)
     if store.data.get("layouts", {}).pop(user, None):
         store.save()
     log.info("Uživatel %s smazán", name)
