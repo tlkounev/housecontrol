@@ -114,7 +114,8 @@ class PluginDevices:
             self.status[pid] = {"ok": arg.get("ok") is True, "text": _str(arg.get("text"), 200) or ""}
         elif op == "pairing.status" and isinstance(arg, dict):
             until = arg.get("until")
-            self._pairing(pid).update(version=_str(arg.get("version"), 40), until=until / 1000 if isinstance(until, (int, float)) else 0)
+            self._pairing(pid).update(version=_str(arg.get("version"), 40), until=until / 1000 if isinstance(until, (int, float)) else 0,
+                                      **{k: _str(arg.get(k), 400) or "" for k in ("busy", "error", "serial")})
         elif op == "pairing.event" and isinstance(arg, dict):
             keys = ("type", "name", "uid", "status", "model", "vendor", "description")
             self._pairing(pid)["events"].appendleft({"ts": time.time(), **{k: _str(arg.get(k), 200) for k in keys}})
@@ -125,7 +126,8 @@ class PluginDevices:
     def pairing_view(self, pid: str) -> dict[str, Any]:
         p = self._pairing(pid)
         return {"connected": self.status.get(pid, {}).get("ok", False), "version": p["version"],
-                "left": max(0, round(p["until"] - time.time())), "events": list(p["events"])}
+                "left": max(0, round(p["until"] - time.time())), "events": list(p["events"]),
+                **{k: p.get(k, "") for k in ("busy", "error", "serial")}}
 
     # --- air conditioners -------------------------------------------------------------------------
     def _ac(self, pid: str, ac_id: Any, state: Any) -> None:

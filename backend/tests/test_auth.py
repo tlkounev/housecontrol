@@ -87,7 +87,8 @@ def test_users_admin(srv):
                                ("post", "/api/rooms", {"name": "x"}), ("delete", "/api/rooms/x", None),
                                ("get", "/api/modules/10.0.0.1/settings", None), ("post", "/api/pairing/zigbee2mqtt", {"time": 10}),
                                ("post", "/api/sensors/x/remove", None), ("put", "/api/location", {"lat": 1, "lon": 1}),
-                               ("put", "/api/lights/x/settings", {"temp": False})):
+                               ("put", "/api/lights/x/settings", {"temp": False}),
+                               ("post", "/api/pairing/zigbee2mqtt/serial", {"serials": ["3A745C"]})):
         r = getattr(j, method)(path, **({"json": body} if body is not None else {}))
         assert r.status_code == 403, (path, r.status_code)
     assert j.put("/api/presence", json={"away_temp": 10}).status_code == 403

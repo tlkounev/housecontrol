@@ -3,7 +3,7 @@
   "api": 1,
   "id": "zigbee2mqtt",
   "name": "Zigbee",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "tlkounev",
   "description": "Zigbee čidla, zásuvky a světla všech výrobců přes Zigbee2MQTT. Potřebuje Zigbee adaptér a běžící Zigbee2MQTT.",
   "kinds": ["plug", "light", "sensor"],
@@ -27,6 +27,7 @@ let base = "", lights = new Map();  // lights: ieee -> {name, on, off, max, mire
 const asked = new Set();     // lights asked for their state (Zigbee2MQTT does not repeat it after our restart)
 const lit = new Set();       // {name, resolve}: a light is to report its new state
 let join = {on: false, end: 0}, version = "";
+let reset = {busy: false, error: ""};  // lights being reset by their serial numbers
 
 // settable values of a device (Zigbee2MQTT "exposes") as a flat list
 function settable(exposes, needAccess) {
@@ -80,7 +81,19 @@ function lightValues(name, data) {
 }
 
 function pairing() {
-  hc.pairing.status({version, until: join.on ? join.end : 0});
+  hc.pairing.status({version, until: join.on ? join.end : 0, busy: reset.busy ? "Resetuji světlo podle sériového čísla…" : "", error: reset.error,
+    // Zigbee2MQTT can do it from 2.7
+    serial: atLeast(version, 2, 7) ? "Jen Philips Hue: 6 znaků ze světla (0–9 a A–F), víc čísel odděl mezerou. Světlo musí mít proud a být blízko Zigbee adaptéru. Odpojí se od Hue Bridge. Ostatní Zigbee zařízení asi půl minuty neodpovídají." : ""});
+}
+
+function atLeast(v, major, minor) {
+  const [a, b] = String(v).split(".").map(Number);
+  return a > major || a === major && b >= minor;
+}
+
+async function permit(ctx, seconds) {
+  await request(ctx, "permit_join", {time: seconds, value: seconds > 0});
+  join = {on: seconds > 0, end: Date.now() + seconds * 1000};
 }
 
 function bridge(sub, data) {
@@ -113,7 +126,8 @@ async function request(ctx, path, payload, seconds = 15) {
   const answer = new Promise(r => pending.set(transaction, r));
   try {
     await hc.mqtt.publish(`${ctx.settings.topic}/bridge/request/${path}`, {...payload, transaction});
-    const r = await Promise.race([answer, hc.sleep(seconds * 1000)]);
+    let r;
+    for (let left = seconds; left > 0 && !r; left -= 30) r = await Promise.race([answer, hc.sleep(Math.min(left, 30) * 1000)]);  // one sleep is 30 s at most
     if (!r) throw new Error("Zigbee2MQTT neodpověděl");
     if (r.status !== "ok") throw new Error("Zigbee2MQTT: " + (r.error || "chyba"));
     return r.data || {};
@@ -140,9 +154,24 @@ definePlugin({
   },
   pairing: {
     async start(ctx, seconds) {
-      await request(ctx, "permit_join", {time: seconds, value: seconds > 0});
-      join = {on: seconds > 0, end: Date.now() + seconds * 1000};
+      await permit(ctx, seconds);
+      reset.error = "";
       pairing();
+    },
+    // resets Philips Hue lights that belong to another network, then lets them in; goes on after the function ends
+    async serial(ctx, list) {
+      if (reset.busy) throw new Error("reset už probíhá, chvíli počkej");
+      if (!list.every(s => /^[0-9a-f]{6}$/i.test(s))) throw new Error("sériové číslo má 6 znaků, jen 0–9 a A–F");
+      reset = {busy: true, error: ""};
+      pairing();
+      (async () => {
+        try {  // Zigbee2MQTT tries all 16 channels, a second or more each; it does not learn whether a light heard it
+          await request(ctx, "action", {action: "philips_hue_factory_reset", params: {serial_numbers: list.map(s => s.toUpperCase())}}, 90);
+          await permit(ctx, 254);
+          reset = {busy: false, error: ""};
+        } catch (e) { reset = {busy: false, error: e.message}; }
+        pairing();
+      })();
     },
   },
   sensor: {

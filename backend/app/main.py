@@ -1234,6 +1234,22 @@ async def pairing_start(pid: str, body: dict[str, Any]) -> dict[str, Any]:
     return sink.pairing_view(pid)
 
 
+@app.post("/api/pairing/{pid}/serial", dependencies=[Depends(admin)])
+async def pairing_serial(pid: str, body: dict[str, Any]) -> dict[str, Any]:
+    """Adds devices by the serial numbers printed on them, when the plugin offers it."""
+    pairing_plugin(pid)
+    serials = body.get("serials")
+    if not isinstance(serials, list) or not 1 <= len(serials) <= 10 or not all(isinstance(s, str) and 1 <= len(s) <= 40 for s in serials):
+        raise HTTPException(400, "Zadej 1–10 sériových čísel")
+    if not sink.pairing_view(pid)["serial"]:
+        raise HTTPException(400, "Přidání podle sériového čísla teď není k dispozici")
+    try:
+        await plugins.call(pid, "pairing.serial", None, serials)
+    except PluginError as e:
+        raise HTTPException(400, str(e)) from None
+    return sink.pairing_view(pid)
+
+
 @app.post("/api/sensors/{name:path}/rename", dependencies=[Depends(admin)])
 async def sensor_rename(name: str, body: dict[str, Any]) -> dict[str, Any]:
     new = str(body.get("name", "")).strip().strip("/")

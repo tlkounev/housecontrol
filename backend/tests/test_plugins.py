@@ -298,6 +298,7 @@ def test_new_installation_has_no_plugins(tmp_path):
 class FakeMqtt:
     def __init__(self):
         self.routes, self.sent, self.subscribed, self.pl, self.down = {}, [], [], None, False
+        self.hold = set()  # requests answered later by the test
 
     async def subscribe(self, filters):
         self.subscribed += filters
@@ -306,7 +307,7 @@ class FakeMqtt:
         self.sent.append((topic, json.loads(payload)))
         if self.down:
             raise RuntimeError("MQTT není připojené")
-        if topic.startswith("z/bridge/request/"):
+        if topic.startswith("z/bridge/request/") and topic not in self.hold:
             q = json.loads(payload)
             bad = q.get("id") == "nic"
             self.say("z/bridge/response/" + topic[17:], {"status": "error" if bad else "ok", "error": "nenalezeno", "data": {}, "transaction": q["transaction"]})
@@ -377,6 +378,31 @@ def test_zigbee_plugin(tmp_path):
         await until(lambda: pl.sink.pairing_view("zigbee2mqtt")["events"])
         p = pl.sink.pairing_view("zigbee2mqtt")
         assert 90 < p["left"] <= 100 and p["version"] == "2.7.0" and p["events"][0]["uid"] == "0x9"
+        # Hue lights by their serial numbers: reset, then pairing is opened
+        assert p["serial"] and not p["busy"]
+        with pytest.raises(PluginError, match="6 znaků"):
+            await pl.call("zigbee2mqtt", "pairing.serial", None, ["12345G"])
+        view, req = lambda: pl.sink.pairing_view("zigbee2mqtt"), "z/bridge/request/action"
+        mq.hold.add(req)
+        await pl.call("zigbee2mqtt", "pairing.serial", None, ["3a745c", "806C52"])
+        await until(lambda: any(t == req for t, _ in mq.sent))
+        sent = [x for t, x in mq.sent if t == req][0]
+        assert sent["action"] == "philips_hue_factory_reset" and sent["params"] == {"serial_numbers": ["3A745C", "806C52"]}
+        assert view()["busy"]
+        with pytest.raises(PluginError, match="probíhá"):
+            await pl.call("zigbee2mqtt", "pairing.serial", None, ["3A745C"])
+        mq.say("z/bridge/response/action", {"status": "ok", "data": {}, "transaction": sent["transaction"]})
+        await until(lambda: not view()["busy"])
+        assert view()["left"] > 240 and not view()["error"]
+        await pl.call("zigbee2mqtt", "pairing.serial", None, ["3A745C"])
+        await until(lambda: len([1 for t, _ in mq.sent if t == req]) == 2)
+        sent = [x for t, x in mq.sent if t == req][1]
+        mq.say("z/bridge/response/action", {"status": "error", "error": "Invalid action", "transaction": sent["transaction"]})
+        await until(lambda: view()["error"])
+        assert "Invalid action" in view()["error"] and not view()["busy"]
+        # an older Zigbee2MQTT cannot do it
+        mq.say("z/bridge/info", {"version": "2.6.3", "permit_join": False, "config": {}})
+        await until(lambda: view()["serial"] == "")
         # only its own topics, only its own sensors
         for topic in ("klima-obyvak/set", "z/#", "zz/x"):
             with pytest.raises(PluginError, match="nesmí"):
@@ -402,10 +428,10 @@ def test_zigbee_light(tmp_path):
 
     async def main():
         # the version without lights came with the backend: the new one is taken over without asking for approval
-        old = (FOLDER / "zigbee2mqtt.js").read_text(encoding="utf-8").replace('"version": "1.1.0"', '"version": "1.0.0"').replace('"light", ', "", 1)
+        old = (FOLDER / "zigbee2mqtt.js").read_text(encoding="utf-8").replace('"version": "1.2.0"', '"version": "1.0.0"').replace('"light", ', "", 1)
         await pl.install(old, "catalog")
         await pl.prepare("zigbee2mqtt")
-        assert pl.manifest("zigbee2mqtt")["version"] == "1.1.0" and "light" in pl.manifest("zigbee2mqtt")["kinds"]
+        assert pl.manifest("zigbee2mqtt")["version"] == "1.2.0" and "light" in pl.manifest("zigbee2mqtt")["kinds"]
         pl.set_settings("zigbee2mqtt", {"topic": "z"})
         task = asyncio.create_task(pl.loop())
         await until(lambda: "z/#" in mq.subscribed and (w := pl.workers.get("zigbee2mqtt")) and w.running)

@@ -383,6 +383,9 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
  <div class="hint">Uveď zařízení do párovacího režimu podle jeho návodu. Párování je otevřené nejvýš 254 s, pak ho můžeš spustit znovu.</div>
  <div id="zFound" style="margin-top:12px"></div>
  <div class="row" style="margin-top:14px"><button class="b p" id="zStart">Hledat znovu</button><button class="b" id="zStop">Ukončit hledání</button></div>
+ <form id="zSerBox" style="display:none;margin-top:18px"><div class="lbl">Přidat podle sériového čísla</div>
+  <div class="row" style="margin-top:6px"><input type="text" id="zSer" style="flex:1" placeholder="Sériové číslo" aria-label="Sériové číslo" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="b p" id="zSerGo">Přidat</button></div>
+  <div class="hint" id="zSerHint" style="margin-top:6px"></div></form>
 </dialog>
 <dialog id="login"><form id="loginForm">
  <h2 id="lgTitle">Přihlášení</h2><div class="hint" id="lgHint"></div>
@@ -1132,8 +1135,9 @@ let zg=null,zTimer=null,zSince=0,zPid=null;
 const zUrl=()=>"/api/pairing/"+encodeURIComponent(zPid),zName=()=>(ov.plugins.find(p=>p.id===zPid)||{}).name||"Plugin";
 async function zLoad(){try{zg=await api(zUrl());zRender()}catch(e){$("zState").innerHTML=`<span class="err">${esc(e.message)}</span>`}}
 function zRender(){if(!zg)return;const left=zg.left;
- $("zState").innerHTML=!zg.connected?`<span class="err">${esc(zName())} neodpovídá.</span>`:left>0?`<b>Hledám nová zařízení…</b> zbývá ${left} s`:"Hledání je vypnuté.";
- $("zStart").style.display=left>0?"none":"";$("zStop").style.display=left>0?"":"none";
+ $("zState").innerHTML=!zg.connected?`<span class="err">${esc(zName())} neodpovídá.</span>`:zg.busy?`<b>${esc(zg.busy)}</b>`:zg.error?`<span class="err">${esc(zg.error)}</span>`:left>0?`<b>Hledám nová zařízení…</b> zbývá ${left} s`:"Hledání je vypnuté.";
+ $("zStart").style.display=left>0||zg.busy?"none":"";$("zStop").style.display=left>0&&!zg.busy?"":"none";
+ $("zSerBox").style.display=zg.serial?"":"none";$("zSerHint").textContent=zg.serial;$("zSerGo").disabled=!!zg.busy;
  const evs=(zg.events||[]).filter(e=>e.ts*1000>=zSince&&e.uid);const devs={};
  for(const e of evs.slice().reverse()){const d=devs[e.uid]||(devs[e.uid]={uid:e.uid});d.name=e.name||d.name;if(e.model)Object.assign(d,{model:e.model,vendor:e.vendor,description:e.description});
   if(e.type==="device_joined"&&!d.status)d.status="joined";if(e.type==="device_interview")d.status=e.status}
@@ -1146,7 +1150,9 @@ $("zFound").addEventListener("click",async e=>{const b=e.target.closest("button[
 async function zPermit(t){try{zg=await api(zUrl(),"POST",{time:t});zRender()}catch(e){msg("Chyba: "+e.message,7000)}}
 // a sensor is added by a plugin that can pair; when there is none, a plugin is chosen first
 $("zAdd").onclick=()=>{const l=ov.plugins.filter(p=>p.pairing);if(l.length===1)return openPair(l[0].id);$("devAdd").click()};
-async function openPair(pid){zPid=pid;zSince=Date.now()-2000;$("zDlg").showModal();await zPermit(254);clearInterval(zTimer);zTimer=setInterval(()=>{if(!$("zDlg").contains(document.activeElement)||document.activeElement.tagName!=="INPUT")zLoad()},2000)}
+async function openPair(pid){zPid=pid;zSince=Date.now()-2000;$("zDlg").showModal();await zPermit(254);clearInterval(zTimer);zTimer=setInterval(()=>{if(!$("zDlg").contains(document.activeElement)||document.activeElement.tagName!=="INPUT"||document.activeElement.id==="zSer")zLoad()},2000)}
+$("zSerBox").addEventListener("submit",async e=>{e.preventDefault();const l=$("zSer").value.split(/[\s,;]+/).filter(Boolean);if(!l.length)return;
+ try{zg=await api(zUrl()+"/serial","POST",{serials:l});$("zSer").value="";$("zSer").blur();zRender()}catch(err){msg("Chyba: "+err.message,7000)}});
 $("zStart").onclick=()=>zPermit(254);$("zStop").onclick=()=>zPermit(0);
 $("zClose").onclick=()=>$("zDlg").close();
 $("zDlg").addEventListener("close",()=>{clearInterval(zTimer);if(zg&&zg.left>0)zPermit(0);load()});

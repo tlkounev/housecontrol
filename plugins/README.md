@@ -205,6 +205,9 @@ the broker sends it the retained ones again. `{key}` in a topic is a setting of 
 - `"pairing": true` in the description and `pairing.start(ctx, seconds)` (0 = stop); report with `hc.pairing.status({version, until})`
   (until in ms since 1970, 0 = off) and `hc.pairing.event({type, name, uid, status, model, vendor, description})`, where type is
   `device_joined` or `device_interview` and status `successful` or `failed`
+- a plugin that can add a device by its serial number adds `serial: "help text"` to `hc.pairing.status` and has
+  `pairing.serial(ctx, list)`; when it takes long, start it, return at once and report with `busy: "what is going on"` and
+  `error: "what went wrong"` in the status
 - `hc.status(ok, text)` – shown in Administration → Status
 
 `zigbee2mqtt.js` is a complete example.
