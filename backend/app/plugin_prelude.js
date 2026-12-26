@@ -74,6 +74,7 @@
     sensors: Object.freeze({replace: list => tell("sensors.replace", list), update: (name, values) => tell("sensors.update", {name, values})}),
     plugs: Object.freeze({replace: list => tell("plugs.replace", list)}),
     lights: Object.freeze({replace: list => tell("lights.replace", list), update: (uid, values) => tell("lights.update", {uid, values})}),
+    remotes: Object.freeze({replace: list => tell("remotes.replace", list), press: (uid, button) => tell("remotes.press", {uid, button})}),
     pairing: Object.freeze({status: o => tell("pairing.status", o), event: o => tell("pairing.event", o)}),
     status: (ok, text) => tell("status", {ok: !!ok, text: String(text || "")}),
     log: (...a) => send({t: "log", msg: a.map(x => typeof x === "string" ? x : JSON.stringify(x)).join(" ").slice(0, 500)}),

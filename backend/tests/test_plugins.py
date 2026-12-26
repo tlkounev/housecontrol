@@ -429,10 +429,10 @@ def test_zigbee_light(tmp_path):
 
     async def main():
         # the version without lights came with the backend: the new one is taken over without asking for approval
-        old = (FOLDER / "zigbee2mqtt.js").read_text(encoding="utf-8").replace('"version": "1.2.1"', '"version": "1.0.0"').replace('"light", ', "", 1)
+        old = (FOLDER / "zigbee2mqtt.js").read_text(encoding="utf-8").replace('"version": "1.3.0"', '"version": "1.0.0"').replace('"light", ', "", 1)
         await pl.install(old, "catalog")
         await pl.prepare("zigbee2mqtt")
-        assert pl.manifest("zigbee2mqtt")["version"] == "1.2.1" and "light" in pl.manifest("zigbee2mqtt")["kinds"]
+        assert pl.manifest("zigbee2mqtt")["version"] == "1.3.0" and "light" in pl.manifest("zigbee2mqtt")["kinds"]
         pl.set_settings("zigbee2mqtt", {"topic": "z"})
         task = asyncio.create_task(pl.loop())
         await until(lambda: "z/#" in mq.subscribed and (w := pl.workers.get("zigbee2mqtt")) and w.running)
@@ -802,3 +802,76 @@ def test_ciphers_of_devices(run):
         try{hc.aesGcmDecrypt(k,n,g,"y")}catch(e){bad="refused"}
         return {ecb:hc.text(hc.aesEcbDecrypt(k,hc.aesEcbEncrypt(k,"kůň"))),gcm:hc.toHex(g),back:hc.text(hc.aesGcmDecrypt(k,n,g,"x")),bad}""")))
     assert r == {"ecb": "kůň", "back": "kůň", "bad": "refused", "gcm": AESGCM(b"\x11" * 16).encrypt(b"\x22" * 12, "kůň".encode(), b"x").hex()}
+
+
+def test_zigbee_remote(tmp_path):
+    from app.remotes import Remotes
+    store, mq = Store(tmp_path / "c.json"), FakeMqtt()
+    pl = mq.pl = plugins(store, tmp_path, mq)
+    bulb = {"type": "light", "features": [
+        {"type": "binary", "property": "state", "value_on": "ON", "value_off": "OFF"},
+        {"type": "numeric", "property": "brightness", "value_min": 0, "value_max": 254},
+        {"type": "numeric", "property": "color_temp", "value_min": 153, "value_max": 454}]}
+    simple = {"type": "light", "features": bulb["features"][:1]}
+    action = {"type": "enum", "property": "action", "access": 1, "values": [
+        f"{b}_{a}" for b in ("on", "off", "up", "down") for a in ("press", "hold", "press_release", "hold_release")]}
+    dimmer = z2m_device("Vypínač", "0x9", action)
+    dimmer["definition"]["model"] = "929002398602"
+
+    async def main():
+        await pl.install((FOLDER / "zigbee2mqtt.js").read_text(encoding="utf-8"), "catalog")
+        await pl.prepare("zigbee2mqtt")
+        pl.set_settings("zigbee2mqtt", {"topic": "z"})
+        pl.sink.on_remote = Remotes(store, pl.sink, pl).press
+        task = asyncio.create_task(pl.loop())
+        await until(lambda: "z/#" in mq.subscribed and (w := pl.workers.get("zigbee2mqtt")) and w.running)
+        mq.say("z/bridge/devices", [z2m_device("Lampa", "0x1", bulb), z2m_device("Sklep", "0x2", simple), dimmer])
+        await until(lambda: len(pl.devices) == 3)
+        by = {d["name"]: d for d in pl.devices}
+        assert by["Vypínač"]["kind"] == "remote"
+        store.data["light_tiles"] = [{"id": "lt_1", "name": "Obývák", "lights": [by["Lampa"]["id"], by["Sklep"]["id"]], "remotes": [by["Vypínač"]["id"]]}]
+        assert pl.sink.light_tile(store.data["light_tiles"][0])["remotes"] == [by["Vypínač"]["id"]]
+        mq.say("z/Lampa", {"state": "OFF", "brightness": 127, "color_temp": 370})
+        mq.say("z/Sklep", {"state": "OFF"})
+        await until(lambda: pl.sink.light(by["Sklep"])["on"] is False)
+
+        async def press(*actions, sent):
+            mq.sent.clear()
+            for a in actions:
+                mq.say("z/Vypínač", {"action": a, "battery": 90})
+            await until(lambda: len(mq.sent) >= len(sent))
+            await asyncio.sleep(0.1)
+            assert sorted(mq.sent, key=str) == sorted(sent, key=str)
+            for topic, v in list(mq.sent):
+                if topic.endswith("/set") and "brightness_move" not in v:
+                    mq.say(topic[:-4], v)
+            await asyncio.sleep(0.1)
+        await press("on_press", "on_press_release", sent=[("z/Lampa/set", {"state": "ON"}), ("z/Sklep/set", {"state": "ON"})])
+        assert pl.sink.light_tile(store.data["light_tiles"][0])["on"] is True
+        await press("up_press", "up_press_release", sent=[("z/Lampa/set", {"brightness": 152})])
+        # the second press comes before the light reported the first one
+        await press("down_press", "down_press_release", "down_press", sent=[("z/Lampa/set", {"brightness": 127}), ("z/Lampa/set", {"brightness": 102})])
+        # held: starts once, stops on release and the light is asked where it stopped
+        await press("up_hold", "up_hold", "up_hold", "up_hold_release", sent=[
+            ("z/Lampa/set", {"brightness_move": 60}), ("z/Lampa/set", {"brightness_move": 0}), ("z/Lampa/get", {"brightness": ""})])
+        await press("off_press", "off_press_release", sent=[("z/Lampa/set", {"color_temp": 250})])
+        await press("off_press_release", sent=[("z/Lampa/set", {"color_temp": 154})])
+        await press("off_press_release", sent=[("z/Lampa/set", {"color_temp": 370})])
+        await press("on_hold", "on_hold_release", "off_hold", "off_hold_release", "", "recall_0", "constructor", sent=[])
+        await press("on_press_release", sent=[("z/Lampa/set", {"state": "OFF"}), ("z/Sklep/set", {"state": "OFF"})])
+        await press("up_press", "up_hold", "up_hold_release", "off_press_release", sent=[])  # nothing is on
+        # a press kept by the broker is not done again
+        pl.on_message("zigbee2mqtt", "z/Vypínač", '{"action": "on_press_release"}', True)
+        await press(sent=[])
+        # without a tile it controls nothing; the assignment survives a new name
+        mq.say("z/bridge/devices", [z2m_device("Lampa", "0x1", bulb), z2m_device("Sklep", "0x2", simple), {**dimmer, "friendly_name": "Ovladač"}])
+        await until(lambda: any(d["name"] == "Ovladač" for d in pl.devices))
+        assert pl.sink.light_tile(store.data["light_tiles"][0])["remotes"] == [by["Vypínač"]["id"]]
+        store.data["light_tiles"][0]["remotes"] = []
+        mq.sent.clear()
+        mq.say("z/Ovladač", {"action": "on_press_release"})
+        await asyncio.sleep(0.3)
+        assert mq.sent == []
+        task.cancel()
+        await pl.close()
+    asyncio.run(main())

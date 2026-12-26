@@ -3,10 +3,10 @@
   "api": 1,
   "id": "zigbee2mqtt",
   "name": "Zigbee",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "author": "tlkounev",
-  "description": "Zigbee čidla, zásuvky a světla všech výrobců přes Zigbee2MQTT. Potřebuje Zigbee adaptér a běžící Zigbee2MQTT.",
-  "kinds": ["plug", "light", "sensor"],
+  "description": "Zigbee čidla, zásuvky, světla a ovladače všech výrobců přes Zigbee2MQTT. Potřebuje Zigbee adaptér a běžící Zigbee2MQTT.",
+  "kinds": ["plug", "light", "sensor", "remote"],
   "pairing": true,
   "mqtt_topics": ["{topic}/#"],
   "mqtt_skip": ["{topic}/bridge/logging", "{topic}/bridge/definitions", "{topic}/bridge/extensions", "{topic}/bridge/converters"],
@@ -18,6 +18,7 @@
 "use strict";
 
 const FIELD = ["property", "name", "label", "type", "unit", "value_min", "value_max", "value_step", "values", "value_on", "value_off", "description"];
+const SPEED = 60;            // brightness steps (of 254) per second while a button is held
 const pending = new Map();   // transaction -> resolve
 const waiting = new Set();   // {name, on, resolve}: a plug is to report its new state
 let known = null;            // names from bridge/devices; null = the list has not come yet
@@ -25,9 +26,19 @@ let early = new Map();       // values that came before it
 let devices = [], options = {}, plugs = new Map();  // plugs: ieee -> {name, on, off, model}
 let base = "", lights = new Map();  // lights: ieee -> {name, on, off, max, mired: [min, max] | null}
 const asked = new Set();     // lights asked for their state (Zigbee2MQTT does not repeat it after our restart)
+let remotes = new Map();     // ieee -> {name, buttons: action -> button}
 const lit = new Set();       // {name, resolve}: a light is to report its new state
 let join = {on: false, end: 0}, version = "";
 let reset = {busy: false, error: ""};  // lights being reset by their serial numbers
+
+// what the buttons of remotes do. Philips dimmers send "press" at once, then "hold" again and again while held.
+const DIMMER = {up_press: "up", down_press: "down", up_hold: "up_hold", down_hold: "down_hold", up_hold_release: "release", down_hold_release: "release"};
+function buttons(def) {
+  const e = (def.exposes || []).find(e => e && e.property === "action"), has = a => e && (e.values || []).includes(a);
+  if (!has("on_press") || !has("up_press") || !has("down_press")) return null;
+  // the second generation has one button for on and off, its last button (Hue) says "off"; holding these two does nothing
+  return {...DIMMER, ...(/^929002398602$|^RWL022/.test(def.model || "") ? {on_press_release: "power", off_press_release: "white"} : {on_press: "on", off_press: "off"})};
+}
 
 // settable values of a device (Zigbee2MQTT "exposes") as a flat list
 function settable(exposes, needAccess) {
@@ -66,6 +77,12 @@ function announce() {
     asked.add(uid);
     hc.mqtt.publish(`${base}/${l.name}/get`, {state: "", ...(l.max && {brightness: ""}), ...(l.mired && {color_temp: ""})}).catch(() => asked.delete(uid));
   }
+  remotes = new Map();
+  for (const d of devices) {
+    const b = buttons(d.definition || {});
+    if (b) remotes.set(d.ieee_address, {name: d.friendly_name, model: d.definition.model, buttons: b, held: ""});
+  }
+  hc.remotes.replace([...remotes].map(([uid, r]) => ({uid, name: r.name, model: r.model})));
   hc.plugs.replace([...plugs].map(([uid, p]) => ({uid, name: p.name, model: p.model})));
 }
 
@@ -77,6 +94,15 @@ function lightValues(name, data) {
     if (typeof data.brightness === "number") v.brightness = Math.max(1, Math.round(data.brightness / (l.max || 254) * 100));
     if (data.color_temp > 0) v.temp = Math.round(1e6 / data.color_temp);
     if (Object.keys(v).length) { hc.lights.update(uid, {...v, online: true}); for (const w of [...lit]) if (w.name === name) w.resolve(true); }
+  }
+}
+
+function pressed(name, action) {
+  for (const [uid, r] of remotes) if (r.name === name) {
+    const b = Object.hasOwn(r.buttons, action) ? r.buttons[action] : null;
+    if (!b || b.endsWith("_hold") && r.held === b) return;  // a repeated "hold" says nothing new
+    r.held = b.endsWith("_hold") ? b : "";
+    hc.remotes.press(uid, b);
   }
 }
 
@@ -136,7 +162,7 @@ async function request(ctx, path, payload, seconds = 15) {
 
 definePlugin({
   mqtt: {
-    message(ctx, topic, payload) {
+    message(ctx, topic, payload, info) {
       const sub = topic.slice(ctx.settings.topic.length + 1);
       let data;
       base = ctx.settings.topic;
@@ -149,6 +175,7 @@ definePlugin({
       if (/\/(set|get)$/.test(sub) || !data || typeof data !== "object" || Array.isArray(data)) return;
       if (!known) { if (early.size < 500) early.set(sub, {...early.get(sub), ...data}); return; }
       if (known.has(sub)) { hc.sensors.update(sub, data); lightValues(sub, data); }
+      if (typeof data.action === "string" && !(info && info.retained)) pressed(sub, data.action);  // an old press must not repeat after our restart
       for (const w of [...waiting]) if (w.name === sub && data.state === w.value) w.resolve(true);
     },
   },
@@ -181,6 +208,13 @@ definePlugin({
     remove: async (ctx, name, force) => { await request(ctx, "device/remove", {id: name, force}, 30); },
   },
   light: {
+    // 1 = brighter, -1 = darker, 0 = stop; the light does it by itself, at the end it is asked where it stopped
+    async move(ctx, direction) {
+      const l = lights.get(ctx.device.uid);
+      if (!l) throw new Error("světlo není v síti Zigbee");
+      await hc.mqtt.publish(`${ctx.settings.topic}/${l.name}/set`, {brightness_move: Math.sign(direction) * SPEED});
+      if (!direction) await hc.mqtt.publish(`${ctx.settings.topic}/${l.name}/get`, {brightness: ""});
+    },
     async set(ctx, cmd) {
       const l = lights.get(ctx.device.uid);
       if (!l) throw new Error("světlo není v síti Zigbee");

@@ -27,6 +27,7 @@ from .history import RETENTION_DAYS, History
 from . import invite as invite_mod
 from .lanaddr import LanAddress
 from .mqtt_service import MqttService
+from .remotes import Remotes
 from .registry import Registry
 from .remote import MAX_HOURS, off_hours
 from .selfupdate import SelfUpdate
@@ -87,6 +88,7 @@ history = History(cfg.data_dir / "history.db", registry, store, cfg.sensor_max_a
 sink = PluginDevices(store, registry)
 plugins = Plugins(store, cfg.data_dir, cfg.plugin_catalog_url, sink, mqtt)
 mqtt.on_plugin = plugins.on_message
+sink.on_remote = Remotes(store, sink, plugins).press
 followme = FollowMe(cfg, registry, store, plugins)
 presence = Presence(store)
 control = RoomControl(cfg, registry, store, plugins, plugins, discovery, presence)
@@ -1136,13 +1138,27 @@ def light_tile_body(body: dict[str, Any]) -> dict[str, Any]:
         raise HTTPException(400, "Vyber aspoň jedno světlo")
     for i in ids:
         light_device(str(i))
-    return {"name": name, "lights": list(dict.fromkeys(ids))}
+    out = {"name": name, "lights": list(dict.fromkeys(ids))}
+    if "remotes" in body:
+        known = {d["id"] for d in plugins.devices if d["kind"] == "remote"}
+        if not isinstance(body["remotes"], list) or not all(isinstance(i, str) and i in known for i in body["remotes"]):
+            raise HTTPException(400, "Ovladač nenalezen")
+        out["remotes"] = list(dict.fromkeys(body["remotes"]))
+    return out
+
+
+def take_remotes(t: dict[str, Any]) -> None:
+    """A remote controls one tile: the one it was given to last."""
+    for other in store.data["light_tiles"]:
+        if other is not t and other.get("remotes"):
+            other["remotes"] = [i for i in other["remotes"] if i not in t.get("remotes", [])]
 
 
 @app.post("/api/light-tiles", dependencies=[Depends(admin)])
 async def light_tile_add(body: dict[str, Any]) -> dict[str, Any]:
     t = {"id": "lt_" + secrets.token_hex(4), **light_tile_body(body)}
     store.data.setdefault("light_tiles", []).append(t)
+    take_remotes(t)
     store.save()
     return sink.light_tile(t)
 
@@ -1151,6 +1167,7 @@ async def light_tile_add(body: dict[str, Any]) -> dict[str, Any]:
 async def light_tile_edit(tid: str, body: dict[str, Any]) -> dict[str, Any]:
     t = light_tile(tid)
     t.update(light_tile_body(body))
+    take_remotes(t)
     store.save()
     return sink.light_tile(t)
 

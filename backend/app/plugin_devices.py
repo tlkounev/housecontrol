@@ -21,6 +21,7 @@ MAX_DEVICES = 500
 MAX_AC_STATE = 16 * 1024
 WHITE = (1000, 10000)       # K, what is accepted from a plugin
 WHITE_DEFAULT = (2200, 6500)  # K, for a light the administrator says can change its white, but the plugin does not know the range
+BUTTONS = {"power", "on", "off", "up", "down", "up_hold", "down_hold", "release", "white"}  # of a remote
 VACUUM_STATES = {"docked", "cleaning", "paused", "returning", "idle", "error"}
 LOST_AFTER = 2              # unanswered questions in a row, then a vacuum cleaner is shown as unavailable
 AC_ID_RE = re.compile(r"[A-Za-z0-9_.-]{1,64}(/[A-Za-z0-9_.-]{1,64})?")
@@ -80,6 +81,7 @@ class PluginDevices:
         self.on_ac: Callable[[str], Awaitable[None]] | None = None
         self.on_sensor: Callable[[str], Awaitable[None]] | None = None
         self.on_sensor_renamed: Callable[[str, str], Awaitable[None]] | None = None
+        self.on_remote: Callable[[str, str], None] | None = None  # (device id, button)
 
         self._events: deque[tuple[Callable[[str], Awaitable[None]], str]] = deque()
         self._runner: asyncio.Task | None = None
@@ -117,6 +119,13 @@ class PluginDevices:
             self._lights(pid, arg)
         elif op == "lights.update" and isinstance(arg, dict):
             self._light(pid, arg.get("uid"), arg.get("values"))
+        elif op == "remotes.replace":
+            self._found(pid, "remote", arg, lambda d: {})
+        elif op == "remotes.press" and isinstance(arg, dict):
+            did = device_id(pid, f"remote:{arg.get('uid')}")
+            mine = any(d["id"] == did and d["plugin"] == pid for d in self.store.data.get("devices", []))
+            if mine and self.on_remote and isinstance(arg.get("button"), str) and arg["button"] in BUTTONS:
+                self.on_remote(did, arg["button"])
         elif op == "status" and isinstance(arg, dict):
             self.status[pid] = {"ok": arg.get("ok") is True, "text": _str(arg.get("text"), 200) or ""}
         elif op == "pairing.status" and isinstance(arg, dict):
@@ -278,7 +287,9 @@ class PluginDevices:
             v = [x[k] for x in lit or up if x["can"][k] and x[k] is not None]
             return round(sum(v) / len(v)) if v else None
         white = [x for x in lights if x["can"]["temp"]]
+        remotes = {d["id"] for d in self.store.data.get("devices", []) if d["kind"] == "remote"}
         return {"id": t["id"], "name": t["name"], "lights": lights, "online": bool(up),
+                "remotes": [i for i in t.get("remotes", []) if i in remotes],
                 "on": bool(lit) if any(x["on"] is not None for x in up) else None, "brightness": avg("brightness"), "temp": avg("temp"),
                 "can": {k: any(x["can"][k] for x in lights) for k in ("brightness", "temp")},
                 "temp_min": min((x["temp_min"] for x in white), default=WHITE_DEFAULT[0]),

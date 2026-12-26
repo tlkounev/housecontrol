@@ -35,7 +35,7 @@ from .store import Store, new_id
 log = logging.getLogger("plugins")
 
 API = 1
-KINDS = {"plug", "light", "sensor", "ac", "vacuum"}
+KINDS = {"plug", "light", "sensor", "ac", "vacuum", "remote"}
 MAX_SOURCE = 256 * 1024
 MAX_BODY = 1 << 20          # one HTTP answer for a plugin
 MAX_LINE = 4 << 20          # one message from the worker
@@ -619,10 +619,10 @@ class Plugins:
             except aiomqtt.MqttError as e:
                 log.warning("Plugin %s: %s", pid, e)
 
-    def on_message(self, pid: str, topic: str, text: str) -> None:
+    def on_message(self, pid: str, topic: str, text: str, retained: bool = False) -> None:
         w = self.workers.get(pid)
         if w and not any(aiomqtt.Topic(topic).matches(f) for f in self.topics(pid, "mqtt_skip")):
-            w.event("mqtt.message", {"settings": self.installed[pid].get("settings", {})}, topic, text)
+            w.event("mqtt.message", {"settings": self.installed[pid].get("settings", {})}, topic, text, {"retained": retained})
 
     async def publish(self, pid: str, arg: dict[str, Any]) -> None:
         topic, payload = str(arg.get("topic", "")), str(arg.get("payload", ""))
@@ -753,6 +753,10 @@ class Plugins:
     async def set_light(self, d: dict[str, Any], cmd: dict[str, Any]) -> None:
         """cmd: on, brightness (1–100 %), temp (K) – only what is to change; the new state comes from the plugin."""
         await self.call(d["plugin"], "light.set", self._full(d), cmd)
+
+    async def move_light(self, d: dict[str, Any], direction: int) -> None:
+        """Brightness changes smoothly up (1) or down (-1) until it is stopped (0)."""
+        await self.call(d["plugin"], "light.move", self._full(d), direction)
 
     # --- signing in to the vendor's account, vacuum cleaners -------------------------------------------
     async def login(self, pid: str, user: str, code: str) -> list[dict[str, Any]] | None:

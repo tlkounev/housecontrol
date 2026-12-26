@@ -21,7 +21,7 @@ class MqttService:
         self.connected = False
         self.status_topic = "housecontrol/availability"
         self.routes: dict[str, list[str]] = {}  # plugin -> topic filters it gets
-        self.on_plugin: Callable[[str, str, str], None] | None = None  # (plugin, topic, text)
+        self.on_plugin: Callable[[str, str, str, bool], None] | None = None  # (plugin, topic, text, retained)
 
     async def run(self) -> None:
         while True:
@@ -42,7 +42,7 @@ class MqttService:
                         await client.subscribe(topic)
                     async for message in client.messages:
                         try:
-                            await self._handle(message.topic.value, message.payload)
+                            await self._handle(message.topic.value, message.payload, bool(message.retain))
                         except Exception:  # never let one bad message kill the loop
                             log.exception("Error handling %s", message.topic.value)
             except aiomqtt.MqttError as e:
@@ -68,8 +68,8 @@ class MqttService:
                 await self.client.subscribe(f)
 
     # ------------------------------------------------------------------------
-    async def _handle(self, topic: str, payload: bytes) -> None:
+    async def _handle(self, topic: str, payload: bytes, retained: bool) -> None:
         for pid, filters in list(self.routes.items()):
             if any(aiomqtt.Topic(topic).matches(f) for f in filters):
                 if self.on_plugin and len(payload) <= MAX_PLUGIN_MESSAGE:
-                    self.on_plugin(pid, topic, payload.decode(errors="replace"))
+                    self.on_plugin(pid, topic, payload.decode(errors="replace"), retained)

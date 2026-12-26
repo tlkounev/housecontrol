@@ -22,6 +22,7 @@ The interface of Housecontrol is in Czech; this guide names its parts in English
 |---|---|---|
 | `plug` | switches a heater by the room temperature | HTTP(S) in the home network, the vendor's cloud over HTTPS, or MQTT |
 | `light` | on/off, brightness and white temperature on its own tile | MQTT |
+| `remote` | a wall switch or dimmer that controls the lights of a tile | MQTT |
 | `sensor` | measures a room | MQTT |
 | `ac` | an air conditioner | MQTT |
 | `vacuum` | a robotic vacuum cleaner on its own tile | HTTP(S) or TCP in the home network, the vendor's cloud over HTTPS |
@@ -138,7 +139,7 @@ computes for more than 5 s without a break is stopped (and started again by the 
 | `id` | permanent name of the plugin: 2–31 characters `a-z 0-9 -`, starts with a letter. The same `id` replaces the installed plugin. |
 | `name`, `version` | shown to the administrator; the version has the form `1.2.3` |
 | `author`, `description` | optional |
-| `kinds` | one or more of `plug`, `light`, `sensor`, `ac`, `vacuum` |
+| `kinds` | one or more of `plug`, `light`, `sensor`, `ac`, `vacuum`, `remote` |
 | `device_ports` | ports of the devices in the home network, 10 at most |
 | `internet_hosts` | hosts on the internet, exact names without `https://`, 10 at most |
 | `settings` | fields filled in once for the whole plugin → `ctx.settings` |
@@ -191,7 +192,7 @@ One call may take 40 s at most.
 
 ## MQTT, sensors, pairing
 
-A plugin with `mqtt_topics` runs all the time and gets `mqtt.message(ctx, topic, text)` for every message; after a restart
+A plugin with `mqtt_topics` runs all the time and gets `mqtt.message(ctx, topic, text, {retained})` for every message; after a restart
 the broker sends it the retained ones again. `{key}` in a topic is a setting of type `topic`, `mqtt_skip` leaves topics out:
 
 ```json
@@ -208,6 +209,11 @@ the broker sends it the retained ones again. `{key}` in a topic is a setting of 
 - `hc.plugs.replace([{uid, name, model}])` – plugs the plugin finds by itself; `plug.set` gets `ctx.device.uid`
 - `hc.lights.replace([{uid, name, model, brightness, temp}])` – the complete list of lights; `brightness`: `true` when it can be
   dimmed, `temp`: `{min, max}` in kelvins when its white can be changed (else `null`). The administrator can correct both.
+- `hc.remotes.replace([{uid, name, model}])` – wall switches and dimmers (kind `remote`); the administrator chooses the tile with lights each of
+  them controls
+- `hc.remotes.press(uid, button)` – a press: `power` (on or off), `on`, `off`, `up`, `down`, `white` (warm → neutral → cold), `up_hold` and
+  `down_hold` (brightness changes until `release`)
+- `light.move(ctx, direction)` – called for a held button: brightness goes up (1), down (-1) or stops (0)
 - `hc.lights.update(uid, {on, brightness, temp, online})` – what has changed: brightness 1–100 %, temp in K
 - the backend calls `light.set(ctx, {on, brightness, temp})` with only what is to change (`ctx.device.uid`); throw an error when the
   light does not answer and report the new state with `hc.lights.update` before the function ends
