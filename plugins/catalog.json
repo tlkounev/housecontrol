@@ -30,11 +30,11 @@
     {
       "id": "zigbee2mqtt",
       "name": "Zigbee",
-      "version": "1.3.0",
+      "version": "1.3.1",
       "api": 1,
       "description": "Zigbee čidla, zásuvky, světla a ovladače všech výrobců přes Zigbee2MQTT. Potřebuje Zigbee adaptér a běžící Zigbee2MQTT.",
       "file": "zigbee2mqtt.js",
-      "sha256": "25c613e2012c28291ad065347014f5ffea0bb708673b648f897097fea2fb90e7"
+      "sha256": "f91dac39a378f5f6089f3302075adde24d99157b0c7141b3c1ca0caf8376ddc1"
     }
   ]
 }

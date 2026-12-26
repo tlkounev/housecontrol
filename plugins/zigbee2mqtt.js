@@ -3,7 +3,7 @@
   "api": 1,
   "id": "zigbee2mqtt",
   "name": "Zigbee",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "author": "tlkounev",
   "description": "Zigbee čidla, zásuvky, světla a ovladače všech výrobců přes Zigbee2MQTT. Potřebuje Zigbee adaptér a běžící Zigbee2MQTT.",
   "kinds": ["plug", "light", "sensor", "remote"],
@@ -18,7 +18,7 @@
 "use strict";
 
 const FIELD = ["property", "name", "label", "type", "unit", "value_min", "value_max", "value_step", "values", "value_on", "value_off", "description"];
-const SPEED = 60;            // brightness steps (of 254) per second while a button is held
+const SPEED = 130;           // brightness steps (of 254) per second while a button is held
 const pending = new Map();   // transaction -> resolve
 const waiting = new Set();   // {name, on, resolve}: a plug is to report its new state
 let known = null;            // names from bridge/devices; null = the list has not come yet
