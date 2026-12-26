@@ -12,7 +12,8 @@ The interface of Housecontrol is in Czech; this guide names its parts in English
 - [Complete examples](#complete-examples)
 - [What a plugin can and cannot do](#what-a-plugin-can-and-cannot-do)
 - [The description](#the-description)
-- [Reference: plugs](#plugs) · [hc](#hc) · [MQTT, sensors, pairing](#mqtt-sensors-pairing) · [air conditioners](#air-conditioners)
+- [Reference: plugs](#plugs) · [hc](#hc) · [MQTT, sensors, pairing](#mqtt-sensors-pairing) · [air conditioners](#air-conditioners) ·
+  [vacuum cleaners](#vacuum-cleaners) · [signing in](#signing-in-to-the-vendors-account)
 - [Share your plugin](#share-your-plugin)
 
 ## Is a plugin possible for my device?
@@ -23,9 +24,11 @@ The interface of Housecontrol is in Czech; this guide names its parts in English
 | `light` | on/off, brightness and white temperature on its own tile | MQTT |
 | `sensor` | measures a room | MQTT |
 | `ac` | an air conditioner | MQTT |
+| `vacuum` | a robotic vacuum cleaner on its own tile | HTTP(S) or TCP in the home network, the vendor's cloud over HTTPS |
 
 Only a plugin with MQTT topics runs all the time. Others run when Housecontrol asks for something, which is enough for a plug but not
-for a sensor or an air conditioner that has to report by itself. Bluetooth, raw TCP/UDP and WebSocket are not available.
+for a sensor or an air conditioner that has to report by itself. Vacuum cleaners are asked for their state every
+10–30 s. Bluetooth, UDP and WebSocket are not available.
 
 You need to know how the device is controlled: look for "local API", "HTTP API" or "MQTT" in its documentation. Try it first without
 Housecontrol, for example `curl "http://192.168.1.50/relay/0?turn=on"`. When that works, the plugin is easy.
@@ -109,6 +112,7 @@ To change the plugin, edit the file and upload it again. Its settings and device
 - [`tapo.js`](tapo.js) – a plug with a login and an encrypted protocol
 - [`zigbee2mqtt.js`](zigbee2mqtt.js) – sensors, plugs and lights with pairing, renaming and their own settings
 - [`slwf01pro.js`](slwf01pro.js) – air conditioners
+- [`roborock.js`](roborock.js) – vacuum cleaners over TCP, with a sign-in to the vendor's account
 
 Both files in `examples` can be uploaded as they are. The Shelly one was tested against a simulated plug, not real hardware.
 
@@ -134,12 +138,13 @@ computes for more than 5 s without a break is stopped (and started again by the 
 | `id` | permanent name of the plugin: 2–31 characters `a-z 0-9 -`, starts with a letter. The same `id` replaces the installed plugin. |
 | `name`, `version` | shown to the administrator; the version has the form `1.2.3` |
 | `author`, `description` | optional |
-| `kinds` | one or more of `plug`, `light`, `sensor`, `ac` |
+| `kinds` | one or more of `plug`, `light`, `sensor`, `ac`, `vacuum` |
 | `device_ports` | ports of the devices in the home network, 10 at most |
 | `internet_hosts` | hosts on the internet, exact names without `https://`, 10 at most |
 | `settings` | fields filled in once for the whole plugin → `ctx.settings` |
 | `device` | fields filled in for every device → `ctx.device`; leave it out when the plugin finds its devices by itself |
 | `mqtt_topics`, `mqtt_publish`, `mqtt_skip` | see [MQTT](#mqtt-sensors-pairing) |
+| `login` | label of the user name, when the devices are added by [signing in](#signing-in-to-the-vendors-account) |
 | `pairing` | `true` when the plugin can pair new devices |
 | `setup` | what to do to make the devices appear; shown after the installation |
 
@@ -173,12 +178,16 @@ One call may take 40 s at most.
 
 - `await hc.http({method, url, headers, body, timeout})` → `{status, headers, body, text(), json()}`; body = string or bytes,
   timeout in ms (20 s at most), the answer up to 1 MB. Cookies are yours to handle (`headers["set-cookie"]`).
+- `const c = await hc.tcp.connect({host, port, timeout})` → a TCP connection to a device in the home network (8 at a time):
+  `await c.write(bytes)`, `await c.read(timeout)` → what has arrived (empty = the device closed it, an error when nothing came in time),
+  `c.close()`
 - `await hc.mqtt.publish(topic, payload, {retain})`; objects are sent as JSON
 - `hc.sensors`, `hc.plugs`, `hc.lights`, `hc.pairing`, `hc.status` – see below
 - `await hc.sleep(ms)`, `hc.log(…)` (backend log)
 - bytes are `Uint8Array`: `hc.bytes(text)`, `hc.text(bytes)`, `hc.concat(…)`, `hc.toHex`, `hc.fromHex`, `hc.base64`, `hc.fromBase64`
 - `hc.random(n)`, `hc.md5`, `hc.sha1`, `hc.sha256`, `hc.sha512`, `hc.hmacSha1(key, data)`, `hc.hmacSha256(key, data)`,
-  `hc.aesCbcEncrypt(key, iv, data)`, `hc.aesCbcDecrypt(key, iv, data)` (PKCS#7 padding)
+  `hc.aesCbcEncrypt(key, iv, data)`, `hc.aesCbcDecrypt(key, iv, data)`, `hc.aesEcbEncrypt(key, data)`, `hc.aesEcbDecrypt(key, data)` (PKCS#7 padding),
+  `hc.aesGcmEncrypt(key, iv, data, aad)`, `hc.aesGcmDecrypt(key, iv, data, aad)` (the tag is at the end of the data)
 
 ## MQTT, sensors, pairing
 
@@ -223,6 +232,27 @@ the broker sends it the retained ones again. `{key}` in a topic is a setting of 
 - `"setup"` in the description is shown to the administrator after the installation: what to do to make the device appear
 
 `slwf01pro.js` is a complete example.
+
+## Vacuum cleaners
+
+- `vacuum.state(ctx)` → the state
+- `vacuum.set(ctx, command)` → the state after the command; command is `{action: "start" | "pause" | "dock"}` or `{suction: value}`
+
+The state is `{state, text, battery, error, suction, suctions}`. `state` is one of `docked`, `cleaning`, `paused`, `returning`, `idle`, `error`;
+`text` says the same in more detail, `battery` is in %, `error` is what the user should do something about (else `null`), `suctions` is a list
+of `{value, name}` to choose from and `suction` the value in use. The device needs a field `host` in `device`.
+
+## Signing in to the vendor's account
+
+Some devices are controlled at home, but their key is only in the vendor's account. With `"login": "E-mail of the account"` in the description
+a new device is added by signing in with a code from an e-mail (now for `vacuum` only):
+
+- `login.start(ctx, user)` – lets the vendor send the code
+- `login.finish(ctx, user, code)` → `[{uid, kind, name, model, secret}]`, the devices of the account; `secret` is an object the backend stores
+  with the device, never shows and adds to `ctx.device`
+
+The backend then looks for the devices in the home network (the first of `device_ports` is open and `vacuum.state` works), or asks for the
+address. It does not store the sign-in, only the devices. Signing in again brings new keys to the same devices.
 
 ## Share your plugin
 

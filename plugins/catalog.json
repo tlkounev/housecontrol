@@ -1,6 +1,15 @@
 {
   "plugins": [
     {
+      "id": "roborock",
+      "name": "Roborock",
+      "version": "1.0.0",
+      "api": 1,
+      "description": "Robotické vysavače Roborock přidané v aplikaci Roborock. Ovládají se přímo v domácí síti, internet je potřeba jen při přidání.",
+      "file": "roborock.js",
+      "sha256": "fdec353d71573b30bf51fdac44a43c76e3057c381b3937c443551de1f9931d13"
+    },
+    {
       "id": "slwf01pro",
       "name": "Klimatizace SLWF-01pro",
       "version": "1.0.1",

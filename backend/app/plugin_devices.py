@@ -21,6 +21,8 @@ MAX_DEVICES = 500
 MAX_AC_STATE = 16 * 1024
 WHITE = (1000, 10000)       # K, what is accepted from a plugin
 WHITE_DEFAULT = (2200, 6500)  # K, for a light the administrator says can change its white, but the plugin does not know the range
+VACUUM_STATES = {"docked", "cleaning", "paused", "returning", "idle", "error"}
+LOST_AFTER = 2              # unanswered questions in a row, then a vacuum cleaner is shown as unavailable
 AC_ID_RE = re.compile(r"[A-Za-z0-9_.-]{1,64}(/[A-Za-z0-9_.-]{1,64})?")
 FIELD_KEYS = {"property", "name", "label", "type", "unit", "value_min", "value_max", "value_step", "values", "value_on", "value_off",
               "description"}
@@ -64,12 +66,17 @@ def device_id(pid: str, uid: str) -> str:
     return "dev_" + hashlib.sha256(f"{pid}\n{uid}".encode()).hexdigest()[:8]
 
 
+class PluginError(ValueError):
+    """Something the administrator should read."""
+
+
 class PluginDevices:
     def __init__(self, store: Store, reg: Registry) -> None:
         self.store, self.reg = store, reg
         self.status: dict[str, dict[str, Any]] = {}
         self.pairing: dict[str, dict[str, Any]] = {}
         self.lights: dict[str, dict[str, Any]] = {}  # device id -> {on, brightness, temp, online}; not stored, the plugin asks for it
+        self.vacuums: dict[str, dict[str, Any]] = {}  # device id -> the last state; not stored, the backend asks for it
         self.on_ac: Callable[[str], Awaitable[None]] | None = None
         self.on_sensor: Callable[[str], Awaitable[None]] | None = None
         self.on_sensor_renamed: Callable[[str, str], Awaitable[None]] | None = None
@@ -276,6 +283,37 @@ class PluginDevices:
                 "can": {k: any(x["can"][k] for x in lights) for k in ("brightness", "temp")},
                 "temp_min": min((x["temp_min"] for x in white), default=WHITE_DEFAULT[0]),
                 "temp_max": max((x["temp_max"] for x in white), default=WHITE_DEFAULT[1])}
+
+    # --- vacuum cleaners -------------------------------------------------------------------------
+    @staticmethod
+    def vacuum_state(raw: Any) -> dict[str, Any]:
+        """Only the agreed answer goes on; anything else is the plugin's mistake."""
+        if not isinstance(raw, dict) or raw.get("state") not in VACUUM_STATES:
+            raise PluginError("plugin nevrátil stav vysavače")
+        levels = [{"value": _str(x.get("value"), 20), "name": _str(x.get("name"), 30)}
+                  for x in (raw.get("suctions") if isinstance(raw.get("suctions"), list) else [])[:10] if isinstance(x, dict)]
+        return {"state": raw["state"], "text": _str(raw.get("text"), 80) or "", "error": _str(raw.get("error"), 200),
+                "battery": _int(raw.get("battery"), 0, 100), "suction": _str(raw.get("suction"), 20),
+                "suctions": [x for x in levels if x["value"] and x["name"]]}
+
+    def vacuum(self, did: str, raw: Any) -> None:
+        self.vacuums[did] = {**self.vacuum_state(raw), "online": True, "lost": 0}
+
+    def vacuum_lost(self, did: str) -> bool:
+        """True when it has just become unavailable (to be logged once)."""
+        v = self.vacuums.setdefault(did, {"online": None, "lost": 0})
+        v["lost"] += 1
+        gone = v["lost"] >= LOST_AFTER and v["online"] is not False
+        if gone:
+            v["online"] = False
+        return gone
+
+    def vacuum_view(self, d: dict[str, Any]) -> dict[str, Any]:
+        v = self.vacuums.get(d["id"], {})
+        return {"id": d["id"], "name": d["name"], "model": (d.get("info") or {}).get("model") or "",
+                "address": bool(d["config"].get("host")), "online": v.get("online"),
+                **{k: v.get(k) for k in ("state", "text", "error", "battery", "suction")},
+                "suctions": v.get("suctions") or []}
 
     def forget(self, pid: str) -> None:
         self.status.pop(pid, None)

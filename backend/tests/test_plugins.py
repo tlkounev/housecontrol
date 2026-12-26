@@ -9,6 +9,7 @@ import re
 import threading
 import time
 from pathlib import Path
+from unittest.mock import patch
 from urllib.parse import parse_qsl, urlsplit
 
 import pytest
@@ -292,7 +293,7 @@ def test_new_installation_has_no_plugins(tmp_path):
     pl = plugins(Store(tmp_path / "c.json"), tmp_path)
     asyncio.run(pl.prepare("zigbee2mqtt"))
     assert not pl.installed
-    assert {x["id"] for x in asyncio.run(pl.catalog())} == {"tapo", "zigbee2mqtt", "slwf01pro"}  # GitHub is not reachable here
+    assert {x["id"] for x in asyncio.run(pl.catalog())} == {"tapo", "zigbee2mqtt", "slwf01pro", "roborock"}  # GitHub is not reachable here
 
 
 class FakeMqtt:
@@ -626,3 +627,176 @@ def test_first_plugin_of_the_guide(run, loopback_ok):
     assert parse_manifest(src)["id"] == "myplug"
     src = src.replace('"id": "myplug"', '"id": "demo"').replace("await hc.http(", "await fake(")
     assert run(src + "\nconst fake = async () => ({json: () => ({ison: true})});", "10.0.0.50") == {"on": True, "auto_off": False}
+
+
+# --- vacuum cleaners -------------------------------------------------------------------------------
+KEY = "abcdefghij123456"
+
+
+class FakeRoborock:
+    """A vacuum cleaner in the home network (messages by python-roborock) and the vendor's servers."""
+    def __init__(self, version="1.0"):
+        self.version, self.calls, self.connections, self.requests = version, [], 0, []
+        self.status = {"state": 8, "battery": 87, "fan_power": 102, "error_code": 0, "in_cleaning": 0}
+        self.writers = []
+
+    async def start(self):
+        self.srv = await asyncio.start_server(self.serve, "127.0.0.1", 0)
+        self.port = self.srv.sockets[0].getsockname()[1]
+
+    async def serve(self, reader, writer):
+        from roborock.protocol import create_local_decoder, create_local_encoder
+        from roborock.roborock_message import RoborockMessage, RoborockMessageProtocol
+        self.connections += 1
+        self.writers.append(writer)
+        decode, encode = create_local_decoder(KEY, 0, None), create_local_encoder(KEY, 0, None)
+        while data := await reader.read(4096):
+            if len(data) == 25 and data[20] == RoborockMessageProtocol.HELLO_REQUEST:  # the library only sends it, it cannot read it
+                mine = int.from_bytes(data[11:15])
+                hello = encode(RoborockMessage(protocol=RoborockMessageProtocol.HELLO_REQUEST, version=self.version.encode(), seq=1, random=mine,
+                                               timestamp=int.from_bytes(data[15:19])))
+                if data == hello:
+                    writer.write(data[:11] + (4321).to_bytes(4) + data[15:19] + bytes([0, 1, 0, 0, 0, 0]))
+                    decode, encode = create_local_decoder(KEY, mine, 4321), create_local_encoder(KEY, mine, 4321)
+                continue
+            for m in decode(data):
+                q = json.loads(json.loads(m.payload)["dps"]["101"])
+                self.calls.append((q["method"], q["params"]))
+
+                def say(dps, m=m, encode=encode):
+                    return encode(RoborockMessage(protocol=RoborockMessageProtocol.GENERAL_RESPONSE, version=m.version, payload=json.dumps({"dps": dps}).encode()))
+                answer = say({"102": json.dumps({"id": q["id"], "result": self.answer(q["method"], q["params"])})})
+                writer.write(say({"122": 87}) + answer[:9])  # something unasked first, the answer in two parts
+                await writer.drain()
+                await asyncio.sleep(0.05)
+                writer.write(answer[9:])
+
+    def answer(self, method, params):
+        if method == "get_status":
+            return [self.status]
+        if method == "set_custom_mode":
+            self.status["fan_power"] = params[0]
+        self.status["state"] = {"app_start": 5, "resume_segment_clean": 18, "app_pause": 10, "app_charge": 6}.get(method, self.status["state"])
+        return ["ok"]
+
+    async def cloud(self, pid, arg):
+        from roborock.data import Reference, RRiot
+        u, body = urlsplit(arg["url"]), dict(parse_qsl(bytes.fromhex(arg["body"]).decode()))
+        q, h = dict(parse_qsl(u.query)), arg["headers"]
+        self.requests.append((u.hostname, u.path))
+        account = RRiot(u="u1", s="s1", h="h1", k="k1", r=Reference(a="https://api-eu.roborock.com"))
+
+        def reply(o):
+            return {"status": 200, "headers": {}, "body": json.dumps(o).encode().hex()}
+
+        def ok(data):
+            return reply({"code": 200, "data": data})
+        if u.path == "/api/v1/getUrlByEmail":
+            assert q["email"] == "ondra+dum@example.com"
+            here = u.hostname == "usiot.roborock.com"  # the first server does not know the account
+            return ok({"url": "https://euiot.roborock.com" if here else None, "country": "CZ" if here else None, "countrycode": "420" if here else None})
+        if u.path == "/api/v4/email/code/send":
+            assert body == {"email": "ondra+dum@example.com", "type": "login"}
+            return ok(None)
+        if u.path == "/api/v3/key/sign":
+            return ok({"k": "signed-" + q["s"]})
+        if u.path == "/api/v3/app/agreement/latest":
+            return ok({"majorVersion": 15, "minorVersion": 2})
+        if u.path == "/api/v4/auth/email/login/code":
+            assert h["x-mercy-k"] == "signed-" + h["x-mercy-ks"] and body["majorVersion"] == "15" and body["countryCode"] == "420"
+            if body["code"] != "123456":
+                return reply({"code": 2018, "msg": "invalid code"})
+            return ok({"token": "tok", "rriot": {**{k: getattr(account, k) for k in "ushk"}, "r": {"a": account.r.a}}})
+        if u.path == "/api/v1/getHomeDetail":
+            assert h["Authorization"] == "tok"
+            return ok({"rrHomeId": 77})
+        assert (u.hostname, u.path) == ("api-eu.roborock.com", "/v3/user/homes/77")
+        got = dict(re.findall(r'(\w+)="([^"]*)"', h["Authorization"]))
+        import roborock.web_api._hawk as hawk
+        with patch.object(hawk.time, "time", lambda: int(got["ts"])), patch.object(hawk.secrets, "token_urlsafe", lambda n: got["nonce"]):
+            assert h["Authorization"] == hawk._get_hawk_authentication(account, u.path)
+        return reply({"success": True, "result": {"products": [{"id": "p1", "name": "Roborock Q7 Max", "model": "roborock.vacuum.a38"},
+                                                               {"id": "p2", "name": "Dyad", "model": "roborock.wetdryvac.a56"}],
+                                                  "devices": [{"duid": "d1", "name": "Vysavač", "localKey": KEY, "productId": "p1", "pv": "1.0"},
+                                                              {"duid": "d2", "name": "Mop", "localKey": "x", "productId": "p2", "pv": "A01"}]}})
+
+
+@pytest.mark.parametrize("version", ["1.0", "L01"])
+def test_roborock_plugin(tmp_path, monkeypatch, version):
+    fake = FakeRoborock(version)
+    real = asyncio.open_connection
+
+    async def lan(host, port, **kw):  # the home network: only one address answers
+        if host != "10.0.0.77":
+            raise ConnectionRefusedError
+        assert port == 58867
+        return await real("127.0.0.1", fake.port)
+    monkeypatch.setattr(P.asyncio, "open_connection", lan)
+    monkeypatch.setattr(Plugins, "request", lambda self, pid, arg: fake.cloud(pid, arg))
+
+    async def main():
+        await fake.start()
+        store = Store(tmp_path / "c.json")
+        store.data["lan"] = {"url": "http://10.0.0.5:8000"}
+        pl = plugins(store, tmp_path)
+        await pl.install((FOLDER / "roborock.js").read_text(encoding="utf-8"), "catalog")
+        user = "ondra+dum@example.com"
+        assert await pl.login("roborock", user, "") is None
+        with pytest.raises(PluginError, match="Kód neplatí"):
+            await pl.login("roborock", user, "999999")
+        assert [(d["name"], d["host"]) for d in await pl.login("roborock", user, "123456")] == [("Vysavač", "10.0.0.77")]
+        d = pl.devices[0]
+        assert KEY not in json.dumps(pl.public()) and KEY in json.dumps(store.data) and user not in json.dumps(store.data)
+
+        def view():
+            return pl.sink.vacuum_view(d)
+        await pl._ask_vacuum(d)
+        v = view()
+        assert (v["state"], v["text"], v["battery"], v["error"], v["online"]) == ("docked", "Nabíjí se", 87, None, True)
+        assert v["suction"] == "102" and [x["name"] for x in v["suctions"]] == ["Tichý", "Vyvážený", "Turbo", "Max"]
+        n = fake.connections
+        for cmd, method, state in (({"action": "start"}, "app_start", "cleaning"), ({"action": "pause"}, "app_pause", "paused"),
+                                   ({"action": "dock"}, "app_charge", "returning"), ({"suction": "104"}, "set_custom_mode", "returning")):
+            await pl.set_vacuum(d, cmd)
+            assert fake.calls[-2][0] == method and view()["state"] == state, cmd
+        assert view()["suction"] == "104" and fake.connections == n  # one connection for all of it
+        fake.status["in_cleaning"] = 3                                   # an interrupted cleaning of rooms goes on
+        await pl.set_vacuum(d, {"action": "start"})
+        assert fake.calls[-2][0] == "resume_segment_clean" and view()["text"] == "Uklízí místnosti"
+        fake.status["error_code"] = 8
+        fake.writers[-1].close()                                         # the vacuum cleaner closed the connection
+        await pl._ask_vacuum(d)
+        assert view()["error"] == "Vysavač uvízl" and fake.connections > n
+        # the name and the address can be changed, the key stays
+        pl.save_device("roborock", "vacuum", "Robot", {"host": "10.0.0.77"}, d["id"])
+        assert (await pl.test("roborock", {"host": "10.0.0.77"}, d["id"]))["state"] == "cleaning" and view()["name"] == "Robot"
+        with pytest.raises(PluginError, match="neodpovídá"):
+            await pl.test("roborock", {"host": "10.0.0.78"}, d["id"])
+        assert pl.trying["roborock"] == set()
+        d["config"]["host"] = "10.0.0.78"
+        await pl._ask_vacuum(d)
+        assert view()["online"]
+        await pl._ask_vacuum(d)
+        assert view()["online"] is False
+        await pl.close()
+        fake.srv.close()
+    asyncio.run(main())
+
+
+def test_tcp_only_where_approved(run):
+    for target, why in (("host:'10.0.0.1',port:80", "nemá plugin povolenou"), ("host:'10.0.0.50',port:22", "port 22"),
+                        ("host:'api.example.com',port:443", "nemá plugin povolenou")):
+        src = source(plug(f"try{{await hc.tcp.connect({{{target}}});return 'open'}}catch(e){{return e.message}}"), internet_hosts=["api.example.com"])
+        assert why in run(src, "10.0.0.50"), target
+    for h in ("127.0.0.1", "localhost", "169.254.1.1"):
+        src = source(plug(f"try{{await hc.tcp.connect({{host:'{h}',port:80}});return 'open'}}catch(e){{return e.message}}"))
+        assert "připojit nesmí" in run(src, h)
+
+
+def test_ciphers_of_devices(run):
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    r = run(source(plug("""
+        const k=hc.fromHex("11".repeat(16)),n=hc.fromHex("22".repeat(12)),g=hc.aesGcmEncrypt(k,n,"kůň","x");let bad="";
+        try{hc.aesGcmDecrypt(k,n,g,"y")}catch(e){bad="refused"}
+        return {ecb:hc.text(hc.aesEcbDecrypt(k,hc.aesEcbEncrypt(k,"kůň"))),gcm:hc.toHex(g),back:hc.text(hc.aesGcmDecrypt(k,n,g,"x")),bad}""")))
+    assert r == {"ecb": "kůň", "back": "kůň", "bad": "refused", "gcm": AESGCM(b"\x11" * 16).encrypt(b"\x22" * 12, "kůň".encode(), b"x").hex()}

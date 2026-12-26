@@ -16,13 +16,14 @@ from pathlib import Path
 import quickjs
 from cryptography.hazmat.primitives import padding
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 JS_MEMORY = 32 << 20
 JS_STACK = 512 * 1024
 HASHES = {"md5", "sha1", "sha256", "sha512"}
 
 
-def crypto(op: str, a: str, b: str = "", c: str = "") -> str:
+def crypto(op: str, a: str, b: str = "", c: str = "", d: str = "") -> str:
     """Hex in, hex out; an error comes back as "!text" (an exception would lose it on the way to JS)."""
     try:
         if op == "random":
@@ -32,13 +33,18 @@ def crypto(op: str, a: str, b: str = "", c: str = "") -> str:
             return hashlib.new(op, x).hexdigest()
         if op.startswith("hmac-") and op[5:] in HASHES:
             return hmac.new(bytes.fromhex(b), x, op[5:]).hexdigest()
-        if op in ("aes-cbc-encrypt", "aes-cbc-decrypt"):
-            cipher, pad = Cipher(algorithms.AES(bytes.fromhex(b)), modes.CBC(bytes.fromhex(c))), padding.PKCS7(128)
+        if op in ("aes-gcm-encrypt", "aes-gcm-decrypt"):
+            gcm = AESGCM(bytes.fromhex(b))
+            return (gcm.encrypt if op.endswith("encrypt") else gcm.decrypt)(bytes.fromhex(c), x, bytes.fromhex(d)).hex()
+        if op in ("aes-cbc-encrypt", "aes-cbc-decrypt", "aes-ecb-encrypt", "aes-ecb-decrypt"):
+            # ECB only because devices use it; what a plugin talks to is not our choice
+            mode = modes.CBC(bytes.fromhex(c)) if "cbc" in op else modes.ECB()  # noqa: S305
+            cipher, pad = Cipher(algorithms.AES(bytes.fromhex(b)), mode), padding.PKCS7(128)
             if op.endswith("encrypt"):
                 p, e = pad.padder(), cipher.encryptor()
                 return (e.update(p.update(x) + p.finalize()) + e.finalize()).hex()
-            d, u = cipher.decryptor(), pad.unpadder()
-            return (u.update(d.update(x) + d.finalize()) + u.finalize()).hex()
+            dec, u = cipher.decryptor(), pad.unpadder()
+            return (u.update(dec.update(x) + dec.finalize()) + u.finalize()).hex()
         return "!unknown operation"
     except Exception as e:
         return f"!{type(e).__name__}: {e}"

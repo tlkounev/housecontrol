@@ -59,6 +59,14 @@
       const body = fromHex(r.body);
       return {status: r.status, headers: r.headers, body, text: () => text(body), json: () => JSON.parse(text(body))};
     },
+    tcp: Object.freeze({connect: async o => {
+      const id = await ask("tcp.open", {host: String(o.host), port: Number(o.port), timeout: o.timeout || 5000});
+      return Object.freeze({
+        write: data => ask("tcp.write", {id, data: toHex(bytes(data))}),
+        read: async timeout => fromHex(await ask("tcp.read", {id, timeout: timeout || 5000})),
+        close: () => ask("tcp.close", {id}),
+      });
+    }}),
     sleep: ms => ask("sleep", {ms: Number(ms) || 0}),
     mqtt: Object.freeze({publish: (topic, payload, o) => ask("mqtt", {topic: String(topic), retain: !!(o && o.retain),
       payload: typeof payload === "string" ? payload : JSON.stringify(payload)})}),
@@ -75,6 +83,10 @@
     hmacSha1: hmac("sha1"), hmacSha256: hmac("sha256"),
     aesCbcEncrypt: (key, iv, data) => crypto("aes-cbc-encrypt", toHex(bytes(data)), toHex(key), toHex(iv)),
     aesCbcDecrypt: (key, iv, data) => crypto("aes-cbc-decrypt", toHex(data), toHex(key), toHex(iv)),
+    aesEcbEncrypt: (key, data) => crypto("aes-ecb-encrypt", toHex(bytes(data)), toHex(key)),
+    aesEcbDecrypt: (key, data) => crypto("aes-ecb-decrypt", toHex(data), toHex(key)),
+    aesGcmEncrypt: (key, iv, data, aad) => crypto("aes-gcm-encrypt", toHex(bytes(data)), toHex(key), toHex(iv), toHex(bytes(aad || ""))),
+    aesGcmDecrypt: (key, iv, data, aad) => crypto("aes-gcm-decrypt", toHex(data), toHex(key), toHex(iv), toHex(bytes(aad || ""))),
   });
   globalThis.definePlugin = p => { plugin = p; };
   return line => {

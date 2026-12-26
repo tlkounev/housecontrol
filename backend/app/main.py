@@ -195,7 +195,7 @@ async def lifespan(_: FastAPI):
     tasks = [asyncio.create_task(t) for t in (
         mqtt.run(), followme.loop(), scheduler.loop(), discovery.loop(cfg.discovery_interval),
         selfupdate.loop(cfg.update_check_interval), history.loop(), control.loop(), weather.loop(), housekeeping(),
-        mqtt_accounts.loop(), plugins.loop())]
+        mqtt_accounts.loop(), plugins.loop(), plugins.poll())]
     log.info("housecontrol backend %s, MQTT %s:%s, data %s", cfg.version, cfg.mqtt_host, cfg.mqtt_port, cfg.data_dir)
     yield
     for t in tasks:
@@ -487,6 +487,7 @@ async def overview(request: Request) -> dict[str, Any]:
         "devices": [{k: d.get(k) for k in ("id", "kind", "name")} for d in plugins.devices],
         "lights": [sink.light(d) for d in plugins.devices if d["kind"] == "light"],
         "light_tiles": [sink.light_tile(t) for t in store.data.get("light_tiles", [])],
+        "vacuums": [sink.vacuum_view(d) for d in plugins.devices if d["kind"] == "vacuum"],
         "mqtt": mqtt.connected,
         "plugins": [{"id": k, "name": m["name"], "pairing": m["pairing"], "status": sink.status.get(k), "error": plugins.broken.get(k),
                      "listens": bool(m["mqtt_topics"])} for k, m in plugins.manifests.items()],
@@ -1002,6 +1003,18 @@ async def plugins_delete(pid: str) -> dict[str, Any]:
     return plugins.public()
 
 
+@app.post("/api/plugins/{pid}/login", dependencies=[Depends(admin)])
+async def plugins_login(pid: str, body: dict[str, Any]) -> dict[str, Any]:
+    """{user} = the vendor sends a code, {user, code} = the devices of the account. Errors as a normal answer, see devices_test."""
+    user, code = str(body.get("user") or "").strip(), str(body.get("code") or "").strip()
+    if not 3 <= len(user) <= 200 or len(code) > 40:
+        return {"ok": False, "error": "Vyplň přihlašovací údaje"}
+    try:
+        return {"ok": True, "devices": await plugins.login(pid, user, code)}
+    except PluginError as e:
+        return {"ok": False, "error": str(e)}
+
+
 @app.post("/api/devices/test", dependencies=[Depends(admin)])
 async def devices_test(body: dict[str, Any]) -> dict[str, Any]:
     # errors as a normal answer: a 5xx status can be replaced by a proxy (Cloudflare) and the reason lost
@@ -1037,6 +1050,24 @@ async def devices_delete(did: str) -> dict[str, Any]:
     except PluginError as e:
         raise plugin_errors(e) from None
     return plugins.public()
+
+
+# --- vacuum cleaners --------------------------------------------------------------------
+@app.post("/api/vacuums/{did}/control", dependencies=[Depends(auth)])
+async def vacuum_control(did: str, body: dict[str, Any]) -> dict[str, Any]:
+    """{action: start | pause | dock} or {suction: one of the offered values}."""
+    d = plugins.device(did)
+    if not d or d["kind"] != "vacuum":
+        raise HTTPException(404, "Vysavač nenalezen")
+    offered = {x["value"] for x in sink.vacuum_view(d)["suctions"]}
+    known = body.get("action") in ("start", "pause", "dock") or isinstance(body.get("suction"), str) and body["suction"] in offered
+    if len(body) != 1 or not known:
+        raise HTTPException(400, "Neplatný příkaz pro vysavač")
+    try:
+        await plugins.set_vacuum(d, body)
+    except PluginError as e:
+        raise plugin_errors(e) from None
+    return sink.vacuum_view(d)
 
 
 # --- lights -----------------------------------------------------------------------------

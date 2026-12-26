@@ -37,7 +37,7 @@ jobs:
       - name: Mosquitto for the test
         run: sudo apt-get update -q && sudo apt-get install -y -q mosquitto
       - name: Dependencies
-        run: pip install -r requirements.txt pytest paho-mqtt python-kasa==0.13.0 ruff==0.17.8 pip-audit
+        run: pip install -r requirements.txt pytest paho-mqtt python-kasa==0.13.0 python-roborock==7.41.0 ruff==0.17.8 pip-audit
       # N17: rules in backend/ruff.toml (E, F, B, ASYNC); a vulnerable dependency stops the build
       - name: Lint and dependency audit
         run: |

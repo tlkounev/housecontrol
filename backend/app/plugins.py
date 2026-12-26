@@ -6,7 +6,8 @@ Plugins.request here, which lets it only to the addresses of devices the adminis
 in the approved manifest. How to write one: plugins/README.md in the repository.
 
 config.json: "plugins" {id: {version, sha256, settings, source}}, "devices" [{id, plugin, kind, name, config, info, auto}]
-(auto = found by the plugin itself; "can" of a light = the administrator's choice of what it can do);
+(auto = found by the plugin itself; "can" of a light = the administrator's choice of what it can do; "secret" = what the plugin
+got for the device from the vendor's account when the administrator signed in);
 the files are in <data>/plugins/<id>.js. The plugins of the catalogue come with the backend, too."""
 from __future__ import annotations
 
@@ -28,21 +29,24 @@ import aiomqtt
 import httpx
 
 from .ghfetch import fetch_json, fetch_text
-from .plugin_devices import PluginDevices
+from .plugin_devices import PluginDevices, PluginError, device_id
 from .store import Store, new_id
 
 log = logging.getLogger("plugins")
 
 API = 1
-KINDS = {"plug", "light", "sensor", "ac"}
+KINDS = {"plug", "light", "sensor", "ac", "vacuum"}
 MAX_SOURCE = 256 * 1024
 MAX_BODY = 1 << 20          # one HTTP answer for a plugin
 MAX_LINE = 4 << 20          # one message from the worker
 BUSY_LIMIT = 5.0            # s of computing without a break, then the plugin is killed
 CALL_TIMEOUT = 40.0
 MAX_REQUESTS = 8            # at a time, per plugin
+MAX_SOCKETS = 8             # open TCP connections, per plugin
 MAX_JOBS = 100              # everything a plugin waits for, sleeping included
 MAX_WAITING = 1000          # messages a plugin has not handled yet; more are dropped
+POLL_BUSY, POLL_IDLE = 10.0, 30.0  # s between two questions about the state of a vacuum cleaner
+FIND_NETWORK = 24           # the part of the home network searched for a device
 RESTART_AFTER = 30.0        # s before a plugin that ended is started again
 BUNDLED = next((d for d in (Path(__file__).parents[1] / "plugins", Path(__file__).parents[2] / "plugins") if (d / "catalog.json").exists()),
                Path("/nonexistent"))
@@ -54,10 +58,6 @@ TOPIC_RE = re.compile(r"[A-Za-z0-9_.-]{1,64}(/[A-Za-z0-9_.-]{1,64}){0,5}")
 FILTER_RE = re.compile(r"(\{[a-z][a-z0-9_]*\}|[A-Za-z0-9_.-]+|\+)(/([A-Za-z0-9_.-]+|\+))*(/#)?")
 FIELD_TYPES = {"text", "secret", "host", "number", "topic"}
 DROP_HEADERS = {"host", "content-length", "connection", "transfer-encoding", "upgrade", "proxy-authorization", "te", "trailer"}
-
-
-class PluginError(ValueError):
-    """Something the administrator should read."""
 
 
 # --- manifest --------------------------------------------------------------------------------
@@ -121,7 +121,7 @@ def parse_manifest(source: str) -> dict[str, Any]:
             "author": _text(m, "author", 80, False), "kinds": sorted(set(kinds)), "device_ports": sorted(set(ports)),
             "internet_hosts": sorted({h.lower() for h in hosts}), "settings": settings, "mqtt_topics": topics,
             "mqtt_skip": skip, "mqtt_publish": pub, "setup": _text(m, "setup", 500, False),
-            "pairing": m.get("pairing") is True,
+            "pairing": m.get("pairing") is True, "login": _text(m, "login", 80, False),
             "device": _fields(m.get("device", []), "device")}
 
 
@@ -135,7 +135,8 @@ def rights(m: dict[str, Any] | None) -> set[str]:
         return set()
     return ({f"port:{p}" for p in m["device_ports"]} | {f"internet:{h}" for h in m["internet_hosts"]}
             | {f"mqtt:{t}" for t in m["mqtt_topics"]} | {f"mqttpub:{t}" for t in m["mqtt_publish"]}
-            | {f"kind:{k}" for k in m["kinds"]} | {f"setting:{f['key']}" for f in m["settings"]})
+            | {f"kind:{k}" for k in m["kinds"]} | {f"setting:{f['key']}" for f in m["settings"]}
+            | ({"login"} if m["login"] else set()))
 
 
 def clean_fields(fields: list[dict[str, Any]], body: dict[str, Any], old: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -176,6 +177,7 @@ class Worker:
     def __init__(self, pid: str, source: str, host: Plugins) -> None:
         self.pid, self.source, self.host = pid, source, host
         self.http_jobs = 0
+        self.sockets: dict[int, tuple[asyncio.StreamReader, asyncio.StreamWriter]] = {}
         self.started = 0.0
         self.dropped = False
         self.proc: asyncio.subprocess.Process | None = None
@@ -269,6 +271,9 @@ class Worker:
             if proc.returncode is None:
                 proc.kill()
             await proc.wait()
+            for _, writer in self.sockets.values():
+                writer.close()
+            self.sockets.clear()
             if self.timer:
                 self.timer.cancel()
                 self.timer = None
@@ -300,6 +305,8 @@ class Worker:
                     value = await self.host.request(self.pid, arg)
                 finally:
                     self.http_jobs -= 1
+            elif str(m.get("op")).startswith("tcp."):
+                value = await self._tcp(m["op"][4:], arg)
             elif m.get("op") == "mqtt":
                 value = await self.host.publish(self.pid, arg)
             else:
@@ -307,6 +314,39 @@ class Worker:
             self._send({"t": "reply", "id": rid, "ok": True, "value": value})
         except Exception as e:
             self._send({"t": "reply", "id": rid, "ok": False, "error": str(e) or type(e).__name__})
+
+    async def _tcp(self, op: str, arg: dict[str, Any]) -> Any:
+        limit = max(0.1, min(float(arg.get("timeout", 5000)) / 1000, 20))
+        if op == "open":
+            if len(self.sockets) >= MAX_SOCKETS:
+                raise PluginError("příliš mnoho spojení najednou")
+            proc = self.proc
+            pair = await self.host.connect(self.pid, arg, limit)
+            if self.proc is not proc or proc.returncode is not None or len(self.sockets) >= MAX_SOCKETS:
+                pair[1].close()
+                raise PluginError("spojení už nikdo nechce")
+            self.seq += 1
+            self.sockets[self.seq] = pair
+            return self.seq
+        pair = self.sockets.get(arg.get("id"))
+        if op == "close":
+            if self.sockets.pop(arg.get("id"), None):
+                pair[1].close()
+            return None
+        if not pair:
+            raise PluginError("spojení je zavřené")
+        try:
+            async with asyncio.timeout(limit):
+                if op == "read":
+                    return (await pair[0].read(65536)).hex()  # empty = the other side closed it
+                if op == "write":
+                    pair[1].write(bytes.fromhex(str(arg.get("data") or "")))
+                    return await pair[1].drain()
+        except TimeoutError:
+            raise PluginError("zařízení neodpovědělo včas") from None
+        except OSError as e:
+            raise PluginError(f"spojení se přerušilo ({type(e).__name__})") from None
+        raise PluginError("neznámý požadavek")
 
     def event(self, fn: str, *args: Any) -> None:
         """A message for the plugin without an answer. Lost while it is not running: it gets the retained ones on start."""
@@ -351,6 +391,7 @@ class Plugins:
         self.on_command: Callable[[str, dict[str, Any]], None] | None = None  # our command for an air conditioner
         self.manifests: dict[str, dict[str, Any]] = {}
         self.broken: dict[str, str] = {}
+        self.asked: dict[str, float] = {}      # vacuum cleaner -> when it was last asked for its state
         self.trying: dict[str, set[str]] = {}  # addresses of a device just being added (before it is saved)
         self.http = httpx.AsyncHTTPTransport(verify=False, retries=0, limits=httpx.Limits(keepalive_expiry=5))
         self.https = httpx.AsyncHTTPTransport(retries=0)
@@ -613,9 +654,16 @@ class Plugins:
         d = self.device(did) if did else None
         return clean_fields(self.manifest(pid)["device"], body, d["config"] if d else None)
 
+    @staticmethod
+    def _full(d: dict[str, Any]) -> dict[str, Any]:
+        """ctx.device: the fields of the form and what the plugin got for the device when signing in."""
+        return {**d["config"], **d.get("secret", {})}
+
     async def test(self, pid: str, body: dict[str, Any], did: str | None = None) -> dict[str, Any]:
         """State of a device that is not saved yet."""
-        config = self._config(pid, body, did)
+        config, d = self._config(pid, body, did), self.device(did) if did else None
+        if d and d["kind"] == "vacuum":
+            return await self._try_vacuum(d, config["host"])
         hosts = {config[f["key"]] for f in self.manifest(pid)["device"] if f["type"] == "host" and f["key"] in config}
         self.trying[pid] = self.trying.get(pid, set()) | hosts
         try:
@@ -641,6 +689,7 @@ class Plugins:
         if info:
             d["info"] = {k: info.get(k) for k in ("model", "auto_off")}
         self.store.save()
+        self.asked.pop(d["id"], None)  # a vacuum cleaner is asked at the new address at once
         return d
 
     def delete_device(self, did: str) -> None:
@@ -696,14 +745,116 @@ class Plugins:
         d = self.device(did)
         if not d:
             raise PluginError("zařízení už neexistuje")
-        r = self._plug_state(await self.call(d["plugin"], "plug.set", d["config"], on, {"auto_off": auto_off}))
+        r = self._plug_state(await self.call(d["plugin"], "plug.set", self._full(d), on, {"auto_off": auto_off}))
         if r["on"] != on:
             raise PluginError("zásuvka příkaz nepřijala")
         return r
 
     async def set_light(self, d: dict[str, Any], cmd: dict[str, Any]) -> None:
         """cmd: on, brightness (1–100 %), temp (K) – only what is to change; the new state comes from the plugin."""
-        await self.call(d["plugin"], "light.set", d["config"], cmd)
+        await self.call(d["plugin"], "light.set", self._full(d), cmd)
+
+    # --- signing in to the vendor's account, vacuum cleaners -------------------------------------------
+    async def login(self, pid: str, user: str, code: str) -> list[dict[str, Any]] | None:
+        """Without a code the plugin lets the vendor send one; with it, it returns the devices of the account. The backend
+        keeps only what belongs to the devices, not the sign-in."""
+        if not self.manifest(pid)["login"]:
+            raise PluginError("Tenhle plugin přihlášení nemá")
+        if not code:
+            await self.call(pid, "login.start", None, user)
+            return None
+        out = []
+        for x in (await self.call(pid, "login.finish", None, user, code) or [])[:50]:
+            uid, kind, secret = str(x.get("uid") or ""), x.get("kind"), x.get("secret") or {}
+            if not uid or kind not in self.manifests[pid]["kinds"] or len(json.dumps(secret)) > 4096:
+                raise PluginError("plugin vrátil neplatné zařízení")
+            did = device_id(pid, f"{kind}:{uid}")
+            d = self.device(did)
+            if not d:
+                d = {"id": did, "plugin": pid, "kind": kind, "name": str(x.get("name") or uid)[:40], "config": {}}
+                self.devices.append(d)
+            d.update(secret=secret, info={"model": str(x.get("model") or "")[:60]})
+            out.append(d)
+        self.store.save()
+        await self.find(pid, [d for d in out if not d["config"].get("host")])
+        return [{"id": d["id"], "name": d["name"], "host": d["config"].get("host")} for d in out]
+
+    async def find(self, pid: str, devices: list[dict[str, Any]]) -> None:
+        """Looks for devices without an address in the home network: a port of the plugin is open and the device answers."""
+        net, ports = self.home_network(), self.manifests[pid]["device_ports"]
+        if not net or not ports or not devices:
+            return
+        slots = asyncio.Semaphore(64)
+
+        async def probe(ip: str) -> str | None:
+            async with slots:
+                try:
+                    async with asyncio.timeout(2):
+                        _, w = await asyncio.open_connection(ip, ports[0])
+                    w.close()
+                    return ip
+                except (OSError, TimeoutError):
+                    return None
+        found = [ip for ip in await asyncio.gather(*(probe(str(ip)) for ip in net.hosts())) if ip]
+        for ip in found:
+            for d in devices:
+                if d["config"].get("host"):
+                    continue
+                try:
+                    await self._try_vacuum(d, ip)
+                except PluginError as e:
+                    log.info("%s není na adrese %s: %s", d["name"], ip, e)
+                    continue
+                d["config"]["host"] = ip
+                self.store.save()
+                log.info("%s nalezen na adrese %s", d["name"], ip)
+                break
+
+    def home_network(self) -> ipaddress.IPv4Network | None:
+        """Known from the address people at home open the backend at (lanaddr.py)."""
+        try:
+            return ipaddress.IPv4Network(f"{urlsplit(self.store.data['lan']['url']).hostname}/{FIND_NETWORK}", strict=False)
+        except (KeyError, TypeError, ValueError):
+            return None
+
+    async def _try_vacuum(self, d: dict[str, Any], host: str) -> dict[str, Any]:
+        pid = d["plugin"]
+        before = self.trying.get(pid, set())
+        self.trying[pid] = before | {host}
+        try:
+            return self.sink.vacuum_state(await self.call(pid, "vacuum.state", {**self._full(d), "host": host}))
+        finally:
+            self.trying[pid] = self.trying[pid] - ({host} - before)
+
+    async def poll(self) -> None:
+        """Vacuum cleaners do not report by themselves: more often while one is moving."""
+        running: dict[str, asyncio.Task] = {}
+        while True:
+            for d in self.devices:
+                if d["kind"] != "vacuum" or not d["config"].get("host") or d["plugin"] not in self.manifests or d["id"] in running:
+                    continue
+                gap = POLL_BUSY if self.sink.vacuums.get(d["id"], {}).get("state") in ("cleaning", "returning") else POLL_IDLE
+                if time.time() - self.asked.get(d["id"], 0) >= gap:
+                    t = running[d["id"]] = asyncio.create_task(self._ask_vacuum(d))
+                    t.add_done_callback(lambda _, i=d["id"]: running.pop(i, None))
+            await asyncio.sleep(1)
+
+    async def _ask_vacuum(self, d: dict[str, Any]) -> None:
+        self.asked[d["id"]] = time.time()
+        try:
+            self.sink.vacuum(d["id"], await self.call(d["plugin"], "vacuum.state", self._full(d)))
+        except PluginError as e:
+            if self.sink.vacuum_lost(d["id"]):
+                log.warning("%s neodpovídá: %s", d["name"], e)
+        except Exception:
+            log.exception("%s", d["name"])
+
+    async def set_vacuum(self, d: dict[str, Any], cmd: dict[str, Any]) -> None:
+        """cmd: {action: start | pause | dock} or {suction: one of the values the plugin offers}."""
+        if not d["config"].get("host"):
+            raise PluginError("Chybí adresa vysavače: Administrace → Zařízení → Upravit")
+        self.sink.vacuum(d["id"], await self.call(d["plugin"], "vacuum.set", self._full(d), cmd))
+        self.asked[d["id"]] = time.time() - POLL_IDLE + 3  # it takes a few seconds until it moves
 
     async def close(self) -> None:
         await asyncio.gather(*(w.close() for w in self.workers.values()))
@@ -714,6 +865,19 @@ class Plugins:
         fields = [f["key"] for f in self.manifests[pid]["device"] if f["type"] == "host"]
         saved = {d["config"][k] for d in self.devices if d["plugin"] == pid for k in fields if k in d["config"]}
         return saved | self.trying.get(pid, set())
+
+    async def connect(self, pid: str, arg: dict[str, Any], limit: float) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+        """TCP connection to a device in the home network, by the same rules as HTTP; never to the internet."""
+        host, port = str(arg.get("host", "")).lower(), arg.get("port")
+        if pid not in self.manifests or host not in self.allowed_hosts(pid):
+            raise PluginError(f"adresu {host[:80]} nemá plugin povolenou")
+        if port not in self.manifests[pid]["device_ports"]:
+            raise PluginError(f"port {port} nemá plugin povolený")
+        try:
+            async with asyncio.timeout(limit):
+                return await asyncio.open_connection(await self._resolve(host, port, True), port)
+        except (OSError, TimeoutError):
+            raise PluginError(f"zařízení na adrese {host} neodpovídá") from None
 
     async def request(self, pid: str, arg: dict[str, Any]) -> dict[str, Any]:
         m = self.manifests.get(pid)
