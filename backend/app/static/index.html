@@ -1593,7 +1593,7 @@ async function beUpdate(){if(be&&!(be.docker||{}).ok){beManual=true;location.has
 // update check (backend, app, module firmware) whenever the app is opened and the home page is shown
 let updAt=0,updInfo=null;
 function vgt(a,b){const x=String(a||"").split(".").map(Number),y=String(b||"").split(".").map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0}return false}
-function updBannerVis(){$("updBanner").style.display=["updBe","updApp","updFw"].some(id=>$(id).style.display!=="none")?"block":"none"}
+function updBannerVis(){$("updBanner").style.display=!CAR&&["updBe","updApp","updFw"].some(id=>$(id).style.display!=="none")?"block":"none"}
 async function checkUpdates(){if(Date.now()-updAt<20000||beBusy)return;updAt=Date.now();
  try{const r=await api("/api/updates?refresh=1");updInfo=r;be=r.backend;renderBe();renderUpdExtra()}catch(e){}}
 function renderUpdExtra(){const u=updInfo;if(!u)return;let av=null;try{av=window.HCApp&&window.HCApp.version()}catch(e){}

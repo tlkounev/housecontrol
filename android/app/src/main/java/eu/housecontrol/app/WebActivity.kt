@@ -42,10 +42,11 @@ import kotlin.concurrent.thread
  * Housecontrol for Android: the backend's web UI in a WebView (works through Cloudflare Access and the
  * backend login, which both keep their cookies), plus a self-update from GitHub releases (see [Updater]).
  */
-class WebActivity : Activity() {
+open class WebActivity : Activity() {
     private lateinit var prefs: SharedPreferences
     private lateinit var web: WebView
     private var tv = false                // Google TV: a remote with arrows instead of touch, no presence
+    private val car get() = this is CarActivity
     private lateinit var errorBox: LinearLayout
     private lateinit var errorText: TextView
     private lateinit var retryButton: Button
@@ -76,9 +77,9 @@ class WebActivity : Activity() {
 
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
-        web.settings.userAgentString = web.settings.userAgentString + " HousecontrolApp/" + updater.currentVersion() + if (tv) " TV" else ""
+        web.settings.userAgentString = web.settings.userAgentString + " HousecontrolApp/" + updater.currentVersion() + if (tv) " TV" else if (car) " CAR" else ""
         CookieManager.getInstance().setAcceptCookie(true)
-        web.addJavascriptInterface(if (tv) Bridge() else PhoneBridge(), "HCApp")
+        web.addJavascriptInterface(if (tv || car) Bridge() else PhoneBridge(), "HCApp")
         web.webChromeClient = object : WebChromeClient() { // enables alert/confirm/prompt of the web UI
             // <input type="file">: a plugin uploaded by the administrator
             override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
@@ -159,12 +160,12 @@ class WebActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
-        AppIcon.foreground = true
+        AppIcon.shown++
     }
 
     override fun onStop() {
         super.onStop()
-        AppIcon.foreground = false
+        AppIcon.shown--
         val app = applicationContext
         thread { AppIcon.refresh(app) }  // the icon changes only while the app is not on screen
     }

@@ -28,7 +28,7 @@ class Updater(private val act: WebActivity) {
     private var progress: AlertDialog? = null
 
     init {
-        current = this  // the latest activity's updater receives the install result
+        if (act !is CarActivity) current = this  // the latest activity's updater receives the install result
     }
 
     @Suppress("DEPRECATION")
@@ -40,6 +40,10 @@ class Updater(private val act: WebActivity) {
     fun currentCode(): Long = if (Build.VERSION.SDK_INT >= 28) info().longVersionCode else info().versionCode.toLong()
 
     fun checkIfDue(manual: Boolean) {
+        if (act is CarActivity) {  // the installer cannot be confirmed on the screen of a car
+            if (manual) act.toast("Aktualizaci nainstaluj v telefonu")
+            return
+        }
         if (checking) return
         val now = System.currentTimeMillis()
         if (!manual && now - prefs.getLong(KEY_LAST_CHECK, 0) < CHECK_INTERVAL) return
