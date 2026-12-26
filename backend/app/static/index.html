@@ -81,6 +81,8 @@ input.thick:disabled{opacity:.45}
 /* Google TV: no touch, the focused control must be seen from the sofa */
 html.tv{scroll-padding:80px 0}html.tv:has(body[data-view=home]){scroll-padding:24px 0}html.tv #home,html.tv #areaBar{padding-left:24px;padding-right:24px}html.tv :focus{outline:3px solid var(--fg);outline-offset:2px}html.tv .tiles .tile:focus{transform:scale(1.04);z-index:5;outline-width:4px}
 html.tv .tiles:not([data-cols]){--cols:5}
+/* the screen of a car is wide and low */
+html.car .tiles{--cols:4}@media(min-width:1000px){html.car .tiles{--cols:5}}
 /* vacuum cleaners */
 .tile .vico{margin:auto 0;width:46%;color:var(--mut)}.vico svg{display:block;width:100%}.tile.on .vico{color:var(--mc)}
 .vact{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px}.vact button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 4px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:inherit;font-size:13px;cursor:pointer}
@@ -927,7 +929,8 @@ makeSortable($("tiles"),saveOrder,moveTile);
 function lsGet(k){let v=null;try{v=localStorage.getItem(k)}catch(e){}const A=window.HCApp;
  if(A&&A.pref)try{const n=A.pref(k);if(n)return n;if(n===""&&v)A.setPref(k,v)}catch(e){}return v}
 function lsSet(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}try{const A=window.HCApp;if(A&&A.setPref)A.setPref(k,v||"")}catch(e){}}
-function applyCols(){const v=lsGet("hcCols"),c=v&&v!=="auto"?v:"";if(c)$("tiles").dataset.cols=c;else delete $("tiles").dataset.cols;
+const CAR=/HousecontrolApp\/\S+ CAR/.test(navigator.userAgent);if(CAR)document.documentElement.classList.add("car");  // Android Auto; the choice of the phone does not fit there
+function applyCols(){const v=CAR?"":lsGet("hcCols"),c=v&&v!=="auto"?v:"";if(c)$("tiles").dataset.cols=c;else delete $("tiles").dataset.cols;
  document.querySelectorAll("#colSeg button").forEach(b=>b.classList.toggle("sel",b.dataset.cols===c))}
 $("colSeg").onclick=e=>{const b=e.target.closest("button[data-cols]");if(!b)return;lsSet("hcCols",b.dataset.cols||"auto");applyCols()};
 applyCols();
