@@ -428,10 +428,10 @@ def test_zigbee_light(tmp_path):
 
     async def main():
         # the version without lights came with the backend: the new one is taken over without asking for approval
-        old = (FOLDER / "zigbee2mqtt.js").read_text(encoding="utf-8").replace('"version": "1.2.0"', '"version": "1.0.0"').replace('"light", ', "", 1)
+        old = (FOLDER / "zigbee2mqtt.js").read_text(encoding="utf-8").replace('"version": "1.2.1"', '"version": "1.0.0"').replace('"light", ', "", 1)
         await pl.install(old, "catalog")
         await pl.prepare("zigbee2mqtt")
-        assert pl.manifest("zigbee2mqtt")["version"] == "1.2.0" and "light" in pl.manifest("zigbee2mqtt")["kinds"]
+        assert pl.manifest("zigbee2mqtt")["version"] == "1.2.1" and "light" in pl.manifest("zigbee2mqtt")["kinds"]
         pl.set_settings("zigbee2mqtt", {"topic": "z"})
         task = asyncio.create_task(pl.loop())
         await until(lambda: "z/#" in mq.subscribed and (w := pl.workers.get("zigbee2mqtt")) and w.running)
@@ -457,6 +457,16 @@ def test_zigbee_light(tmp_path):
         await command({"temp": 2203}, {"color_temp": 454}, {"color_temp": 454})
         mq.say("z/Lampa/availability", {"state": "offline"})
         await until(lambda: not pl.sink.light(lamp)["online"])
+        # joined under one tile: one of them is off line, the other one decides
+        tile = {"id": "lt_1", "name": "Obývák", "lights": [lamp["id"], cellar["id"], "gone"]}
+        mq.say("z/Sklep", {"state": "OFF"})
+        await until(lambda: pl.sink.light(cellar)["on"] is False)
+        v = pl.sink.light_tile(tile)
+        assert v["online"] and v["on"] is False and len(v["lights"]) == 2 and v["can"] == {"brightness": True, "temp": True}
+        mq.say("z/Lampa", {"state": "ON"})
+        await until(lambda: pl.sink.light(lamp)["online"])
+        v = pl.sink.light_tile(tile)
+        assert v["on"] and v["brightness"] == 100 and (v["temp_min"], v["temp_max"]) == (2203, 6535)
         # the administrator's choice stays when the light is renamed
         lamp["can"] = {"temp": False}
         mq.say("z/bridge/devices", [z2m_device("Lampička", "0x1", bulb), z2m_device("Zásuvka", "0x3", sw)])

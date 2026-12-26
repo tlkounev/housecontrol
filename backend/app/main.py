@@ -5,6 +5,7 @@ import ipaddress
 import hmac
 import logging
 import re
+import secrets
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -445,6 +446,7 @@ async def overview() -> dict[str, Any]:
         "sensors": [s.to_dict() for s in sorted(registry.sensors.values(), key=lambda s: s.name)],
         "devices": [{k: d.get(k) for k in ("id", "kind", "name")} for d in plugins.devices],
         "lights": [sink.light(d) for d in plugins.devices if d["kind"] == "light"],
+        "light_tiles": [sink.light_tile(t) for t in store.data.get("light_tiles", [])],
         "mqtt": mqtt.connected,
         "plugins": [{"id": k, "name": m["name"], "pairing": m["pairing"], "status": sink.status.get(k), "error": plugins.broken.get(k),
                      "listens": bool(m["mqtt_topics"])} for k, m in plugins.manifests.items()],
@@ -1005,11 +1007,9 @@ def light_device(did: str) -> dict[str, Any]:
     return d
 
 
-@app.post("/api/lights/{did}/control", dependencies=[Depends(auth)])
-async def light_control(did: str, body: dict[str, Any]) -> dict[str, Any]:
-    """{on, brightness: 1–100 %, temp: K} – only what is to change."""
-    d = light_device(did)
-    v, cmd = sink.light(d), {}
+def light_command(v: dict[str, Any], body: dict[str, Any]) -> dict[str, Any]:
+    """{on, brightness: 1–100 %, temp: K} – only what is to change; v = the light or the joined lights as the UI sees them."""
+    cmd: dict[str, Any] = {}
     for k, val in body.items():
         if k == "on" and isinstance(val, bool):
             cmd[k] = val
@@ -1024,6 +1024,13 @@ async def light_control(did: str, body: dict[str, Any]) -> dict[str, Any]:
             raise HTTPException(400, "Neplatný příkaz pro světlo")
     if not cmd:
         raise HTTPException(400, "Neplatný příkaz pro světlo")
+    return cmd
+
+
+@app.post("/api/lights/{did}/control", dependencies=[Depends(auth)])
+async def light_control(did: str, body: dict[str, Any]) -> dict[str, Any]:
+    d = light_device(did)
+    cmd = light_command(sink.light(d), body)
     try:
         await plugins.set_light(d, cmd)
     except PluginError as e:
@@ -1040,6 +1047,81 @@ async def light_settings(did: str, body: dict[str, Any]) -> dict[str, Any]:
     d["can"] = {**(d.get("can") or {}), **body}
     store.save()
     return sink.light(d)
+
+
+# --- tiles with lights: one or more lights under one name -------------------------------
+def light_tile(tid: str) -> dict[str, Any]:
+    t = next((t for t in store.data.get("light_tiles", []) if t["id"] == tid), None)
+    if not t:
+        raise HTTPException(404, "Dlaždice nenalezena")
+    return t
+
+
+def light_tile_body(body: dict[str, Any]) -> dict[str, Any]:
+    name, ids = str(body.get("name") or "").strip(), body.get("lights")
+    if not 1 <= len(name) <= 40:
+        raise HTTPException(400, "Název musí mít 1–40 znaků")
+    if not isinstance(ids, list) or not 1 <= len(ids) <= 50:
+        raise HTTPException(400, "Vyber aspoň jedno světlo")
+    for i in ids:
+        light_device(str(i))
+    return {"name": name, "lights": list(dict.fromkeys(ids))}
+
+
+@app.post("/api/light-tiles", dependencies=[Depends(admin)])
+async def light_tile_add(body: dict[str, Any]) -> dict[str, Any]:
+    t = {"id": "lt_" + secrets.token_hex(4), **light_tile_body(body)}
+    store.data.setdefault("light_tiles", []).append(t)
+    store.save()
+    return sink.light_tile(t)
+
+
+@app.put("/api/light-tiles/{tid}", dependencies=[Depends(admin)])
+async def light_tile_edit(tid: str, body: dict[str, Any]) -> dict[str, Any]:
+    t = light_tile(tid)
+    t.update(light_tile_body(body))
+    store.save()
+    return sink.light_tile(t)
+
+
+@app.delete("/api/light-tiles/{tid}", dependencies=[Depends(admin)])
+async def light_tile_delete(tid: str) -> dict[str, Any]:
+    store.data["light_tiles"].remove(light_tile(tid))
+    store.save()
+    return {"ok": True}
+
+
+@app.post("/api/light-tiles/{tid}/control", dependencies=[Depends(auth)])
+async def light_tile_control(tid: str, body: dict[str, Any]) -> dict[str, Any]:
+    """The same command as for one light. Brightness and white change only the lights that are on; brightness with all off turns them on."""
+    t = light_tile(tid)
+    v = sink.light_tile(t)
+    cmd = light_command(v, body)
+    lit = [x for x in v["lights"] if x["on"] and x["online"]]
+    jobs = []
+    for x in v["lights"]:
+        c: dict[str, Any] = {}
+        if "on" in cmd:
+            c["on"] = cmd["on"]
+        elif lit and x not in lit or not x["online"]:
+            continue
+        elif not lit and "brightness" in cmd:
+            c["on"] = True
+        if "brightness" in cmd and x["can"]["brightness"]:
+            c["brightness"] = cmd["brightness"]
+        if "temp" in cmd and x["can"]["temp"]:
+            c["temp"] = max(x["temp_min"], min(x["temp_max"], cmd["temp"]))
+        if c:
+            jobs.append((x["name"], plugins.set_light(light_device(x["id"]), c)))
+    failed = []
+    for (name, _), r in zip(jobs, await asyncio.gather(*(j for _, j in jobs), return_exceptions=True), strict=True):
+        if isinstance(r, PluginError):
+            failed.append(f"{name}: {r}")
+        elif isinstance(r, BaseException):
+            raise r
+    if failed:
+        raise HTTPException(400, "; ".join(failed))
+    return sink.light_tile(t)
 
 
 # --- UI settings (tile order, outdoor temperature sources) ------------------------------

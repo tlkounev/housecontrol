@@ -228,6 +228,7 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
   <div id="beNote" class="hint" style="margin-top:8px"></div>
   <div class="row" style="margin-top:8px"><button class="b sm" id="beCheck">Zkontrolovat GitHub</button><button class="b sm p" id="beUpdate" style="display:none">Aktualizovat</button></div></div>
  <div class="card adm sec"><details class="xsum" id="roomsBox"><summary id="roomsSum">Místnosti</summary><div class="wide"><table id="roomTable"></table></div></details><button class="b sm p secb" id="addRoom">+ Přidat místnost</button></div>
+ <div class="card adm sec" id="ltCard"><details class="xsum"><summary id="ltSum">Světla</summary><div class="wide"><table id="ltTable"></table></div><div class="hint" id="ltFree" style="margin-top:8px"></div></details><button class="b sm p secb" id="ltAdd">+ Přidat dlaždici</button></div>
  <div class="card adm sec" id="modCard"><details class="xsum" id="modBox"><summary id="modSum">Moduly</summary>
   <div class="hint" id="d_info"></div><button class="b sm p" id="d_all" style="display:none;margin:6px 0">Nastavit broker všem</button>
   <div class="wide"><table id="acTable"></table></div><div id="maccNote" class="hint" style="margin-top:6px"></div>
@@ -297,6 +298,7 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
  <div class="row" style="margin-top:12px"><div class="big sp" id="l_state"></div><button class="pw" id="l_pw" aria-label="Rozsvítit/zhasnout"></button></div>
  <div class="lrow" id="l_brBox"><div class="lh"><span>Jas</span><b id="l_brV"></b></div><input type="range" class="thick" id="l_br" min="1" max="100" step="1" aria-label="Jas"></div>
  <div class="lrow" id="l_tempBox"><div class="lh"><span>Teplota světla</span><b id="l_tempV"></b></div><input type="range" class="thick" id="l_temp" step="50" aria-label="Teplota světla"></div>
+ <div id="l_each" style="margin-top:16px"></div>
 </dialog>
 <dialog id="dlg"><form method="dialog" id="roomForm">
  <h2 id="dlgTitle">Místnost</h2>
@@ -503,12 +505,12 @@ const ICONS={plans:'<svg class="ticon" viewBox="0 0 24 24" fill="none" stroke="c
  settings:'<svg class="ticon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg>'};
 // order of the tiles: the stored order + new items at their default place (new rooms after the last room)
 function tileItems(){const h=new Set((ov.ui&&ov.ui.hidden_tiles)||[]);return tileOrder().filter(k=>!h.has(k))}
-function tileOrder(){const def=[...ov.rooms.map(r=>"room:"+r.id),...(ov.lights||[]).map(l=>"light:"+l.id),"outdoor","plans","settings"],valid=new Set(def);
+function tileOrder(){const def=[...ov.rooms.map(r=>"room:"+r.id),...(ov.light_tiles||[]).map(l=>"light:"+l.id),"outdoor","plans","settings"],valid=new Set(def);
  const out=((ov.ui&&ov.ui.tile_order)||[]).filter(x=>valid.has(x));
  for(const k of def){if(out.includes(k))continue;const t=k.split(":")[0]+":";
   if(t==="room:"||t==="light:"){let p=-1;out.forEach((x,i)=>{if(x.startsWith("room:")||t==="light:"&&x.startsWith(t))p=i});out.splice(p+1,0,k)}else out.push(k)}
  return out}
-function tileName(k){if(k==="outdoor")return "Venkovní teplota";if(k==="plans")return "Plány";if(k==="settings")return "Nastavení";const r=ov.rooms.find(x=>"room:"+x.id===k)||(ov.lights||[]).find(x=>"light:"+x.id===k);return r?r.name:k}
+function tileName(k){if(k==="outdoor")return "Venkovní teplota";if(k==="plans")return "Plány";if(k==="settings")return "Nastavení";const r=ov.rooms.find(x=>"room:"+x.id===k)||(ov.light_tiles||[]).find(x=>"light:"+x.id===k);return r?r.name:k}
 function outdoorSources(){const list=[];
  for(const a of ov.acs){const v=a.state&&a.state.outdoor;list.push({key:"ac:"+a.id,name:a.name,kind:"venkovní jednotka klimatizace · jen teplota",t:a.online&&typeof v==="number"?v:null,h:null})}
  for(const s of ov.sensors)if(s.values.temperature!=null||(ov.ui.outdoor_sources||[]).includes("sensor:"+s.name))list.push({key:"sensor:"+s.name,name:s.name,kind:s.values.humidity!=null?"čidlo · teplota a vlhkost":"čidlo · teplota",t:s.values.temperature??null,h:s.values.humidity??null});
@@ -556,25 +558,39 @@ $("tiles").addEventListener("click",e=>{const t=e.target.closest(".tile");if(!t|
 // ---------- lights ----------
 const BULB='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="g" d="M8.5 15.5C6.9 14.4 6 12.5 6 10.5a6 6 0 0 1 12 0c0 2-.9 3.9-2.5 5-.5.4-.8 1-.8 1.6v.4H9.3v-.4c0-.6-.3-1.200-.8-1.600z"/><path d="M9.800 20.500h4.400"/></svg>';
 let lCur=null,lBusy=false,lNext=null,lHold=0;const lLocal={};  // id -> {v, until}: what was just asked for, until the light reports it
-const lightOf=id=>{const l=(ov.lights||[]).find(x=>x.id===id),o=lLocal[id];return l&&o&&o.until>Date.now()?{...l,...o.v}:l};
+// a tile with joined lights has the same values as one light, so both are controlled by the same code
+const isLt=id=>id.startsWith("lt_"),lightOf=id=>{const l=((isLt(id)?ov.light_tiles:ov.lights)||[]).find(x=>x.id===id),o=lLocal[id];return l&&o&&o.until>Date.now()?{...l,...o.v}:l};
 const lightText=l=>!l.online?"Nedostupné":l.on==null?"Neznámý stav":!l.on?"Zhasnuto":l.can.brightness&&l.brightness!=null?l.brightness+" %":"Svítí";
 function lightTile(l,k){const on=l.online&&l.on;return `<button class="tile${on?" on m-light":""}" data-light="${esc(l.id)}" data-key="${esc(k)}"><div class="tname">${esc(l.name)}</div><span class="lbulb" title="${on?"Zhasnout":"Rozsvítit"}">${on?BULB.replace('class="g"','fill="currentColor" fill-opacity=".35"'):BULB}</span><div class="tbot"><span></span><span class="chip${l.online?"":" offline"}">${esc(lightText(l))}</span></div></button>`}
 async function lightSend(id,cmd){lLocal[id]={v:{...((lLocal[id]||{}).until>Date.now()?lLocal[id].v:{}),...cmd,...(cmd.brightness?{on:true}:{})},until:Date.now()+12000};renderTiles();if($("lDlg").open)renderLight();
  // one command at a time: while a slider moves, only the last value waits for its turn
  if(lBusy){lNext=lNext&&lNext[0]===id?[id,{...lNext[1],...cmd}]:[id,cmd];return}
- lBusy=true;try{const l=await api(`/api/lights/${encodeURIComponent(id)}/control`,"POST",cmd);if(!lNext){ov.lights=ov.lights.map(x=>x.id===id?l:x);delete lLocal[id]}}
- catch(e){delete lLocal[id];lNext=null;msg("Chyba: "+e.message,6000)}
+ lBusy=true;try{const l=await api(`/api/${isLt(id)?"light-tiles":"lights"}/${encodeURIComponent(id)}/control`,"POST",cmd);
+  if(!lNext){const all=isLt(id)?l.lights:[l];ov.lights=ov.lights.map(x=>all.find(y=>y.id===x.id)||x);if(isLt(id))ov.light_tiles=ov.light_tiles.map(x=>x.id===id?l:x);delete lLocal[id];load()}}
+ catch(e){delete lLocal[id];lNext=null;msg("Chyba: "+e.message,6000);load()}
  lBusy=false;if(lNext){const [i,c]=lNext;lNext=null;return lightSend(i,c)}
  renderTiles();if($("lDlg").open)renderLight()}
-const lightToggle=id=>{const l=lightOf(id);if(l)lightSend(id,{on:!l.on})};
+const lightToggle=id=>{const l=lightOf(id);if(l)lightSend(id,{on:!(l.online&&l.on)})};
 function openLight(id){lCur=id;lHold=0;renderLight();$("lDlg").showModal()}
 function renderLight(){const l=lightOf(lCur);if(!l){$("lDlg").close();return}
  $("l_name").textContent=l.name;$("l_state").textContent=lightText(l);$("l_pw").classList.toggle("on",!!(l.online&&l.on));
  $("l_brBox").style.display=l.can.brightness?"":"none";$("l_tempBox").style.display=l.can.temp?"":"none";$("l_temp").disabled=!l.on;
+ $("l_each").innerHTML=l.lights&&l.lights.length>1?`<div class="lbl">Jednotlivá světla</div>`+l.lights.map(x=>lightOf(x.id)).filter(Boolean).map(x=>`<div class="ck"><input type="checkbox" data-one="${esc(x.id)}" ${x.online&&x.on?"checked":""}><span>${esc(x.name)} <span class="hint">· ${esc(lightText(x))}</span></span></div>`).join(""):"";
  if(lHold>Date.now())return;
  $("l_br").value=l.brightness??100;$("l_temp").min=Math.ceil(l.temp_min/50)*50;$("l_temp").max=Math.floor(l.temp_max/50)*50;$("l_temp").value=l.temp??l.temp_min;lightLabels()}
 function lightLabels(){$("l_brV").textContent=$("l_br").value+" %";$("l_tempV").textContent=(+$("l_temp").value).toLocaleString("cs-CZ")+" K"}
 $("l_pw").onclick=()=>lightToggle(lCur);
+$("l_each").addEventListener("change",e=>{if(e.target.dataset.one)lightSend(e.target.dataset.one,{on:e.target.checked})});
+// administration: which lights are under which tile
+function renderLightTiles(){const ts=ov.light_tiles||[],ls=ov.lights||[];$("ltCard").style.display=ls.length||ts.length?"":"none";$("ltSum").textContent=`Světla (${ts.length})`;
+ $("ltTable").innerHTML=ts.length?"<tr><th>Dlaždice</th><th>Světla</th><th></th></tr>"+ts.map(t=>`<tr><td><b>${esc(t.name)}</b></td><td>${esc(t.lights.map(l=>l.name).join(", ")||"–")}</td><td style="text-align:right"><button class="b sm" data-lt="${esc(t.id)}">Upravit</button></td></tr>`).join(""):'<tr><td class="hint">Zatím žádná dlaždice se světly.</td></tr>';
+ const free=ls.filter(l=>!ts.some(t=>t.lights.some(x=>x.id===l.id)));$("ltFree").textContent=free.length?"Bez dlaždice: "+free.map(l=>l.name).join(", "):""}
+function editLightTile(t){pShow(t?t.name:"Nová dlaždice se světly",`<label>Název</label><input type="text" id="lt_name" maxlength="40" value="${esc(t?t.name:"")}"><div class="lbl" style="margin-top:14px">Světla</div>${ov.lights.map(l=>`<div class="ck"><input type="checkbox" data-ltl="${esc(l.id)}" ${t&&t.lights.some(x=>x.id===l.id)?"checked":""}><span>${esc(l.name)}</span></div>`).join("")}<div class="row" style="margin-top:14px"><button class="b p" type="button" id="lt_save">Uložit</button>${t?'<button class="b d" type="button" id="lt_del">Smazat dlaždici</button>':""}</div>`);
+ const url="/api/light-tiles"+(t?"/"+encodeURIComponent(t.id):"");
+ $("lt_save").onclick=async()=>{const lights=[...$("p_body").querySelectorAll("[data-ltl]:checked")].map(i=>i.dataset.ltl);try{await api(url,t?"PUT":"POST",{name:$("lt_name").value,lights});$("pDlg").close();msg("Uloženo");load()}catch(e){msg("Chyba: "+e.message,6000)}};
+ if(t)$("lt_del").onclick=async()=>{if(!confirm(`Smazat dlaždici ${t.name}? Světla zůstanou připojená.`))return;try{await api(url,"DELETE");$("pDlg").close();msg("Smazáno");load()}catch(e){msg("Chyba: "+e.message,6000)}}}
+$("ltAdd").onclick=()=>editLightTile(null);
+$("ltTable").addEventListener("click",e=>{const b=e.target.closest("button[data-lt]"),t=b&&ov.light_tiles.find(x=>x.id===b.dataset.lt);if(t)editLightTile(t)});
 for(const [id,k] of [["l_br","brightness"],["l_temp","temp"]]){$(id).addEventListener("input",()=>{lHold=Date.now()+1500;lightLabels();lightSend(lCur,{[k]:+$(id).value})})}
 // ---------- room history chart ----------
 const MCOL={heat:"#9ca3af",cool:"#06b6d4",dry:"#14b8a6",fan_only:"#64748b",auto:"#8b5cf6"};
@@ -980,6 +996,7 @@ function renderSettings(){
  // an ordinary user controls rooms, plans and his radius; devices, network and accounts are set by an administrator
  document.querySelectorAll(".adm").forEach(e=>e.style.display=isAdmin()?"":"none");
  $("roomsSum").textContent=`Místnosti (${ov.rooms.length})`;
+ renderLightTiles();
  $("roomTable").innerHTML=ov.rooms.length?'<tr><th>Místnost</th><th>Klimatizace</th><th>Čidlo</th><th>Řízení</th><th></th></tr>'+ov.rooms.map(r=>{const a=r.ac&&ov.acs.find(x=>x.id===r.ac);
   return `<tr><td>${esc(r.name)}</td><td>${r.ac?esc(a?a.name:r.ac):"–"}</td><td>${esc(r.sensor||"–")}</td><td>${[r.ac?{offset:"podle čidla",ir:"Follow Me (IR)",ac:"čidlo klimatizace"}[r.regulation||"ac"]:"",r.heater?"zásuvka "+esc(r.heater_name||""):""].filter(Boolean).join(", ")||"–"}</td><td><button class="b sm" data-edit="${r.id}">Upravit</button></td></tr>`}).join(""):'<tr><td class="hint">Zatím žádná místnost.</td></tr>';
  renderModules();renderSensors()}
@@ -1063,7 +1080,7 @@ function fieldHtml(f,kind){const lab=esc(f.label||(f.name||f.property).replace(/
  else ctl=`<input type="number" ${k} value="${num(f.value)}" ${f.value_min!=null?`min="${num(f.value_min)}"`:""} ${f.value_max!=null?`max="${num(f.value_max)}"`:""} step="${num(f.value_step)||"any"}"><button class="b sm" type="button" data-savefld>Uložit</button>`;
  return `<div class="fld"><div class="sp">${lab}${u}${d}</div>${ctl}</div>`}
 // what a light can do: found by itself, the administrator can correct it
-const lightCan=l=>`<div class="ck"><input type="checkbox" data-can="brightness" ${l.can.brightness?"checked":""}><span>Umí měnit jas</span></div><div class="ck"><input type="checkbox" data-can="temp" ${l.can.temp?"checked":""}><span>Umí měnit teplotu světla</span></div><div class="hint">Podle toho má dlaždice světla posuvníky.</div>`;
+const lightCan=l=>`<div class="ck"><input type="checkbox" data-can="brightness" ${l.can.brightness?"checked":""}><span>Umí měnit jas</span></div><div class="ck"><input type="checkbox" data-can="temp" ${l.can.temp?"checked":""}><span>Umí měnit teplotu světla</span></div><div class="hint">Podle toho má dlaždice posuvníky. Dlaždici vytvoříš v části Světla.</div>`;
 async function saveCan(el,id){try{const l=await api(`/api/lights/${encodeURIComponent(id)}/settings`,"PUT",{[el.dataset.can]:el.checked});ov.lights=ov.lights.map(x=>x.id===id?l:x);msg("Uloženo")}catch(e){el.checked=!el.checked;msg("Chyba: "+e.message,6000)}}
 const lightBy=s=>(ov.lights||[]).find(l=>l.plugin===s.plugin&&l.uid===s.ieee);
 $("s_light").addEventListener("change",e=>{const s=ov.sensors.find(x=>x.name===sCur),l=s&&lightBy(s);if(l&&e.target.dataset.can)saveCan(e.target,l.id)});

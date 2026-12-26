@@ -3,7 +3,7 @@
   "api": 1,
   "id": "zigbee2mqtt",
   "name": "Zigbee",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "author": "tlkounev",
   "description": "Zigbee čidla, zásuvky a světla všech výrobců přes Zigbee2MQTT. Potřebuje Zigbee adaptér a běžící Zigbee2MQTT.",
   "kinds": ["plug", "light", "sensor"],
@@ -193,7 +193,10 @@ definePlugin({
       lit.add(w);
       try {
         await hc.mqtt.publish(`${ctx.settings.topic}/${l.name}/set`, msg);
-        if (!await Promise.race([done, hc.sleep(10000)])) throw new Error("světlo neodpovědělo, možná je bez proudu");
+        if (!await Promise.race([done, hc.sleep(10000)])) {
+          hc.lights.update(ctx.device.uid, {online: false});  // until it reports something again
+          throw new Error("světlo neodpovědělo, možná je bez proudu");
+        }
       } finally { lit.delete(w); }
     },
   },

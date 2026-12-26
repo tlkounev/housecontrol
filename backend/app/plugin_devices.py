@@ -260,6 +260,23 @@ class PluginDevices:
                 "can": {"brightness": own.get("brightness", bool(info.get("brightness"))), "temp": own.get("temp", bool(info.get("temp")))},
                 "temp_min": lo, "temp_max": hi}
 
+    def light_tile(self, t: dict[str, Any]) -> dict[str, Any]:
+        """Lights joined under one tile look like one light: on when any is on, the values are the average of those that are on."""
+        by_id = {d["id"]: d for d in self.store.data.get("devices", []) if d["kind"] == "light"}
+        lights = [self.light(by_id[i]) for i in t["lights"] if i in by_id]
+        up = [x for x in lights if x["online"]]
+        lit = [x for x in up if x["on"]]
+
+        def avg(k: str) -> int | None:
+            v = [x[k] for x in lit or up if x["can"][k] and x[k] is not None]
+            return round(sum(v) / len(v)) if v else None
+        white = [x for x in lights if x["can"]["temp"]]
+        return {"id": t["id"], "name": t["name"], "lights": lights, "online": bool(up),
+                "on": bool(lit) if any(x["on"] is not None for x in up) else None, "brightness": avg("brightness"), "temp": avg("temp"),
+                "can": {k: any(x["can"][k] for x in lights) for k in ("brightness", "temp")},
+                "temp_min": min((x["temp_min"] for x in white), default=WHITE_DEFAULT[0]),
+                "temp_max": max((x["temp_max"] for x in white), default=WHITE_DEFAULT[1])}
+
     def forget(self, pid: str) -> None:
         self.status.pop(pid, None)
         self.pairing.pop(pid, None)
