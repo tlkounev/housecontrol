@@ -100,6 +100,14 @@ html.mouse .tile:hover:active:not(.lift){transform:scale(1.01)}
 @media(prefers-reduced-motion:reduce){.tile{transition:none}}
 .tile,.ord{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .sortable .lift{position:relative;z-index:20;transition:none!important;box-shadow:0 12px 28px rgba(0,0,0,.28);opacity:.96}
+/* areas = pages with tiles */
+.abar{display:none;gap:4px;position:sticky;top:0;z-index:25;margin:-16px -16px 10px;padding:8px 16px;overflow-x:auto;scrollbar-width:none;background:color-mix(in srgb,var(--bg) 92%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}.abar.on{display:flex}.abar::-webkit-scrollbar{display:none}
+.abar button{flex:1 0 auto;min-width:52px;min-height:42px;display:flex;align-items:center;justify-content:center;gap:7px;padding:6px 12px;font:inherit;font-size:14px;font-weight:600;color:var(--mut);background:none;border:2px solid transparent;border-radius:12px;cursor:pointer;white-space:nowrap}
+.abar button svg,.aico{width:22px;height:22px;flex:0 0 auto}.abar button.sel{color:var(--acc);background:var(--card);border-color:var(--line)}.abar button.drop{border-color:var(--acc);color:var(--fg);background:color-mix(in srgb,var(--acc) 25%,var(--card))}
+#home{min-height:calc(100dvh - 40px)}.tiles.fromR{animation:fromR .18s ease}.tiles.fromL{animation:fromL .18s ease}@keyframes fromR{from{transform:translateX(28px);opacity:.3}}@keyframes fromL{from{transform:translateX(-28px);opacity:.3}}
+@media(prefers-reduced-motion:reduce){.tiles.fromR,.tiles.fromL{animation:none}}
+.aicons{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.aicons button{width:46px;height:42px;display:flex;align-items:center;justify-content:center;background:none;border:2px solid var(--line);border-radius:10px;color:var(--fg);cursor:pointer;font:inherit;font-size:12px}.aicons button.sel{border-color:var(--acc);color:var(--acc)}
+.ord select{width:auto;max-width:40%}.ahead{margin-top:12px}
 .tile.lift{scale:1.06}.ord.lift{background:var(--card);border-radius:10px}
 .ord .grip{color:var(--mut);display:inline-flex;width:18px;height:18px;flex:0 0 auto}
 .fch{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:thin}
@@ -204,7 +212,7 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
  <div class="card" id="updFw" style="display:none"><span class="sp" id="updFwText"></span><button class="b sm" id="updFwGo">Zobrazit</button></div></div>
 <div id="errBar"><div id="errText"></div></div>
 <main>
-<section id="home" class="a"><div class="tiles" id="tiles"></div></section>
+<section id="home" class="a"><div class="abar" id="areaBar" role="tablist" aria-label="Plochy"></div><div class="tiles" id="tiles"></div></section>
 <section id="plans"><div class="top"><button class="b sm" data-back>‹ Zpět</button><h2>Plány</h2></div><div id="planList"></div></section>
 <section id="settings"><div class="top"><button class="b sm" data-back>‹ Zpět</button><h2>Nastavení</h2></div>
  <div class="card" id="accCard"><div class="lbl">Účet</div><div id="accUser" style="margin-top:8px;overflow-wrap:anywhere"></div>
@@ -213,7 +221,8 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
   <div class="row" style="margin-top:10px"><span class="sp">Dlaždic vedle sebe <span class="hint">(toto zařízení)</span></span><div class="seg" id="colSeg" style="margin:0"><button class="b sm" data-cols="">Auto</button><button class="b sm" data-cols="2">2</button><button class="b sm" data-cols="3">3</button><button class="b sm" data-cols="4">4</button></div></div>
   <div class="row" style="margin-top:12px"><span class="sp">Jednotky teploty</span><div class="seg" id="unitSeg" style="margin:0"><button class="b sm" data-unit="C">°C</button><button class="b sm" data-unit="F">°F</button></div></div>
   <div style="margin-top:12px"><span>Ikony počasí <span class="hint">(toto zařízení)</span></span><div class="wsets" id="wsetBox"></div></div>
-  <details class="xsum" style="margin-top:10px"><summary>Pořadí a skrytí dlaždic</summary><details class="hlp"><summary>Nápověda</summary><div class="hint">Pořadí změníš podržením a přetažením – tady nebo přímo na hlavní stránce. Okem dlaždici skryješ nebo zobrazíš.</div></details><div id="ordList" style="margin-top:6px"></div></details></div>
+  <details class="xsum" style="margin-top:10px"><summary id="areaSum">Plochy</summary><details class="hlp"><summary>Nápověda</summary><div class="hint">Dlaždice můžeš rozdělit na víc ploch. Přepínají se lištou nahoře nebo přejetím prstu do strany. Pořadí ploch změníš podržením a přetažením.</div></details><div id="areaList" style="margin-top:6px"></div><button class="b sm" id="areaAdd" style="margin-top:8px">+ Přidat plochu</button></details>
+  <details class="xsum" style="margin-top:4px"><summary>Pořadí a skrytí dlaždic</summary><details class="hlp"><summary>Nápověda</summary><div class="hint">Pořadí změníš podržením a přetažením – tady nebo přímo na hlavní stránce. Na jinou plochu dlaždici přesuneš přetažením na její název v liště. Okem dlaždici skryješ nebo zobrazíš.</div></details><div id="ordList" style="margin-top:6px"></div></details></div>
  <div class="card" id="presMe"><div class="lbl">Moje zařízení</div>
   <div id="pr_phone" style="display:none;margin-top:8px" class="row"><span class="sp" id="pr_phoneInfo">Toto zařízení zatím nehlásí, jestli jsi doma.</span><button class="b sm" id="pr_phoneOn">Zapojit toto zařízení</button></div>
   <div class="wide" style="margin-top:10px"><table id="pr_mine"></table></div>
@@ -504,7 +513,41 @@ function heaterOn(r){return !!(r.heater&&r.control&&r.control.heater&&r.control.
 const ICONS={plans:'<svg class="ticon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h3M8 17h6"/></svg>',
  settings:'<svg class="ticon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg>'};
 // order of the tiles: the stored order + new items at their default place (new rooms after the last room)
-function tileItems(){const h=new Set((ov.ui&&ov.ui.hidden_tiles)||[]);return tileOrder().filter(k=>!h.has(k))}
+function tileItems(){const h=new Set((ov.ui&&ov.ui.hidden_tiles)||[]);return tileOrder().filter(k=>!h.has(k)&&(areas().length<2||areaOf(k)===curArea()))}
+// ---------- areas (pages with tiles), every user has own ones ----------
+const AI=p=>`<svg class="aico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const AICONS={home:["Dům",'<path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/>'],bed:["Postel",'<path d="M3 18V8M3 15h18v3M21 15v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="11.500" r="1.700"/>'],
+ sofa:["Pohovka",'<path d="M5.500 11V8.500a3 3 0 0 1 3-3h7a3 3 0 0 1 3 3V11"/><path d="M3 13a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3zM6 18v2M18 18v2"/>'],kitchen:["Kuchyň",'<path d="M7 3v18M4.500 3v5a2.500 2.500 0 0 0 5 0V3M17 21V3c-2 1.500-3 4-3 7 0 2 1 3.500 3 4"/>'],
+ bath:["Koupelna",'<path d="M3 12h18v2a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5zM6 12V6a2.500 2.500 0 0 1 5 0M7.500 19v2M16.500 19v2"/>'],child:["Dětský pokoj",'<circle cx="12" cy="13" r="6.500"/><circle cx="6.500" cy="7" r="2.200"/><circle cx="17.500" cy="7" r="2.200"/><path d="M9.800 12v.01M14.200 12v.01M10 15.500c1.200 1 2.800 1 4 0"/>'],
+ desk:["Pracovna",'<rect x="3.500" y="4.500" width="17" height="11" rx="2"/><path d="M9 20h6M12 15.500V20"/>'],bulb:["Světla",'<path d="M9.500 17.500h5M10 20.500h4M8.500 14.300a6 6 0 1 1 7 0c-.7.600-1 1.500-1 3.200h-5c0-1.700-.3-2.600-1-3.200z"/>'],
+ thermo:["Teplota",'<path d="M14.500 13.500V5.500a2.500 2.500 0 0 0-5 0v8a4.500 4.500 0 1 0 5 0z"/><path d="M12 9v8"/>'],sun:["Slunce",'<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600l1.400 1.400M17 17l1.400 1.400M5.600 18.400L7 17M17 7l1.400-1.400"/>'],
+ tree:["Zahrada",'<path d="M12 3l5 6.500h-2.500l4 5.500h-13l4-5.500H7zM12 15v6"/>'],car:["Garáž",'<path d="M4 16.500V13l2-5.500h12l2 5.500v3.500zM4 13h16"/><circle cx="7.800" cy="17" r="1.800"/><circle cx="16.200" cy="17" r="1.800"/>'],stairs:["Chodba",'<path d="M4 20h4v-4h4v-4h4V8h4V4"/>']};
+let aCur=null;  // the area shown on this device; opens on the first one
+const areas=()=>(ov&&ov.ui&&ov.ui.areas)||[],curArea=()=>{const a=areas();return a.some(x=>x.id===aCur)?aCur:a.length?a[0].id:null};
+const areaOf=k=>{const a=areas(),id=(ov.ui.tile_area||{})[k];return a.some(x=>x.id===id)?id:a.length?a[0].id:null};
+const areaLabel=a=>a.name||(AICONS[a.icon]||["Plocha"])[0],areaIcon=a=>AICONS[a.icon]?AI(AICONS[a.icon][1]):"";
+function renderAreaBar(){const a=areas(),c=curArea();$("areaBar").classList.toggle("on",a.length>1);
+ $("areaBar").innerHTML=a.length>1?a.map(x=>`<button role="tab" data-area="${esc(x.id)}" class="${x.id===c?"sel":""}" aria-selected="${x.id===c}" aria-label="${esc(areaLabel(x))}" title="${esc(areaLabel(x))}">${areaIcon(x)}${x.name?`<span>${esc(x.name)}</span>`:""}</button>`).join(""):""}
+function showArea(id){const a=areas(),f=a.findIndex(x=>x.id===curArea()),t=a.findIndex(x=>x.id===id);if(t<0||t===f)return;aCur=id;const g=$("tiles");
+ renderTiles();g.classList.remove("fromL","fromR");void g.offsetWidth;g.classList.add(t>f?"fromR":"fromL");window.scrollTo(0,0);const b=$("areaBar").querySelector(".sel");if(b)b.scrollIntoView({block:"nearest",inline:"center"})}
+$("areaBar").addEventListener("click",e=>{const b=e.target.closest("[data-area]");if(b)showArea(b.dataset.area)});
+$("tiles").addEventListener("animationend",()=>$("tiles").classList.remove("fromL","fromR"));
+{let sw=null;const h=$("home");  // a swipe to the side; a held tile (sortActive) is being moved instead
+ h.addEventListener("touchstart",e=>{const t=e.touches[0];sw=e.touches.length===1&&areas().length>1&&!e.target.closest(".abar")?{x:t.clientX,y:t.clientY}:null},{passive:true});
+ h.addEventListener("touchend",e=>{const s=sw,t=e.changedTouches[0];sw=null;if(!s||sortActive||Date.now()<sortNoClick)return;const dx=t.clientX-s.x,dy=t.clientY-s.y;if(Math.abs(dx)<60||Math.abs(dx)<2*Math.abs(dy))return;
+  const a=areas(),i=a.findIndex(x=>x.id===curArea())+(dx<0?1:-1);sortNoClick=Date.now()+300;if(a[i])showArea(a[i].id)},{passive:true})}
+async function saveUi(o){Object.assign(ov.ui,o);renderTiles();renderOrder();try{ov.ui=await api("/api/ui","PUT",o);renderTiles();renderOrder();return true}catch(err){msg("Chyba: "+err.message,6000);load();return false}}
+const moveTile=(k,id)=>saveUi({tile_area:{...(ov.ui.tile_area||{}),[k]:id}});
+function editArea(a){let icon=a?a.icon:"";pShow(a?"Upravit plochu":"Nová plocha",`<label>Název</label><input type="text" id="ar_name" maxlength="20" value="${esc(a?a.name:"")}"><div class="lbl" style="margin-top:14px">Ikona</div><div class="aicons" id="ar_ic"><button type="button" data-ic="">Bez</button>${Object.entries(AICONS).map(([k,v])=>`<button type="button" data-ic="${k}" title="${v[0]}" aria-label="${v[0]}">${AI(v[1])}</button>`).join("")}</div><div class="hint" style="margin-top:8px">Stačí název, nebo jen ikona.</div><div class="row" style="margin-top:14px"><button class="b p" type="button" id="ar_save">Uložit</button>${a?'<button class="b d" type="button" id="ar_del">Smazat plochu</button>':""}</div>`);
+ const sel=()=>$("ar_ic").querySelectorAll("button").forEach(b=>b.classList.toggle("sel",b.dataset.ic===icon));sel();
+ $("ar_ic").onclick=e=>{const b=e.target.closest("[data-ic]");if(b){icon=b.dataset.ic;sel()}};
+ $("ar_save").onclick=async()=>{const name=$("ar_name").value.trim();if(!name&&!icon){msg("Zadej název nebo vyber ikonu");return}let l=areas().map(x=>({...x}));
+  if(a)l=l.map(x=>x.id===a.id?{...x,name,icon}:x);else{if(!l.length)l.push({id:"main",name:"",icon:"home"});l.push({id:Date.now().toString(36),name,icon})}  // the first area holds the tiles there are
+  if(await saveUi({areas:l})){$("pDlg").close();msg("Uloženo")}};
+ if(a)$("ar_del").onclick=async()=>{if(!confirm(`Smazat plochu ${areaLabel(a)}? Její dlaždice se přesunou na první plochu.`))return;const l=areas().filter(x=>x.id!==a.id);
+  if(await saveUi({areas:l.length>1?l:[]})){$("pDlg").close();msg("Smazáno")}}}
+$("areaAdd").onclick=()=>editArea(null);
+$("areaList").addEventListener("click",e=>{const b=e.target.closest("[data-aed]"),a=b&&areas().find(x=>x.id===b.dataset.aed);if(a)editArea(a)});
 function tileOrder(){const def=[...ov.rooms.map(r=>"room:"+r.id),...(ov.light_tiles||[]).map(l=>"light:"+l.id),"outdoor","plans","settings"],valid=new Set(def);
  const out=((ov.ui&&ov.ui.tile_order)||[]).filter(x=>valid.has(x));
  for(const k of def){if(out.includes(k))continue;const t=k.split(":")[0]+":";
@@ -536,7 +579,7 @@ function presIcon(r){const p=ov&&ov.presence;if(!p||!p.enabled)return "";
  if(p.away&&r&&r.plan&&r.plan.remote)return "";
  return p.away?`<span class="pres" title="Nikdo není doma – snížená teplota ${fmtT(r&&r.away_temp!=null?r.away_temp:p.away_temp,1)}">${AWAY_I}</span>`:`<span class="pres" title="Někdo je doma">${HOME_I}</span>`}
 function tbot(h,chip){return `<div class="tbot"><span class="thum">${h!=null?DROP+Math.round(h)+" %":""}</span>${chip||""}</div>`}
-function renderTiles(){const g=$("tiles");if(sortActive&&!sortActive.el.isConnected)sortActive=null;if(sortActive||sortHeld)return;
+function renderTiles(){const g=$("tiles");if(sortActive&&!sortActive.el.isConnected)sortActive=null;if(sortActive||sortHeld)return;renderAreaBar();
  g.innerHTML=tileItems().map(k=>{
   if(k==="outdoor"){const o=outdoorValue();const fn=fc&&fc.source===fcSource()?fcNowRow():null;
    // icon of the forecast model chosen in the outdoor window (its current hour), else the backend's current weather
@@ -799,24 +842,30 @@ $("outSave").onclick=async()=>{if(!outSel.length){msg("Vyber aspoň jeden zdroj"
 const EYE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
  EYEOFF='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M3 3l18 18M10.6 5.1A10.9 10.9 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
 function renderOrder(){const it=tileOrder(),h=new Set(ov.ui.hidden_tiles||[]);
- if(sortActive||sortHeld)return;$("ordList").innerHTML=it.map((k,i)=>`<div class="ord ${h.has(k)?"hid":""}" data-key="${esc(k)}"><span class="grip">${GRIP}</span><span class="sp">${esc(tileName(k))}</span>${k==="settings"?"":`<button class="b sm ico" data-hide="${esc(k)}" title="${h.has(k)?"Zobrazit":"Skrýt"}" aria-label="${h.has(k)?"Zobrazit":"Skrýt"}">${h.has(k)?EYEOFF:EYE}</button>`}</div>`).join("")}
+ if(sortActive||sortHeld)return;const ar=areas(),multi=ar.length>1;$("areaSum").textContent=multi?`Plochy (${ar.length})`:"Plochy";
+ $("areaList").innerHTML=multi?ar.map(a=>`<div class="ord" data-key="${esc(a.id)}"><span class="grip">${GRIP}</span>${areaIcon(a)}<span class="sp">${esc(areaLabel(a))}</span><button class="b sm" data-nd data-aed="${esc(a.id)}">Upravit</button></div>`).join(""):'<div class="hint">Všechny dlaždice jsou na jedné ploše.</div>';
+ if($("ordList").contains(document.activeElement)&&document.activeElement.tagName==="SELECT")return;
+ const row=k=>`<div class="ord ${h.has(k)?"hid":""}" data-key="${esc(k)}"><span class="grip">${GRIP}</span><span class="sp">${esc(tileName(k))}</span>${multi?`<select data-nd data-amove="${esc(k)}" aria-label="Plocha">${ar.map(a=>`<option value="${esc(a.id)}" ${areaOf(k)===a.id?"selected":""}>${esc(areaLabel(a))}</option>`).join("")}</select>`:""}${k==="settings"?"":`<button class="b sm ico" data-hide="${esc(k)}" title="${h.has(k)?"Zobrazit":"Skrýt"}" aria-label="${h.has(k)?"Zobrazit":"Skrýt"}">${h.has(k)?EYEOFF:EYE}</button>`}</div>`;
+ $("ordList").innerHTML=multi?ar.map(a=>`<div class="lbl ahead" data-ahead="${esc(a.id)}">${esc(areaLabel(a))}</div>`+it.filter(k=>areaOf(k)===a.id).map(row).join("")).join(""):it.map(row).join("")}
+$("ordList").addEventListener("change",e=>{const k=e.target.dataset.amove;if(k){const v=e.target.value;e.target.blur();moveTile(k,v)}});
 $("ordList").addEventListener("click",async e=>{const hb=e.target.closest("button[data-hide]");
  if(hb){const h=new Set(ov.ui.hidden_tiles||[]),k=hb.dataset.hide;h.has(k)?h.delete(k):h.add(k);ov.ui.hidden_tiles=[...h];renderOrder();try{ov.ui=await api("/api/ui","PUT",{hidden_tiles:[...h]})}catch(err){msg("Chyba: "+err.message,6000)}return}
  });
 // ---------- moving by holding (tiles on the overview and the list in Settings) ----------
 const GRIP='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
-let sortActive=null,sortHeld=false,sortNoClick=0;  // sortHeld: mouse button down on an item, do not redraw it
-function makeSortable(box,onDrop){box.classList.add("sortable");let pend=null;
+let sortActive=null,sortHeld=false,sortNoClick=0;  // sortHeld: a finger or the mouse button is down on an item, do not redraw it
+function makeSortable(box,onDrop,onArea){box.classList.add("sortable");let pend=null;
  const pos=el=>({x:el.offsetLeft,y:el.offsetTop});
  const lift=()=>{const p=pend;pend=null;if(!p)return;clearTimeout(p.timer);if(!p.el.isConnected)return;  // redrawn under the finger: its touchend never gets here
   const x=p.x,y=p.y;
   sortActive={box,el:p.el,sx:x,sy:y,o:pos(p.el),x,y,before:[...box.querySelectorAll("[data-key]")].map(e=>e.dataset.key).join()};
   p.el.classList.add("lift");if(!p.mouse)try{navigator.vibrate&&navigator.vibrate(25)}catch(e){}};
  // finger: hold first (a plain move scrolls the page); mouse: just drag
- const start=(el,x,y,mouse)=>{pend={el,x,y,mouse,timer:mouse?0:setTimeout(lift,380)};sortHeld=!!mouse};
- const cancel=()=>{if(pend){clearTimeout(pend.timer);pend=null}};
+ const start=(el,x,y,mouse)=>{pend={el,x,y,mouse,timer:mouse?0:setTimeout(lift,380)};sortHeld=true};
+ const cancel=()=>{if(pend){clearTimeout(pend.timer);if(!pend.mouse)sortHeld=false;pend=null}};
  const move=(x,y)=>{if(pend&&Math.hypot(x-pend.x,y-pend.y)>(pend.mouse?6:10))pend.mouse?lift():cancel();const a=sortActive;if(!a||a.box!==box)return false;a.x=x;a.y=y;
   a.el.style.pointerEvents="none";const under=document.elementFromPoint(x,y),t=under&&under.closest("[data-key]");a.el.style.pointerEvents="";
+  if(onArea){const ab=under&&under.closest("[data-area]");a.area=ab&&ab.dataset.area!==curArea()?ab.dataset.area:null;for(const b of $("areaBar").children)b.classList.toggle("drop",b.dataset.area===a.area)}
   // no jumping: swap only above the middle of a tile that is not moving, and not with the same one again until the finger leaves it
   let ok=false;if(t&&t!==a.el&&box.contains(t)&&t!==a.last&&!(t._animUntil>Date.now())){const rc=t.getBoundingClientRect();
    ok=x>rc.left+rc.width*.2&&x<rc.right-rc.width*.2&&y>rc.top+rc.height*.2&&y<rc.bottom-rc.height*.2}
@@ -827,19 +876,20 @@ function makeSortable(box,onDrop){box.classList.add("sortable");let pend=null;
     if(dx||dy){e._animUntil=Date.now()+230;e.style.transition="none";e.style.transform=`translate(${dx}px,${dy}px)`;requestAnimationFrame(()=>{e.style.transition="transform .18s ease";e.style.transform=""})}}}
   const p=pos(a.el);a.el.style.transform=`translate(${x-a.sx-(p.x-a.o.x)}px,${y-a.sy-(p.y-a.o.y)}px)`;return true};
  const end=()=>{cancel();sortHeld=false;const a=sortActive;if(!a||a.box!==box)return;sortActive=null;sortNoClick=Date.now()+400;
+  if(a.area){onArea(a.el.dataset.key,a.area);return}
   a.el.style.transition="transform .18s ease";a.el.style.transform="";setTimeout(()=>{a.el.classList.remove("lift");a.el.style.transition=""},190);
   const keys=[...box.querySelectorAll("[data-key]")].map(e=>e.dataset.key);if(keys.join()!==a.before)onDrop(keys)};
- box.addEventListener("touchstart",e=>{const el=e.target.closest("[data-key]");if(!el||e.touches.length>1||e.target.closest("[data-hide]"))return;const t=e.touches[0];start(el,t.clientX,t.clientY)},{passive:true});
+ box.addEventListener("touchstart",e=>{const el=e.target.closest("[data-key]");if(!el||e.touches.length>1||e.target.closest("[data-hide],[data-nd]"))return;const t=e.touches[0];start(el,t.clientX,t.clientY)},{passive:true});
  box.addEventListener("touchmove",e=>{const t=e.touches[0];if(move(t.clientX,t.clientY))e.preventDefault()},{passive:false});
  box.addEventListener("touchend",end);box.addEventListener("touchcancel",end);
- box.addEventListener("pointerdown",e=>{if(e.pointerType!=="mouse"||e.button)return;const el=e.target.closest("[data-key]");if(!el||e.target.closest("[data-hide]"))return;start(el,e.clientX,e.clientY,true)});
+ box.addEventListener("pointerdown",e=>{if(e.pointerType!=="mouse"||e.button)return;const el=e.target.closest("[data-key]");if(!el||e.target.closest("[data-hide],[data-nd]"))return;start(el,e.clientX,e.clientY,true)});
  window.addEventListener("pointermove",e=>{if(e.pointerType==="mouse")move(e.clientX,e.clientY)});
  for(const t of ["pointerup","pointercancel"])window.addEventListener(t,e=>{if(e.pointerType==="mouse")end()});window.addEventListener("blur",end);
  box.addEventListener("contextmenu",e=>{if(e.target.closest("[data-key]"))e.preventDefault()})}
 // puts the new order of the visible items back into the whole order (hidden tiles keep their places)
 async function saveOrder(keys){const all=tileOrder(),set=new Set(keys);let i=0;const it=all.map(k=>set.has(k)?keys[i++]:k);
  ov.ui.tile_order=it;try{ov.ui=await api("/api/ui","PUT",{tile_order:it})}catch(err){msg("Chyba: "+err.message,6000)}render()}
-makeSortable($("tiles"),saveOrder);
+makeSortable($("tiles"),saveOrder,moveTile);
 // number of tiles in a row – a setting of this device only (phone / tablet / computer)
 // in the app they are kept by the app: the page's storage is separate for the home and the public address (null = the bridge does not answer yet, "" = not set)
 function lsGet(k){let v=null;try{v=localStorage.getItem(k)}catch(e){}const A=window.HCApp;
@@ -851,7 +901,10 @@ $("colSeg").onclick=e=>{const b=e.target.closest("button[data-cols]");if(!b)retu
 applyCols();
 function renderWsets(){const cur=wset();$("wsetBox").innerHTML=Object.keys(WSETS).map(k=>`<button class="${k===cur?"sel":""}" data-wset="${k}">${wicon(2,1,"",k)}<span class="row1">${wicon(3,1,"",k)}${wicon(63,1,"",k)}${wicon(73,1,"",k)}</span>${WSETS[k]}</button>`).join("")}
 $("wsetBox").onclick=e=>{const b=e.target.closest("button[data-wset]");if(!b)return;lsSet("hcWIcons",b.dataset.wset);renderWsets();renderTiles();if($("outDlg").open)renderFc()};
-renderWsets();makeSortable($("ordList"),saveOrder);
+renderWsets();// a tile dragged under the heading of another area moves there
+makeSortable($("ordList"),keys=>{let c=curArea();const ta={...(ov.ui.tile_area||{})};if(areas().length<2)return saveOrder(keys);
+ c=areas()[0].id;for(const e of $("ordList").children)if(e.dataset.ahead)c=e.dataset.ahead;else if(e.dataset.key)ta[e.dataset.key]=c;saveUi({tile_order:keys,tile_area:ta})});
+makeSortable($("areaList"),keys=>saveUi({areas:keys.map(k=>areas().find(a=>a.id===k)).filter(Boolean),tile_area:Object.fromEntries(tileOrder().map(k=>[k,areaOf(k)]))}));
 // ---------- control window ----------
 function openCtl(id){ctlRoom=id;renderCtl();$("ctl").showModal()}
 $("c_close").onclick=()=>$("ctl").close();

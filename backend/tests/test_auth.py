@@ -96,6 +96,12 @@ def test_users_admin(srv):
     assert j.post("/api/lights/x/control", json={"on": True}).status_code == 404  # lights are for everybody, this one does not exist
     assert j.post("/api/light-tiles/x/control", json={"on": True}).status_code == 404
     assert httpx.post(base + "/api/lights/x/control", json={"on": True}).status_code == 401
+    # everybody has an own layout of the main page, the units are common
+    assert a.put("/api/ui", json={"hidden_tiles": ["plans"]}).status_code == 200
+    assert j.get("/api/overview").json()["ui"]["hidden_tiles"] == []
+    j.put("/api/ui", json={"tile_order": ["settings", "plans"], "temp_unit": "F"})
+    ui = a.get("/api/overview").json()["ui"]
+    assert ui["hidden_tiles"] == ["plans"] and ui["tile_order"] == [] and ui["temp_unit"] == "F"
     # admin resets Jana's password -> her sessions end; admin cannot delete himself; delete Jana
     assert a.put("/api/users/jana", json={"password": "jinéheslo12"}).status_code == 200
     assert j.get("/api/overview").status_code == 401

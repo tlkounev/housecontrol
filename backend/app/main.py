@@ -117,6 +117,46 @@ def ui_settings() -> dict[str, Any]:
     return ui
 
 
+# the layout of the main page belongs to a user: order and hiding of tiles, areas (pages with tiles) and which tile is where
+LAYOUT: dict[str, Any] = {"tile_order": [], "hidden_tiles": [], "areas": [], "tile_area": {}}
+AREA_ID_RE = re.compile(r"[a-z0-9]{1,16}")
+ICON_RE = re.compile(r"[a-z]{0,20}")
+
+
+def user_layout(user: str) -> dict[str, Any]:
+    """Until a user changes something, the layout common to all of them (from versions before 0.1.97) applies."""
+    own = store.data.get("layouts", {}).get(user)
+    if own is None:
+        own = {k: v for k, v in ui_settings().items() if k in LAYOUT}
+    return {k: own.get(k, v) for k, v in LAYOUT.items()}
+
+
+def user_ui(user: str) -> dict[str, Any]:
+    return {**ui_settings(), **user_layout(user)}
+
+
+def tile_keys(v: Any, error: str) -> list[str]:
+    if not isinstance(v, list) or len(v) > 200 or not all(isinstance(x, str) and len(x) < 100 for x in v):
+        raise HTTPException(400, error)
+    return list(dict.fromkeys(v))
+
+
+def layout_areas(v: Any) -> list[dict[str, str]]:
+    if not isinstance(v, list) or len(v) > 12 or not all(isinstance(a, dict) for a in v):
+        raise HTTPException(400, "Ploch může být nejvýš 12")
+    out = []
+    for a in v:
+        aid, name, icon = a.get("id"), str(a.get("name") or "").strip(), a.get("icon") or ""
+        if not isinstance(aid, str) or not AREA_ID_RE.fullmatch(aid) or not isinstance(icon, str) or not ICON_RE.fullmatch(icon):
+            raise HTTPException(400, "Neplatná plocha")
+        if len(name) > 20 or not (name or icon):
+            raise HTTPException(400, "Plocha potřebuje název (nejvýš 20 znaků) nebo ikonu")
+        out.append({"id": aid, "name": name, "icon": icon})
+    if len({a["id"] for a in out}) != len(out):
+        raise HTTPException(400, "Neplatná plocha")
+    return out
+
+
 async def sensor_renamed(old: str, new: str) -> None:
     changed = False
     src = ui_settings()["outdoor_sources"]
@@ -439,7 +479,7 @@ async def info() -> dict[str, Any]:
 
 
 @app.get("/api/overview", dependencies=[Depends(auth)])
-async def overview() -> dict[str, Any]:
+async def overview(request: Request) -> dict[str, Any]:
     return {
         "rooms": [room_view(r) for r in store.rooms],
         "acs": [{**a.to_dict(), "remote_hours": off_hours(store.data, a.id)} for a in sorted(registry.acs.values(), key=lambda a: a.id)],
@@ -451,7 +491,7 @@ async def overview() -> dict[str, Any]:
         "plugins": [{"id": k, "name": m["name"], "pairing": m["pairing"], "status": sink.status.get(k), "error": plugins.broken.get(k),
                      "listens": bool(m["mqtt_topics"])} for k, m in plugins.manifests.items()],
         "schedule_log": scheduler.last_runs,
-        "ui": ui_settings(),
+        "ui": user_ui(request.state.user),
         "weather": weather.public(),
         "location_set": weather.location is not None,
         "place": (weather.location or {}).get("place") or None,
@@ -1126,30 +1166,40 @@ async def light_tile_control(tid: str, body: dict[str, Any]) -> dict[str, Any]:
 
 # --- UI settings (tile order, outdoor temperature sources) ------------------------------
 @app.put("/api/ui", dependencies=[Depends(auth)])
-async def ui_put(body: dict[str, Any]) -> dict[str, Any]:
-    ui = ui_settings()
+async def ui_put(body: dict[str, Any], request: Request) -> dict[str, Any]:
+    """The layout is stored for the user who asks, the units and outdoor sources are common."""
+    ui, user = ui_settings(), request.state.user
+    layout, common = {}, {}
     if "tile_order" in body:
-        order = body["tile_order"]
-        if not isinstance(order, list) or len(order) > 200 or not all(isinstance(x, str) and len(x) < 100 for x in order):
-            raise HTTPException(400, "Neplatné pořadí dlaždic")
-        ui["tile_order"] = list(dict.fromkeys(order))
-    if "hidden_tiles" in body:
-        h = body["hidden_tiles"]
-        if not isinstance(h, list) or len(h) > 200 or not all(isinstance(x, str) and len(x) < 100 for x in h):
-            raise HTTPException(400, "Neplatný seznam skrytých dlaždic")
-        ui["hidden_tiles"] = [x for x in dict.fromkeys(h) if x != "settings"]  # Settings must stay reachable
+        layout["tile_order"] = tile_keys(body["tile_order"], "Neplatné pořadí dlaždic")
+    if "hidden_tiles" in body:  # Settings must stay reachable
+        layout["hidden_tiles"] = [x for x in tile_keys(body["hidden_tiles"], "Neplatný seznam skrytých dlaždic") if x != "settings"]
+    if "areas" in body:
+        layout["areas"] = layout_areas(body["areas"])
+    if "tile_area" in body:
+        ta = body["tile_area"]
+        if not isinstance(ta, dict) or not all(isinstance(x, str) and AREA_ID_RE.fullmatch(x) for x in ta.values()):
+            raise HTTPException(400, "Neplatné rozdělení dlaždic")
+        tile_keys(list(ta), "Neplatné rozdělení dlaždic")
+        layout["tile_area"] = dict(ta)
     if "temp_unit" in body:
         if body["temp_unit"] not in ("C", "F"):
             raise HTTPException(400, "Jednotka musí být C nebo F")
-        ui["temp_unit"] = body["temp_unit"]
+        common["temp_unit"] = body["temp_unit"]
     if "outdoor_sources" in body:
         src = body["outdoor_sources"]
         if src is not None and (not isinstance(src, list) or len(src) > 50
                                 or not all(isinstance(x, str) and (x == "weather" or x.split(":", 1)[0] in ("ac", "sensor")) for x in src)):
             raise HTTPException(400, "Neplatné zdroje venkovní teploty")
-        ui["outdoor_sources"] = src
+        common["outdoor_sources"] = src
+    ui.update(common)
+    if layout:
+        new = {**user_layout(user), **layout}
+        ids = {a["id"] for a in new["areas"]}
+        new["tile_area"] = {k: v for k, v in new["tile_area"].items() if v in ids}  # tiles of a removed area go to the first one
+        store.data.setdefault("layouts", {})[user] = new
     store.save()
-    return ui
+    return user_ui(user)
 
 
 # --- login -------------------------------------------------------------------------
@@ -1258,7 +1308,8 @@ async def users_add(body: dict[str, Any]) -> list[dict[str, Any]]:
 
 @app.delete("/api/users/{name}", dependencies=[Depends(admin)])
 async def users_delete(name: str, request: Request) -> list[dict[str, Any]]:
-    if authm.find(name) == request.state.user:
+    user = authm.find(name)
+    if user == request.state.user:
         raise HTTPException(400, "Sám sebe smazat nelze")
     try:
         authm.delete_user(name)
@@ -1267,6 +1318,8 @@ async def users_delete(name: str, request: Request) -> list[dict[str, Any]]:
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
     presence.remove_user(name)
+    if store.data.get("layouts", {}).pop(user, None):
+        store.save()
     log.info("Uživatel %s smazán", name)
     return authm.public_users()
 

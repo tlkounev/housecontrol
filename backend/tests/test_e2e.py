@@ -391,7 +391,7 @@ def test_module_firmware_update_unknown_ip(env):
 def test_ui_settings(env):
     base = env["base"]
     ov = httpx.get(base + "/api/overview").json()
-    assert ov["ui"] == {"tile_order": [], "outdoor_sources": None, "hidden_tiles": [], "temp_unit": "C"}
+    assert ov["ui"] == {"tile_order": [], "outdoor_sources": None, "hidden_tiles": [], "temp_unit": "C", "areas": [], "tile_area": {}}
     assert httpx.put(base + "/api/ui", json={"temp_unit": "K"}).status_code == 400
     assert httpx.put(base + "/api/ui", json={"temp_unit": "F"}).json()["temp_unit"] == "F"
     httpx.put(base + "/api/ui", json={"temp_unit": "C"})
@@ -404,6 +404,15 @@ def test_ui_settings(env):
     assert r.json()["tile_order"] == ["outdoor", f"room:{room}", "settings", "plans"]
     assert httpx.put(base + "/api/ui", json={"outdoor_sources": ["foo:bar"]}).status_code == 400
     assert httpx.put(base + "/api/ui", json={"tile_order": "x"}).status_code == 400
+    # areas: a tile of a removed area belongs to the first one again
+    two = [{"id": "main", "name": "", "icon": "home"}, {"id": "a1", "name": "Ložnice"}]
+    u = httpx.put(base + "/api/ui", json={"areas": two, "tile_area": {"plans": "a1", "outdoor": "nic"}}).json()
+    assert u["areas"][1] == {"id": "a1", "name": "Ložnice", "icon": ""} and u["tile_area"] == {"plans": "a1"}
+    assert u["tile_order"] == r.json()["tile_order"]
+    for bad in ({"areas": [{"id": "a", "name": ""}]}, {"areas": [{"id": "A b", "name": "x"}]}, {"areas": [two[0], two[0]]},
+                {"areas": [{"id": "a", "name": "x", "icon": "<b>"}]}, {"areas": "x"}, {"tile_area": {"plans": 1}}, {"tile_area": []}):
+        assert httpx.put(base + "/api/ui", json=bad).status_code == 400, bad
+    assert httpx.put(base + "/api/ui", json={"areas": []}).json()["tile_area"] == {}
     # renaming a sensor keeps it among the outdoor sources
     assert httpx.post(base + "/api/sensors/obyvak%2Fteplota/rename", json={"name": "venku"}).status_code == 200
     assert httpx.get(base + "/api/overview").json()["ui"]["outdoor_sources"] == ["ac:klima-obyvak", "sensor:venku"]
