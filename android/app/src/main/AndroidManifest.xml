@@ -18,11 +18,8 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
 
-    <!-- "game": the only kind of app for a parked car that Android Auto lists; without it the car does not show the app.
-         Not usable for Google Play, a build for it has to leave out this and CarActivity. -->
     <application
         android:allowBackup="false"
-        android:appCategory="game"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -54,22 +51,6 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay" />
-
-        <!-- Android Auto, see CarActivity -->
-        <activity
-            android:name=".CarActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|smallestScreenSize|density|touchscreen"
-            android:excludeFromRecents="true"
-            android:exported="true"
-            android:launchMode="singleTop"
-            android:resizeableActivity="true"
-            android:taskAffinity="eu.housecontrol.app.car"
-            android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.CAR_LAUNCHER" />
-            </intent-filter>
-        </activity>
 
         <!-- the entry on the home screen of a TV, phones do not show it -->
         <activity-alias

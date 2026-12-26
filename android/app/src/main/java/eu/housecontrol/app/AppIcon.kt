@@ -18,9 +18,8 @@ object AppIcon {
     private const val PLAIN = "eu.housecontrol.app.MainActivity"
     private const val HOME = "eu.housecontrol.app.MainActivityHome"
 
-    /** How many screens of the app are visible (the phone and the car have their own). */
     @Volatile
-    var shown = 0
+    var foreground = false
 
     /** Home as the backend sees this phone: inside the radius at the last position check, or on the home network
      *  within the last 25 minutes. False when presence is off. */
@@ -39,7 +38,7 @@ object AppIcon {
 
     /** Switches the icon when it differs from the state; never while the app is on screen. */
     fun refresh(ctx: Context) {
-        if (shown > 0) return
+        if (foreground) return
         try {
             val pm = ctx.packageManager
             val plain = ComponentName(ctx.packageName, PLAIN)
