@@ -218,7 +218,9 @@ class RoomControl:
 
     @staticmethod
     def off_when_warm(room: dict[str, Any]) -> bool:
-        return regulation_of(room) == "offset" and room.get("off_when_warm", True) is not False
+        # off by default: the unit moves its louvers at every switching, which is noisy. ("off_when_warm" of 0.1.89-0.1.93
+        # is ignored on purpose, every room edit stored it as true.)
+        return regulation_of(room) == "offset" and room.get("warm_off") is True
 
     def idle_end(self, room: dict[str, Any]) -> None:
         if room.pop("idle", None) is not None:

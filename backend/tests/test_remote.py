@@ -188,7 +188,7 @@ def test_unit_and_module_changes_are_not_the_remote(monkeypatch):
 def test_remote_while_the_room_waits_with_the_ac_off(home):
     """Heated, the backend switched the AC off; then somebody switches it on by the remote."""
     room = home.store.upsert_room({"name": "A", "ac": "klima", "sensor": "t", "regulation": "offset", "target": 19.0, "schedule": DAY,
-                                   "hold": {"forever": True}})
+                                   "hold": {"forever": True}, "warm_off": True})
     home.state()
     home.now[0] += 1
     asyncio.run(home.ctl.tick_room(room))

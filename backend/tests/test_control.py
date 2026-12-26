@@ -30,7 +30,7 @@ class FakePlugs:
 def setup(tmp_path, room_extra=None):
     reg, store, mqtt, plugs = Registry(), Store(tmp_path / "c.json"), FakeMqtt(), FakePlugs()
     room = store.upsert_room({"name": "Obývák", "ac": "klima", "sensor": "t", "regulation": "offset", "target": 21.5,
-                              "off_when_warm": False, **(room_extra or {})})
+                              "warm_off": False, **(room_extra or {})})
     ctl = RoomControl(Config(), reg, store, mqtt, plugs)
     return ctl, reg, room, mqtt, plugs
 
@@ -142,7 +142,7 @@ def test_away_lowers_heated_rooms(tmp_path):
     a, _ = pres.register("Ondra")
     b, _ = pres.register("Jana")
     off = store.upsert_room({"name": "Obývák", "ac": "klima", "sensor": "t", "regulation": "offset", "target": 21.5,
-                             "off_when_warm": False})
+                             "warm_off": False})
     heat = store.upsert_room({"name": "Pracovna", "ac": None, "sensor": "t", "regulation": "ac", "target": 21.0,
                               "heater": {"device": "10.0.0.50", "enabled": True}})
     ctl = RoomControl(Config(), reg, store, mqtt, plugs, None, pres)
@@ -448,7 +448,7 @@ def test_presence_home_network_beats_position(tmp_path, monkeypatch):
 # --- heated: the AC is switched off, so its fan does not blow unheated air ----------------------------
 def _idle_room(tmp_path, **extra):
     """A room at 22 °C that wants 21.5: the backend has just switched the AC off."""
-    ctl, reg, room, mqtt, plugs = setup(tmp_path, {"off_when_warm": True, **extra})
+    ctl, reg, room, mqtt, plugs = setup(tmp_path, {"warm_off": True, **extra})
     ctl.started -= 1000
     set_state(reg, 22.0, 26.0, 26.5)
     reg.ac("klima").state.update(fan="silent", swing="vertical")
@@ -540,10 +540,10 @@ def test_idle_other_mode_and_settings(tmp_path):
     asyncio.run(ctl.apply(room, {"mode": "cool"}))
     assert mqtt.sent == [("klima/set", {"power": True, "fan": "silent", "swing": "vertical", "mode": "cool"})] and "idle" not in room
     # the function or the regulation turned off while waiting: the AC goes on again
-    for change in ({"off_when_warm": False}, {"regulation": "ac"}):
+    for change in ({"warm_off": False}, {"regulation": "ac"}):
         mqtt.sent.clear()
         room.pop("idle", None)
-        room.update({"off_when_warm": True, "regulation": "offset"})
+        room.update({"warm_off": True, "regulation": "offset"})
         room["idle"] = {"ac": "klima", "ts": time.time(), "fan": "auto", "swing": "off"}
         room.update(change)
         _tick(ctl, room)
@@ -551,7 +551,15 @@ def test_idle_other_mode_and_settings(tmp_path):
 
 
 def test_idle_not_for_cooling(tmp_path):
-    ctl, reg, room, mqtt, _ = setup(tmp_path, {"off_when_warm": True})
+    ctl, reg, room, mqtt, _ = setup(tmp_path, {"warm_off": True})
     set_state(reg, 20.0, 20.0, 17.0, mode="cool")
     asyncio.run(ctl.tick_room(room))
     assert mqtt.sent == [("klima/set", {"target": 24.5})]   # cooling rests as before
+
+
+def test_ac_is_not_switched_off_by_default(tmp_path):
+    ctl, reg, room, mqtt, _ = setup(tmp_path, {"off_when_warm": True})  # as stored by the versions where it was the default
+    room.pop("warm_off", None)
+    assert ctl.off_when_warm(room) is False
+    room["warm_off"] = True
+    assert ctl.off_when_warm(room) is True

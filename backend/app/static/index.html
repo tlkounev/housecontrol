@@ -952,7 +952,7 @@ let vsKeyT=null;
 function opts(list,cur,empty){return `<option value="">${empty}</option>`+list.map(x=>`<option value="${esc(x.v)}" ${x.v===cur?"selected":""}>${esc(x.t)}</option>`).join("")}
 const REGHINT={offset:"Funguje bez úprav hardwaru: backend jako termostat podle čidla v místnosti nastavuje klimatizaci vysokou cílovou teplotu (topí) nebo nízkou (odpočívá).",ir:"Jen s připájeným padem FOLLOW ME na modulu. Backend Follow Me v modulu zapne sám.",ac:"Zobrazuje se teplota z čidla klimatizace (u jednotky bývá vyšší než v místnosti)."};
 function openRoom(id){editId=id||null;const r=id?ov.rooms.find(x=>x.id===id):{};$("dlgTitle").textContent=id?"Upravit místnost":"Nová místnost";
- $("r_name").value=r.name||"";$("r_reg").value=r.regulation||"offset";$("r_ow").checked=r.off_when_warm!==false;const hd=r.heater&&r.heater.device;
+ $("r_name").value=r.name||"";$("r_reg").value=r.regulation||"offset";$("r_ow").checked=r.warm_off===true;const hd=r.heater&&r.heater.device;
  $("r_heater").innerHTML=opts((ov.devices||[]).filter(d=>d.kind==="plug").map(d=>({v:d.id,t:d.name})),hd,"— bez topení —");
  const gA=(ov.presence||{}).away_temp;$("r_away").step=isF()?1:.5;$("r_away").min=isF()?41:5;$("r_away").max=isF()?86:30;$("r_away").value=r.away_temp!=null?(isF()?Math.round(toU(r.away_temp)):r.away_temp):"";
  $("r_away").placeholder=gA!=null?`výchozí ${fmtNum(gA,1)}°`:"výchozí";$("r_awayHint").textContent=`Prázdné = výchozí teplota z Administrace → Nepřítomnost${gA!=null?` (${fmtT(gA,1)})`:""}. Platí jen při topení.`;
@@ -965,7 +965,7 @@ $("r_sensor").onchange=srcVis;$("r_ac").onchange=srcVis;$("r_reg").onchange=srcV
 $("addRoom").onclick=()=>openRoom(null);
 $("roomForm").addEventListener("submit",async e=>{if(e.submitter&&e.submitter.value!=="save")return;e.preventDefault();
  const old=editId?ov.rooms.find(x=>x.id===editId):null,hh=$("r_heater").value;
- const body={name:$("r_name").value,ac:$("r_ac").value||null,sensor:$("r_sensor").value||null,regulation:$("r_sensor").value&&$("r_ac").value?$("r_reg").value:"ac",off_when_warm:$("r_ow").checked,
+ const body={name:$("r_name").value,ac:$("r_ac").value||null,sensor:$("r_sensor").value||null,regulation:$("r_sensor").value&&$("r_ac").value?$("r_reg").value:"ac",warm_off:$("r_ow").checked,
   heater:hh?{device:hh,enabled:old&&old.heater?old.heater.enabled:true}:null,
   away_temp:$("r_away").value===""?null:fromU(+String($("r_away").value).replace(",","."))};
  if(!body.sensor)body.regulation="ac";
