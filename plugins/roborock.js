@@ -3,7 +3,7 @@
   "api": 1,
   "id": "roborock",
   "name": "Roborock",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "tlkounev",
   "description": "Robotické vysavače Roborock přidané v aplikaci Roborock. Ovládají se přímo v domácí síti, internet je potřeba jen při přidání.",
   "kinds": ["vacuum"],
@@ -183,7 +183,7 @@ const PROBLEMS = {2003: "E-mail nemá správný tvar", 2008: "Účet s tímhle e
   3039: "Účet s tímhle e-mailem Roborock nezná", 9002: "Kódů bylo vyžádáno moc. Zkus to později."};
 
 async function ask(o) {
-  const r = await hc.http({timeout: 15000, ...o});
+  const r = await hc.http({timeout: 15000, ...o, headers: {Accept: "*/*", "User-Agent": "housecontrol", ...o.headers}});
   let j;
   try { j = r.json(); } catch (e) { throw new Error(`Server Roborock odpověděl jinak, než plugin čeká (HTTP ${r.status})`); }
   return j;
@@ -197,7 +197,7 @@ const form = data => ({method: "POST", body: query(data), headers: {"Content-Typ
 // the server where the account lives
 async function region(user, skip = 0) {
   for (let i = skip; i < REGIONS.length; i++) {
-    const d = good(await ask({method: "POST", url: `${REGIONS[i]}/api/v1/getUrlByEmail?${query({email: user, needtwostepauth: "false"})}`, headers: client(user)}));
+    const d = good(await ask({method: "POST", url: `${REGIONS[i]}/api/v1/getUrlByEmail?${query({email: user, needtwostepauth: "false"})}`}));
     if (d && d.url && d.country && d.countrycode) return {url: d.url.replace(/\/+$/, ""), country: d.country, code: d.countrycode, index: i};
   }
   throw new Error(PROBLEMS[2008]);
@@ -207,7 +207,7 @@ const accounts = new Map();  // e-mail -> server, between the two steps
 async function sendCode(user) {
   for (let skip = 0; ;) {
     const a = await region(user, skip), f = form({email: user, type: "login", platform: ""});
-    const j = await ask({...f, url: a.url + "/api/v4/email/code/send", headers: {...f.headers, ...client(user)}});
+    const j = await ask({...f, url: a.url + "/api/v4/email/code/send", headers: {...f.headers, ...client(user), header_clientlang: "en"}});  // without the language: error 1002
     if (j.code === 3030 && a.index + 1 < REGIONS.length) { skip = a.index + 1; continue; }  // another region has the account
     good(j);
     accounts.set(user, a);

@@ -697,6 +697,8 @@ class FakeRoborock:
             return ok({"url": "https://euiot.roborock.com" if here else None, "country": "CZ" if here else None, "countrycode": "420" if here else None})
         if u.path == "/api/v4/email/code/send":
             assert body == {"email": "ondra+dum@example.com", "type": "login"}
+            if h.get("header_clientlang") != "en" or not h.get("header_clientid"):  # what the real server answered
+                return reply({"code": 1002, "msg": "parameter error"})
             return ok(None)
         if u.path == "/api/v3/key/sign":
             return ok({"k": "signed-" + q["s"]})
