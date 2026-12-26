@@ -429,10 +429,10 @@ def test_zigbee_light(tmp_path):
 
     async def main():
         # the version without lights came with the backend: the new one is taken over without asking for approval
-        old = (FOLDER / "zigbee2mqtt.js").read_text(encoding="utf-8").replace('"version": "1.3.1"', '"version": "1.0.0"').replace('"light", ', "", 1)
+        old = (FOLDER / "zigbee2mqtt.js").read_text(encoding="utf-8").replace('"version": "1.4.0"', '"version": "1.0.0"').replace('"light", ', "", 1)
         await pl.install(old, "catalog")
         await pl.prepare("zigbee2mqtt")
-        assert pl.manifest("zigbee2mqtt")["version"] == "1.3.1" and "light" in pl.manifest("zigbee2mqtt")["kinds"]
+        assert pl.manifest("zigbee2mqtt")["version"] == "1.4.0" and "light" in pl.manifest("zigbee2mqtt")["kinds"]
         pl.set_settings("zigbee2mqtt", {"topic": "z"})
         task = asyncio.create_task(pl.loop())
         await until(lambda: "z/#" in mq.subscribed and (w := pl.workers.get("zigbee2mqtt")) and w.running)

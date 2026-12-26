@@ -36,6 +36,7 @@ class Sensor:
     description: str | None = None
     data: dict[str, Any] = field(default_factory=dict)
     last_seen: float = 0.0
+    motion: bool = False          # reports motion as the value "occupancy"
     features: list[dict[str, Any]] = field(default_factory=list)   # values that can be set on the device
     options: list[dict[str, Any]] = field(default_factory=list)    # adjustments made by the bridge (calibration, precision …)
     option_values: dict[str, Any] = field(default_factory=dict)
@@ -49,7 +50,7 @@ class Sensor:
         return time.time() - self.last_seen if self.last_seen else None
 
     def to_dict(self) -> dict[str, Any]:
-        keys = ("temperature", "humidity", "battery", "voltage", "linkquality", "pressure")
+        keys = ("temperature", "humidity", "battery", "voltage", "linkquality", "pressure", "occupancy")
         return {
             "name": self.name,
             "plugin": self.plugin,
@@ -57,6 +58,7 @@ class Sensor:
             "model": self.model,
             "vendor": self.vendor,
             "description": self.description,
+            "motion": self.motion,
             "values": {k: self.data[k] for k in keys if k in self.data},
             "age": round(self.age()) if self.last_seen else None,
             "features": [{**f, "value": self.data.get(f["property"])} for f in self.features],

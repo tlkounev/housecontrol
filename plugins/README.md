@@ -206,7 +206,10 @@ the broker sends it the retained ones again. `{key}` in a topic is a setting of 
 - `features` and `options` are lists of `{property, label, type: "numeric"|"binary"|"enum", value_min, value_max, value_step,
   values, value_on, value_off, unit, description}` the administrator can set; the backend then calls `sensor.set(ctx, name,
   property, value)` or `sensor.option(…)`. Also `sensor.rename(ctx, from, to)` and `sensor.remove(ctx, name, force)`.
+- a motion sensor has `motion: true` in `hc.sensors.replace` and reports `occupancy`: `true`/`false` in `hc.sensors.update`
 - `hc.plugs.replace([{uid, name, model}])` – plugs the plugin finds by itself; `plug.set` gets `ctx.device.uid`
+- `hc.plugs.update(uid, {on, online})` – the state of such a plug, also when somebody switched it by hand; the administrator can say
+  that it controls a light and it then behaves like one
 - `hc.lights.replace([{uid, name, model, brightness, temp}])` – the complete list of lights; `brightness`: `true` when it can be
   dimmed, `temp`: `{min, max}` in kelvins when its white can be changed (else `null`). The administrator can correct both.
 - `hc.remotes.replace([{uid, name, model}])` – wall switches and dimmers (kind `remote`); the administrator chooses the tile with lights each of

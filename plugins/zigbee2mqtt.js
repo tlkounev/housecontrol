@@ -3,7 +3,7 @@
   "api": 1,
   "id": "zigbee2mqtt",
   "name": "Zigbee",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "author": "tlkounev",
   "description": "Zigbee čidla, zásuvky, světla a ovladače všech výrobců přes Zigbee2MQTT. Potřebuje Zigbee adaptér a běžící Zigbee2MQTT.",
   "kinds": ["plug", "light", "sensor", "remote"],
@@ -19,13 +19,16 @@
 
 const FIELD = ["property", "name", "label", "type", "unit", "value_min", "value_max", "value_step", "values", "value_on", "value_off", "description"];
 const SPEED = 130;           // brightness steps (of 254) per second while a button is held
+const TIMER = "hc_timer";    // where Zigbee2MQTT puts the countdown of a plug
 const pending = new Map();   // transaction -> resolve
 const waiting = new Set();   // {name, on, resolve}: a plug is to report its new state
 let known = null;            // names from bridge/devices; null = the list has not come yet
 let early = new Map();       // values that came before it
 let devices = [], options = {}, plugs = new Map();  // plugs: ieee -> {name, on, off, model}
 let base = "", lights = new Map();  // lights: ieee -> {name, on, off, max, mired: [min, max] | null}
-const asked = new Set();     // lights asked for their state (Zigbee2MQTT does not repeat it after our restart)
+const timers = new Map();    // name of a plug -> the last countdown it reported (tenths of a second)
+const noTimer = new Set();   // plugs that cannot switch themselves off
+const asked = new Set();     // lights and plugs asked for their state (Zigbee2MQTT does not repeat it after our restart)
 let remotes = new Map();     // ieee -> {name, buttons: action -> button}
 const lit = new Set();       // {name, resolve}: a light is to report its new state
 let join = {on: false, end: 0}, version = "";
@@ -55,7 +58,7 @@ function settable(exposes, needAccess) {
 function announce() {
   hc.sensors.replace(devices.map(d => {
     const def = d.definition || {};
-    return {name: d.friendly_name, uid: d.ieee_address, model: def.model || d.model_id, vendor: def.vendor || d.manufacturer, description: def.description,
+    return {name: d.friendly_name, uid: d.ieee_address, motion: (def.exposes || []).some(e => e && e.type === "binary" && e.property === "occupancy"), model: def.model || d.model_id, vendor: def.vendor || d.manufacturer, description: def.description,
       features: settable(def.exposes, true), options: settable(def.options, false), option_values: options[d.ieee_address] || {}};
   }));
   plugs = new Map();
@@ -84,6 +87,10 @@ function announce() {
   }
   hc.remotes.replace([...remotes].map(([uid, r]) => ({uid, name: r.name, model: r.model})));
   hc.plugs.replace([...plugs].map(([uid, p]) => ({uid, name: p.name, model: p.model})));
+  for (const [uid, p] of plugs) if (!asked.has(uid)) {
+    asked.add(uid);
+    hc.mqtt.publish(`${base}/${p.name}/get`, {state: ""}).catch(() => asked.delete(uid));
+  }
 }
 
 // what a light reports: brightness in %, white in K
@@ -95,6 +102,34 @@ function lightValues(name, data) {
     if (data.color_temp > 0) v.temp = Math.round(1e6 / data.color_temp);
     if (Object.keys(v).length) { hc.lights.update(uid, {...v, online: true}); for (const w of [...lit]) if (w.name === name) w.resolve(true); }
   }
+}
+
+function plugValues(name, data) {
+  if (data[TIMER] && typeof data[TIMER].onTime === "number") timers.set(name, data[TIMER].onTime);
+  if (typeof data.state !== "string") return;
+  for (const [uid, p] of plugs) if (p.name === name && (data.state === p.on || data.state === p.off)) hc.plugs.update(uid, {on: data.state === p.on, online: true});
+}
+
+// Switches a plug on so that it goes off by itself; true only when its countdown really runs (Zigbee2MQTT does not say
+// whether the firmware can do it). Zigbee2MQTT repeats the last known values, so only a changed countdown counts.
+async function timedOn(ctx, p, minutes) {
+  const topic = `${ctx.settings.topic}/${p.name}`, before = timers.get(p.name);
+  // not always the same time, so that the new countdown differs from the last one
+  await hc.mqtt.publish(`${topic}/set`, {state: p.on, on_time: minutes * 60 - hc.random(1)[0] % 100, off_wait_time: 0});
+  for (let i = 0; i < 2; i++) {
+    await hc.mqtt.publish(`${topic}/set`, {read: {cluster: "genOnOff", attributes: ["onTime"], state_property: TIMER}});
+    for (let n = 0; n < 16; n++) {
+      await hc.sleep(250);
+      const left = timers.get(p.name);
+      if (left === 0) return null;
+      if (left !== undefined && left !== before) {
+        if (left > minutes * 600) return null;  // 0xffff = no countdown
+        await hc.mqtt.publish(`${topic}/get`, {state: ""});
+        return Math.floor(left / 10);
+      }
+    }
+  }
+  return null;
 }
 
 function pressed(name, action) {
@@ -129,7 +164,7 @@ function bridge(sub, data) {
     hc.status(true, "");
     known = new Set(devices.map(d => d.friendly_name));
     announce();
-    for (const [name, v] of early) if (known.has(name)) { hc.sensors.update(name, v); lightValues(name, v); }
+    for (const [name, v] of early) if (known.has(name)) { hc.sensors.update(name, v); lightValues(name, v); plugValues(name, v); }
     early.clear();
   } else if (sub === "info" && data) {
     hc.status(true, "");
@@ -169,12 +204,14 @@ definePlugin({
       try { data = JSON.parse(payload); } catch (e) { data = payload; }
       if (sub.startsWith("bridge/")) return bridge(sub.slice(7), data);
       if (sub.endsWith("/availability")) {  // reported only when it is switched on in Zigbee2MQTT
-        for (const [uid, l] of lights) if (sub === l.name + "/availability") hc.lights.update(uid, {online: (data && data.state || data) === "online"});
+        const online = (data && data.state || data) === "online";
+        for (const [uid, l] of lights) if (sub === l.name + "/availability") hc.lights.update(uid, {online});
+        for (const [uid, p] of plugs) if (sub === p.name + "/availability") hc.plugs.update(uid, {online});
         return;
       }
       if (/\/(set|get)$/.test(sub) || !data || typeof data !== "object" || Array.isArray(data)) return;
       if (!known) { if (early.size < 500) early.set(sub, {...early.get(sub), ...data}); return; }
-      if (known.has(sub)) { hc.sensors.update(sub, data); lightValues(sub, data); }
+      if (known.has(sub)) { hc.sensors.update(sub, data); lightValues(sub, data); plugValues(sub, data); }
       if (typeof data.action === "string" && !(info && info.retained)) pressed(sub, data.action);  // an old press must not repeat after our restart
       for (const w of [...waiting]) if (w.name === sub && data.state === w.value) w.resolve(true);
     },
@@ -235,9 +272,14 @@ definePlugin({
     },
   },
   plug: {
-    async set(ctx, on) {
-      const p = plugs.get(ctx.device.uid);
+    // auto_off: minutes after which the plug must switch itself off when it hears nothing more, null = never
+    async set(ctx, on, o) {
+      const p = plugs.get(ctx.device.uid), minutes = on && o && o.auto_off || 0;
       if (!p) throw new Error("zásuvka není v síti Zigbee");
+      if (minutes && !noTimer.has(ctx.device.uid)) {
+        const remain = await timedOn(ctx, p, minutes);
+        if (remain) return {on, auto_off: true, remain, model: p.model, name: p.name};
+      }
       const w = {name: p.name, value: on ? p.on : p.off};
       const done = new Promise(r => { w.resolve = r; });
       waiting.add(w);
@@ -245,6 +287,7 @@ definePlugin({
         await hc.mqtt.publish(`${ctx.settings.topic}/${p.name}/set`, {state: w.value});
         if (!await Promise.race([done, hc.sleep(10000)])) throw new Error("zásuvka neodpověděla");
       } finally { waiting.delete(w); }
+      if (minutes) noTimer.add(ctx.device.uid);  // it answers, so only the countdown is missing
       return {on, auto_off: false, model: p.model, name: p.name};
     },
   },

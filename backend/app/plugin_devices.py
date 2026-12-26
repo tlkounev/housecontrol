@@ -67,6 +67,11 @@ def device_id(pid: str, uid: str) -> str:
     return "dev_" + hashlib.sha256(f"{pid}\n{uid}".encode()).hexdigest()[:8]
 
 
+def is_light(d: dict[str, Any]) -> bool:
+    """A light, or a switch the administrator says controls one."""
+    return d["kind"] == "light" or d["kind"] == "plug" and d.get("light") is True
+
+
 class PluginError(ValueError):
     """Something the administrator should read."""
 
@@ -81,6 +86,8 @@ class PluginDevices:
         self.on_ac: Callable[[str], Awaitable[None]] | None = None
         self.on_sensor: Callable[[str], Awaitable[None]] | None = None
         self.on_sensor_renamed: Callable[[str, str], Awaitable[None]] | None = None
+        self.on_motion: Callable[[str, bool], None] | None = None  # (sensor, motion)
+        self.on_light: Callable[[str, bool], None] | None = None  # (device id, on)
         self.on_remote: Callable[[str, str], None] | None = None  # (device id, button)
 
         self._events: deque[tuple[Callable[[str], Awaitable[None]], str]] = deque()
@@ -118,7 +125,9 @@ class PluginDevices:
         elif op == "lights.replace":
             self._lights(pid, arg)
         elif op == "lights.update" and isinstance(arg, dict):
-            self._light(pid, arg.get("uid"), arg.get("values"))
+            self._light(pid, device_id(pid, f"light:{arg.get('uid')}"), arg.get("values"))
+        elif op == "plugs.update" and isinstance(arg, dict):
+            self._light(pid, device_id(pid, str(arg.get("uid"))), arg.get("values"))
         elif op == "remotes.replace":
             self._found(pid, "remote", arg, lambda d: {})
         elif op == "remotes.press" and isinstance(arg, dict):
@@ -191,6 +200,7 @@ class PluginDevices:
             s = self.reg.sensor(name)
             names.add(name)
             s.plugin, s.ieee = pid, uid
+            s.motion = d.get("motion") is True
             s.model, s.vendor, s.description = _str(d.get("model")), _str(d.get("vendor")), _str(d.get("description"), 300)
             s.features, s.options, s.option_values = _fields(d.get("features")), _fields(d.get("options")), _values(d.get("option_values"))
         for name in [n for n, s in self.reg.sensors.items() if s.plugin == pid and n not in names]:
@@ -214,6 +224,8 @@ class PluginDevices:
         self.reg.mark_sensors()
         if "temperature" in values:
             self._event(self.on_sensor, name)
+        if s.motion and isinstance(values.get("occupancy"), bool) and self.on_motion:
+            self.on_motion(name, values["occupancy"])
 
     # --- plugs and lights a plugin finds by itself ------------------------------------------------
     def used(self, did: str) -> bool:
@@ -254,8 +266,8 @@ class PluginDevices:
             self.store.save()
 
     # --- lights --------------------------------------------------------------------------------
-    def _light(self, pid: str, uid: Any, values: Any) -> None:
-        did = device_id(pid, f"light:{uid}")
+    def _light(self, pid: str, did: str, values: Any) -> None:
+        """What a light or a switch reports."""
         if not isinstance(values, dict) or not any(d["id"] == did and d["plugin"] == pid for d in self.store.data.get("devices", [])):
             return
         st = self.lights.setdefault(did, {})
@@ -266,19 +278,22 @@ class PluginDevices:
             v = _int(values.get(k), lo, hi)
             if v is not None:
                 st[k] = v
+        if isinstance(values.get("on"), bool) and self.on_light:
+            self.on_light(did, values["on"])
 
     def light(self, d: dict[str, Any]) -> dict[str, Any]:
         """A light for the UI. What it can do is found by the plugin; the administrator's own choice wins."""
         info, own, st = d.get("info") or {}, d.get("can") or {}, self.lights.get(d["id"], {})
         lo, hi = info.get("temp") or WHITE_DEFAULT
         return {"id": d["id"], "plugin": d["plugin"], "uid": d["config"].get("uid"), "name": d["name"], "model": info.get("model") or "",
+                "plug": d["kind"] == "plug",
                 "on": st.get("on"), "brightness": st.get("brightness"), "temp": st.get("temp"), "online": st.get("online", True),
                 "can": {"brightness": own.get("brightness", bool(info.get("brightness"))), "temp": own.get("temp", bool(info.get("temp")))},
                 "temp_min": lo, "temp_max": hi}
 
     def light_tile(self, t: dict[str, Any]) -> dict[str, Any]:
         """Lights joined under one tile look like one light: on when any is on, the values are the average of those that are on."""
-        by_id = {d["id"]: d for d in self.store.data.get("devices", []) if d["kind"] == "light"}
+        by_id = {d["id"]: d for d in self.store.data.get("devices", []) if is_light(d)}
         lights = [self.light(by_id[i]) for i in t["lights"] if i in by_id]
         up = [x for x in lights if x["online"]]
         lit = [x for x in up if x["on"]]
@@ -289,7 +304,7 @@ class PluginDevices:
         white = [x for x in lights if x["can"]["temp"]]
         remotes = {d["id"] for d in self.store.data.get("devices", []) if d["kind"] == "remote"}
         return {"id": t["id"], "name": t["name"], "lights": lights, "online": bool(up),
-                "remotes": [i for i in t.get("remotes", []) if i in remotes],
+                "motion": t.get("motion"), "remotes": [i for i in t.get("remotes", []) if i in remotes],
                 "on": bool(lit) if any(x["on"] is not None for x in up) else None, "brightness": avg("brightness"), "temp": avg("temp"),
                 "can": {k: any(x["can"][k] for x in lights) for k in ("brightness", "temp")},
                 "temp_min": min((x["temp_min"] for x in white), default=WHITE_DEFAULT[0]),

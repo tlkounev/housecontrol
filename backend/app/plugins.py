@@ -752,6 +752,11 @@ class Plugins:
 
     async def set_light(self, d: dict[str, Any], cmd: dict[str, Any]) -> None:
         """cmd: on, brightness (1–100 %), temp (K) – only what is to change; the new state comes from the plugin."""
+        if d["kind"] == "plug":  # a switch that controls a light can only be on or off
+            if "on" in cmd:
+                await self.set(d["id"], cmd["on"], None)
+                self.sink.lights.setdefault(d["id"], {}).update(on=cmd["on"], online=True)
+            return
         await self.call(d["plugin"], "light.set", self._full(d), cmd)
 
     async def move_light(self, d: dict[str, Any], direction: int) -> None:

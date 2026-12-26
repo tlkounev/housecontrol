@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections.abc import Callable
 from typing import Any
 
 from .plugin_devices import PluginDevices, PluginError
@@ -20,8 +21,8 @@ REMEMBER = 3.0          # s: a quick next press counts from what was just asked 
 
 
 class Remotes:
-    def __init__(self, store: Store, sink: PluginDevices, plugins: Plugins) -> None:
-        self.store, self.sink, self.plugins = store, sink, plugins
+    def __init__(self, store: Store, sink: PluginDevices, plugins: Plugins, manual: Callable[[list[str]], None] | None = None) -> None:
+        self.store, self.sink, self.plugins, self.manual = store, sink, plugins, manual
         self.asked: dict[str, tuple[float, dict[str, Any]]] = {}  # light -> when and what was asked for
         self.moving: set[str] = set()  # lights whose brightness changes while a button is held
         self.jobs: set[asyncio.Task] = set()
@@ -29,7 +30,10 @@ class Remotes:
     def press(self, did: str, button: str) -> None:
         tile = next((t for t in self.store.data.get("light_tiles", []) if did in t.get("remotes", [])), None)
         if tile:
-            for x, cmd in self.commands(self.sink.light_tile(tile)["lights"], button):
+            todo = self.commands(self.sink.light_tile(tile)["lights"], button)
+            if self.manual:
+                self.manual([x["id"] for x, _ in todo])
+            for x, cmd in todo:
                 t = asyncio.create_task(self._send(x, cmd))
                 self.jobs.add(t)
                 t.add_done_callback(self.jobs.discard)

@@ -26,6 +26,7 @@ from .firmware import Firmware, fw_tuple, push_to_module
 from .history import RETENTION_DAYS, History
 from . import invite as invite_mod
 from .lanaddr import LanAddress
+from .motion import Motion
 from .mqtt_service import MqttService
 from .remotes import Remotes
 from .registry import Registry
@@ -38,7 +39,7 @@ from .ghfetch import fetch_json
 from . import weather as weather_mod
 from .weather import SOURCES, Weather
 from .plugins import PluginError, Plugins
-from .plugin_devices import PluginDevices
+from .plugin_devices import PluginDevices, is_light
 from .presence import Presence
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -89,7 +90,9 @@ history = History(cfg.data_dir / "history.db", registry, store, cfg.sensor_max_a
 sink = PluginDevices(store, registry)
 plugins = Plugins(store, cfg.data_dir, cfg.plugin_catalog_url, sink, mqtt)
 mqtt.on_plugin = plugins.on_message
-sink.on_remote = Remotes(store, sink, plugins).press
+motion = Motion(store, sink, plugins, lambda: weather.location)
+sink.on_motion, sink.on_light = motion.sensor, motion.light
+sink.on_remote = Remotes(store, sink, plugins, motion.manual).press
 followme = FollowMe(cfg, registry, store, plugins)
 presence = Presence(store)
 screens = Screens(store, authm)
@@ -171,6 +174,7 @@ async def sensor_renamed(old: str, new: str) -> None:
         if room.get("sensor") == old:
             room["sensor"] = new
             changed = True
+    changed = motion.renamed(old, new) or changed
     if changed:
         store.save()
         log.info("Čidlo %s přejmenováno na %s – místnosti upraveny", old, new)
@@ -199,7 +203,7 @@ async def lifespan(_: FastAPI):
     tasks = [asyncio.create_task(t) for t in (
         mqtt.run(), followme.loop(), scheduler.loop(), discovery.loop(cfg.discovery_interval),
         selfupdate.loop(cfg.update_check_interval), history.loop(), control.loop(), weather.loop(), housekeeping(),
-        mqtt_accounts.loop(), plugins.loop(), plugins.poll())]
+        mqtt_accounts.loop(), plugins.loop(), plugins.poll(), motion.loop())]
     log.info("housecontrol backend %s, MQTT %s:%s, data %s", cfg.version, cfg.mqtt_host, cfg.mqtt_port, cfg.data_dir)
     yield
     for t in tasks:
@@ -419,6 +423,8 @@ def validate_room(body: dict[str, Any]) -> dict[str, Any]:
         d = plugins.device(str(heater["device"]))
         if not d or d["kind"] != "plug":
             raise HTTPException(400, "Zásuvka neexistuje")
+        if d.get("light"):
+            raise HTTPException(400, "Tenhle spínač ovládá světlo, nemůže být topením")
         out["heater"] = {"device": d["id"], "enabled": bool(heater.get("enabled", True))}
     else:
         out["heater"] = None
@@ -491,8 +497,9 @@ async def overview(request: Request) -> dict[str, Any]:
         "rooms": [room_view(r) for r in store.rooms],
         "acs": [{**a.to_dict(), "remote_hours": off_hours(store.data, a.id)} for a in sorted(registry.acs.values(), key=lambda a: a.id)],
         "sensors": [s.to_dict() for s in sorted(registry.sensors.values(), key=lambda s: s.name)],
-        "devices": [{k: d.get(k) for k in ("id", "kind", "name")} for d in plugins.devices],
-        "lights": [sink.light(d) for d in plugins.devices if d["kind"] == "light"],
+        "devices": [{k: d.get(k) for k in ("id", "kind", "name", "plugin", "light")}
+                    | {"uid": d["config"].get("uid")} for d in plugins.devices],
+        "lights": [sink.light(d) for d in plugins.devices if is_light(d)],
         "light_tiles": [sink.light_tile(t) for t in store.data.get("light_tiles", [])],
         "vacuums": [sink.vacuum_view(d) for d in plugins.devices if d["kind"] == "vacuum"],
         "mqtt": mqtt.connected,
@@ -1085,7 +1092,7 @@ async def vacuum_control(did: str, body: dict[str, Any]) -> dict[str, Any]:
 # --- lights -----------------------------------------------------------------------------
 def light_device(did: str) -> dict[str, Any]:
     d = plugins.device(did)
-    if not d or d["kind"] != "light":
+    if not d or not is_light(d):
         raise HTTPException(404, "Světlo nenalezeno")
     return d
 
@@ -1114,6 +1121,7 @@ def light_command(v: dict[str, Any], body: dict[str, Any]) -> dict[str, Any]:
 async def light_control(did: str, body: dict[str, Any]) -> dict[str, Any]:
     d = light_device(did)
     cmd = light_command(sink.light(d), body)
+    motion.manual([did])
     try:
         await plugins.set_light(d, cmd)
     except PluginError as e:
@@ -1130,6 +1138,23 @@ async def light_settings(did: str, body: dict[str, Any]) -> dict[str, Any]:
     d["can"] = {**(d.get("can") or {}), **body}
     store.save()
     return sink.light(d)
+
+
+@app.put("/api/devices/{did}/light", dependencies=[Depends(admin)])
+async def device_light(did: str, body: dict[str, Any]) -> dict[str, Any]:
+    """A switch in the wall that controls a light then behaves like a light."""
+    d = plugins.device(did)
+    if not d or d["kind"] != "plug":
+        raise HTTPException(404, "Spínač nenalezen")
+    if not isinstance(body.get("light"), bool):
+        raise HTTPException(400, "light musí být true/false")
+    if body["light"] and sink.used(did):
+        raise HTTPException(400, "Tenhle spínač je topením v místnosti, nejdřív ho z ní odeber")
+    d["light"] = body["light"]
+    if not d["light"]:
+        motion.manual([did])
+    store.save()
+    return {"ok": True}
 
 
 # --- tiles with lights: one or more lights under one name -------------------------------
@@ -1154,6 +1179,15 @@ def light_tile_body(body: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(body["remotes"], list) or not all(isinstance(i, str) and i in known for i in body["remotes"]):
             raise HTTPException(400, "Ovladač nenalezen")
         out["remotes"] = list(dict.fromkeys(body["remotes"]))
+    if "motion" in body:
+        m = body["motion"]
+        if m is not None:
+            s = registry.sensors.get(str(m.get("sensor"))) if isinstance(m, dict) else None
+            minutes = m.get("minutes", 5) if s and s.motion else None
+            if not isinstance(minutes, int) or isinstance(minutes, bool) or not 1 <= minutes <= 240:
+                raise HTTPException(400, "Vyber pohybový senzor a dobu 1–240 minut")
+            m = {"sensor": s.name, "minutes": minutes}
+        out["motion"] = m
     return out
 
 
@@ -1178,6 +1212,7 @@ async def light_tile_edit(tid: str, body: dict[str, Any]) -> dict[str, Any]:
     t = light_tile(tid)
     t.update(light_tile_body(body))
     take_remotes(t)
+    motion.edited(tid, (t.get("motion") or {}).get("minutes", 0))
     store.save()
     return sink.light_tile(t)
 
@@ -1185,6 +1220,7 @@ async def light_tile_edit(tid: str, body: dict[str, Any]) -> dict[str, Any]:
 @app.delete("/api/light-tiles/{tid}", dependencies=[Depends(admin)])
 async def light_tile_delete(tid: str) -> dict[str, Any]:
     store.data["light_tiles"].remove(light_tile(tid))
+    motion.edited(tid)
     store.save()
     return {"ok": True}
 
@@ -1195,6 +1231,7 @@ async def light_tile_control(tid: str, body: dict[str, Any]) -> dict[str, Any]:
     t = light_tile(tid)
     v = sink.light_tile(t)
     cmd = light_command(v, body)
+    motion.manual([x["id"] for x in v["lights"]])
     lit = [x for x in v["lights"] if x["on"] and x["online"]]
     jobs = []
     for x in v["lights"]:
@@ -1526,6 +1563,7 @@ async def sensor_remove(name: str, body: dict[str, Any] | None = None) -> dict[s
     for room in store.rooms:
         if room.get("sensor") == name:
             room["sensor"], room["followme"], changed = None, False, True
+    changed = motion.removed(name) or changed
     if changed:
         store.save()
     return {"ok": True}
