@@ -20,6 +20,7 @@
 
 #include <Appliance/AirConditioner/AirConditioner.h>
 
+#include "caps_guard.h"
 #include "display_guard.h"
 #include "followme_ir.h"
 #include "github_update.h"
@@ -80,6 +81,7 @@ class MideaAC : public AirConditioner {
  public:
   bool isBusy() const { return this->m_sendControl; }
   Mode lastMode() const { return this->m_status.getRawMode(); }
+  void askCaps() { this->m_getCapabilities(); }
 
   // The library does not read the display state: own state query (the same as in the library) that reads byte 14
   bool displayKnown = false;
@@ -315,6 +317,29 @@ static bool parsePreset(const String &s, Preset &p) {
 // ---------------------------------------------------------------------------
 static bool capsOk() { return aircon.getAutoconfStatus() == AUTOCONF_OK; }
 
+// Does what the unit said about itself fit the mode it runs in?
+static bool modeInCaps(Mode m) {
+  const Capabilities &c = aircon.getCapabilities();
+  switch (m) {
+    case Mode::MODE_HEAT: return c.supportHeatMode();
+    case Mode::MODE_COOL: return c.supportCoolMode();
+    case Mode::MODE_DRY: return c.supportDryMode();
+    case Mode::MODE_AUTO: return c.supportAutoMode();
+    default: return true;
+  }
+}
+
+static CapsGuard capsGuard;
+
+static void capsLoop() {
+  const bool link = acStream.lastRx != 0 && (millis() - acStream.lastRx) < 15000UL;
+  const bool busy = aircon.isBusy() || aircon.getAutoconfStatus() == AUTOCONF_PROGRESS;
+  if (capsGuard.step(millis(), link, busy, !capsOk() || !modeInCaps(aircon.getMode()))) {
+    LOGI(TAG, "Zjišťuji znovu, co jednotka umí");
+    aircon.askCaps();
+  }
+}
+
 static void tempLimits(Mode m, float &lo, float &hi) {
   lo = 17.0f;
   hi = 30.0f;
@@ -334,7 +359,7 @@ static void tempLimits(Mode m, float &lo, float &hi) {
 }
 
 static void addCaps(JsonObject c) {
-  const bool ok = capsOk();
+  const bool ok = capsOk() && modeInCaps(aircon.getMode());  // a wrong answer must not hide the mode the unit runs in
   c["ok"] = ok;
   const Capabilities &cap = aircon.getCapabilities();
   JsonArray modes = c["modes"].to<JsonArray>();
@@ -1417,6 +1442,7 @@ void loop() {
   aircon.loop();
   applyPending();
   displayLoop();
+  capsLoop();
   followMeLoop();
   mqttLoop();
   updLoop();
