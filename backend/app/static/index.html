@@ -588,9 +588,9 @@ function lookPick(el,x){let icon=AICONS[x&&x.icon]?x.icon:"",show=icon&&x.show||
 const lookHtml=x=>{const i=AICONS[x.icon],sh=i&&x.show||"text";return sh==="text"?esc(x.name):sh==="icon"?`<span role="img" aria-label="${esc(x.name)}" title="${esc(x.name)}">${AI(i[1])}</span>`:AI(i[1])+`<span>${esc(x.name)}</span>`};
 const tileHead=x=>{const i=AICONS[x.icon]&&x.show!=="text"&&x.show;return `<div class="tname${i?" ti":""}${i==="icon"?" io":""}">${lookHtml(x)}</div>`};
 const headName=(id,x)=>{$(id).classList.add("hl");$(id).innerHTML=lookHtml(x)};
-// Plans and Settings: the chosen icon takes the place of the usual one in the middle of the tile
+// Plans and Settings: the heading like any other tile, the chosen icon also replaces the usual one in the middle
 const NAVN={plans:"Plány",settings:"Nastavení"},navLook=k=>({name:NAVN[k],...((ov.ui.tile_looks||{})[k]||{})});
-const navTile=k=>{const x=navLook(k),i=AICONS[x.icon],sh=i?x.show:"both";return `<button class="tile nav" data-k="${k}" data-key="${k}" aria-label="${NAVN[k]}">${sh==="icon"?"":`<div class="tname">${NAVN[k]}</div>`}${sh==="text"?"":i?AI(i[1]).replace("aico","ticon"):ICONS[k]}</button>`};
+const navTile=k=>{const x=navLook(k),i=AICONS[x.icon];return `<button class="tile nav" data-k="${k}" data-key="${k}" aria-label="${NAVN[k]}">${tileHead(x)}${i?AI(i[1]).replace("aico","ticon"):ICONS[k]}</button>`};
 function renderNavLook(){for(const k in NAVN)headName("nh_"+k,navLook(k));
  $("navTable").innerHTML=Object.keys(NAVN).map(k=>`<tr><td><span class="hl">${lookHtml({...navLook(k),show:navLook(k).icon?"both":"text"})}</span></td><td style="text-align:right"><button class="b sm" data-nl="${k}">Upravit</button></td></tr>`).join("")}
 function editNavLook(k){pShow(NAVN[k],'<div id="nl_look" class="look"></div><div class="row" style="margin-top:14px"><button class="b p" type="button" id="nl_save">Uložit</button></div>');const look=lookPick($("nl_look"),navLook(k));
