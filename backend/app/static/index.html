@@ -959,7 +959,8 @@ function makeSortable(box,onDrop,onArea){box.classList.add("sortable");let pend=
   if(onArea){const ab=under&&under.closest("[data-area]");a.area=ab&&ab.dataset.area!==curArea()?ab.dataset.area:null;for(const b of $("areaBar").children)b.classList.toggle("drop",b.dataset.area===a.area)}
   // no jumping: swap only above the middle of a tile that is not moving, and not with the same one again until the finger leaves it
   let ok=false;if(t&&t!==a.el&&box.contains(t)&&t!==a.last&&!(t._animUntil>Date.now())){const rc=t.getBoundingClientRect();
-   ok=x>rc.left+rc.width*.2&&x<rc.right-rc.width*.2&&y>rc.top+rc.height*.2&&y<rc.bottom-rc.height*.2}
+   const mx=t.classList.contains("ord")?0:rc.width*.2;  // a row of a list is held by the dots at its edge
+   ok=x>=rc.left+mx&&x<=rc.right-mx&&y>rc.top+rc.height*.2&&y<rc.bottom-rc.height*.2}
   if(!ok&&t!==a.last&&!(t&&t._animUntil>Date.now()))a.last=null;
   if(ok){a.last=t;const items=[...box.querySelectorAll("[data-key]")],first=new Map(items.map(e=>[e,e.getBoundingClientRect()]));
    const ai=items.indexOf(a.el),ti=items.indexOf(t);box.insertBefore(a.el,ai<ti?t.nextSibling:t);
