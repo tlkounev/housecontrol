@@ -118,7 +118,8 @@ html.mouse .tile:hover:active:not(.lift){transform:scale(1.01)}
 @media(prefers-reduced-motion:reduce){.tiles.fromR,.tiles.fromL{animation:none}}
 .aicons{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.aicons button{width:46px;height:42px;display:flex;align-items:center;justify-content:center;background:none;border:2px solid var(--line);border-radius:10px;color:var(--fg);cursor:pointer;font:inherit;font-size:12px}.aicons button.sel{border-color:var(--acc);color:var(--acc)}
 .look{margin-top:10px}.look .lookm button{width:auto;padding:0 14px;font-size:14px}.icsel summary{cursor:pointer;line-height:26px}.icsel summary svg{vertical-align:middle;margin:0 6px 0 4px}.icgrid{max-height:42vh;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:8px 10px 12px;margin-top:8px}.icgrid .lbl{margin-top:12px}
-.tname.ti{display:flex;align-items:center;gap:.4em;height:1.3em;overflow:visible}.tname.ti svg{width:1.7em;height:1.7em}.tname.ti span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.tname.ti svg:only-child{width:2em;height:2em;margin-top:.35em}
+.tname.ti{display:flex;align-items:center;gap:.4em;height:1.3em;overflow:visible}.tname.ti svg{width:1.7em;height:1.7em}.tname.ti span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.hl svg{width:1.35em;height:1.35em;vertical-align:-.3em}.hl svg+span{margin-left:.4em}
+.tname.io svg{width:2em;height:2em;margin-top:.35em}
 .ord select{width:auto;max-width:40%}.ahead{margin-top:12px}
 .tile.lift{scale:1.06}.ord.lift{background:var(--card);border-radius:10px}
 .ord .grip{color:var(--mut);display:inline-flex;width:18px;height:18px;flex:0 0 auto}
@@ -225,8 +226,8 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
 <div id="errBar"><div id="errText"></div></div>
 <main>
 <section id="home" class="a"><div class="abar" id="areaBar" role="tablist" aria-label="Plochy"></div><div class="tiles" id="tiles"></div></section>
-<section id="plans"><div class="top"><button class="b sm" data-back>‹ Zpět</button><h2>Plány</h2></div><div id="planList"></div></section>
-<section id="settings"><div class="top"><button class="b sm" data-back>‹ Zpět</button><h2>Nastavení</h2></div>
+<section id="plans"><div class="top"><button class="b sm" data-back>‹ Zpět</button><h2 id="nh_plans">Plány</h2></div><div id="planList"></div></section>
+<section id="settings"><div class="top"><button class="b sm" data-back>‹ Zpět</button><h2 id="nh_settings">Nastavení</h2></div>
  <div class="card" id="accCard"><div class="lbl">Účet</div><div id="accUser" style="margin-top:8px;overflow-wrap:anywhere"></div>
   <div class="row" style="margin-top:10px"><button class="b sm" id="appServer" style="display:none">Změnit server</button><button class="b sm" id="accPass">Změnit heslo</button><span class="sp"></span><button class="b sm d" id="accOut">Odhlásit</button></div></div>
  <div class="card"><div class="lbl">Dlaždice</div>
@@ -250,6 +251,7 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
   <div class="row" style="margin-top:8px"><button class="b sm" id="beCheck">Zkontrolovat GitHub</button><button class="b sm p" id="beUpdate" style="display:none">Aktualizovat</button></div></div>
  <div class="card adm sec"><details class="xsum" id="roomsBox"><summary id="roomsSum">Místnosti</summary><div class="wide"><table id="roomTable"></table></div></details><button class="b sm p secb" id="addRoom">+ Přidat místnost</button></div>
  <div class="card adm sec" id="ltCard"><details class="xsum"><summary id="ltSum">Světla</summary><div class="wide"><table id="ltTable"></table></div><div class="hint" id="ltFree" style="margin-top:8px"></div></details><button class="b sm p secb" id="ltAdd">+ Přidat dlaždici</button></div>
+ <div class="card adm sec"><details class="xsum"><summary>Dlaždice Plány a Nastavení</summary><div class="wide"><table id="navTable"></table></div></details></div>
  <div class="card adm sec" id="modCard"><details class="xsum" id="modBox"><summary id="modSum">Moduly</summary>
   <div class="hint" id="d_info"></div><button class="b sm p" id="d_all" style="display:none;margin:6px 0">Nastavit broker všem</button>
   <div class="wide"><table id="acTable"></table></div><div id="maccNote" class="hint" style="margin-top:6px"></div>
@@ -512,7 +514,7 @@ async function api(path,method,body){const o={method:method||"GET",headers:{}};i
  const r=await fetch(path,o);if(r.status===401&&!path.startsWith("/api/auth/")){showLogin();throw new Error("Nepřihlášeno")}
  let j=null;try{j=await r.json()}catch(e){}if(!r.ok)throw new Error((j&&(j.error||(typeof j.detail==="string"?j.detail:null)))||("HTTP "+r.status));return j}
 async function load(){try{ov=await api("/api/overview");$("errBar").style.display="none";render()}catch(e){if(e.message!=="Nepřihlášeno"){$("errText").textContent="Backend je nedostupný: "+e.message;$("errBar").style.display="block"}}}
-function render(){if(!ov)return;renderUpdExtra();
+function render(){if(!ov)return;renderUpdExtra();renderNavLook();
  if(view==="home")renderTiles();if(view==="settings"||view==="admin"){renderSettings();renderStatus();renderOrder();renderUnit()}if(view==="plans")renderPlans();if($("ctl").open)renderCtl();if($("lDlg").open)renderLight();if($("vDlg").open)renderVac();if($("outDlg").open)renderOutVal();if($("sDlg").open)renderSensorDlg();if($("mDlg").open)renderModuleDlg()}
 function renderUnit(){document.querySelectorAll("#unitSeg button").forEach(b=>b.classList.toggle("sel",b.dataset.unit===(isF()?"F":"C")));document.querySelectorAll(".unitl").forEach(e=>e.textContent=UNIT())}
 $("unitSeg").onclick=async e=>{const b=e.target.closest("button[data-unit]");if(!b)return;try{ov.ui=await api("/api/ui","PUT",{temp_unit:b.dataset.unit});render();renderUnit();if(pres)renderPres()}catch(err){msg("Chyba: "+err.message,6000)}};
@@ -575,7 +577,17 @@ function lookPick(el,x){let icon=AICONS[x&&x.icon]?x.icon:"",show=icon&&x.show||
  const draw=()=>{m.style.display=icon?"":"none";m.innerHTML=[["text","Text"],["icon","Ikona"],["both","Ikona i text"]].map(([k,t])=>`<button type="button" data-sh="${k}" class="${k===show?"sel":""}">${t}</button>`).join("")};draw();
  iconPick(el.firstChild,icon,i=>{if(!icon&&i&&show==="text")show="both";icon=i;if(!i)show="text";draw()});
  m.onclick=e=>{const b=e.target.closest("[data-sh]");if(b){show=b.dataset.sh;draw()}};return()=>({icon,show})}
-const tileHead=x=>{const i=AICONS[x.icon],sh=i&&x.show||"text";return sh==="text"?`<div class="tname">${esc(x.name)}</div>`:sh==="icon"?`<div class="tname ti" role="img" aria-label="${esc(x.name)}" title="${esc(x.name)}">${AI(i[1])}</div>`:`<div class="tname ti">${AI(i[1])}<span>${esc(x.name)}</span></div>`};
+// the name as it is on the tile, also in the window the tile opens
+const lookHtml=x=>{const i=AICONS[x.icon],sh=i&&x.show||"text";return sh==="text"?esc(x.name):sh==="icon"?`<span role="img" aria-label="${esc(x.name)}" title="${esc(x.name)}">${AI(i[1])}</span>`:AI(i[1])+`<span>${esc(x.name)}</span>`};
+const tileHead=x=>{const i=AICONS[x.icon]&&x.show!=="text"&&x.show;return `<div class="tname${i?" ti":""}${i==="icon"?" io":""}">${lookHtml(x)}</div>`};
+const headName=(id,x)=>{$(id).classList.add("hl");$(id).innerHTML=lookHtml(x)};
+// Plans and Settings: the chosen icon takes the place of the usual one in the middle of the tile
+const NAVN={plans:"Plány",settings:"Nastavení"},navLook=k=>({name:NAVN[k],...((ov.ui.tile_looks||{})[k]||{})});
+const navTile=k=>{const x=navLook(k),i=AICONS[x.icon],sh=i?x.show:"both";return `<button class="tile nav" data-k="${k}" data-key="${k}" aria-label="${NAVN[k]}">${sh==="icon"?"":`<div class="tname">${NAVN[k]}</div>`}${sh==="text"?"":i?AI(i[1]).replace("aico","ticon"):ICONS[k]}</button>`};
+function renderNavLook(){for(const k in NAVN)headName("nh_"+k,navLook(k));
+ $("navTable").innerHTML=Object.keys(NAVN).map(k=>`<tr><td><span class="hl">${lookHtml({...navLook(k),show:navLook(k).icon?"both":"text"})}</span></td><td style="text-align:right"><button class="b sm" data-nl="${k}">Upravit</button></td></tr>`).join("")}
+function editNavLook(k){pShow(NAVN[k],'<div id="nl_look" class="look"></div><div class="row" style="margin-top:14px"><button class="b p" type="button" id="nl_save">Uložit</button></div>');const look=lookPick($("nl_look"),navLook(k));
+ $("nl_save").onclick=async()=>{if(await saveUi({tile_looks:{...(ov.ui.tile_looks||{}),[k]:look()}})){renderNavLook();$("pDlg").close();msg("Uloženo")}}}
 let aCur=null;  // the area shown on this device; opens on the first one
 const areas=()=>(ov&&ov.ui&&ov.ui.areas)||[],curArea=()=>{const a=areas();return a.some(x=>x.id===aCur)?aCur:a.length?a[0].id:null};
 const areaOf=k=>{const a=areas(),id=(ov.ui.tile_area||{})[k];return a.some(x=>x.id===id)?id:a.length?a[0].id:null};
@@ -638,7 +650,7 @@ function renderTiles(){const g=$("tiles");if(sortActive&&!sortActive.el.isConnec
    // icon of the forecast model chosen in the outdoor window (its current hour), else the backend's current weather
    const wc=fn&&fn.code!=null?fn.code:ov.weather?ov.weather.code:null,wd=fn&&fn.code!=null?isDayAt(fn):ov.weather&&ov.weather.day;
    return `<button class="tile" data-k="outdoor" data-key="outdoor" aria-label="Venku"><div class="tname tw">${wc!=null?wicon(wc,wd,"wtile"):""}<span class="tplace">${esc(ov.place||(wc==null?"Venku":""))}</span></div><div class="ttemp">${fmtD(o.t)}</div>${tbot(outHum(o).h,"")}</button>`}
-  if(k==="plans"||k==="settings")return `<button class="tile nav" data-k="${k}" data-key="${k}"><div class="tname">${k==="plans"?"Plány":"Nastavení"}</div>${ICONS[k]}</button>`;
+  if(k==="plans"||k==="settings")return navTile(k);
   if(k.startsWith("light:")){const l=lightOf(k.slice(6));return l?lightTile(l,k):""}
   if(k.startsWith("vacuum:")){const v=vacOf(k.slice(7));return v?vacTile(v,k):""}
   const r=ov.rooms.find(x=>"room:"+x.id===k);if(!r)return "";
@@ -662,7 +674,7 @@ function vacTile(v,k){const d=vacDown(v),on=!d&&["cleaning","returning"].include
  return `<button class="tile${on?" on m-vac":""}" data-vac="${esc(v.id)}" data-key="${esc(k)}">${tileHead(v)}<span class="vico">${VICO}</span><div class="tbot"><span class="thum">${!d&&v.battery!=null?v.battery+" %":""}</span><span class="chip${d&&v.online!=null||bad?" offline":""}">${esc(d||(bad?"Porucha":VTXT[v.state]))}</span></div></button>`}
 function openVac(id){vCur=id;renderVac();$("vDlg").showModal()}
 function renderVac(){const v=vacOf(vCur);if(!v){$("vDlg").close();return}const d=vacDown(v);
- $("v_name").textContent=v.name;$("v_state").textContent=d||v.text;$("v_bat").textContent=!d&&v.battery!=null?`Baterie ${v.battery} %`:"";$("v_err").textContent=d?"":v.error||"";
+ headName("v_name",v);$("v_state").textContent=d||v.text;$("v_bat").textContent=!d&&v.battery!=null?`Baterie ${v.battery} %`:"";$("v_err").textContent=d?"":v.error||"";
  $("v_act").innerHTML=VACT.map(([a,n,i,st])=>`<button data-va="${a}" class="${!d&&st.includes(v.state)?"sel":""}" ${d||vBusy?"disabled":""}>${AI(i)}${n}</button>`).join("");
  $("v_sucBox").style.display=!d&&v.suctions.length?"":"none";$("v_suc").innerHTML=v.suctions.map(x=>`<button class="b sm ${x.value===v.suction?"sel":""}" data-vs="${esc(x.value)}" ${vBusy?"disabled":""}>${esc(x.name)}</button>`).join("")}
 async function vacSend(cmd){const id=vCur;vBusy=true;renderVac();try{const r=await api(`/api/vacuums/${encodeURIComponent(id)}/control`,"POST",cmd);ov.vacuums=ov.vacuums.map(x=>x.id===id?r:x);renderTiles();setTimeout(load,5000)}
@@ -686,7 +698,7 @@ async function lightSend(id,cmd){lLocal[id]={v:{...((lLocal[id]||{}).until>Date.
 const lightToggle=id=>{const l=lightOf(id);if(l)lightSend(id,{on:!(l.online&&l.on)})};
 function openLight(id){lCur=id;lHold=0;renderLight();$("lDlg").showModal()}
 function renderLight(){const l=lightOf(lCur);if(!l){$("lDlg").close();return}
- $("l_name").textContent=l.name;$("l_state").textContent=lightText(l);$("l_pw").classList.toggle("on",!!(l.online&&l.on));
+ headName("l_name",l);$("l_state").textContent=lightText(l);$("l_pw").classList.toggle("on",!!(l.online&&l.on));
  $("l_brBox").style.display=l.can.brightness?"":"none";$("l_tempBox").style.display=l.can.temp?"":"none";$("l_temp").disabled=!l.on;
  $("l_each").innerHTML=l.lights&&l.lights.length>1?`<div class="lbl">Jednotlivá světla</div>`+l.lights.map(x=>lightOf(x.id)).filter(Boolean).map(x=>`<div class="ck"><input type="checkbox" data-one="${esc(x.id)}" ${x.online&&x.on?"checked":""}><span>${esc(x.name)} <span class="hint">· ${esc(lightText(x))}</span></span></div>`).join(""):"";
  if(lHold>Date.now())return;
@@ -703,6 +715,7 @@ function editLightTile(t){const rs=(ov.devices||[]).filter(d=>d.kind==="remote")
  const url="/api/light-tiles"+(t?"/"+encodeURIComponent(t.id):"");
  $("lt_save").onclick=async()=>{const lights=[...$("p_body").querySelectorAll("[data-ltl]:checked")].map(i=>i.dataset.ltl),remotes=[...$("p_body").querySelectorAll("[data-ltr]:checked")].map(i=>i.dataset.ltr);try{await api(url,t?"PUT":"POST",{name:$("lt_name").value,...look(),lights,remotes,...(mo?{motion:mo.value?{sensor:mo.value,minutes:Math.round(+$("lt_min").value)}:null}:{})});$("pDlg").close();msg("Uloženo");load()}catch(e){msg("Chyba: "+e.message,6000)}};
  if(t)$("lt_del").onclick=async()=>{if(!confirm(`Smazat dlaždici ${t.name}? Světla zůstanou připojená.`))return;try{await api(url,"DELETE");$("pDlg").close();msg("Smazáno");load()}catch(e){msg("Chyba: "+e.message,6000)}}}
+$("navTable").onclick=e=>{const b=e.target.closest("[data-nl]");if(b)editNavLook(b.dataset.nl)};
 $("ltAdd").onclick=()=>editLightTile(null);
 $("ltTable").addEventListener("click",e=>{const b=e.target.closest("button[data-lt]"),t=b&&ov.light_tiles.find(x=>x.id===b.dataset.lt);if(t)editLightTile(t)});
 for(const [id,k] of [["l_br","brightness"],["l_temp","temp"]]){$(id).addEventListener("input",()=>{lHold=Date.now()+1500;lightLabels();lightSend(lCur,{[k]:+$(id).value})})}
@@ -710,7 +723,7 @@ for(const [id,k] of [["l_br","brightness"],["l_temp","temp"]]){$(id).addEventLis
 const MCOL={heat:"#9ca3af",cool:"#06b6d4",dry:"#14b8a6",fan_only:"#64748b",auto:"#8b5cf6"};
 let hist={room:null,hours:24,end:null,data:null,v:null};
 const C_TEMP="#3b82f6",C_SET="#f59e0b";  // real / desired temperature
-function openHist(roomId){hist={kind:"room",room:roomId,hours:24,end:null,data:null};$("h_sum").style.display="";$("h_runsBox").style.display="";const r=ov.rooms.find(x=>x.id===roomId);$("h_title").textContent=r?r.name:"Historie";$("histDlg").showModal();loadHist()}
+function openHist(roomId){hist={kind:"room",room:roomId,hours:24,end:null,data:null};$("h_sum").style.display="";$("h_runsBox").style.display="";const r=ov.rooms.find(x=>x.id===roomId);headName("h_title",r||{name:"Historie"});$("histDlg").showModal();loadHist()}
 $("c_hist").onclick=()=>openHist(ctlRoom);$("r_hist").onclick=()=>{if(editId){$("dlg").close();openHist(editId)}};
 $("h_range").onclick=e=>{const b=e.target.closest("button[data-h]");if(!b)return;hist.hours=+b.dataset.h;hist.end=null;loadHist()};
 $("h_prev").onclick=()=>{const now=Date.now()/1000;hist.end=Math.max((hist.end||now)-hist.hours*3600,now-35*86400+hist.hours*3600);loadHist()};
@@ -1011,7 +1024,7 @@ $("c_holdR").addEventListener("change",async e=>{holdSliding=false;const r=ov.ro
 $("c_resume").onclick=async()=>{try{const res=await api(`/api/rooms/${encodeURIComponent(ctlRoom)}/hold`,"POST",{hold:"resume"});const i=ov.rooms.findIndex(x=>x.id===ctlRoom);if(i>=0)ov.rooms[i]=res.room;msg("Plán obnoven");renderCtl();setTimeout(load,1500)}catch(err){msg("Chyba: "+err.message,6000)}};
 function renderCtl(){const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r){$("ctl").close();return}renderHold(r);
  const a=r.ac&&acState(r.ac),st=a&&a.state||{},rt=roomTemp(r),dlg=$("ctl"),c=r.control||{};
- $("c_name").textContent=r.name;$("c_room").textContent=fmtT(rt.t);$("c_room").className="big "+tempClass(r,rt.t)[0];
+ headName("c_name",r);$("c_room").textContent=fmtT(rt.t);$("c_room").className="big "+tempClass(r,rt.t)[0];
  $("c_sub").textContent=[rt.h!=null?"vlhkost "+Math.round(rt.h)+" %":"",rt.src==="jednotka"&&r.sensor?"(čidlo klimatizace)":""].filter(Boolean).join(" ");
  dlg.className=st.power?"m-"+st.mode:(heaterOn(r)||(!r.ac&&r.heater&&r.heater.enabled)?"m-heat":"");
  const l=localT[r.id],tgt=l&&l.until>Date.now()?l.v:(r.target??dispTarget(r));if(!sliding)setVS(tgt??22,tgt==null)

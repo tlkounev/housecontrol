@@ -399,15 +399,21 @@ def test_tile_icon(env):
     r = httpx.put(f"{url}/{r['id']}", json={**body, "icon": "", "show": "icon"}).json()  # nothing to show without an icon
     assert (r["icon"], r["show"]) == ("", "text")
     httpx.delete(f"{url}/{r['id']}")
+    ui = env["base"] + "/api/ui"
+    looks = {"plans": {"icon": "star", "show": "icon"}, "settings": {"icon": "gear", "show": "both"}}
+    assert httpx.put(ui, json={"tile_looks": looks}).json()["tile_looks"] == looks
+    for bad in ([], {"outdoor": {"icon": "sun"}}, {"plans": {"icon": "<b>"}}, {"plans": "star"}):
+        assert httpx.put(ui, json={"tile_looks": bad}).status_code == 400
+    httpx.put(ui, json={"tile_looks": {}})
 
 
 def test_ui_settings(env):
     base = env["base"]
     ov = httpx.get(base + "/api/overview").json()
-    assert ov["ui"] == {"tile_order": [], "outdoor_sources": None, "hidden_tiles": [], "temp_unit": "C", "areas": [], "tile_area": {}}
+    assert ov["ui"] == {"tile_order": [], "outdoor_sources": None, "hidden_tiles": [], "temp_unit": "C", "tile_looks": {}, "areas": [], "tile_area": {}}
     assert httpx.put(base + "/api/ui", json={"temp_unit": "K"}).status_code == 400
     assert httpx.put(base + "/api/ui", json={"temp_unit": "F"}).json()["temp_unit"] == "F"
-    httpx.put(base + "/api/ui", json={"temp_unit": "C"})
+    httpx.put(base + "/api/ui", json={"temp_unit": "C", "tile_looks": {}})
     assert httpx.put(base + "/api/ui", json={"hidden_tiles": ["plans", "settings"]}).json()["hidden_tiles"] == ["plans"]
     httpx.put(base + "/api/ui", json={"hidden_tiles": []})
     room = ov["rooms"][0]["id"]

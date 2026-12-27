@@ -120,6 +120,7 @@ def ui_settings() -> dict[str, Any]:
     ui.setdefault("tile_order", [])
     ui.setdefault("outdoor_sources", None)  # None = all AC outdoor sensors
     ui.setdefault("hidden_tiles", [])
+    ui.setdefault("tile_looks", {})
     ui.setdefault("temp_unit", "C")          # display only; everything is stored and controlled in °C
     return ui
 
@@ -1294,6 +1295,13 @@ async def ui_put(body: dict[str, Any], request: Request) -> dict[str, Any]:
             raise HTTPException(400, "Neplatné rozdělení dlaždic")
         tile_keys(list(ta), "Neplatné rozdělení dlaždic")
         layout["tile_area"] = dict(ta)
+    if "tile_looks" in body:  # icons of the tiles Plans and Settings
+        v = body["tile_looks"]
+        if request.state.role != "admin":
+            raise HTTPException(403, "Jen pro administrátora")
+        if not isinstance(v, dict) or not all(k in ("plans", "settings") and isinstance(x, dict) for k, x in v.items()):
+            raise HTTPException(400, "Neplatná ikona")
+        common["tile_looks"] = {k: tile_look(x) for k, x in v.items()}
     if "temp_unit" in body:
         if body["temp_unit"] not in ("C", "F"):
             raise HTTPException(400, "Jednotka musí být C nebo F")
