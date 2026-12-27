@@ -859,7 +859,7 @@ class Plugins:
             log.exception("%s", d["name"])
 
     async def set_vacuum(self, d: dict[str, Any], cmd: dict[str, Any]) -> None:
-        """cmd: {action: start | pause | dock} or {suction: one of the values the plugin offers}."""
+        """cmd: action: start | pause | dock, suction and mop: values the plugin offers; levels are set before the start."""
         if not d["config"].get("host"):
             raise PluginError("Chybí adresa vysavače: Administrace → Zařízení → Upravit")
         self.sink.vacuum(d["id"], await self.call(d["plugin"], "vacuum.set", self._full(d), cmd))

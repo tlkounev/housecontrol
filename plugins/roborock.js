@@ -3,7 +3,7 @@
   "api": 1,
   "id": "roborock",
   "name": "Roborock",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "author": "tlkounev",
   "description": "Robotické vysavače Roborock přidané v aplikaci Roborock. Ovládají se přímo v domácí síti, internet je potřeba jen při přidání.",
   "kinds": ["vacuum"],
@@ -175,6 +175,7 @@ const ERRORS = {
   29: "Ucpaný filtr", 30: "Stojí u virtuální zdi", 32: "Vnitřní chyba", 34: "Ucpané odsávání doku", 35: "Dok má špatné napětí",
 };
 const LEVELS = ["Tichý", "Vyvážený", "Turbo", "Max"], CODES = [101, 102, 103, 104], OLD_CODES = [38, 60, 75, 100];
+const WATER = ["Vypnuto", "Málo", "Středně", "Hodně"], WATER_CODES = [200, 201, 202, 203];
 
 async function status(ctx) {
   const r = await command(ctx, "get_status"), s = Array.isArray(r) ? r[0] : r;
@@ -186,7 +187,8 @@ async function state(ctx) {
   const s = await status(ctx), [state, text] = STATES[s.state] || ["idle", `Stav ${s.state}`];
   const codes = s.fan_power <= 100 ? OLD_CODES : CODES;
   return {state, text, battery: s.battery, error: s.error_code ? ERRORS[s.error_code] || `Chyba ${s.error_code}` : null,
-    suction: String(s.fan_power), suctions: codes.map((c, i) => ({value: String(c), name: LEVELS[i]}))};
+    suction: String(s.fan_power), suctions: codes.map((c, i) => ({value: String(c), name: LEVELS[i]})),
+    ...(s.water_box_mode >= 200 ? {mop: String(s.water_box_mode), mops: WATER_CODES.map((c, i) => ({value: String(c), name: WATER[i]}))} : {})};
 }
 
 // --- account ----------------------------------------------------------------------------------
@@ -265,8 +267,9 @@ definePlugin({
   },
   vacuum: {
     state,
-    async set(ctx, {action, suction}) {
+    async set(ctx, {action, suction, mop}) {
       if (suction) await command(ctx, "set_custom_mode", [Number(suction)]);
+      if (mop) await command(ctx, "set_water_box_custom_mode", [Number(mop)]);
       if (action === "start") {
         const s = await status(ctx);  // an interrupted cleaning of zones or rooms goes on, otherwise the whole home
         await command(ctx, {2: "resume_zoned_clean", 3: "resume_segment_clean"}[s.in_cleaning] || "app_start");

@@ -65,7 +65,7 @@ dialog{overscroll-behavior:contain}html:has(dialog[open]){overflow:hidden}
 .cred .cr{display:flex;align-items:center;gap:10px;min-height:34px}.cred .cr>span:first-child{flex:0 0 76px;color:var(--mut);font-size:13px}
 .cred .cv{flex:1;min-width:0;overflow-wrap:anywhere}.cred .cv.pwv{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}
 .seg{border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-top:8px}.seg.dis{opacity:.55}.seg input[type=time]{width:auto;padding:5px 6px}
-.seg .p_target{width:64px}.seg select{width:auto}.modes.pm button{width:40px;height:40px;border-radius:11px}.modes.pm button svg{width:21px;height:21px}
+.seg .p_target{width:64px}.seg select{width:auto}[data-vi] select,[data-vi]>.row{width:100%}.modes.pm button{width:40px;height:40px;border-radius:11px}.modes.pm button svg{width:21px;height:21px}
 .modes button.m-off.sel{--mc:#64748b}.pgrp{margin-top:14px}.pbar{position:relative;height:14px;border-radius:7px;background:var(--bg);overflow:hidden;margin-top:6px}
 .pbar i{position:absolute;top:0;bottom:0;border-right:2px solid var(--card)}.pax{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-top:2px}
 .sched td{padding:5px 4px}.sched input[type=time]{width:96px}.sched select{width:auto}.sched input[type=number]{width:70px}
@@ -322,6 +322,7 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
  <div class="err" id="v_err" style="margin-top:6px"></div>
  <div class="vact" id="v_act"></div>
  <div id="v_sucBox" style="margin-top:16px"><div class="lbl">Sání</div><div class="vsuc" id="v_suc"></div></div>
+ <div id="v_mopBox" style="margin-top:16px"><div class="lbl">Mopování</div><div class="vsuc" id="v_mop"></div></div>
 </dialog>
 <dialog id="lDlg" class="m-light">
  <div class="row"><h2 class="sp" id="l_name"></h2><button class="b sm" onclick="$('lDlg').close()" aria-label="Zavřít">✕</button></div>
@@ -513,7 +514,12 @@ function ago(s){return s==null?"":s<60?s+" s":s<3600?Math.round(s/60)+" min":Mat
 async function api(path,method,body){const o={method:method||"GET",headers:{}};if(body!==undefined){o.headers["Content-Type"]="application/json";o.body=JSON.stringify(body)}
  const r=await fetch(path,o);if(r.status===401&&!path.startsWith("/api/auth/")){showLogin();throw new Error("Nepřihlášeno")}
  let j=null;try{j=await r.json()}catch(e){}if(!r.ok)throw new Error((j&&(j.error||(typeof j.detail==="string"?j.detail:null)))||("HTTP "+r.status));return j}
-async function load(){try{ov=await api("/api/overview");$("errBar").style.display="none";render()}catch(e){if(e.message!=="Nepřihlášeno"){$("errText").textContent="Backend je nedostupný: "+e.message;$("errBar").style.display="block"}}}
+// after an update of the backend an open page (the app keeps it for days) would go on with the old code
+let uiBuild=null;
+function newUi(){if(!ov.ui_build)return false;if(!uiBuild)uiBuild=ov.ui_build;
+ if(uiBuild===ov.ui_build||!(view==="home"||view==="plans"&&!plansDirty.size)||document.querySelector("dialog[open]"))return false;
+ location.reload();return true}
+async function load(){try{ov=await api("/api/overview");$("errBar").style.display="none";if(newUi())return;render()}catch(e){if(e.message!=="Nepřihlášeno"){$("errText").textContent="Backend je nedostupný: "+e.message;$("errBar").style.display="block"}}}
 function render(){if(!ov)return;renderUpdExtra();renderNavLook();
  if(view==="home")renderTiles();if(view==="settings"||view==="admin"){renderSettings();renderStatus();renderOrder();renderUnit()}if(view==="plans")renderPlans();if($("ctl").open)renderCtl();if($("lDlg").open)renderLight();if($("vDlg").open)renderVac();if($("outDlg").open)renderOutVal();if($("sDlg").open)renderSensorDlg();if($("mDlg").open)renderModuleDlg()}
 function renderUnit(){document.querySelectorAll("#unitSeg button").forEach(b=>b.classList.toggle("sel",b.dataset.unit===(isF()?"F":"C")));document.querySelectorAll(".unitl").forEach(e=>e.textContent=UNIT())}
@@ -676,10 +682,10 @@ function openVac(id){vCur=id;renderVac();$("vDlg").showModal()}
 function renderVac(){const v=vacOf(vCur);if(!v){$("vDlg").close();return}const d=vacDown(v);
  headName("v_name",v);$("v_state").textContent=d||v.text;$("v_bat").textContent=!d&&v.battery!=null?`Baterie ${v.battery} %`:"";$("v_err").textContent=d?"":v.error||"";
  $("v_act").innerHTML=VACT.map(([a,n,i,st])=>`<button data-va="${a}" class="${!d&&st.includes(v.state)?"sel":""}" ${d||vBusy?"disabled":""}>${AI(i)}${n}</button>`).join("");
- $("v_sucBox").style.display=!d&&v.suctions.length?"":"none";$("v_suc").innerHTML=v.suctions.map(x=>`<button class="b sm ${x.value===v.suction?"sel":""}" data-vs="${esc(x.value)}" ${vBusy?"disabled":""}>${esc(x.name)}</button>`).join("")}
+ $("v_sucBox").style.display=!d&&v.suctions.length?"":"none";$("v_mopBox").style.display=!d&&v.mops.length?"":"none";$("v_mop").innerHTML=v.mops.map(x=>`<button class="b sm ${x.value===v.mop?"sel":""}" data-vm="${esc(x.value)}" ${vBusy?"disabled":""}>${esc(x.name)}</button>`).join("");$("v_suc").innerHTML=v.suctions.map(x=>`<button class="b sm ${x.value===v.suction?"sel":""}" data-vs="${esc(x.value)}" ${vBusy?"disabled":""}>${esc(x.name)}</button>`).join("")}
 async function vacSend(cmd){const id=vCur;vBusy=true;renderVac();try{const r=await api(`/api/vacuums/${encodeURIComponent(id)}/control`,"POST",cmd);ov.vacuums=ov.vacuums.map(x=>x.id===id?r:x);renderTiles();setTimeout(load,5000)}
  catch(e){msg("Chyba: "+e.message,6000)}finally{vBusy=false;if($("vDlg").open)renderVac()}}
-$("vDlg").addEventListener("click",e=>{const a=e.target.closest("[data-va]"),u=e.target.closest("[data-vs]");if(a)vacSend({action:a.dataset.va});else if(u)vacSend({suction:u.dataset.vs})});
+$("vDlg").addEventListener("click",e=>{const a=e.target.closest("[data-va]"),u=e.target.closest("[data-vs]"),m=e.target.closest("[data-vm]");if(a)vacSend({action:a.dataset.va});else if(u)vacSend({suction:u.dataset.vs});else if(m)vacSend({mop:m.dataset.vm})});
 // ---------- lights ----------
 const BULB='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="g" d="M8.5 15.5C6.9 14.4 6 12.5 6 10.5a6 6 0 0 1 12 0c0 2-.9 3.9-2.5 5-.5.4-.8 1-.8 1.6v.4H9.3v-.4c0-.6-.3-1.200-.8-1.600z"/><path d="M9.800 20.500h4.400"/></svg>';
 let lCur=null,lBusy=false,lNext=null,lHold=0;const lLocal={};  // id -> {v, until}: what was just asked for, until the light reports it
@@ -1375,11 +1381,31 @@ function renderPlanCard(r){const list=plans[r.id]||[],groups=new Map();
   ${order.map(k=>{const g=groups.get(k).sort((x,y)=>t2m(x.time)-t2m(y.time));const days=k===""?"bez dnů":k.split(",").map(d=>DAYS[+d]).join(" ");
    return `<div class="pgrp"><div class="lbl">${esc(days)}</div>${planBar(g)}${g.map(s=>planRow(s,r)).join("")}</div>`}).join("")||'<div class="hint" style="margin-top:8px">Zatím prázdné. Přidej úsek – zbytek dne se doplní jako vypnuto.</div>'}`}
 function renderPlans(){const el=$("planList");if(el.contains(document.activeElement)||plansDirty.size)return;
- const rooms=ov.rooms.filter(r=>r.ac||r.heater);if(!rooms.length){el.innerHTML='<div class="card">Plány se nastavují pro místnosti s klimatizací nebo topením.</div>';return}
+ const rooms=ov.rooms.filter(r=>r.ac||r.heater),vacs=ov.vacuums||[];if(!rooms.length&&!vacs.length){el.innerHTML='<div class="card">Plány se nastavují pro místnosti s klimatizací nebo topením a pro vysavač.</div>';return}
  for(const r of rooms)if(!plansDirty.has(r.id))plans[r.id]=JSON.parse(JSON.stringify(r.schedule||[]));
  el.innerHTML=rooms.map(r=>`<div class="card" data-plan="${r.id}">${renderPlanCard(r)}</div>`).join("")+
-  `<div class="hint" style="margin:0 4px 12px">Úsek platí od svého začátku do začátku dalšího. Když během úseku něco ručně změníš, platí to do dalšího úseku.</div>`+
+  (rooms.length?`<div class="hint" style="margin:0 4px 12px">Úsek platí od svého začátku do začátku dalšího. Když během úseku něco ručně změníš, platí to do dalšího úseku.</div>`:"")+vacs.map(v=>{vplans[v.id]={list:JSON.parse(JSON.stringify(v.schedule)),far:ov.far_radius};return `<div class="card" data-vplan="${esc(v.id)}">${vPlanCard(v)}</div>`}).join("")+
   (ov.schedule_log&&ov.schedule_log.length?`<div class="card"><div class="lbl">Poslední spuštění</div>${ov.schedule_log.slice(0,8).map(l=>`<div class="hint">${esc(l.time)} · ${esc(l.room)} · ${esc(JSON.stringify(l.action))} · ${esc(l.result)}</div>`).join("")}</div>`:"")}
+// planned cleaning of a vacuum cleaner
+const vplans={},FARS=[300,500,1000,2000,3000,5000,10000,20000],farT=m=>m<1000?m+" m":String(m/1000).replace(".",",")+" km";
+function vPlanCard(v){const p=vplans[v.id],k="vac:"+v.id,opt=(l,cur)=>`<option value="">beze změny</option>`+l.map(x=>`<option value="${esc(x.value)}" ${x.value===cur?"selected":""}>${esc(x.name)}</option>`).join("");
+ const fars=[...new Set([...FARS,...(p.far?[p.far]:[])])].sort((a,b)=>a-b);
+ return `<div class="row"><h2 class="sp hl">${lookHtml(v)}</h2><button class="b sm" data-vadd>+ Úklid</button><button class="b sm p" data-vsave ${plansDirty.has(k)?"":"disabled"}>Uložit plán</button></div>
+ ${p.list.map((e,i)=>`<div class="seg ${e.enabled?"":"dis"}" data-vi="${i}" style="margin-top:12px"><div class="row" style="flex-wrap:nowrap;gap:6px"><input type="checkbox" data-vk="enabled" ${e.enabled?"checked":""} title="Úklid zapnutý"><input type="time" data-vk="time" value="${esc(e.time)}" aria-label="${e.when==="away"?"Od":"Čas"}">${e.when==="away"?`<span>–</span><input type="time" data-vk="end" value="${esc(e.end==="24:00"?"00:00":e.end)}" title="00:00 = půlnoc" aria-label="Do">`:""}<span class="sp"></span><button type="button" class="b sm d ico" data-vdel title="Smazat úklid" aria-label="Smazat úklid">✕</button></div>
+  <div class="days" style="margin:6px 0">${DAYS.map((d,n)=>`<button type="button" class="b ${e.days.includes(n)?"sel":""}" data-vday="${n}">${d}</button>`).join("")}</div>
+  <select data-vk="when" aria-label="Podmínka"><option value="always">Vždy</option><option value="away" ${e.when==="away"?"selected":""}>Jen když nikdo není doma</option></select>
+  <div class="row" style="flex-wrap:nowrap;align-items:flex-end">${v.suctions.length?`<div style="flex:1;min-width:0"><label>Sání</label><select data-vk="suction">${opt(v.suctions,e.suction)}</select></div>`:""}${v.mops.length?`<div style="flex:1;min-width:0"><label>Mopování</label><select data-vk="mop">${opt(v.mops,e.mop)}</select></div>`:""}</div></div>`).join("")||'<div class="hint" style="margin-top:8px">Zatím prázdné.</div>'}
+ ${p.list.some(e=>e.when==="away")?`<label style="margin-top:14px">Okruh od domu</label><select data-vfar><option value="">stejný jako pro topení</option>${fars.map(m=>`<option value="${m}" ${m===p.far?"selected":""}>${farT(m)}</option>`).join("")}</select><div class="hint" style="margin-top:6px">Vyjede jednou za den, až budou všechny telefony dál než tenhle okruh. Rozjetý úklid vždy dokončí.${p.far&&p.far===ov.far_radius&&ov.far_unknown?`<br><span class="warn">Telefony, které vzdálenost zatím nenahlásily: ${ov.far_unknown}. Potřebují aplikaci 0.1.29 nebo novější.</span>`:""}</div>`:""}`}
+{const L=$("planList"),of=el=>{const c=el.closest("[data-vplan]");if(!c)return null;const id=c.dataset.vplan,i=el.closest("[data-vi]"),v=vacOf(id);return v&&{c,id,v,p:vplans[id],e:i&&vplans[id].list[+i.dataset.vi],i:i&&+i.dataset.vi}};
+ const ch=o=>{plansDirty.add("vac:"+o.id);o.c.innerHTML=vPlanCard(o.v)};
+ L.addEventListener("click",async ev=>{const b=ev.target.closest("button"),o=b&&of(b);if(!o)return;
+  if(b.dataset.vadd!==undefined)o.p.list.push({enabled:true,days:[0,1,2,3,4],time:"09:00",when:"always",end:null,suction:null,mop:null});
+  else if(b.dataset.vdel!==undefined)o.p.list.splice(o.i,1);
+  else if(b.dataset.vday!==undefined){const d=+b.dataset.vday;o.e.days=o.e.days.includes(d)?o.e.days.filter(x=>x!==d):[...o.e.days,d].sort()}
+  else if(b.dataset.vsave!==undefined){b.disabled=true;try{await api(`/api/vacuums/${encodeURIComponent(o.id)}/schedule`,"PUT",{schedule:o.p.list,far_radius:o.p.far||null});plansDirty.delete("vac:"+o.id);msg("Plán uložen");await load();renderPlans()}catch(err){b.disabled=false;msg("Chyba: "+err.message,6000)}return}
+  else return;ch(o)});
+ L.addEventListener("change",ev=>{const t=ev.target,o=of(t);if(!o)return;if(t.dataset.vfar!==undefined)o.p.far=t.value?+t.value:null;
+  else{const k=t.dataset.vk;if(!k)return;if(k==="enabled")o.e.enabled=t.checked;else if(k==="end")o.e.end=t.value==="00:00"||!t.value?"24:00":t.value;else o.e[k]=t.value||null;if(k==="when")o.e.end=t.value==="away"?o.e.end||"18:00":null}ch(o)})}
 function rerenderPlan(id){const card=document.querySelector(`[data-plan="${id}"]`),r=ov.rooms.find(x=>x.id===id);if(card&&r)card.innerHTML=renderPlanCard(r)}
 function segOf(el){const card=el.closest("[data-plan]"),row=el.closest("[data-seg]");if(!card)return{};const id=card.dataset.plan,list=plans[id]||(plans[id]=[]);
  return {id,list,seg:row?list.find(s=>s.id===row.dataset.seg):null}}
@@ -1660,7 +1686,7 @@ function renderUpdExtra(){const u=updInfo;if(!u)return;let av=null;try{av=window
  updBannerVis()}
 $("updAppGo").onclick=()=>{try{window.HCApp.checkUpdate()}catch(e){}};
 $("updFwGo").onclick=()=>{try{localStorage.setItem("hcFwSnooze",String(Date.now()+3600000))}catch(e){}$("updFw").style.display="none";updBannerVis();location.hash="admin";setTimeout(()=>$("acTable").scrollIntoView({block:"center"}),300)};
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&started)checkUpdates()});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&started){load();checkUpdates()}});
 $("beCheck").onclick=async()=>{try{const r=await api("/api/updates?refresh=force");updInfo=r;be=r.backend;renderBe();renderUpdExtra()}catch(e){loadBe(true)}};$("beUpdate").onclick=beUpdate;$("updGo").onclick=beUpdate;
 // ---------- login ----------
 let authSt=null,started=false;

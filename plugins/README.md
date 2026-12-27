@@ -245,11 +245,12 @@ the broker sends it the retained ones again. `{key}` in a topic is a setting of 
 ## Vacuum cleaners
 
 - `vacuum.state(ctx)` → the state
-- `vacuum.set(ctx, command)` → the state after the command; command is `{action: "start" | "pause" | "dock"}` or `{suction: value}`
+- `vacuum.set(ctx, command)` → the state after the command; command is `{action: "start" | "pause" | "dock"}` `{suction: value}` or `{mop: value}`;
+  levels can come together with `start` and must be set before it
 
 The state is `{state, text, battery, error, suction, suctions}`. `state` is one of `docked`, `cleaning`, `paused`, `returning`, `idle`, `error`;
 `text` says the same in more detail, `battery` is in %, `error` is what the user should do something about (else `null`), `suctions` is a list
-of `{value, name}` to choose from and `suction` the value in use. The device needs a field `host` in `device`.
+of `{value, name}` to choose from and `suction` the value in use; `mops` and `mop` are the same for mopping (leave out without a mop). The device needs a field `host` in `device`.
 
 ## Signing in to the vendor's account
 

@@ -317,11 +317,13 @@ class PluginDevices:
         """Only the agreed answer goes on; anything else is the plugin's mistake."""
         if not isinstance(raw, dict) or raw.get("state") not in VACUUM_STATES:
             raise PluginError("plugin nevrátil stav vysavače")
-        levels = [{"value": _str(x.get("value"), 20), "name": _str(x.get("name"), 30)}
-                  for x in (raw.get("suctions") if isinstance(raw.get("suctions"), list) else [])[:10] if isinstance(x, dict)]
+        def levels(k: str) -> list[dict[str, Any]]:
+            v = [{"value": _str(x.get("value"), 20), "name": _str(x.get("name"), 30)}
+                 for x in (raw.get(k) if isinstance(raw.get(k), list) else [])[:10] if isinstance(x, dict)]
+            return [x for x in v if x["value"] and x["name"]]
         return {"state": raw["state"], "text": _str(raw.get("text"), 80) or "", "error": _str(raw.get("error"), 200),
                 "battery": _int(raw.get("battery"), 0, 100), "suction": _str(raw.get("suction"), 20),
-                "suctions": [x for x in levels if x["value"] and x["name"]]}
+                "suctions": levels("suctions"), "mop": _str(raw.get("mop"), 20), "mops": levels("mops")}
 
     def vacuum(self, did: str, raw: Any) -> None:
         self.vacuums[did] = {**self.vacuum_state(raw), "online": True, "lost": 0}
@@ -340,8 +342,8 @@ class PluginDevices:
         return {"id": d["id"], "name": d["name"], "model": (d.get("info") or {}).get("model") or "",
                 "icon": d.get("icon", ""), "show": d.get("show", "text"),
                 "address": bool(d["config"].get("host")), "online": v.get("online"),
-                **{k: v.get(k) for k in ("state", "text", "error", "battery", "suction")},
-                "suctions": v.get("suctions") or []}
+                **{k: v.get(k) for k in ("state", "text", "error", "battery", "suction", "mop")},
+                "suctions": v.get("suctions") or [], "mops": v.get("mops") or [], "schedule": d.get("schedule") or []}
 
     def forget(self, pid: str) -> None:
         self.status.pop(pid, None)

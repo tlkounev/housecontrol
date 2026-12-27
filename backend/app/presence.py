@@ -125,6 +125,8 @@ class Presence:
             # On the home network = at home, even when the position jumped out of the radius. Stored as the state, so
             # it also holds when the phone sleeps longer than LAN_TTL; only a report from elsewhere can say "away".
             d["home"] = True
+            if d.get("far"):
+                d["far"]["out"] = False
         d["ts"] = now
         if lan is True:
             d["lan_ts"] = now
@@ -135,6 +137,35 @@ class Presence:
         self.store.save()
         if self.away != was:
             self.changed_at = now
+
+    def set_far(self, did: str, far: Any) -> None:
+        """{"r": radius the phone was given, "out": it is farther} – the phone says only this, not where it is."""
+        if isinstance(far, dict) and isinstance(far.get("out"), bool) and far.get("r") == self.data.get("far_radius"):
+            self.data["devices"][did]["far"] = {"r": far["r"], "out": far["out"]}
+
+    def set_far_radius(self, radius: Any) -> None:
+        """Own radius for planned cleaning; None = the radius of each user."""
+        if radius is not None and (not isinstance(radius, int) or isinstance(radius, bool) or not 50 <= radius <= 50000):
+            raise ValueError("Okruh musí být 50–50 000 m")
+        self.data["far_radius"] = radius
+        self.store.save()
+
+    def far_unknown(self) -> int:
+        """Phones that have not said yet whether they are farther (older version of the app)."""
+        r = self.data.get("far_radius")
+        return sum((d.get("far") or {}).get("r") != r for d in self.data["devices"].values()) if r else 0
+
+    def everybody_far(self, now: float) -> bool:
+        """All phones are outside the radius for cleaning (without an own one: outside the radius of each user) and none
+        is on the home network; does not depend on "enabled"."""
+        r, known = self.data.get("far_radius"), []
+        for d in self.data["devices"].values():
+            home, why = self.device_state(d, now)
+            if why == "new":
+                return False
+            if home is not None:
+                known.append(d.get("far") != {"r": r, "out": True} if r and why != "lan" else home)
+        return bool(known) and not any(known)
 
     def set_loc(self, did: str, loc: dict[str, Any] | None) -> None:
         """Last position of a phone whose owner turned on sharing in the app (None = sharing off). Only

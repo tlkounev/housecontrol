@@ -113,6 +113,7 @@ object Presence {
         if (!lat.isNaN() && !lon.isNaN()) e.putFloat("lat", lat.toFloat()).putFloat("lon", lon.toFloat()).putBoolean("hasLoc", true)
         else e.remove("lat").remove("lon").putBoolean("hasLoc", false)
         if (o.optInt("radius", 0) > 0) e.putInt("radius", o.getInt("radius"))
+        e.putInt("far", o.optInt("far", 0))  // second radius, for planned cleaning; 0 = none
     }
 
     private fun localBase(ctx: Context): String = ServerAddr.local(ctx)
@@ -176,16 +177,16 @@ object Presence {
         AppIcon.refresh(ctx)
     }
 
-    private fun alertIntent(ctx: Context): PendingIntent {
-        val i = Intent(ctx, ProximityReceiver::class.java).setAction(ACTION_PROXIMITY)
+    private fun alertIntent(ctx: Context, id: Int): PendingIntent {
+        val i = Intent(ctx, ProximityReceiver::class.java).setAction(ACTION_PROXIMITY).putExtra("far", id == 2)
         var flags = PendingIntent.FLAG_UPDATE_CURRENT
         if (Build.VERSION.SDK_INT >= 31) flags = flags or PendingIntent.FLAG_MUTABLE // the system adds KEY_PROXIMITY_ENTERING
-        return PendingIntent.getBroadcast(ctx, 1, i, flags)
+        return PendingIntent.getBroadcast(ctx, id, i, flags)
     }
 
     private fun unregister(ctx: Context) {
-        try {
-            ctx.getSystemService(LocationManager::class.java)?.removeProximityAlert(alertIntent(ctx))
+        for (id in listOf(1, 2)) try {
+            ctx.getSystemService(LocationManager::class.java)?.removeProximityAlert(alertIntent(ctx, id))
         } catch (_: SecurityException) {
         }
     }
@@ -241,9 +242,9 @@ object Presence {
         if (!p.getBoolean("hasLoc", p.contains("lat"))) return  // house location not set yet
         val lm = ctx.getSystemService(LocationManager::class.java) ?: return
         unregister(ctx)
-        try {
+        for ((id, radius) in listOf(1 to p.getInt("radius", 300), 2 to p.getInt("far", 0))) if (radius > 0) try {
             lm.addProximityAlert(p.getFloat("lat", 0f).toDouble(), p.getFloat("lon", 0f).toDouble(),
-                p.getInt("radius", 300).toFloat(), -1, alertIntent(ctx))
+                radius.toFloat(), -1, alertIntent(ctx, id))
         } catch (_: Exception) {
         }
         checkNow(ctx)
@@ -356,6 +357,10 @@ object Presence {
                 // through the public address after the home one failed: tell the backend we are not on the home network
                 val o = JSONObject()
                 if (!pingOnly) o.put("home", home)
+                // only whether the phone is outside the second radius, and only from a position measured just now
+                val far = p.getInt("far", 0)
+                if (far > 0 && p.contains("fixDist") && System.currentTimeMillis() - p.getLong("fixTs", 0) < 5 * 60_000L)
+                    o.put("far", JSONObject().put("r", far).put("out", p.getFloat("fixDist", 0f) > far))
                 if (local.isNotEmpty() && base != local && localFailed) o.put("lan", false)
                 // position for administrators only when this phone's owner turned sharing on; null turns it off there
                 val loc = sharedLoc(p)
@@ -372,6 +377,7 @@ object Presence {
                     val r = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
                     c.disconnect()
                     val changed = r.optInt("radius", -1).let { it > 0 && it != p.getInt("radius", 0) } ||
+                        r.optInt("far", 0) != p.getInt("far", 0) ||
                         r.optDouble("lat", Double.NaN).let { !it.isNaN() && it.toFloat() != p.getFloat("lat", 0f) } ||
                         r.optDouble("lon", Double.NaN).let { !it.isNaN() && it.toFloat() != p.getFloat("lon", 0f) }
                     if (o.has("loc")) p.edit().putBoolean("locSent", loc != null).apply()
@@ -382,6 +388,7 @@ object Presence {
                     AppIcon.refresh(ctx)
                     p.edit().putLong("lastSent", System.currentTimeMillis())
                         .putInt("radius", r.optInt("radius", p.getInt("radius", 300)))
+                        .putInt("far", r.optInt("far", 0))
                         .putFloat("lat", r.optDouble("lat", p.getFloat("lat", 0f).toDouble()).toFloat())
                         .putFloat("lon", r.optDouble("lon", p.getFloat("lon", 0f).toDouble()).toFloat())
                         .apply()
@@ -410,6 +417,8 @@ class ProximityReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         if (!intent.hasExtra(LocationManager.KEY_PROXIMITY_ENTERING)) return
         val entering = intent.getBooleanExtra(LocationManager.KEY_PROXIMITY_ENTERING, false)
+        // the alert of the second radius says nothing about being home: it only asks for a new position
+        val far = intent.getBooleanExtra("far", false)
         // both directions are confirmed with a fresh, accuracy-aware position (the alert alone flaps with small radii);
         // an unconfirmed "entering" is ignored – coming home is also noticed through the home network
         val pending = goAsync()
@@ -422,11 +431,11 @@ class ProximityReceiver : BroadcastReceiver() {
         }
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
             if (!finished) {
-                if (!entering) Presence.report(ctx, false)  // leaving, no position in time: trust the alert
+                if (!entering && !far) Presence.report(ctx, false)  // leaving, no position in time: trust the alert
                 finish()
             }
         }, 8000)
-        Presence.checkNow(ctx, fallbackHome = if (entering) null else false) {
+        Presence.checkNow(ctx, fallbackHome = if (entering || far) null else false) {
             android.os.Handler(android.os.Looper.getMainLooper()).post { finish() }
         }
     }

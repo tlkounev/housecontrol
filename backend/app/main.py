@@ -1,8 +1,9 @@
 """housecontrol backend – REST API + web UI."""
 import asyncio
 import collections
-import ipaddress
+import hashlib
 import hmac
+import ipaddress
 import logging
 import re
 import secrets
@@ -41,11 +42,13 @@ from .weather import SOURCES, Weather
 from .plugins import PluginError, Plugins
 from .plugin_devices import PluginDevices, is_light
 from .presence import Presence
+from .vacuum_plan import VacuumPlan, clear_done
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("housecontrol")
 
 STATIC = Path(__file__).parent / "static"
+UI_BUILD = hashlib.md5((STATIC / "index.html").read_bytes()).hexdigest()[:12]  # an open page reloads itself when it changes
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 MODES = {"off", "auto", "cool", "dry", "heat", "fan_only"}
 FANS = {"auto", "silent", "low", "medium", "high", "turbo"}
@@ -99,6 +102,7 @@ screens = Screens(store, authm)
 control = RoomControl(cfg, registry, store, plugins, plugins, discovery, presence)
 scheduler = Scheduler(cfg, store, plugins, apply=control.apply, reg=registry)
 control.scheduler = scheduler
+vacuum_plan = VacuumPlan(store, sink, plugins, presence, scheduler)
 plugins.on_command = control.remote.sent
 history.heater_state = lambda rid: control.heater.get(rid, {}).get("on")
 
@@ -214,7 +218,7 @@ async def lifespan(_: FastAPI):
     tasks = [asyncio.create_task(t) for t in (
         mqtt.run(), followme.loop(), scheduler.loop(), discovery.loop(cfg.discovery_interval),
         selfupdate.loop(cfg.update_check_interval), history.loop(), control.loop(), weather.loop(), housekeeping(),
-        mqtt_accounts.loop(), plugins.loop(), plugins.poll(), motion.loop())]
+        mqtt_accounts.loop(), plugins.loop(), plugins.poll(), motion.loop(), vacuum_plan.loop())]
     log.info("housecontrol backend %s, MQTT %s:%s, data %s", cfg.version, cfg.mqtt_host, cfg.mqtt_port, cfg.data_dir)
     yield
     for t in tasks:
@@ -506,6 +510,7 @@ async def overview(request: Request) -> dict[str, Any]:
     if token and authm.session_user(token) == request.state.user:
         screens.touch(request.state.user, authm.session_key(token), request.headers.get("user-agent", ""))
     return {
+        "ui_build": UI_BUILD,
         "rooms": [room_view(r) for r in store.rooms],
         "acs": [{**a.to_dict(), "remote_hours": off_hours(store.data, a.id)} for a in sorted(registry.acs.values(), key=lambda a: a.id)],
         "sensors": [s.to_dict() for s in sorted(registry.sensors.values(), key=lambda s: s.name)],
@@ -513,6 +518,7 @@ async def overview(request: Request) -> dict[str, Any]:
                     | {"uid": d["config"].get("uid")} for d in plugins.devices],
         "lights": [sink.light(d) for d in plugins.devices if is_light(d)],
         "light_tiles": [sink.light_tile(t) for t in store.data.get("light_tiles", [])],
+        "far_radius": presence.data.get("far_radius"), "far_unknown": presence.far_unknown(),
         "vacuums": [sink.vacuum_view(d) for d in plugins.devices if d["kind"] == "vacuum"],
         "mqtt": mqtt.connected,
         "plugins": [{"id": k, "name": m["name"], "pairing": m["pairing"], "status": sink.status.get(k), "error": plugins.broken.get(k),
@@ -821,7 +827,8 @@ async def presence_remove(did: str, request: Request) -> dict[str, Any]:
 
 def presence_config_for(did: str) -> dict[str, Any]:
     loc = weather.location or {}
-    return {"enabled": presence.data["enabled"], "lat": loc.get("lat"), "lon": loc.get("lon"), "radius": presence.device_radius(did)}
+    return {"enabled": presence.data["enabled"], "lat": loc.get("lat"), "lon": loc.get("lon"), "radius": presence.device_radius(did),
+            "far": presence.data.get("far_radius") or 0}
 
 
 def device_auth(request: Request) -> str:
@@ -932,6 +939,7 @@ async def presence_report(request: Request, body: dict[str, Any]) -> dict[str, A
         raise HTTPException(400, "home musí být true/false")
     if "loc" in body:  # the owner shares the position with administrators (null = sharing turned off)
         presence.set_loc(did, parse_loc(body["loc"]))
+    presence.set_far(did, body.get("far"))
     was = presence.away
     # straight through the home network = the phone is at home, whatever its position says
     lan = True if from_lan(request) else (False if body.get("lan") is False else None)
@@ -1092,18 +1100,68 @@ async def devices_delete(did: str) -> dict[str, Any]:
 # --- vacuum cleaners --------------------------------------------------------------------
 @app.post("/api/vacuums/{did}/control", dependencies=[Depends(auth)])
 async def vacuum_control(did: str, body: dict[str, Any]) -> dict[str, Any]:
-    """{action: start | pause | dock} or {suction: one of the offered values}."""
+    """{action: start | pause | dock}, {suction: …} or {mop: one of the offered values}."""
     d = plugins.device(did)
     if not d or d["kind"] != "vacuum":
         raise HTTPException(404, "Vysavač nenalezen")
-    offered = {x["value"] for x in sink.vacuum_view(d)["suctions"]}
-    known = body.get("action") in ("start", "pause", "dock") or isinstance(body.get("suction"), str) and body["suction"] in offered
+    v = sink.vacuum_view(d)
+    levels = {k: [x["value"] for x in v[k + "s"]] for k in ("suction", "mop")}
+    known = body.get("action") in ("start", "pause", "dock") or any(body.get(k) in allowed for k, allowed in levels.items())
     if len(body) != 1 or not known:
         raise HTTPException(400, "Neplatný příkaz pro vysavač")
     try:
         await plugins.set_vacuum(d, body)
     except PluginError as e:
         raise plugin_errors(e) from None
+    return sink.vacuum_view(d)
+
+
+def validate_cleaning(entries: Any, v: dict[str, Any]) -> list[dict[str, Any]]:
+    if not isinstance(entries, list) or len(entries) > 20 or not all(isinstance(e, dict) for e in entries):
+        raise HTTPException(400, "Plán úklidu musí být seznam (max. 20 spuštění)")
+    out, ids = [], set()
+    for e in entries:
+        t, when, days = str(e.get("time") or ""), e.get("when", "always"), e.get("days")
+        if not TIME_RE.match(t):
+            raise HTTPException(400, "Zadej čas spuštění")
+        if when not in ("always", "away"):
+            raise HTTPException(400, "Neplatná podmínka úklidu")
+        if not isinstance(days, list) or not days or not all(isinstance(d, int) and 0 <= d <= 6 for d in days):
+            raise HTTPException(400, "Každé spuštění musí mít aspoň jeden den")
+        end = str(e.get("end") or "24:00") if when == "away" else None
+        if end and (not (end == "24:00" or TIME_RE.match(end)) or end <= t):
+            raise HTTPException(400, f"Úklid {t}–{end}: konec musí být po začátku")
+        x = {"id": str(e.get("id") or new_id())[:40], "enabled": bool(e.get("enabled", True)), "days": sorted(set(days)),
+             "time": t, "when": when, "end": end}
+        if x["id"] in ids:
+            x["id"] = new_id()
+        ids.add(x["id"])
+        for k in ("suction", "mop"):
+            val = e.get(k) or None
+            # what the plan already has stays also while the vacuum cleaner is unavailable and offers nothing
+            allowed = [o["value"] for o in v[k + "s"]] + [o.get(k) for o in v["schedule"]]
+            if val is not None and val not in allowed:
+                raise HTTPException(400, "Neplatné nastavení úklidu")
+            x[k] = val
+        out.append(x)
+    return sorted(out, key=lambda x: (x["days"][0], x["time"]))
+
+
+@app.put("/api/vacuums/{did}/schedule", dependencies=[Depends(auth)])
+async def vacuum_schedule(did: str, body: dict[str, Any]) -> dict[str, Any]:
+    """{schedule: [...], far_radius: metres or null = the radius of each user}"""
+    d = plugins.device(did)
+    if not d or d["kind"] != "vacuum":
+        raise HTTPException(404, "Vysavač nenalezen")
+    new, old = validate_cleaning(body.get("schedule"), sink.vacuum_view(d)), d.get("schedule") or []
+    if "far_radius" in body:
+        try:
+            presence.set_far_radius(body["far_radius"])
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+    d["schedule"] = new
+    clear_done(d, old, scheduler.now())
+    store.save()
     return sink.vacuum_view(d)
 
 

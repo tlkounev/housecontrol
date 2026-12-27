@@ -637,7 +637,7 @@ class FakeRoborock:
     """A vacuum cleaner in the home network (messages by python-roborock) and the vendor's servers."""
     def __init__(self, version="1.0"):
         self.version, self.calls, self.connections, self.requests = version, [], 0, []
-        self.status = {"state": 8, "battery": 87, "fan_power": 102, "error_code": 0, "in_cleaning": 0}
+        self.status = {"state": 8, "battery": 87, "fan_power": 102, "error_code": 0, "in_cleaning": 0, "water_box_mode": 201}
         self.writers = []
         self.deaf = ()  # versions in which it only greets
 
@@ -681,6 +681,8 @@ class FakeRoborock:
             return [self.status]
         if method == "set_custom_mode":
             self.status["fan_power"] = params[0]
+        if method == "set_water_box_custom_mode":
+            self.status["water_box_mode"] = params[0]
         self.status["state"] = {"app_start": 5, "resume_segment_clean": 18, "app_pause": 10, "app_charge": 6}.get(method, self.status["state"])
         return ["ok"]
 
@@ -767,6 +769,11 @@ def test_roborock_plugin(tmp_path, monkeypatch, version):
             await pl.set_vacuum(d, cmd)
             assert fake.calls[-2][0] == method and view()["state"] == state, cmd
         assert view()["suction"] == "104" and fake.connections == n  # one connection for all of it
+        assert view()["mop"] == "201" and [x["name"] for x in view()["mops"]] == ["Vypnuto", "Málo", "Středně", "Hodně"]
+        fake.calls.clear()
+        await pl.set_vacuum(d, {"suction": "102", "mop": "203", "action": "start"})  # levels first
+        assert [c for c in fake.calls if c[0] != "get_status"] == [("set_custom_mode", [102]), ("set_water_box_custom_mode", [203]), ("app_start", [])]
+        assert view()["mop"] == "203"
         fake.status["in_cleaning"] = 3                                   # an interrupted cleaning of rooms goes on
         await pl.set_vacuum(d, {"action": "start"})
         assert fake.calls[-2][0] == "resume_segment_clean" and view()["text"] == "Uklízí místnosti"
