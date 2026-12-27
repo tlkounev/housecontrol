@@ -39,7 +39,7 @@ from .geo import photon_item
 from .ghfetch import fetch_json
 from . import weather as weather_mod
 from .weather import SOURCES, Weather
-from .plugins import PluginError, Plugins
+from .plugins import TV_KEYS, PluginError, Plugins
 from .plugin_devices import PluginDevices, is_light
 from .presence import Presence
 from .light_plan import LightPlan
@@ -528,6 +528,7 @@ async def overview(request: Request) -> dict[str, Any]:
         "light_tiles": [sink.light_tile(t) for t in store.data.get("light_tiles", [])],
         "sun": light_plan.sun_today(),
         "far_radius": presence.data.get("far_radius"), "far_unknown": presence.far_unknown(),
+        "tvs": [sink.tv_view(d) for d in plugins.devices if d["kind"] == "tv"],
         "vacuums": [sink.vacuum_view(d) for d in plugins.devices if d["kind"] == "vacuum"],
         "mqtt": mqtt.connected,
         "plugins": [{"id": k, "name": m["name"], "pairing": m["pairing"], "status": sink.status.get(k), "error": plugins.broken.get(k),
@@ -1065,6 +1066,15 @@ async def plugins_login(pid: str, body: dict[str, Any]) -> dict[str, Any]:
         return {"ok": False, "error": str(e)}
 
 
+@app.post("/api/plugins/{pid}/signin", dependencies=[Depends(admin)])
+async def plugins_signin(pid: str, body: dict[str, Any]) -> dict[str, Any]:
+    """{config: values of the fields "device" and "signin"} → the devices that were added; errors as a normal answer, see devices_test"""
+    try:
+        return {"ok": True, "devices": await plugins.signin(pid, body.get("config") or {})}
+    except PluginError as e:
+        return {"ok": False, "error": str(e)}
+
+
 @app.post("/api/devices/test", dependencies=[Depends(admin)])
 async def devices_test(body: dict[str, Any]) -> dict[str, Any]:
     # errors as a normal answer: a 5xx status can be replaced by a proxy (Cloudflare) and the reason lost
@@ -1172,6 +1182,41 @@ async def vacuum_schedule(did: str, body: dict[str, Any]) -> dict[str, Any]:
     clear_done(d, old, scheduler.now())
     store.save()
     return sink.vacuum_view(d)
+
+
+# --- televisions ------------------------------------------------------------------------
+def tv_device(did: str) -> dict[str, Any]:
+    d = plugins.device(did)
+    if not d or d["kind"] != "tv":
+        raise HTTPException(404, "Televize nenalezena")
+    return d
+
+
+@app.post("/api/tvs/{did}/control", dependencies=[Depends(auth)])
+async def tv_control(did: str, body: dict[str, Any]) -> dict[str, Any]:
+    """{key, how: press | down | up}, {text: the whole content of the text field} or {input: a value from /inputs}"""
+    d = tv_device(did)
+    key, how, text, inp = body.get("key"), body.get("how", "press"), body.get("text"), body.get("input")
+    try:
+        if key in TV_KEYS and how in ("press", "down", "up"):
+            await plugins.tv_key(d, key, how)
+        elif isinstance(text, str) and len(text) <= 500:
+            await plugins.tv_text(d, text)
+        elif isinstance(inp, str) and 0 < len(inp) <= 300:
+            await plugins.tv_input(d, inp)
+        else:
+            raise HTTPException(400, "Neplatný příkaz pro televizi")
+    except PluginError as e:
+        raise plugin_errors(e) from None
+    return {"ok": True}
+
+
+@app.get("/api/tvs/{did}/inputs", dependencies=[Depends(auth)])
+async def tv_inputs(did: str) -> list[dict[str, str]]:
+    try:
+        return await plugins.tv_inputs(tv_device(did))
+    except PluginError as e:
+        raise plugin_errors(e) from None
 
 
 # --- lights -----------------------------------------------------------------------------

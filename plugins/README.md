@@ -13,7 +13,7 @@ The interface of Housecontrol is in Czech; this guide names its parts in English
 - [What a plugin can and cannot do](#what-a-plugin-can-and-cannot-do)
 - [The description](#the-description)
 - [Reference: plugs](#plugs) · [hc](#hc) · [MQTT, sensors, pairing](#mqtt-sensors-pairing) · [air conditioners](#air-conditioners) ·
-  [vacuum cleaners](#vacuum-cleaners) · [signing in](#signing-in-to-the-vendors-account)
+  [vacuum cleaners](#vacuum-cleaners) · [televisions](#televisions) · [signing in](#signing-in-to-the-vendors-account)
 - [Share your plugin](#share-your-plugin)
 
 ## Is a plugin possible for my device?
@@ -26,10 +26,11 @@ The interface of Housecontrol is in Czech; this guide names its parts in English
 | `sensor` | measures a room | MQTT |
 | `ac` | an air conditioner | MQTT |
 | `vacuum` | a robotic vacuum cleaner on its own tile | HTTP(S) or TCP in the home network, the vendor's cloud over HTTPS |
+| `tv` | a television on its own tile with a remote | HTTP(S) or TCP in the home network |
 
 Only a plugin with MQTT topics runs all the time. Others run when Housecontrol asks for something, which is enough for a plug but not
 for a sensor or an air conditioner that has to report by itself. Vacuum cleaners are asked for their state every
-10–30 s. Bluetooth, UDP and WebSocket are not available.
+10–30 s, televisions every 10 s. Bluetooth, UDP and WebSocket are not available.
 
 You need to know how the device is controlled: look for "local API", "HTTP API" or "MQTT" in its documentation. Try it first without
 Housecontrol, for example `curl "http://192.168.1.50/relay/0?turn=on"`. When that works, the plugin is easy.
@@ -113,6 +114,7 @@ To change the plugin, edit the file and upload it again. Its settings and device
 - [`tapo.js`](tapo.js) – a plug with a login and an encrypted protocol
 - [`zigbee2mqtt.js`](zigbee2mqtt.js) – sensors, plugs and lights with pairing, renaming and their own settings
 - [`slwf01pro.js`](slwf01pro.js) – air conditioners
+- [`homemote.js`](homemote.js) – televisions behind a server in the home network
 - [`roborock.js`](roborock.js) – vacuum cleaners over TCP, with a sign-in to the vendor's account
 
 Both files in `examples` can be uploaded as they are. The Shelly one was tested against a simulated plug, not real hardware.
@@ -139,13 +141,14 @@ computes for more than 5 s without a break is stopped (and started again by the 
 | `id` | permanent name of the plugin: 2–31 characters `a-z 0-9 -`, starts with a letter. The same `id` replaces the installed plugin. |
 | `name`, `version` | shown to the administrator; the version has the form `1.2.3` |
 | `author`, `description` | optional |
-| `kinds` | one or more of `plug`, `light`, `sensor`, `ac`, `vacuum`, `remote` |
+| `kinds` | one or more of `plug`, `light`, `sensor`, `ac`, `vacuum`, `remote`, `tv` |
 | `device_ports` | ports of the devices in the home network, 10 at most |
 | `internet_hosts` | hosts on the internet, exact names without `https://`, 10 at most |
 | `settings` | fields filled in once for the whole plugin → `ctx.settings` |
 | `device` | fields filled in for every device → `ctx.device`; leave it out when the plugin finds its devices by itself |
 | `mqtt_topics`, `mqtt_publish`, `mqtt_skip` | see [MQTT](#mqtt-sensors-pairing) |
 | `login` | label of the user name, when the devices are added by [signing in](#signing-in-to-the-vendors-account) |
+| `signin` | fields filled in only when adding, see [a server with the devices](#a-server-with-the-devices) |
 | `pairing` | `true` when the plugin can pair new devices |
 | `setup` | what to do to make the devices appear; shown after the installation |
 
@@ -251,6 +254,23 @@ the broker sends it the retained ones again. `{key}` in a topic is a setting of 
 The state is `{state, text, battery, error, suction, suctions}`. `state` is one of `docked`, `cleaning`, `paused`, `returning`, `idle`, `error`;
 `text` says the same in more detail, `battery` is in %, `error` is what the user should do something about (else `null`), `suctions` is a list
 of `{value, name}` to choose from and `suction` the value in use; `mops` and `mop` are the same for mopping (leave out without a mop). The device needs a field `host` in `device`.
+
+## Televisions
+
+- `tv.state(ctx)` → `{on, typed}`; `typed` is the content of the text field selected on the television (optional)
+- `tv.key(ctx, key, how)` – a button: `power`, `guide`, `settings`, `up`, `down`, `left`, `right`, `ok`, `back`, `home`, `vol_up`, `vol_down`, `mute`,
+  `ch_up`, `ch_down`, `enter`; `how` is `press`, or `down` and later `up` when `ok` is held
+- `tv.text(ctx, text)` – the whole content of the selected text field
+- `tv.inputs(ctx)` → `[{value, name}]` and `tv.input(ctx, value)` – switching the input
+
+Throw an error when the television refuses something; the user sees the text. The device needs a field `host` in `device`.
+
+## A server with the devices
+
+When the devices are behind a server in the home network that wants a password, list the password in `signin`. The form for adding then has
+the fields `device` and `signin`, and the backend calls `server.signin(ctx, values)` → `[{uid, kind, name, model, secret}]`. The values of `device`
+are stored with every returned device, those of `signin` are not stored anywhere. `secret` (a token) is stored, never shown and added to
+`ctx.device`. Signing in again brings new tokens to the same devices.
 
 ## Signing in to the vendor's account
 

@@ -71,7 +71,7 @@ dialog{overscroll-behavior:contain}html:has(dialog[open]){overflow:hidden}
 .sched td{padding:5px 4px}.sched input[type=time]{width:96px}.sched select{width:auto}.sched input[type=number]{width:70px}
 .wide{overflow-x:auto}
 /* colours of the modes */
-.m-heat{--mc:#f97316}.m-cool{--mc:#3b82f6}.m-dry{--mc:#14b8a6}.m-fan_only{--mc:#64748b}.m-auto{--mc:#8b5cf6}.m-light{--mc:#f5b301}.m-vac{--mc:#10a37f}
+.m-heat{--mc:#f97316}.m-cool{--mc:#3b82f6}.m-dry{--mc:#14b8a6}.m-fan_only{--mc:#64748b}.m-auto{--mc:#8b5cf6}.m-light{--mc:#f5b301}.m-vac{--mc:#10a37f}.m-tv{--mc:#6366f1}
 /* lights */
 .tile .lbulb{margin:auto 0;width:52%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;border-radius:50%;color:var(--mut)}.lbulb svg{width:84%;height:84%}
 .tile.on .lbulb{color:var(--mc)}.tile.on.m-light .chip{color:#1c1917}html.mouse .lbulb:hover{background:color-mix(in srgb,var(--fg) 8%,transparent)}
@@ -88,6 +88,16 @@ html.car .tiles{--cols:4}@media(min-width:1000px){html.car .tiles{--cols:5}}
 .vact{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px}.vact button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 4px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:inherit;font-size:13px;cursor:pointer}
 .vact svg{width:28px;height:28px}.vact button.sel{background:var(--mc);border-color:var(--mc);color:#fff}.vact button:disabled{opacity:.45;cursor:default}
 .vsuc{display:grid;grid-template-columns:repeat(auto-fit,minmax(74px,1fr));gap:6px}.vsuc button.sel{background:var(--mc);border-color:var(--mc);color:#fff}
+/* remote of a television */
+.rem{--key:color-mix(in srgb,var(--fg) 7%,var(--card));display:grid;gap:18px;width:min(100%,340px);margin:16px auto 0;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.rem button{border:1px solid var(--line);border-radius:16px;background:var(--key);color:var(--fg);font:inherit;font-weight:400;font-size:15px;min-height:52px;padding:0;display:grid;place-items:center;cursor:pointer;-webkit-touch-callout:none}.rem svg{width:24px;height:24px}
+.rem button:active,.rem button.held{background:color-mix(in srgb,var(--mc) 45%,var(--card))}.rem.off button{opacity:.45}
+.r3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.r3 .mid{display:grid;gap:12px;align-content:space-between}
+.rock{display:grid;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--key)}.rock button{border:0;border-radius:0;background:none}.rock span{text-align:center;font-size:12px;font-weight:700;letter-spacing:.12em;color:var(--mut);padding:2px 0;align-self:center}
+.dpad{position:relative;width:min(240px,70vw);aspect-ratio:1;border-radius:50%;background:var(--key);border:1px solid var(--line);margin:0 auto}.dpad button{position:absolute;border:0;background:none;min-height:0;color:var(--mut)}.dpad svg{width:28px;height:28px}
+.dpad .up,.dpad .down{left:29%;width:42%;height:29%}.dpad .left,.dpad .right{top:29%;width:29%;height:42%}.dpad .up{top:0}.dpad .down{bottom:0}.dpad .left{left:0}.dpad .right{right:0}
+.rem .dpad .ok{left:29%;top:29%;width:42%;height:42%;border-radius:50%;border:1px solid color-mix(in srgb,var(--fg) 16%,transparent);background:color-mix(in srgb,var(--fg) 12%,var(--card));color:var(--fg);font-weight:700;font-size:20px}.rem .dpad .ok:active,.rem .dpad .ok.held{background:color-mix(in srgb,var(--mc) 45%,var(--card))}
+#t_text{width:100%;margin-top:12px}#t_inputs{margin-top:12px}
 /* room tiles */
 .tiles{--cols:2;--gap:6px;display:grid;grid-template-columns:repeat(var(--cols),1fr);gap:var(--gap);container-type:inline-size}@media(min-width:600px){.tiles{--cols:3;--gap:8px}}
 .tiles[data-cols="2"]{--cols:2}.tiles[data-cols="3"]{--cols:3}.tiles[data-cols="4"]{--cols:4;--gap:5px}
@@ -324,6 +334,18 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
  <div id="v_sucBox" style="margin-top:16px"><div class="lbl">Sání</div><div class="vsuc" id="v_suc"></div></div>
  <div id="v_mopBox" style="margin-top:16px"><div class="lbl">Mopování</div><div class="vsuc" id="v_mop"></div></div>
 </dialog>
+<dialog id="tDlg" class="m-tv">
+ <div class="row"><h2 class="sp" id="t_name"></h2><button class="b sm" onclick="$('tDlg').close()" aria-label="Zavřít">✕</button></div>
+ <div class="err" id="t_err"></div>
+ <input type="text" id="t_text" maxlength="500" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Text pro televizi" style="display:none">
+ <div id="t_inputs" style="display:none"></div>
+ <div class="rem" id="t_rem">
+  <div class="r3"><button type="button" class="" data-tk="power" aria-label="Zapnout nebo vypnout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v9"/><path d="M6.300 6.800a8 8 0 1 0 11.400 0"/></svg></button><button type="button" class="" data-tk="guide" aria-label="Průvodce">Průvodce</button><button type="button" class="" data-tk="settings" aria-label="Nastavení televize"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button></div>
+  <div class="dpad"><button type="button" class="up" data-tk="up" aria-label="Nahoru"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button><button type="button" class="left" data-tk="left" aria-label="Vlevo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button><button type="button" class="ok" data-tk="ok" aria-label="OK">OK</button><button type="button" class="right" data-tk="right" aria-label="Vpravo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button><button type="button" class="down" data-tk="down" aria-label="Dolů"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+  <div class="r3"><button type="button" class="" data-tk="back" aria-label="Zpět"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.500a5.500 5.500 0 0 1 0 11H11"/></svg></button><button type="button" class="" data-tk="home" aria-label="Domů"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.500 12 3l9 7.500V21h-6v-6H9v6H3z"/></svg></button><button type="button" id="t_kbd" aria-label="Klávesnice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.500" y="6" width="19" height="12" rx="2.500"/><path d="M6.500 10h.01M10 10h.01M13.500 10h.01M17 10h.01M8 14h8"/></svg></button></div>
+  <div class="r3"><div class="rock"><button type="button" class="" data-tk="vol_up" aria-label="Hlasitost nahoru"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button><span>VOL</span><button type="button" class="" data-tk="vol_down" aria-label="Hlasitost dolů"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h12"/></svg></button></div><div class="mid"><button type="button" class="" data-tk="mute" aria-label="Ztlumit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="m22 9-6 6M16 9l6 6"/></svg></button><button type="button" id="t_inp">Vstup</button></div><div class="rock"><button type="button" class="" data-tk="ch_up" aria-label="Další kanál"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button><span>CH</span><button type="button" class="" data-tk="ch_down" aria-label="Předchozí kanál"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h12"/></svg></button></div></div>
+ </div>
+</dialog>
 <dialog id="lDlg" class="m-light">
  <div class="row"><h2 class="sp" id="l_name"></h2><button class="b sm" onclick="$('lDlg').close()" aria-label="Zavřít">✕</button></div>
  <div class="row" style="margin-top:12px"><div class="big sp" id="l_state"></div><button class="pw" id="l_pw" aria-label="Rozsvítit/zhasnout"></button></div>
@@ -521,7 +543,7 @@ function newUi(){if(!ov.ui_build)return false;if(!uiBuild)uiBuild=ov.ui_build;
  location.reload();return true}
 async function load(){try{ov=await api("/api/overview");$("errBar").style.display="none";if(newUi())return;render()}catch(e){if(e.message!=="Nepřihlášeno"){$("errText").textContent="Backend je nedostupný: "+e.message;$("errBar").style.display="block"}}}
 function render(){if(!ov)return;renderUpdExtra();renderNavLook();
- if(view==="home")renderTiles();if(view==="settings"||view==="admin"){renderSettings();renderStatus();renderOrder();renderUnit()}if(view==="plans")renderPlans();if($("ctl").open)renderCtl();if($("lDlg").open)renderLight();if($("vDlg").open)renderVac();if($("outDlg").open)renderOutVal();if($("sDlg").open)renderSensorDlg();if($("mDlg").open)renderModuleDlg()}
+ if(view==="home")renderTiles();if(view==="settings"||view==="admin"){renderSettings();renderStatus();renderOrder();renderUnit()}if(view==="plans")renderPlans();if($("ctl").open)renderCtl();if($("lDlg").open)renderLight();if($("vDlg").open)renderVac();if($("tDlg").open)renderTv();if($("outDlg").open)renderOutVal();if($("sDlg").open)renderSensorDlg();if($("mDlg").open)renderModuleDlg()}
 function renderUnit(){document.querySelectorAll("#unitSeg button").forEach(b=>b.classList.toggle("sel",b.dataset.unit===(isF()?"F":"C")));document.querySelectorAll(".unitl").forEach(e=>e.textContent=UNIT())}
 $("unitSeg").onclick=async e=>{const b=e.target.closest("button[data-unit]");if(!b)return;try{ov.ui=await api("/api/ui","PUT",{temp_unit:b.dataset.unit});render();renderUnit();if(pres)renderPres()}catch(err){msg("Chyba: "+err.message,6000)}};
 function renderStatus(){$("sysStatus").innerHTML=`<div><span class="dot ${ov.mqtt?"ok":"bad"}"></span>MQTT ${ov.mqtt?"připojeno":"nepřipojeno"}</div>${ov.plugins.filter(p=>p.listens||p.error).map(p=>{const s=p.status||{};return `<div><span class="dot ${s.ok?"ok":"bad"}"></span>${esc(p.name)} ${esc(p.error||(s.ok?"ok":s.text||"zatím bez dat"))}</div>`}).join("")}`}
@@ -620,12 +642,12 @@ function editArea(a){let icon=a?a.icon:"";pShow(a?"Upravit plochu":"Nová plocha
   if(await saveUi({areas:l.length>1?l:[]})){$("pDlg").close();msg("Smazáno")}}}
 $("areaAdd").onclick=()=>editArea(null);
 $("areaList").addEventListener("click",e=>{const b=e.target.closest("[data-aed]"),a=b&&areas().find(x=>x.id===b.dataset.aed);if(a)editArea(a)});
-function tileOrder(){const def=[...ov.rooms.map(r=>"room:"+r.id),...(ov.light_tiles||[]).map(l=>"light:"+l.id),...(ov.vacuums||[]).map(v=>"vacuum:"+v.id),"outdoor","plans","settings"],valid=new Set(def);
+function tileOrder(){const def=[...ov.rooms.map(r=>"room:"+r.id),...(ov.light_tiles||[]).map(l=>"light:"+l.id),...(ov.vacuums||[]).map(v=>"vacuum:"+v.id),...(ov.tvs||[]).map(t=>"tv:"+t.id),"outdoor","plans","settings"],valid=new Set(def);
  const out=((ov.ui&&ov.ui.tile_order)||[]).filter(x=>valid.has(x));
  for(const k of def){if(out.includes(k))continue;const t=k.split(":")[0]+":";
-  if(t==="room:"||t==="light:"||t==="vacuum:"){let p=-1;out.forEach((x,i)=>{if(x.startsWith("room:")||t!=="room:"&&x.startsWith("light:")||x.startsWith(t))p=i});out.splice(p+1,0,k)}else out.push(k)}
+  if(t==="room:"||t==="light:"||t==="vacuum:"||t==="tv:"){let p=-1;out.forEach((x,i)=>{if(x.startsWith("room:")||t!=="room:"&&x.startsWith("light:")||x.startsWith(t))p=i});out.splice(p+1,0,k)}else out.push(k)}
  return out}
-function tileName(k){if(k==="outdoor")return "Venkovní teplota";if(k==="plans")return "Plány";if(k==="settings")return "Nastavení";const r=ov.rooms.find(x=>"room:"+x.id===k)||(ov.light_tiles||[]).find(x=>"light:"+x.id===k)||(ov.vacuums||[]).find(x=>"vacuum:"+x.id===k);return r?r.name:k}
+function tileName(k){if(k==="outdoor")return "Venkovní teplota";if(k==="plans")return "Plány";if(k==="settings")return "Nastavení";const r=ov.rooms.find(x=>"room:"+x.id===k)||(ov.light_tiles||[]).find(x=>"light:"+x.id===k)||(ov.vacuums||[]).find(x=>"vacuum:"+x.id===k)||(ov.tvs||[]).find(x=>"tv:"+x.id===k);return r?r.name:k}
 function outdoorSources(){const list=[];
  for(const a of ov.acs){const v=a.state&&a.state.outdoor;list.push({key:"ac:"+a.id,name:a.name,kind:"venkovní jednotka klimatizace · jen teplota",t:a.online&&typeof v==="number"?v:null,h:null})}
  for(const s of ov.sensors)if(s.values.temperature!=null||(ov.ui.outdoor_sources||[]).includes("sensor:"+s.name))list.push({key:"sensor:"+s.name,name:s.name,kind:s.values.humidity!=null?"čidlo · teplota a vlhkost":"čidlo · teplota",t:s.values.temperature??null,h:s.values.humidity??null});
@@ -660,6 +682,7 @@ function renderTiles(){const g=$("tiles");if(sortActive&&!sortActive.el.isConnec
   if(k==="plans"||k==="settings")return navTile(k);
   if(k.startsWith("light:")){const l=lightOf(k.slice(6));return l?lightTile(l,k):""}
   if(k.startsWith("vacuum:")){const v=vacOf(k.slice(7));return v?vacTile(v,k):""}
+  if(k.startsWith("tv:")){const t=tvOf(k.slice(3));return t?tvTile(t,k):""}
   const r=ov.rooms.find(x=>"room:"+x.id===k);if(!r)return "";
   const a=r.ac&&acState(r.ac),st=a&&a.state||{},rt=roomTemp(r),tc=tempClass(r,rt.t);
   const acOn=a&&a.online&&st.power,ht=heaterOn(r),on=acOn||!!(r.heater&&r.heater.enabled),cls="tile"+(on?" on m-"+(acOn?st.mode:"heat"):"");
@@ -669,7 +692,7 @@ function renderTiles(){const g=$("tiles");if(sortActive&&!sortActive.el.isConnec
   else if(r.heater)chip='<span class="chip">Vypnuto</span>';
   return `<button class="${cls}" data-room="${r.id}" data-key="${esc(k)}">${tileHead(r)}<div class="ttemp ${tc[0]}" title="${esc(tc[1])}">${fmtD(rt.t)}</div>${rem!=null?`<div class="trem" title="Nastaveno ovladačem klimatizace">${REM_I}<span>ovladač${rem?" do "+esc(rem.replace("zítra ","")):""}</span></div>`:""}${tbot(rt.h,chip)}</button>`}).join("")}
 $("tiles").addEventListener("click",e=>{const t=e.target.closest(".tile");if(!t||Date.now()<sortNoClick)return;if(t.dataset.room)return openCtl(t.dataset.room);
- if(t.dataset.vac)return openVac(t.dataset.vac);
+ if(t.dataset.vac)return openVac(t.dataset.vac);if(t.dataset.tv)return openTv(t.dataset.tv);
  if(t.dataset.light)return e.target.closest(".lbulb")?lightToggle(t.dataset.light):openLight(t.dataset.light);
  const k=t.dataset.k;if(k==="outdoor")openOut();else if(k){fromHome=true;location.hash=k}});
 // ---------- vacuum cleaners ----------
@@ -687,6 +710,31 @@ function renderVac(){const v=vacOf(vCur);if(!v){$("vDlg").close();return}const d
 async function vacSend(cmd){const id=vCur;vBusy=true;renderVac();try{const r=await api(`/api/vacuums/${encodeURIComponent(id)}/control`,"POST",cmd);ov.vacuums=ov.vacuums.map(x=>x.id===id?r:x);renderTiles();setTimeout(load,5000)}
  catch(e){msg("Chyba: "+e.message,6000)}finally{vBusy=false;if($("vDlg").open)renderVac()}}
 $("vDlg").addEventListener("click",e=>{const a=e.target.closest("[data-va]"),u=e.target.closest("[data-vs]"),m=e.target.closest("[data-vm]");if(a)vacSend({action:a.dataset.va});else if(u)vacSend({suction:u.dataset.vs});else if(m)vacSend({mop:m.dataset.vm})});
+// ---------- televisions ----------
+const TVICO='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.500" y="5" width="19" height="12.500" rx="2"/><path d="M8.500 20.500h7"/></svg>';
+let tCur=null,tQ=[],tRun=false;const tvOf=id=>(ov.tvs||[]).find(t=>t.id===id),tvText=t=>t.online===false?"Nedostupná":t.online==null?"Zjišťuji stav":t.on?"Zapnuto":"Vypnuto";
+function tvTile(t,k){const on=t.online&&t.on;return `<button class="tile${on?" on m-tv":""}" data-tv="${esc(t.id)}" data-key="${esc(k)}">${tileHead(t)}<span class="vico">${TVICO}</span><div class="tbot"><span></span><span class="chip${t.online===false?" offline":""}">${esc(tvText(t))}</span></div></button>`}
+function openTv(id){tCur=id;tQ=[];$("t_text").style.display=$("t_inputs").style.display="none";renderTv();$("tDlg").showModal()}
+function renderTv(){const t=tvOf(tCur);if(!t){$("tDlg").close();return}headName("t_name",t);$("t_err").textContent=t.error||"";$("t_rem").classList.toggle("off",t.online===false)}
+// commands go one after another so that they arrive in order; a held button does not pile them up
+async function tvSend(cmd,rep){if(rep&&tQ.length>1)return;if(cmd.text!==undefined)tQ=tQ.filter(([,c])=>c.text===undefined);tQ.push([tCur,cmd]);if(tRun)return;tRun=true;
+ while(tQ.length){const [id,c]=tQ.shift();try{await api(`/api/tvs/${encodeURIComponent(id)}/control`,"POST",c);if(c.key==="power")setTimeout(load,5000)}catch(e){tQ=tQ.filter(([,x])=>x.how==="up");msg("Chyba: "+e.message,5000)}}tRun=false}
+{const R=$("t_rem"),REP=["up","down","left","right","vol_up","vol_down","ch_up","ch_down"];let rep=0,hold=null;
+ const stop=ok=>{clearTimeout(rep);if(!hold)return;const h=hold;hold=null;clearTimeout(h.t);h.b.classList.remove("held");if(h.long)tvSend({key:"ok",how:"up"});else if(ok)tvSend({key:"ok"})};
+ R.addEventListener("pointerdown",e=>{const b=e.target.closest("[data-tk]");if(!b||e.button)return;e.preventDefault();stop();const key=b.dataset.tk;
+  if(key==="ok"){const h=hold={b,long:false};h.t=setTimeout(()=>{h.long=true;b.classList.add("held");tvSend({key,how:"down"});try{navigator.vibrate&&navigator.vibrate(25)}catch(_){}},450);return}
+  tvSend({key});if(REP.includes(key))rep=setTimeout(function r(){tvSend({key},true);rep=setTimeout(r,140)},420)});
+ R.addEventListener("click",e=>{const b=e.target.closest("[data-tk]");if(b&&!e.detail)tvSend({key:b.dataset.tk})});  // the keyboard
+ R.addEventListener("contextmenu",e=>e.preventDefault());
+ R.addEventListener("pointerout",e=>{const b=e.target.closest("[data-tk]");if(b&&!b.contains(e.relatedTarget))stop()});
+ window.addEventListener("pointerup",()=>stop(true));window.addEventListener("pointercancel",()=>stop());window.addEventListener("blur",()=>stop());$("tDlg").addEventListener("close",()=>stop());
+ let tt=0;const T=$("t_text"),flush=()=>{clearTimeout(tt);if(tt)tvSend({text:T.value});tt=0};
+ $("t_kbd").onclick=()=>{const on=T.style.display==="none";T.style.display=on?"":"none";if(on){T.value=(tvOf(tCur)||{}).typed||"";T.focus()}};
+ T.addEventListener("input",()=>{clearTimeout(tt);tt=setTimeout(flush,250)});
+ T.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();flush();tvSend({key:"enter"})}});
+ $("t_inp").onclick=async()=>{const B=$("t_inputs");if(B.style.display!=="none"){B.style.display="none";return}B.style.display="";B.innerHTML='<div class="hint">Načítám vstupy…</div>';
+  try{const l=await api(`/api/tvs/${encodeURIComponent(tCur)}/inputs`);B.innerHTML=l.length?`<div class="vsuc">${l.map(x=>`<button class="b sm" data-ti="${esc(x.value)}">${esc(x.name)}</button>`).join("")}</div>`:'<div class="hint">Televize nehlásí žádné vstupy.</div>'}catch(e){B.innerHTML=`<div class="err">${esc(e.message)}</div>`}};
+ $("t_inputs").onclick=e=>{const b=e.target.closest("[data-ti]");if(b){tvSend({input:b.dataset.ti});$("t_inputs").style.display="none"}}}
 // ---------- lights ----------
 const BULB='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="g" d="M8.5 15.5C6.9 14.4 6 12.5 6 10.5a6 6 0 0 1 12 0c0 2-.9 3.9-2.5 5-.5.4-.8 1-.8 1.6v.4H9.3v-.4c0-.6-.3-1.200-.8-1.600z"/><path d="M9.800 20.500h4.400"/></svg>';
 let lCur=null,lBusy=false,lNext=null,lHold=0;const lLocal={};  // id -> {v, until}: what was just asked for, until the light reports it
@@ -1522,7 +1570,7 @@ $("loc_save").onclick=async()=>{try{if(locPos&&locEdit())await api("/api/locatio
  if(locR.dirty){await api("/api/presence","PUT",{my_radius:locR.v});locR.dirty=false}msg("Uloženo");loadLoc();loadPres();setTimeout(load,1500)}catch(e){msg("Chyba: "+e.message,6000)}};
 // ---------- devices and plugins ----------
 let plug={plugins:[],devices:[]},cat=[];
-const KINDN={plug:"zásuvky",light:"světla",sensor:"čidla",ac:"klimatizace",vacuum:"vysavače",remote:"ovladače"},plugOf=id=>plug.plugins.find(p=>p.id===id),plugName=id=>{const p=plugOf(id);return p&&p.manifest?p.manifest.name:id};
+const KINDN={plug:"zásuvky",light:"světla",sensor:"čidla",ac:"klimatizace",vacuum:"vysavače",tv:"televize",remote:"ovladače"},plugOf=id=>plug.plugins.find(p=>p.id===id),plugName=id=>{const p=plugOf(id);return p&&p.manifest?p.manifest.name:id};
 async function loadPlugins(){if(!isAdmin())return;try{plug=await api("/api/plugins");renderPlugins()}catch(e){return}
  if(plug.plugins.length)try{cat=await api("/api/plugins/catalog");renderPlugins()}catch(e){}}
 function renderPlugins(){$("devSum").textContent=`Zařízení (${plug.devices.length})`;$("plugSum").textContent=`Pluginy (${plug.plugins.length})`;
@@ -1555,7 +1603,7 @@ async function pConsent(req){const i=await api("/api/plugins/inspect","POST",req
  const mq=(ts,k,what)=>ts.length?[`<li>${what} zprávy MQTT v tématech ${ts.map(t=>`<code>${esc(t.replace(/\{(.*?)\}/g,(_,x)=>(m.settings.find(f=>f.key===x)||{}).default||x))}</code>`).join(", ")}${ts.some(t=>nw.has(k+t))?' <span class="warn">nově</span>':""}</li>`]:[];
  const want=[...m.kinds.map(k=>li("kind:"+k,"pracovat s těmito zařízeními: "+(KINDN[k]||k))),...m.device_ports.map(p=>li("port:"+p,`připojit se k nim v domácí síti (port ${p})`)),
   ...mq(m.mqtt_topics,"mqtt:",m.mqtt_publish.join()===m.mqtt_topics.join()?"číst a posílat":"číst"),...(m.mqtt_publish.join()===m.mqtt_topics.join()?[]:mq(m.mqtt_publish,"mqttpub:","posílat")),
-  ...m.internet_hosts.map(h=>li("internet:"+h,"posílat data na internet: "+h)),...(m.login?[li("login","znát údaj: "+m.login)]:[]),...m.settings.filter(f=>f.type!=="topic").map(f=>li("setting:"+f.key,"znát údaj: "+f.label))].join("");
+  ...m.internet_hosts.map(h=>li("internet:"+h,"posílat data na internet: "+h)),...(m.login?[li("login","znát údaj: "+m.login)]:[]),...(m.signin||[]).map(f=>li("signin:"+f.key,"znát při přidání údaj: "+f.label)),...m.settings.filter(f=>f.type!=="topic").map(f=>li("setting:"+f.key,"znát údaj: "+f.label))].join("");
  pShow(i.installed?"Aktualizovat plugin":"Nainstalovat plugin",`<div style="margin-top:8px"><b>${esc(m.name)}</b> ${esc(i.installed&&i.installed!==m.version?i.installed+" → "+m.version:m.version)}${m.author?` <span class="hint">· ${esc(m.author)}</span>`:""}</div><div class="hint">${esc(m.description)}</div>
   ${i.official?"":'<div class="warn" style="margin-top:10px">Plugin není z katalogu. Nahrávej jen pluginy, jejichž autorovi věříš.</div>'}
   <div style="margin-top:12px">Plugin bude moct:</div><ul style="margin:4px 0 10px;padding-left:20px">${want}</ul><div class="hint">Nikam jinam se nepřipojí a k ostatním zařízením, účtům ani heslům se nedostane.</div>
@@ -1580,15 +1628,21 @@ function pLogin(id){const p=plugOf(id),url=`/api/plugins/${encodeURIComponent(id
    if(no.length===1){pDevice(id,plug.devices.find(d=>d.id===no[0].id));msg("Zařízení se v síti nepodařilo najít. Zadej jeho IP adresu.",7000)}
    else pShow(p.manifest.name,`<div style="margin:10px 0">${r.devices.map(d=>`<div class="${d.host?"ok":"warn"}">${d.host?"✓ ":""}${esc(d.name)}: ${esc(d.host||"v síti nenalezeno, zadej IP adresu tlačítkem Upravit")}</div>`).join("")}</div>`)}
   catch(err){out.innerHTML=`<span class="err">✗ ${esc(err.message)}</span>`}finally{b.disabled=false}}}
+// signing in to a server in the home network that has the devices
+function pSignin(id){const p=plugOf(id);pShow("Přidat: "+p.manifest.name,`<form id="p_form">${pFields([...p.manifest.device,...p.manifest.signin])}<div id="p_res" style="margin-top:10px;font-size:14px"></div><div class="row" style="margin-top:14px"><button class="b p" id="p_go">Přihlásit</button></div></form>`);
+ $("p_form").onsubmit=async e=>{e.preventDefault();const b=$("p_go"),out=$("p_res");b.disabled=true;out.innerHTML='<span class="hint">Přihlašuji…</span>';
+  try{const r=await api(`/api/plugins/${encodeURIComponent(id)}/signin`,"POST",{config:pVals()});if(!r.ok)throw new Error(r.error);await load();await loadPlugins();pShow(p.manifest.name,`<div style="margin:10px 0">${r.devices.map(d=>`<div class="ok">✓ ${esc(d.name)}</div>`).join("")}</div>`)}
+  catch(err){out.innerHTML=`<span class="err">✗ ${esc(err.message)}</span>`;b.disabled=false}}}
 function pDevice(id,d){const p=plugOf(id);if(!p||!p.manifest)return msg("Plugin není nainstalovaný");
- if(!d&&p.manifest.login)return pLogin(id);const vac=d&&d.kind==="vacuum";
+ if(!d&&p.manifest.login)return pLogin(id);if(!d&&p.manifest.signin&&p.manifest.signin.length)return pSignin(id);const tv=d&&d.kind==="tv",vac=tv||d&&d.kind==="vacuum";
  if(!p.manifest.device.length){pShow(p.manifest.name,`<div style="margin:10px 0">${esc(p.manifest.setup||"Zařízení se tu objeví sama, jakmile je plugin najde.")}</div>${p.manifest.pairing?'<button class="b p" id="p_pair">Spárovat nové zařízení</button>':""}`);if($("p_pair"))$("p_pair").onclick=()=>{$("pDlg").close();openPair(id)};return}
  let info=null;
  pShow(d?d.name:"Přidat: "+p.manifest.name,`<form id="p_form">${pFields(p.manifest.device,d&&d.config)}<label>Název</label><input type="text" id="p_name" maxlength="40" value="${esc(d?d.name:"")}" placeholder="${vac?"":"např. Přímotop ložnice"}">${vac?'<div id="p_look" class="look"></div>':""}
   <div id="p_res" style="margin-top:10px;font-size:14px"></div><div class="row" style="margin-top:14px"><button class="b p" id="p_save">Uložit</button><button class="b" type="button" id="p_test">Vyzkoušet</button><span class="sp"></span>${d?'<button class="b d" type="button" id="p_del">Odebrat</button>':""}</div></form>`);
- const look=vac?lookPick($("p_look"),vacOf(d.id)):()=>({});
+ const look=vac?lookPick($("p_look"),vacOf(d.id)||tvOf(d.id)):()=>({});
  const test=async()=>{const out=$("p_res");out.innerHTML='<span class="hint">Připojuji se k zařízení…</span>';$("p_test").disabled=$("p_save").disabled=true;
   try{const r=await api("/api/devices/test","POST",{plugin:id,id:d&&d.id,config:pVals()});if(!r.ok)throw new Error(r.error);info=r;if(!$("p_name").value.trim())$("p_name").value=(r.name||p.manifest.name).slice(0,40);
+   if(tv){out.innerHTML=`<span class="ok">✓ ${r.on?"Zapnuto":"Vypnuto"}</span>`;return true}
    if(vac){out.innerHTML=`<span class="ok">✓ ${esc(r.text)}${r.battery!=null?`, baterie ${r.battery} %`:""}</span>`;return true}
    out.innerHTML=`<span class="ok">✓ ${esc([r.name,r.model].filter(Boolean).join(" · ")||"Zařízení odpovídá")}: ${r.on?"zapnutá":"vypnutá"}</span>${r.auto_off?"":'<div class="warn">Tahle zásuvka se neumí sama vypnout. Kdyby backend přestal fungovat při topení, zůstane zapnutá.</div>'}`;return true}
   catch(e){out.innerHTML=`<span class="err">✗ ${esc(e.message)}</span>`;return false}finally{$("p_test").disabled=$("p_save").disabled=false}};

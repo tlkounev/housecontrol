@@ -83,6 +83,7 @@ class PluginDevices:
         self.pairing: dict[str, dict[str, Any]] = {}
         self.lights: dict[str, dict[str, Any]] = {}  # device id -> {on, brightness, temp, online}; not stored, the plugin asks for it
         self.vacuums: dict[str, dict[str, Any]] = {}  # device id -> the last state; not stored, the backend asks for it
+        self.tvs: dict[str, dict[str, Any]] = {}  # device id -> the same for televisions
         self.on_ac: Callable[[str], Awaitable[None]] | None = None
         self.on_sensor: Callable[[str], Awaitable[None]] | None = None
         self.on_sensor_renamed: Callable[[str, str], Awaitable[None]] | None = None
@@ -345,6 +346,32 @@ class PluginDevices:
                 "address": bool(d["config"].get("host")), "online": v.get("online"),
                 **{k: v.get(k) for k in ("state", "text", "error", "battery", "suction", "mop")},
                 "suctions": v.get("suctions") or [], "mops": v.get("mops") or [], "schedule": d.get("schedule") or []}
+
+    # --- televisions -------------------------------------------------------------------------------
+    @staticmethod
+    def tv_state(raw: Any) -> dict[str, Any]:
+        if not isinstance(raw, dict) or not isinstance(raw.get("on"), bool):
+            raise PluginError("plugin nevrátil stav televize")
+        return {"on": raw["on"], "typed": _str(raw.get("typed"), 500) or ""}
+
+    def tv(self, did: str, raw: Any) -> None:
+        self.tvs[did] = {**self.tv_state(raw), "online": True, "lost": 0, "error": None}
+
+    def tv_lost(self, did: str, why: str) -> bool:
+        """True when it has just become unavailable (to be logged once)."""
+        v = self.tvs.setdefault(did, {"online": None, "lost": 0})
+        v["lost"] += 1
+        v["error"] = why
+        gone = v["lost"] >= LOST_AFTER and v["online"] is not False
+        if gone:
+            v["online"] = False
+        return gone
+
+    def tv_view(self, d: dict[str, Any]) -> dict[str, Any]:
+        v = self.tvs.get(d["id"], {})
+        return {"id": d["id"], "name": d["name"], "model": (d.get("info") or {}).get("model") or "", "icon": d.get("icon", ""),
+                "show": d.get("show", "text"), "online": v.get("online"), "on": v.get("on"), "typed": v.get("typed", ""),
+                "error": v.get("error") if v.get("online") is False else None}
 
     def forget(self, pid: str) -> None:
         self.status.pop(pid, None)

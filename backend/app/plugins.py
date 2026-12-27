@@ -35,7 +35,9 @@ from .store import Store, new_id
 log = logging.getLogger("plugins")
 
 API = 1
-KINDS = {"plug", "light", "sensor", "ac", "vacuum", "remote"}
+KINDS = {"plug", "light", "sensor", "ac", "vacuum", "remote", "tv"}
+TV_KEYS = {"power", "guide", "settings", "up", "down", "left", "right", "ok", "back", "home", "vol_up", "vol_down", "mute", "ch_up",
+           "ch_down", "enter"}
 MAX_SOURCE = 256 * 1024
 MAX_BODY = 1 << 20          # one HTTP answer for a plugin
 MAX_LINE = 4 << 20          # one message from the worker
@@ -46,6 +48,7 @@ MAX_SOCKETS = 8             # open TCP connections, per plugin
 MAX_JOBS = 100              # everything a plugin waits for, sleeping included
 MAX_WAITING = 1000          # messages a plugin has not handled yet; more are dropped
 POLL_BUSY, POLL_IDLE = 10.0, 30.0  # s between two questions about the state of a vacuum cleaner
+POLL_TV = 10.0
 FIND_NETWORK = 24           # the part of the home network searched for a device
 RESTART_AFTER = 30.0        # s before a plugin that ended is started again
 BUNDLED = next((d for d in (Path(__file__).parents[1] / "plugins", Path(__file__).parents[2] / "plugins") if (d / "catalog.json").exists()),
@@ -122,7 +125,7 @@ def parse_manifest(source: str) -> dict[str, Any]:
             "internet_hosts": sorted({h.lower() for h in hosts}), "settings": settings, "mqtt_topics": topics,
             "mqtt_skip": skip, "mqtt_publish": pub, "setup": _text(m, "setup", 500, False),
             "pairing": m.get("pairing") is True, "login": _text(m, "login", 80, False),
-            "device": _fields(m.get("device", []), "device")}
+            "device": _fields(m.get("device", []), "device"), "signin": _fields(m.get("signin", []), "signin")}
 
 
 def version(v: str) -> tuple[int, ...]:
@@ -136,6 +139,7 @@ def rights(m: dict[str, Any] | None) -> set[str]:
     return ({f"port:{p}" for p in m["device_ports"]} | {f"internet:{h}" for h in m["internet_hosts"]}
             | {f"mqtt:{t}" for t in m["mqtt_topics"]} | {f"mqttpub:{t}" for t in m["mqtt_publish"]}
             | {f"kind:{k}" for k in m["kinds"]} | {f"setting:{f['key']}" for f in m["settings"]}
+            | {f"signin:{f['key']}" for f in m["signin"]}
             | ({"login"} if m["login"] else set()))
 
 
@@ -662,6 +666,13 @@ class Plugins:
     async def test(self, pid: str, body: dict[str, Any], did: str | None = None) -> dict[str, Any]:
         """State of a device that is not saved yet."""
         config, d = self._config(pid, body, did), self.device(did) if did else None
+        if d and d["kind"] == "tv":
+            before = self.trying.get(pid, set())
+            self.trying[pid] = before | {config["host"]}
+            try:
+                return self.sink.tv_state(await self.call(pid, "tv.state", {**self._full(d), **config}))
+            finally:
+                self.trying[pid] = self.trying[pid] - ({config["host"]} - before)
         if d and d["kind"] == "vacuum":
             return await self._try_vacuum(d, config["host"])
         hosts = {config[f["key"]] for f in self.manifest(pid)["device"] if f["type"] == "host" and f["key"] in config}
@@ -772,8 +783,29 @@ class Plugins:
         if not code:
             await self.call(pid, "login.start", None, user)
             return None
+        out = self._signed_in(pid, await self.call(pid, "login.finish", None, user, code), {})
+        await self.find(pid, [d for d in out if not d["config"].get("host")])
+        return [{"id": d["id"], "name": d["name"], "host": d["config"].get("host")} for d in out]
+
+    async def signin(self, pid: str, body: dict[str, Any]) -> list[dict[str, Any]]:
+        """Devices behind a server in the home network. The fields "device" are stored with each of them, "signin" (a password)
+        only goes to the plugin."""
+        m = self.manifest(pid)
+        if not m["signin"]:
+            raise PluginError("Tenhle plugin přihlášení nemá")
+        config = clean_fields(m["device"], body)
+        hosts = {config[f["key"]] for f in m["device"] if f["type"] == "host" and f["key"] in config}
+        before = self.trying.get(pid, set())
+        self.trying[pid] = before | hosts
+        try:
+            found = await self.call(pid, "server.signin", None, {**config, **clean_fields(m["signin"], body)})
+        finally:
+            self.trying[pid] = self.trying[pid] - (hosts - before)
+        return [{"id": d["id"], "name": d["name"]} for d in self._signed_in(pid, found, config)]
+
+    def _signed_in(self, pid: str, found: Any, config: dict[str, Any]) -> list[dict[str, Any]]:
         out = []
-        for x in (await self.call(pid, "login.finish", None, user, code) or [])[:50]:
+        for x in (found or [])[:50]:
             uid, kind, secret = str(x.get("uid") or ""), x.get("kind"), x.get("secret") or {}
             if not uid or kind not in self.manifests[pid]["kinds"] or len(json.dumps(secret)) > 4096:
                 raise PluginError("plugin vrátil neplatné zařízení")
@@ -783,10 +815,11 @@ class Plugins:
                 d = {"id": did, "plugin": pid, "kind": kind, "name": str(x.get("name") or uid)[:40], "config": {}}
                 self.devices.append(d)
             d.update(secret=secret, info={"model": str(x.get("model") or "")[:60]})
+            d["config"].update(config)
+            self.asked.pop(did, None)
             out.append(d)
         self.store.save()
-        await self.find(pid, [d for d in out if not d["config"].get("host")])
-        return [{"id": d["id"], "name": d["name"], "host": d["config"].get("host")} for d in out]
+        return out
 
     async def find(self, pid: str, devices: list[dict[str, Any]]) -> None:
         """Looks for devices without an address in the home network: a port of the plugin is open and the device answers."""
@@ -836,15 +869,19 @@ class Plugins:
             self.trying[pid] = self.trying[pid] - ({host} - before)
 
     async def poll(self) -> None:
-        """Vacuum cleaners do not report by themselves: more often while one is moving."""
+        """Vacuum cleaners and televisions do not report by themselves; a vacuum cleaner is asked more often while it is moving."""
         running: dict[str, asyncio.Task] = {}
         while True:
             for d in self.devices:
-                if d["kind"] != "vacuum" or not d["config"].get("host") or d["plugin"] not in self.manifests or d["id"] in running:
+                tv = d["kind"] == "tv"
+                if not tv and d["kind"] != "vacuum" or not d["config"].get("host"):
                     continue
-                gap = POLL_BUSY if self.sink.vacuums.get(d["id"], {}).get("state") in ("cleaning", "returning") else POLL_IDLE
+                if d["plugin"] not in self.manifests or d["id"] in running:
+                    continue
+                moving = self.sink.vacuums.get(d["id"], {}).get("state") in ("cleaning", "returning")
+                gap = POLL_TV if tv else POLL_BUSY if moving else POLL_IDLE
                 if time.time() - self.asked.get(d["id"], 0) >= gap:
-                    t = running[d["id"]] = asyncio.create_task(self._ask_vacuum(d))
+                    t = running[d["id"]] = asyncio.create_task(self._ask_tv(d) if tv else self._ask_vacuum(d))
                     t.add_done_callback(lambda _, i=d["id"]: running.pop(i, None))
             await asyncio.sleep(1)
 
@@ -857,6 +894,35 @@ class Plugins:
                 log.warning("%s neodpovídá: %s", d["name"], e)
         except Exception:
             log.exception("%s", d["name"])
+
+    # --- televisions -------------------------------------------------------------------------------
+    async def _ask_tv(self, d: dict[str, Any]) -> None:
+        self.asked[d["id"]] = time.time()
+        try:
+            self.sink.tv(d["id"], await self.call(d["plugin"], "tv.state", self._full(d)))
+        except PluginError as e:
+            if self.sink.tv_lost(d["id"], str(e)):
+                log.warning("%s: %s", d["name"], e)
+        except Exception:
+            log.exception("%s", d["name"])
+
+    async def tv_key(self, d: dict[str, Any], key: str, how: str) -> None:
+        """how: press, or down and up for a button that is held"""
+        await self.call(d["plugin"], "tv.key", self._full(d), key, how)
+        if key == "power":
+            self.asked[d["id"]] = time.time() - POLL_TV + 3  # it takes a while
+
+    async def tv_text(self, d: dict[str, Any], text: str) -> None:
+        """The whole content of the text field selected on the television."""
+        await self.call(d["plugin"], "tv.text", self._full(d), text)
+
+    async def tv_inputs(self, d: dict[str, Any]) -> list[dict[str, str]]:
+        r = await self.call(d["plugin"], "tv.inputs", self._full(d))
+        return [{"value": str(x["value"])[:300], "name": str(x.get("name") or x["value"])[:60]}
+                for x in (r if isinstance(r, list) else [])[:30] if isinstance(x, dict) and x.get("value")]
+
+    async def tv_input(self, d: dict[str, Any], value: str) -> None:
+        await self.call(d["plugin"], "tv.input", self._full(d), value)
 
     async def set_vacuum(self, d: dict[str, Any], cmd: dict[str, Any]) -> None:
         """cmd: action: start | pause | dock, suction and mop: values the plugin offers; levels are set before the start."""

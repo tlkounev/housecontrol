@@ -293,7 +293,7 @@ def test_new_installation_has_no_plugins(tmp_path):
     pl = plugins(Store(tmp_path / "c.json"), tmp_path)
     asyncio.run(pl.prepare("zigbee2mqtt"))
     assert not pl.installed
-    assert {x["id"] for x in asyncio.run(pl.catalog())} == {"tapo", "zigbee2mqtt", "slwf01pro", "roborock"}  # GitHub is not reachable here
+    assert {x["id"] for x in asyncio.run(pl.catalog())} == {"tapo", "zigbee2mqtt", "slwf01pro", "homemote", "roborock"}  # GitHub is not reachable here
 
 
 class FakeMqtt:
@@ -916,5 +916,85 @@ def test_zigbee_remote(tmp_path):
         await asyncio.sleep(0.3)
         assert mq.sent == []
         task.cancel()
+        await pl.close()
+    asyncio.run(main())
+
+
+class FakeHomemote:
+    """The API of a Homemote server as described in its API.md."""
+    def __init__(self):
+        self.calls, self.tokens, self.on = [], set(), True
+        self.tvs = [{"id": "aa:bb", "name": "Obývák", "adopted": True, "paired": True, "device_info": {"manufacturer": "Philips", "model": "55"}},
+                    {"id": "cc:dd", "name": "Soused", "adopted": False, "paired": False}]
+
+    async def answer(self, pid, arg):
+        assert arg["url"].startswith("http://10.0.0.60:888/api/") and "10.0.0.60" in self.pl.allowed_hosts(pid)
+        path, body = arg["url"].split("/api")[1], json.loads(bytes.fromhex(arg.get("body") or "") or b"null")
+        token = (arg.get("headers") or {}).get("Authorization", "")[7:]
+
+        def out(v, status=200):
+            return {"status": status, "headers": {}, "body": json.dumps(v).encode().hex()}
+        if path == "/auth/login":
+            if body["password"] != "tajne":
+                return out({"error": "nesprávné heslo"}, 401)
+            self.tokens.add(t := f"t{len(self.tokens)}")
+            return out({"ok": True, "token": t})
+        if token not in self.tokens:
+            return out({"error": "nepřihlášeno"}, 401)
+        self.calls.append((arg["method"], path, body))
+        if path == "/tvs":
+            return out(self.tvs)
+        if path == "/tvs/aa%3Abb":
+            return out({**self.tvs[0], "online": True, "is_on": self.on, "ime": {"active": True, "value": "ahoj"}})
+        if path.endswith("/inputs"):
+            return out([{"id": "hdmi/1", "label": "HDMI 1"}])
+        if body == {"key": "ch_up", "direction": "SHORT"}:
+            return out({"error": "TV není připojená"}, 409)
+        return out({"ok": True})
+
+
+def test_homemote_plugin(tmp_path, monkeypatch):
+    fake = FakeHomemote()
+    monkeypatch.setattr(Plugins, "request", lambda self, pid, arg: fake.answer(pid, arg))
+    store = Store(tmp_path / "c.json")
+    pl = fake.pl = plugins(store, tmp_path)
+
+    async def main():
+        await pl.install((FOLDER / "homemote.js").read_text(encoding="utf-8"), "catalog")
+        with pytest.raises(PluginError, match="nesprávné heslo"):
+            await pl.signin("homemote", {"host": "10.0.0.60", "password": "x"})
+        assert not pl.devices and not pl.allowed_hosts("homemote")
+        assert [d["name"] for d in await pl.signin("homemote", {"host": "10.0.0.60", "password": "tajne"})] == ["Obývák"]
+        (d,) = pl.devices
+        assert d["kind"] == "tv" and d["config"] == {"host": "10.0.0.60"} and d["info"]["model"] == "Philips 55"
+        stored = (tmp_path / "c.json").read_text(encoding="utf-8")
+        assert "tajne" not in stored and '"t0"' in stored and "t0" not in json.dumps(pl.public())  # the password nowhere, the token not shown
+        assert pl.sink.tv_view(d)["online"] is None
+        await pl._ask_tv(d)
+        v = pl.sink.tv_view(d)
+        assert v["online"] and v["on"] and v["typed"] == "ahoj"
+        fake.calls.clear()
+        await pl.tv_key(d, "ok", "press")
+        await pl.tv_key(d, "ok", "down")
+        await pl.tv_key(d, "ok", "up")
+        await pl.tv_key(d, "enter", "press")
+        await pl.tv_text(d, "")
+        assert [c[2] for c in fake.calls] == [{"key": "ok", "direction": "SHORT"}, {"key": "ok", "direction": "START_LONG"},
+                                              {"key": "ok", "direction": "END_LONG"}, {"key": "KEYCODE_ENTER", "direction": "SHORT"}, {"text": ""}]
+        assert await pl.tv_inputs(d) == [{"value": "hdmi/1", "name": "HDMI 1"}]
+        await pl.tv_input(d, "hdmi/1")
+        assert fake.calls[-1] == ("POST", "/tvs/aa%3Abb/inputs/select", {"id": "hdmi/1"})
+        with pytest.raises(PluginError, match="není připojená"):
+            await pl.tv_key(d, "ch_up", "press")
+        fake.tokens.clear()  # signed out in Homemote
+        await pl._ask_tv(d)
+        assert pl.sink.tv_view(d)["online"]
+        await pl._ask_tv(d)
+        assert pl.sink.tv_view(d)["online"] is False and "odhlásil" in pl.sink.tv_view(d)["error"]
+        d["name"] = "Televize"
+        await pl.signin("homemote", {"host": "10.0.0.60", "password": "tajne"})  # again: the same device with a new token
+        assert len(pl.devices) == 1 and d["name"] == "Televize"
+        fake.on = False
+        assert (await pl.test("homemote", {"host": "10.0.0.60"}, d["id"]))["on"] is False
         await pl.close()
     asyncio.run(main())

@@ -1,6 +1,15 @@
 {
   "plugins": [
     {
+      "id": "homemote",
+      "name": "Homemote",
+      "version": "1.0.0",
+      "api": 1,
+      "description": "Televize a boxy s Google TV nebo Android TV přes server Homemote.",
+      "file": "homemote.js",
+      "sha256": "1bebfa0118bdae7b4f4e71aada0011a7ef50bca1c2404ad125a0bc8bf472d015"
+    },
+    {
       "id": "roborock",
       "name": "Roborock",
       "version": "1.1.0",
