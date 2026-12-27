@@ -1711,7 +1711,7 @@ function renderUpdExtra(){const u=updInfo;if(!u)return;let av=null;try{av=window
 $("updAppGo").onclick=()=>{try{window.HCApp.checkUpdate()}catch(e){}};
 $("updFwGo").onclick=()=>{try{localStorage.setItem("hcFwSnooze",String(Date.now()+3600000))}catch(e){}$("updFw").style.display="none";updBannerVis();location.hash="admin";setTimeout(()=>$("acTable").scrollIntoView({block:"center"}),300)};
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&started){load();checkUpdates()}});
-$("beCheck").onclick=async()=>{try{const r=await api("/api/updates?refresh=force");updInfo=r;be=r.backend;renderBe();renderUpdExtra()}catch(e){loadBe(true)}};$("beUpdate").onclick=beUpdate;$("updGo").onclick=beUpdate;
+$("beCheck").onclick=async()=>{try{const r=await api("/api/updates?refresh=force");updInfo=r;be=r.backend;renderBe();renderUpdExtra();loadFwInfo()}catch(e){loadBe(true)}};$("beUpdate").onclick=beUpdate;$("updGo").onclick=beUpdate;
 // ---------- login ----------
 let authSt=null,started=false;
 function showLogin(){if($("login").open)return;const setup=authSt&&authSt.setup_required;
