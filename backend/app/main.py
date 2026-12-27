@@ -42,6 +42,8 @@ from .weather import SOURCES, Weather
 from .plugins import PluginError, Plugins
 from .plugin_devices import PluginDevices, is_light
 from .presence import Presence
+from .light_plan import LightPlan
+from .light_plan import validate as validate_lights
 from .vacuum_plan import VacuumPlan, clear_done
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -95,7 +97,7 @@ plugins = Plugins(store, cfg.data_dir, cfg.plugin_catalog_url, sink, mqtt)
 mqtt.on_plugin = plugins.on_message
 motion = Motion(store, sink, plugins, lambda: weather.location)
 sink.on_motion, sink.on_light = motion.sensor, motion.light
-sink.on_remote = Remotes(store, sink, plugins, motion.manual).press
+sink.on_remote = Remotes(store, sink, plugins, lambda ids: lights_by_hand(ids)).press
 followme = FollowMe(cfg, registry, store, plugins)
 presence = Presence(store)
 screens = Screens(store, authm)
@@ -103,8 +105,14 @@ control = RoomControl(cfg, registry, store, plugins, plugins, discovery, presenc
 scheduler = Scheduler(cfg, store, plugins, apply=control.apply, reg=registry)
 control.scheduler = scheduler
 vacuum_plan = VacuumPlan(store, sink, plugins, presence, scheduler)
+light_plan = LightPlan(store, sink, plugins, presence, scheduler, motion, lambda: weather.location)
 plugins.on_command = control.remote.sent
 history.heater_state = lambda rid: control.heater.get(rid, {}).get("on")
+
+
+def lights_by_hand(ids: list[str]) -> None:
+    motion.manual(ids)
+    light_plan.manual(ids)
 
 
 async def on_ac(ac_id: str) -> None:
@@ -218,7 +226,7 @@ async def lifespan(_: FastAPI):
     tasks = [asyncio.create_task(t) for t in (
         mqtt.run(), followme.loop(), scheduler.loop(), discovery.loop(cfg.discovery_interval),
         selfupdate.loop(cfg.update_check_interval), history.loop(), control.loop(), weather.loop(), housekeeping(),
-        mqtt_accounts.loop(), plugins.loop(), plugins.poll(), motion.loop(), vacuum_plan.loop())]
+        mqtt_accounts.loop(), plugins.loop(), plugins.poll(), motion.loop(), vacuum_plan.loop(), light_plan.loop())]
     log.info("housecontrol backend %s, MQTT %s:%s, data %s", cfg.version, cfg.mqtt_host, cfg.mqtt_port, cfg.data_dir)
     yield
     for t in tasks:
@@ -518,6 +526,7 @@ async def overview(request: Request) -> dict[str, Any]:
                     | {"uid": d["config"].get("uid")} for d in plugins.devices],
         "lights": [sink.light(d) for d in plugins.devices if is_light(d)],
         "light_tiles": [sink.light_tile(t) for t in store.data.get("light_tiles", [])],
+        "sun": light_plan.sun_today(),
         "far_radius": presence.data.get("far_radius"), "far_unknown": presence.far_unknown(),
         "vacuums": [sink.vacuum_view(d) for d in plugins.devices if d["kind"] == "vacuum"],
         "mqtt": mqtt.connected,
@@ -1197,7 +1206,7 @@ def light_command(v: dict[str, Any], body: dict[str, Any]) -> dict[str, Any]:
 async def light_control(did: str, body: dict[str, Any]) -> dict[str, Any]:
     d = light_device(did)
     cmd = light_command(sink.light(d), body)
-    motion.manual([did])
+    lights_by_hand([did])
     try:
         await plugins.set_light(d, cmd)
     except PluginError as e:
@@ -1228,7 +1237,7 @@ async def device_light(did: str, body: dict[str, Any]) -> dict[str, Any]:
         raise HTTPException(400, "Tenhle spínač je topením v místnosti, nejdřív ho z ní odeber")
     d["light"] = body["light"]
     if not d["light"]:
-        motion.manual([did])
+        lights_by_hand([did])
     store.save()
     return {"ok": True}
 
@@ -1301,13 +1310,26 @@ async def light_tile_delete(tid: str) -> dict[str, Any]:
     return {"ok": True}
 
 
+@app.put("/api/light-tiles/{tid}/schedule", dependencies=[Depends(auth)])
+async def light_tile_schedule(tid: str, body: dict[str, Any]) -> dict[str, Any]:
+    """{schedule: [...]}, see light_plan.py; a segment that applies right now is used at once"""
+    t = light_tile(tid)
+    try:
+        t["schedule"] = validate_lights(body.get("schedule"), sink.light_tile(t), bool(weather.location))
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    store.save()
+    await light_plan.tick()
+    return sink.light_tile(t)
+
+
 @app.post("/api/light-tiles/{tid}/control", dependencies=[Depends(auth)])
 async def light_tile_control(tid: str, body: dict[str, Any]) -> dict[str, Any]:
     """The same command as for one light. Brightness and white change only the lights that are on; brightness with all off turns them on."""
     t = light_tile(tid)
     v = sink.light_tile(t)
     cmd = light_command(v, body)
-    motion.manual([x["id"] for x in v["lights"]])
+    lights_by_hand([x["id"] for x in v["lights"]])
     lit = [x for x in v["lights"] if x["on"] and x["online"]]
     jobs = []
     for x in v["lights"]:

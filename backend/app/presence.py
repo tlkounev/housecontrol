@@ -155,6 +155,13 @@ class Presence:
         r = self.data.get("far_radius")
         return sum((d.get("far") or {}).get("r") != r for d in self.data["devices"].values()) if r else 0
 
+    def all_out(self, now: float) -> bool:
+        """Everybody has been away for at least the set delay; does not depend on "enabled", survives a restart."""
+        states = [(self.device_state(d, now), d) for d in self.data["devices"].values()]
+        known = [(h, d) for (h, _), d in states if h is not None]
+        return (bool(known) and not any(h for h, _ in known) and not any(why == "new" for (_, why), _ in states)
+                and now - max(d.get("since") or 0 for _, d in known) >= self.delay())
+
     def everybody_far(self, now: float) -> bool:
         """All phones are outside the radius for cleaning (without an own one: outside the radius of each user) and none
         is on the home network; does not depend on "enabled"."""

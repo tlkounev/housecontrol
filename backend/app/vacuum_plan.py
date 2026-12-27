@@ -101,7 +101,7 @@ class VacuumPlan:
     def _note(self, now: datetime, d: dict[str, Any], e: dict[str, Any], result: str) -> None:
         log.info("%s: plánovaný úklid %s: %s", d["name"], e["time"], result)
         self.scheduler.last_runs.insert(0, {"time": now.strftime("%Y-%m-%d %H:%M"), "room": d["name"],
-                                            "action": {"úklid": e["time"]}, "result": result})
+                                            "action": {"text": "úklid " + e["time"]}, "result": result})
         del self.scheduler.last_runs[20:]
 
     async def loop(self) -> None:
