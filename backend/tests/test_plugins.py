@@ -639,6 +639,7 @@ class FakeRoborock:
         self.version, self.calls, self.connections, self.requests = version, [], 0, []
         self.status = {"state": 8, "battery": 87, "fan_power": 102, "error_code": 0, "in_cleaning": 0}
         self.writers = []
+        self.deaf = ()  # versions in which it only greets
 
     async def start(self):
         self.srv = await asyncio.start_server(self.serve, "127.0.0.1", 0)
@@ -655,7 +656,7 @@ class FakeRoborock:
                 mine = int.from_bytes(data[11:15])
                 hello = encode(RoborockMessage(protocol=RoborockMessageProtocol.HELLO_REQUEST, version=self.version.encode(), seq=1, random=mine,
                                                timestamp=int.from_bytes(data[15:19])))
-                if data == hello:
+                if data == hello or self.deaf:
                     writer.write(data[:11] + (4321).to_bytes(4) + data[15:19] + bytes([0, 1, 0, 0, 0, 0]))
                     decode, encode = create_local_decoder(KEY, mine, 4321), create_local_encoder(KEY, mine, 4321)
                 continue
@@ -664,8 +665,12 @@ class FakeRoborock:
                 self.calls.append((q["method"], q["params"]))
 
                 def say(dps, m=m, encode=encode):
-                    return encode(RoborockMessage(protocol=RoborockMessageProtocol.GENERAL_RESPONSE, version=m.version, payload=json.dumps({"dps": dps}).encode()))
+                    # the real one answers with the same type as the request; 5 only confirms the receipt
+                    return encode(RoborockMessage(protocol=RoborockMessageProtocol.GENERAL_REQUEST, version=m.version, payload=json.dumps({"dps": dps}).encode()))
                 answer = say({"102": json.dumps({"id": q["id"], "result": self.answer(q["method"], q["params"])})})
+                if m.version.decode() in self.deaf:
+                    continue
+                writer.write(encode(RoborockMessage(protocol=RoborockMessageProtocol.GENERAL_RESPONSE, version=m.version, seq=m.seq)))
                 writer.write(say({"122": 87}) + answer[:9])  # something unasked first, the answer in two parts
                 await writer.drain()
                 await asyncio.sleep(0.05)
@@ -780,6 +785,37 @@ def test_roborock_plugin(tmp_path, monkeypatch, version):
         assert view()["online"]
         await pl._ask_vacuum(d)
         assert view()["online"] is False
+        await pl.close()
+        fake.srv.close()
+    asyncio.run(main())
+
+
+@pytest.mark.parametrize("deaf", [("1.0",), ("1.0", "L01")])
+def test_roborock_greets_only(tmp_path, monkeypatch, deaf):
+    """It greets in the version 1.0 but does not answer commands in it: the other one is tried, and remembered."""
+    fake = FakeRoborock()
+    fake.deaf = deaf
+    real = asyncio.open_connection
+    monkeypatch.setattr(P.asyncio, "open_connection", lambda host, port, **kw: real("127.0.0.1", fake.port))
+
+    async def main():
+        await fake.start()
+        pl = plugins(Store(tmp_path / "c.json"), tmp_path)
+        source = (FOLDER / "roborock.js").read_text(encoding="utf-8")
+        assert "Date.now() + 6000" in source
+        await pl.install(source.replace("Date.now() + 6000", "Date.now() + 500"), "file")
+        d = {"id": "dev_v", "plugin": "roborock", "kind": "vacuum", "name": "V", "config": {"host": "10.0.0.77"}, "secret": {"key": KEY}}
+        pl.devices.append(d)
+        if len(deaf) == 2:
+            with pytest.raises(PluginError, match=r"protokol L01, přišlo: nic"):
+                await pl.test("roborock", {"host": "10.0.0.77"}, "dev_v")
+        else:
+            assert (await pl.test("roborock", {"host": "10.0.0.77"}, "dev_v"))["state"] == "docked"
+            fake.writers[-1].close()
+            await asyncio.sleep(0.1)
+            n = fake.connections
+            assert (await pl.test("roborock", {"host": "10.0.0.77"}, "dev_v"))["battery"] == 87
+            assert fake.connections == n + 1
         await pl.close()
         fake.srv.close()
     asyncio.run(main())

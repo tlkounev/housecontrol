@@ -3,11 +3,11 @@
     {
       "id": "roborock",
       "name": "Roborock",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "api": 1,
       "description": "Robotické vysavače Roborock přidané v aplikaci Roborock. Ovládají se přímo v domácí síti, internet je potřeba jen při přidání.",
       "file": "roborock.js",
-      "sha256": "a68113502db41cbd52c96a801c38a1a3e884c6ddb8434a009fc66f3349bf696f"
+      "sha256": "35b5c19c7c8264b53876e70c8871c89ef248f72e1b6b05ce696ca7687b0f56dd"
     },
     {
       "id": "slwf01pro",

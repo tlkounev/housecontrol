@@ -3,7 +3,7 @@
   "api": 1,
   "id": "roborock",
   "name": "Roborock",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "author": "tlkounev",
   "description": "Robotické vysavače Roborock přidané v aplikaci Roborock. Ovládají se přímo v domácí síti, internet je potřeba jen při přidání.",
   "kinds": ["vacuum"],
@@ -22,7 +22,7 @@
 "use strict";
 
 const PORT = 58867, SALT = "TXdfu$jyZ#TZHsg4", REGIONS = ["eu", "us", "cn", "ru"].map(r => `https://${r}iot.roborock.com`);
-const HELLO = 0, HELLO_ANSWER = 1, REQUEST = 4, ANSWERS = [5, 102];
+const HELLO = 0, HELLO_ANSWER = 1, REQUEST = 4;
 
 const now = () => Math.floor(Date.now() / 1000);
 const u16 = n => [n >> 8 & 255, n & 255], u32 = n => [n >>> 24, n >> 16 & 255, n >> 8 & 255, n & 255];
@@ -74,7 +74,10 @@ async function receive(s, until) {
     const left = until - Date.now();
     if (left <= 0) return null;
     let got;
-    try { got = await s.socket.read(left); } catch (e) { return null; }
+    try { got = await s.socket.read(left); } catch (e) {
+      if (until - Date.now() > 100) throw e;  // not the time: the connection broke
+      return null;
+    }
     if (!got.length) throw new Error("Vysavač ukončil spojení");
     s.buffer = hc.concat(s.buffer, got);
   }
@@ -82,6 +85,7 @@ async function receive(s, until) {
 
 // --- connection -------------------------------------------------------------------------------
 const sessions = new Map();  // address -> connection, kept open
+const spoken = new Map();    // address -> version of the protocol in which it answers
 const queues = new Map();    // address -> last request; one at a time
 
 function drop(host) {
@@ -90,10 +94,10 @@ function drop(host) {
   if (s) s.socket.close().catch(() => {});
 }
 
-async function open(host, key) {
+async function open(host, key, versions) {
   // a newer firmware may refuse the older variant, and some close the connection on it
   let refused = null;
-  for (const version of ["1.0", "L01"]) {
+  for (const version of versions) {
     const s = {host, key, version, mine: number(10000, 32767), theirs: 0, buffer: new Uint8Array(0), socket: await hc.tcp.connect({host, port: PORT})};
     try {
       await s.socket.write(pack(s, {seq: 1, random: s.mine, ts: now(), type: HELLO}));
@@ -108,11 +112,15 @@ async function open(host, key) {
 
 async function exchange(ctx, method, params) {
   const {host, key} = ctx.device;
+  let versions = ["1.0", "L01"], silent = null;
+  if (spoken.get(host) === "L01") versions.reverse();
   for (let attempt = 1; ; attempt++) {
+    const came = [];  // type and size of what came instead of the answer
+    let s;
     try {
-      let s = sessions.get(host);
+      s = sessions.get(host);
       if (s && s.key !== key) { drop(host); s = null; }
-      if (!s) sessions.set(host, s = await open(host, key));
+      if (!s) sessions.set(host, s = await open(host, key, versions));
       const id = number(10000, 32767), ts = now();
       const data = JSON.stringify({dps: {101: JSON.stringify({id, method, params})}, t: ts});
       await s.socket.write(pack(s, {seq: number(100000, 999999), random: number(10000, 99999), ts, type: REQUEST, data}));
@@ -120,18 +128,24 @@ async function exchange(ctx, method, params) {
       let unreadable = false;
       for (let m; (m = await receive(s, until));) {
         unreadable = unreadable || !!m.unreadable;
-        if (!ANSWERS.includes(m.type) || !m.data) continue;
+        if (came.length < 6) came.push(`${m.type}/${m.unreadable ? "?" : m.data ? m.data.length : 0}`);
+        if (!m.data) continue;  // 5 = the request has arrived; the answer itself comes as another message, usually 4
         const dps = JSON.parse(hc.text(m.data)).dps || {}, r = dps[102] && JSON.parse(dps[102]);
         if (!r || r.id !== id) continue;
+        spoken.set(host, s.version);
         if (r.error) throw Object.assign(new Error(`Vysavač příkaz odmítl (${r.error.message || r.error.code || method})`), {refused: true});
         if (r.result === "unknown_method") throw Object.assign(new Error("Tenhle vysavač příkaz nezná"), {refused: true});
         return r.result;
       }
-      throw new Error(unreadable ? "Klíč vysavače neplatí. Přihlas se znovu k účtu Roborock." : "Vysavač neodpověděl");
+      silent = s.version;
+      throw new Error(unreadable ? "Klíč vysavače neplatí. Přihlas se znovu k účtu Roborock."
+        : `Vysavač na příkaz neodpověděl (protokol ${s.version}, přišlo: ${came.join(", ") || "nic"})`);
     } catch (e) {
       if (e.refused) throw e;
       drop(host);  // the vacuum cleaner may have restarted or closed an idle connection: once more with a new one
       if (attempt === 2) throw e;
+      // some answer the greeting in both versions but commands only in one
+      if (silent) versions = silent === "1.0" ? ["L01", "1.0"] : ["1.0", "L01"];
     }
   }
 }
