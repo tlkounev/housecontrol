@@ -388,6 +388,19 @@ def test_module_firmware_update_unknown_ip(env):
     assert httpx.post(env["base"] + "/api/modules/192.0.2.99/firmware-update").status_code == 404
 
 
+def test_tile_icon(env):
+    url, body = env["base"] + "/api/rooms", {"name": "Ikona"}
+    r = httpx.post(url, json={**body, "icon": "sofa", "show": "both"}).json()
+    assert (r["icon"], r["show"]) == ("sofa", "both")
+    r = httpx.put(f"{url}/{r['id']}", json=body).json()  # an older page does not send it: stays
+    assert (r["icon"], r["show"]) == ("sofa", "both")
+    for bad in ({"icon": "<b>"}, {"icon": 5}, {"icon": "sofa", "show": "big"}):
+        assert httpx.put(f"{url}/{r['id']}", json={**body, **bad}).status_code == 400
+    r = httpx.put(f"{url}/{r['id']}", json={**body, "icon": "", "show": "icon"}).json()  # nothing to show without an icon
+    assert (r["icon"], r["show"]) == ("", "text")
+    httpx.delete(f"{url}/{r['id']}")
+
+
 def test_ui_settings(env):
     base = env["base"]
     ov = httpx.get(base + "/api/overview").json()

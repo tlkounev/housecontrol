@@ -303,7 +303,8 @@ class PluginDevices:
             return round(sum(v) / len(v)) if v else None
         white = [x for x in lights if x["can"]["temp"]]
         remotes = {d["id"] for d in self.store.data.get("devices", []) if d["kind"] == "remote"}
-        return {"id": t["id"], "name": t["name"], "lights": lights, "online": bool(up),
+        return {"id": t["id"], "name": t["name"], "icon": t.get("icon", ""), "show": t.get("show", "text"),
+                "lights": lights, "online": bool(up),
                 "motion": t.get("motion"), "remotes": [i for i in t.get("remotes", []) if i in remotes],
                 "on": bool(lit) if any(x["on"] is not None for x in up) else None, "brightness": avg("brightness"), "temp": avg("temp"),
                 "can": {k: any(x["can"][k] for x in lights) for k in ("brightness", "temp")},
@@ -337,6 +338,7 @@ class PluginDevices:
     def vacuum_view(self, d: dict[str, Any]) -> dict[str, Any]:
         v = self.vacuums.get(d["id"], {})
         return {"id": d["id"], "name": d["name"], "model": (d.get("info") or {}).get("model") or "",
+                "icon": d.get("icon", ""), "show": d.get("show", "text"),
                 "address": bool(d["config"].get("host")), "online": v.get("online"),
                 **{k: v.get(k) for k in ("state", "text", "error", "battery", "suction")},
                 "suctions": v.get("suctions") or []}

@@ -148,6 +148,16 @@ def tile_keys(v: Any, error: str) -> list[str]:
     return list(dict.fromkeys(v))
 
 
+def tile_look(body: dict[str, Any]) -> dict[str, Any]:
+    """How the name of a tile is shown, common to all users: {"icon": name in the web UI, "show": text | icon | both}."""
+    if "icon" not in body and "show" not in body:
+        return {}
+    icon, show = body.get("icon") or "", body.get("show") or "text"
+    if not isinstance(icon, str) or not ICON_RE.fullmatch(icon) or show not in ("text", "icon", "both"):
+        raise HTTPException(400, "Neplatná ikona")
+    return {"icon": icon, "show": show if icon else "text"}
+
+
 def layout_areas(v: Any) -> list[dict[str, str]]:
     if not isinstance(v, list) or len(v) > 12 or not all(isinstance(a, dict) for a in v):
         raise HTTPException(400, "Ploch může být nejvýš 12")
@@ -410,6 +420,7 @@ def validate_room(body: dict[str, Any]) -> dict[str, Any]:
         regulation = "ac"
     out = {
         "name": name,
+        **tile_look(body),
         "ac": (body.get("ac") or None),
         "sensor": sensor,
         "regulation": regulation,
@@ -1051,11 +1062,15 @@ async def devices_save(body: dict[str, Any]) -> dict[str, Any]:
     d = plugins.device(str(did)) if did else None
     if did and not d:
         raise HTTPException(404, "Zařízení neexistuje")
+    look = tile_look(body)
     try:
         saved = plugins.save_device(d["plugin"] if d else str(body.get("plugin")), d["kind"] if d else str(body.get("kind", "plug")),
                                     str(body.get("name", "")), body.get("config") or {}, did, body.get("info"))
     except PluginError as e:
         raise plugin_errors(e) from None
+    if look:
+        saved.update(look)
+        store.save()
     return {"ok": True, "id": saved["id"]}
 
 
@@ -1175,7 +1190,7 @@ def light_tile_body(body: dict[str, Any]) -> dict[str, Any]:
         raise HTTPException(400, "Vyber aspoň jedno světlo")
     for i in ids:
         light_device(str(i))
-    out = {"name": name, "lights": list(dict.fromkeys(ids))}
+    out = {"name": name, "lights": list(dict.fromkeys(ids)), **tile_look(body)}
     if "remotes" in body:
         known = {d["id"] for d in plugins.devices if d["kind"] == "remote"}
         if not isinstance(body["remotes"], list) or not all(isinstance(i, str) and i in known for i in body["remotes"]):
