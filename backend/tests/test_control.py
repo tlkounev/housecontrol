@@ -217,6 +217,57 @@ def test_scheduler_applies_missed_segment(tmp_path):
     assert len(applied) == 1  # held: skipped
 
 
+def test_edited_plan_applies_at_once(tmp_path):
+    """A new temperature of the running segment is applied when the plan is saved, not only from the next day."""
+    import asyncio
+    import copy
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from app.automation import Scheduler
+    from app.store import Store
+
+    class Cfg:
+        timezone = "Europe/Prague"
+    store = Store(tmp_path / "c.json")
+    days = list(range(7))
+    room = {"id": "r", "name": "R", "ac": "ac1", "schedule": [
+        {"id": "s1", "enabled": True, "days": days, "time": "00:00", "end": "08:00", "action": {"power": True, "mode": "heat", "target": 22}},
+        {"id": "s2", "enabled": True, "days": days, "time": "08:00", "end": "24:00", "action": {"power": False}}]}
+    store.data["rooms"] = [room]
+    applied = []
+
+    async def apply(r, cmd):
+        await asyncio.sleep(0.01)
+        applied.append(cmd)
+    sch = Scheduler(Cfg(), store, None, apply=apply)
+    now = datetime(2026, 12, 27, 7, 24, tzinfo=ZoneInfo("Europe/Prague"))
+
+    async def edit(change):
+        before = sch.active_segment(room, now)
+        room["schedule"] = copy.deepcopy(room["schedule"])
+        change(room["schedule"])
+        await sch.edited(room, before, now)
+
+    async def main():
+        # saved while the old value is just being applied: the new one still gets through
+        t = asyncio.create_task(sch.tick(now))
+        await asyncio.sleep(0)
+        await edit(lambda s: s[0]["action"].update(target=23))
+        await t
+        assert [c["target"] for c in applied] == [22, 23]
+        await sch.tick(now)
+        assert len(applied) == 2
+        await edit(lambda s: s[1]["action"].update(power=True, mode="heat", target=20))  # another segment
+        await edit(lambda s: s[0].update(end="07:30"))
+        assert len(applied) == 2
+        room["hold"] = {"forever": True}
+        await edit(lambda s: s[0]["action"].update(target=24))
+        assert len(applied) == 2  # a manual setting has priority
+        await sch.resume(room, now)
+        assert applied[-1]["target"] == 24
+    asyncio.run(main())
+
+
 def test_presence_stale_and_delay(tmp_path):
     import time
     from app.presence import STALE, Presence

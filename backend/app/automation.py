@@ -94,6 +94,7 @@ class Scheduler:
         self.tz = ZoneInfo(cfg.timezone)
         self.retry_at: dict[str, float] = {}
         self.last_runs: list[dict[str, Any]] = []
+        self.lock = asyncio.Lock()
 
     def now(self) -> datetime:
         return datetime.now(self.tz)
@@ -182,7 +183,24 @@ class Scheduler:
         ac = self.reg.acs.get(room["ac"])
         return bool(ac and (ac.online if ac.online is not None else ac.last_seen))
 
+    async def edited(self, room: dict[str, Any], before: dict[str, Any] | None, now: datetime | None = None) -> None:
+        """The plan was saved; before = the segment that was active in the old one. When the running segment now asks for
+        something else, it is applied at once; a change of other segments leaves a manual setting alone."""
+        now = now or self.now()
+        async with self.lock:  # a tick in progress would mark the segment as applied with the old values
+            seg = self.active_segment(room, now)
+            if not seg or self.held(room, now.timestamp()) or (before and before.get("action") == seg.get("action")):
+                return
+            room.pop("plan_applied", None)
+            self.retry_at.pop(room["id"], None)
+            self.store.save()
+        await self.tick(now)
+
     async def tick(self, now: datetime | None = None) -> list[str]:
+        async with self.lock:
+            return await self._tick(now)
+
+    async def _tick(self, now: datetime | None = None) -> list[str]:
         """Level-triggered: the segment that should be active now is applied once – also when its start minute was
         missed (backend restart, MQTT down, module restarting, daylight saving). The applied segment is remembered in
         the room ("plan_applied"), so a manual change holds until the next segment, also across restarts."""

@@ -584,8 +584,10 @@ async def room_schedule(room_id: str, body: list[dict[str, Any]]) -> dict[str, A
     room = store.room(room_id)
     if not room:
         raise HTTPException(404, "Místnost nenalezena")
-    room["schedule"] = validate_schedule(body)
+    new, before = validate_schedule(body), scheduler.active_segment(room)
+    room["schedule"] = new
     store.save()
+    await scheduler.edited(room, before)
     return room_view(room)
 
 
