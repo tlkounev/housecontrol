@@ -1,0 +1,4 @@
+# only for hosting on Cloudflare Workers; the key: npx wrangler secret put FIREBASE_SERVICE_ACCOUNT
+name = "housecontrol-push"
+main = "worker.js"
+compatibility_date = "2026-10-01"

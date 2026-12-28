@@ -1,0 +1,79 @@
+/* housecontrol-plugin
+{
+  "api": 1,
+  "id": "myskoda",
+  "name": "MyŠkoda",
+  "version": "1.0.0",
+  "author": "tlkounev",
+  "description": "Údaje o autě z oficiálního rozhraní Škody: zámek, dveře a okna, palivo, dojezd, stav tachometru a místo parkování. Rozhraní je jen pro osobní použití.",
+  "kinds": ["car"],
+  "internet_hosts": ["public.api.connect.skoda-auto.cz"],
+  "device": [
+    {"key": "vin", "label": "VIN", "hint": "17 znaků, najdeš ho v aplikaci MyŠkoda nebo v technickém průkazu."}
+  ],
+  "signin": [
+    {"key": "key", "label": "Klíč k rozhraní (API key)", "type": "secret", "hint": "Vytvoříš ho v aplikaci MyŠkoda 8.16 nebo novější, odkaz: go.skoda.eu/api-keys. Vyber u něj tohle auto."}
+  ]
+}
+*/
+// MyŠkoda Public API, https://public.api.connect.skoda-auto.cz/docs – 20 requests an hour for one car, so everything is read at once.
+const BASE = "https://public.api.connect.skoda-auto.cz/api/v1/vehicles/";
+const PROBLEMS = {
+  "api-key-expired": "Platnost klíče skončila. Vytvoř v aplikaci MyŠkoda nový a přidej auto znovu.",
+  "api-key-not-authorized": "Klíč neplatí pro tohle auto.",
+  "rate-limit-exceeded": "Škoda dovoluje jen omezený počet dotazů za hodinu, zkusím to později.",
+};
+
+async function read(vin, key) {
+  let r;
+  try {
+    r = await hc.http({url: BASE + encodeURIComponent(vin), headers: {"X-API-Key": key, Accept: "application/json"}, timeout: 30000});
+  } catch (e) {
+    throw new Error("Server Škody neodpovídá");
+  }
+  let j = null;
+  try { j = r.json(); } catch (e) { /* handled below */ }
+  if (r.status !== 200 || !j || !j.vehicle) {
+    const known = Object.keys(PROBLEMS).find(k => String(j && j.type).endsWith(k));
+    throw new Error(PROBLEMS[known] || (r.status === 401 ? "Klíč neplatí" : r.status === 429 ? PROBLEMS["rate-limit-exceeded"]
+      : r.status === 404 ? "Auto s tímhle VIN Škoda nezná" : `Server Škody odpověděl ${r.status}`));
+  }
+  return {car: j.vehicle, expires: Date.parse(r.headers["x-api-key-expires-at"] || "") || null};
+}
+
+const yes = (v, a, b) => v === a ? true : v === b ? false : null;
+
+function state({car, expires}) {
+  const s = car.status || {}, all = s.overall || {}, part = s.detail || {}, fuel = car.fuelStatus || {}, engine = fuel.primaryEngineRange || {};
+  const second = fuel.secondaryEngineRange || {}, park = car.parkingPosition || {}, gps = park.gpsCoordinates;
+  const battery = ((((car.charging || {}).status || {}).battery) || {}).stateOfChargeInPercent;
+  const parts = [["dveře", all.doors], ["okna", all.windows], ["kufr", part.trunk], ["kapota", part.bonnet], ["střešní okno", part.sunroof]];
+  const seen = parts.some(([, v]) => v === "OPEN" || v === "CLOSED");
+  return {
+    locked: yes(all.locked, "YES", "NO"),
+    open: seen ? parts.filter(([, v]) => v === "OPEN").map(([n]) => n) : null,
+    lights: yes(all.lights, "ON", "OFF"),
+    fuel: engine.currentFuelLevelInPercent ?? null,
+    battery: battery ?? engine.currentSoCInPercent ?? second.currentSoCInPercent ?? null,
+    range: fuel.totalRangeInKm ?? engine.remainingRangeInKm ?? null,
+    mileage: (car.odometer || {}).mileageInKm ?? null,
+    moving: yes(park.state, "IN_MOTION", "PARKED"),
+    position: gps ? {lat: gps.latitude, lon: gps.longitude, address: park.formattedAddress || ""} : null,
+    time: Date.parse(s.carCapturedTimestamp || fuel.carCapturedTimestamp || (car.odometer || {}).carCapturedTimestamp || "") || null,
+    expires,
+  };
+}
+
+definePlugin({
+  server: {
+    async signin(ctx, {vin, key}) {
+      vin = String(vin).replace(/\s/g, "").toUpperCase();
+      if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) throw new Error("VIN má 17 znaků, číslic a písmen bez I, O a Q");
+      const {car} = await read(vin, String(key).trim());
+      return [{uid: vin, kind: "car", name: car.name || "Auto", model: car.licensePlate || "", secret: {vin, key: String(key).trim()}}];
+    },
+  },
+  car: {
+    state: async ctx => state(await read(ctx.device.vin, ctx.device.key)),
+  },
+});

@@ -84,6 +84,7 @@ class PluginDevices:
         self.lights: dict[str, dict[str, Any]] = {}  # device id -> {on, brightness, temp, online}; not stored, the plugin asks for it
         self.vacuums: dict[str, dict[str, Any]] = {}  # device id -> the last state; not stored, the backend asks for it
         self.tvs: dict[str, dict[str, Any]] = {}  # device id -> the same for televisions
+        self.cars: dict[str, dict[str, Any]] = {}  # device id -> the same for cars
         self.on_ac: Callable[[str], Awaitable[None]] | None = None
         self.on_sensor: Callable[[str], Awaitable[None]] | None = None
         self.on_sensor_renamed: Callable[[str, str], Awaitable[None]] | None = None
@@ -358,8 +359,12 @@ class PluginDevices:
         self.tvs[did] = {**self.tv_state(raw), "online": True, "lost": 0, "error": None}
 
     def tv_lost(self, did: str, why: str) -> bool:
+        return self._gone(self.tvs, did, why)
+
+    @staticmethod
+    def _gone(states: dict[str, dict[str, Any]], did: str, why: str) -> bool:
         """True when it has just become unavailable (to be logged once)."""
-        v = self.tvs.setdefault(did, {"online": None, "lost": 0})
+        v = states.setdefault(did, {"online": None, "lost": 0})
         v["lost"] += 1
         v["error"] = why
         gone = v["lost"] >= LOST_AFTER and v["online"] is not False
@@ -372,6 +377,45 @@ class PluginDevices:
         return {"id": d["id"], "name": d["name"], "model": (d.get("info") or {}).get("model") or "", "icon": d.get("icon", ""),
                 "show": d.get("show", "text"), "online": v.get("online"), "on": v.get("on"), "typed": v.get("typed", ""),
                 "error": v.get("error") if v.get("online") is False else None}
+
+    # --- cars ------------------------------------------------------------------------------------
+    @staticmethod
+    def car_state(raw: Any) -> dict[str, Any]:
+        if not isinstance(raw, dict):
+            raise PluginError("plugin nevrátil stav auta")
+
+        def when(k: str) -> float | None:  # ms -> s
+            v = raw.get(k)
+            return v / 1000 if isinstance(v, (int, float)) and not isinstance(v, bool) and 1e12 < v < 1e13 else None
+        out: dict[str, Any] = {k: raw[k] if isinstance(raw.get(k), bool) else None for k in ("locked", "lights", "moving")}
+        opened = raw.get("open")
+        out["open"] = [x for x in (_str(v, 30) for v in opened[:12]) if x] if isinstance(opened, list) else None
+        out |= {"fuel": _int(raw.get("fuel"), 0, 100), "battery": _int(raw.get("battery"), 0, 100),
+                "range": _int(raw.get("range"), 0, 5000), "mileage": _int(raw.get("mileage"), 0, 10_000_000),
+                "time": when("time"), "expires": when("expires"), "position": None}
+        p = raw.get("position")
+        if isinstance(p, dict):
+            lat, lon = p.get("lat"), p.get("lon")
+            if all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in (lat, lon)) and abs(lat) <= 90 and abs(lon) <= 180:
+                out["position"] = {"lat": lat, "lon": lon, "address": _str(p.get("address"), 200) or ""}
+        return out
+
+    def car(self, did: str, raw: Any) -> None:
+        self.cars[did] = {**self.car_state(raw), "online": True, "lost": 0, "error": None}
+
+    def car_lost(self, did: str, why: str) -> bool:
+        return self._gone(self.cars, did, why)
+
+    def car_view(self, d: dict[str, Any], admin: bool = False) -> dict[str, Any]:
+        """The last known values stay when the car is unavailable; where it stands is only for the administrator."""
+        v = self.cars.get(d["id"], {})
+        exp = v.get("expires")
+        return {"id": d["id"], "name": d["name"], "model": (d.get("info") or {}).get("model") or "", "icon": d.get("icon", ""),
+                "show": d.get("show", "text"), "online": v.get("online"), "error": v.get("error"),
+                **{k: v.get(k) for k in ("locked", "lights", "moving", "open", "fuel", "battery", "range", "mileage", "time")},
+                "closed": None if v.get("open") is None else not v["open"],
+                "key_days": max(0, int((exp - time.time()) // 86400)) if exp else None,
+                "position": v.get("position") if admin else None}
 
     def forget(self, pid: str) -> None:
         self.status.pop(pid, None)

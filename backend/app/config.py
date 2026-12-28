@@ -50,6 +50,8 @@ class Config:
         self.api_token = _env("API_TOKEN")
         # Built-in login (account created in the web UI on first start); AUTH=off disables it (trusted LAN only)
         self.auth_enabled = (_env("AUTH", "on") or "on").lower() not in ("off", "0", "false", "no")
+        # wakes phones when there is a notification (relay/ in the repository); without it they ask every 15 minutes
+        self.push_relay = _env("PUSH_RELAY", "")
         self.firmware_manifest_url = _env(
             "FIRMWARE_MANIFEST_URL",
             "https://raw.githubusercontent.com/tlkounev/housecontrol/main/firmware/manifest.json",

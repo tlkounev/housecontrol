@@ -35,7 +35,7 @@ from .store import Store, new_id
 log = logging.getLogger("plugins")
 
 API = 1
-KINDS = {"plug", "light", "sensor", "ac", "vacuum", "remote", "tv"}
+KINDS = {"plug", "light", "sensor", "ac", "vacuum", "remote", "tv", "car"}
 TV_KEYS = {"power", "guide", "settings", "up", "down", "left", "right", "ok", "back", "home", "vol_up", "vol_down", "mute", "ch_up",
            "ch_down", "enter"}
 MAX_SOURCE = 256 * 1024
@@ -49,6 +49,7 @@ MAX_JOBS = 100              # everything a plugin waits for, sleeping included
 MAX_WAITING = 1000          # messages a plugin has not handled yet; more are dropped
 POLL_BUSY, POLL_IDLE = 10.0, 30.0  # s between two questions about the state of a vacuum cleaner
 POLL_TV = 10.0
+POLL_CAR = 300.0            # makers allow only a few questions an hour
 FIND_NETWORK = 24           # the part of the home network searched for a device
 RESTART_AFTER = 30.0        # s before a plugin that ended is started again
 BUNDLED = next((d for d in (Path(__file__).parents[1] / "plugins", Path(__file__).parents[2] / "plugins") if (d / "catalog.json").exists()),
@@ -700,7 +701,8 @@ class Plugins:
         if info:
             d["info"] = {k: info.get(k) for k in ("model", "auto_off")}
         self.store.save()
-        self.asked.pop(d["id"], None)  # a vacuum cleaner is asked at the new address at once
+        if d["kind"] != "car":
+            self.asked.pop(d["id"], None)  # a vacuum cleaner is asked at the new address at once
         return d
 
     def delete_device(self, did: str) -> None:
@@ -869,19 +871,20 @@ class Plugins:
             self.trying[pid] = self.trying[pid] - ({host} - before)
 
     async def poll(self) -> None:
-        """Vacuum cleaners and televisions do not report by themselves; a vacuum cleaner is asked more often while it is moving."""
+        """Vacuum cleaners, televisions and cars do not report by themselves; a vacuum cleaner is asked more often while it is moving."""
         running: dict[str, asyncio.Task] = {}
         while True:
             for d in self.devices:
-                tv = d["kind"] == "tv"
-                if not tv and d["kind"] != "vacuum" or not d["config"].get("host"):
+                kind = d["kind"]
+                if kind != "car" and (kind not in ("tv", "vacuum") or not d["config"].get("host")):
                     continue
                 if d["plugin"] not in self.manifests or d["id"] in running:
                     continue
                 moving = self.sink.vacuums.get(d["id"], {}).get("state") in ("cleaning", "returning")
-                gap = POLL_TV if tv else POLL_BUSY if moving else POLL_IDLE
+                gap = {"tv": POLL_TV, "car": POLL_CAR}.get(kind, POLL_BUSY if moving else POLL_IDLE)
                 if time.time() - self.asked.get(d["id"], 0) >= gap:
-                    t = running[d["id"]] = asyncio.create_task(self._ask_tv(d) if tv else self._ask_vacuum(d))
+                    t = running[d["id"]] = asyncio.create_task(
+                        {"tv": self._ask_tv, "car": self._ask_car}.get(kind, self._ask_vacuum)(d))
                     t.add_done_callback(lambda _, i=d["id"]: running.pop(i, None))
             await asyncio.sleep(1)
 
@@ -902,6 +905,16 @@ class Plugins:
             self.sink.tv(d["id"], await self.call(d["plugin"], "tv.state", self._full(d)))
         except PluginError as e:
             if self.sink.tv_lost(d["id"], str(e)):
+                log.warning("%s: %s", d["name"], e)
+        except Exception:
+            log.exception("%s", d["name"])
+
+    async def _ask_car(self, d: dict[str, Any]) -> None:
+        self.asked[d["id"]] = time.time()
+        try:
+            self.sink.car(d["id"], await self.call(d["plugin"], "car.state", self._full(d)))
+        except PluginError as e:
+            if self.sink.car_lost(d["id"], str(e)):
                 log.warning("%s: %s", d["name"], e)
         except Exception:
             log.exception("%s", d["name"])

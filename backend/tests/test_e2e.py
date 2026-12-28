@@ -496,6 +496,26 @@ def test_presence_api(env):
     httpx.put(base + "/api/presence", json={"enabled": False})
 
 
+def test_notifications_api(env):
+    base = env["base"]
+    n = httpx.get(base + "/api/notify").json()
+    assert {g["id"] for g in n["groups"]} >= {"climate", "car"} and n["rules"] == [] and "home" in {s["id"] for s in n["subjects"]}
+    assert httpx.put(base + "/api/notify", json={"rules": [{"subject": "home", "prop": "anyone", "op": "below", "value": 1}]}).status_code == 400
+    r = httpx.put(base + "/api/notify", json={"ready": {"climate": True}, "quiet": {"from": "22:00", "to": "06:00"},
+                                              "rules": [{"subject": "home", "prop": "anyone", "op": "is", "value": False}]}).json()
+    assert r["ready"]["climate"] and not r["ready"]["tv"] and r["rules"][0]["id"] and r["quiet"]["to"] == "06:00"
+    d = httpx.post(base + "/api/notify/devices", json={"name": "Pixel"}).json()
+    phone = {"Authorization": "Bearer " + d["token"]}
+    assert httpx.post(base + "/api/notify/test").json()["ok"]
+    (m,) = httpx.post(base + "/api/notify/pull", json={"ack": 0}, headers=phone).json()["items"]
+    assert m["title"] == "Housecontrol" and m["quiet"] is False
+    assert httpx.post(base + "/api/notify/pull", json={"ack": m["id"]}, headers=phone).json()["items"] == []
+    assert httpx.post(base + "/api/notify/pull", json={"ack": 0}).status_code == 401
+    assert httpx.delete(f"{base}/api/notify/devices/{d['id']}").json()["devices"] == []
+    assert httpx.post(base + "/api/notify/pull", json={"ack": 0}, headers=phone).status_code == 401
+    httpx.put(base + "/api/notify", json={})
+
+
 def test_module_settings_proxy(env):
     base = env["base"]
     assert httpx.get(base + "/api/modules/192.0.2.1/settings").status_code == 404

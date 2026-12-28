@@ -39,6 +39,7 @@ from .geo import photon_item
 from .ghfetch import fetch_json
 from . import weather as weather_mod
 from .weather import SOURCES, Weather
+from .notify import Notify
 from .plugins import TV_KEYS, PluginError, Plugins
 from .plugin_devices import PluginDevices, is_light
 from .presence import Presence
@@ -105,9 +106,24 @@ control = RoomControl(cfg, registry, store, plugins, plugins, discovery, presenc
 scheduler = Scheduler(cfg, store, plugins, apply=control.apply, reg=registry)
 control.scheduler = scheduler
 vacuum_plan = VacuumPlan(store, sink, plugins, presence, scheduler)
+notify = Notify(store, Store(cfg.data_dir / "notifications.json"), lambda: notify_state(), scheduler.now, cfg.push_relay)
 light_plan = LightPlan(store, sink, plugins, presence, scheduler, motion, lambda: weather.location)
 plugins.on_command = control.remote.sent
 history.heater_state = lambda rid: control.heater.get(rid, {}).get("on")
+
+
+def notify_state() -> dict[str, Any]:
+    """What notifications can watch, see notify.facts()"""
+    return {
+        "rooms": [room_view(r) for r in store.rooms],
+        "light_tiles": [sink.light_tile(t) for t in store.data.get("light_tiles", [])],
+        "tvs": [sink.tv_view(d) for d in plugins.devices if d["kind"] == "tv"],
+        "vacuums": [sink.vacuum_view(d) for d in plugins.devices if d["kind"] == "vacuum"],
+        "cars": [sink.car_view(d) for d in plugins.devices if d["kind"] == "car"],
+        "sensors": [s.to_dict() for s in sorted(registry.sensors.values(), key=lambda s: s.name)],
+        "sensor_max_age": cfg.sensor_max_age, "outdoor": (weather.public() or {}).get("temp"),
+        "anyone": presence.anyone(time.time()), "temp_unit": ui_settings()["temp_unit"],
+    }
 
 
 def lights_by_hand(ids: list[str]) -> None:
@@ -226,7 +242,7 @@ async def lifespan(_: FastAPI):
     tasks = [asyncio.create_task(t) for t in (
         mqtt.run(), followme.loop(), scheduler.loop(), discovery.loop(cfg.discovery_interval),
         selfupdate.loop(cfg.update_check_interval), history.loop(), control.loop(), weather.loop(), housekeeping(),
-        mqtt_accounts.loop(), plugins.loop(), plugins.poll(), motion.loop(), vacuum_plan.loop(), light_plan.loop())]
+        mqtt_accounts.loop(), plugins.loop(), plugins.poll(), motion.loop(), vacuum_plan.loop(), light_plan.loop(), notify.loop())]
     log.info("housecontrol backend %s, MQTT %s:%s, data %s", cfg.version, cfg.mqtt_host, cfg.mqtt_port, cfg.data_dir)
     yield
     for t in tasks:
@@ -530,6 +546,7 @@ async def overview(request: Request) -> dict[str, Any]:
         "far_radius": presence.data.get("far_radius"), "far_unknown": presence.far_unknown(),
         "tvs": [sink.tv_view(d) for d in plugins.devices if d["kind"] == "tv"],
         "vacuums": [sink.vacuum_view(d) for d in plugins.devices if d["kind"] == "vacuum"],
+        "cars": [sink.car_view(d, request.state.role == "admin") for d in plugins.devices if d["kind"] == "car"],
         "mqtt": mqtt.connected,
         "plugins": [{"id": k, "name": m["name"], "pairing": m["pairing"], "status": sink.status.get(k), "error": plugins.broken.get(k),
                      "listens": bool(m["mqtt_topics"])} for k, m in plugins.manifests.items()],
@@ -848,6 +865,52 @@ def device_auth(request: Request) -> str:
     if from_lan(request):
         lan_address.learn(request.headers.get("host"))
     return found[0]
+
+
+# --- notifications ----------------------------------------------------------------------
+@app.get("/api/notify", dependencies=[Depends(auth)])
+async def notify_get(request: Request) -> dict[str, Any]:
+    return notify.public(request.state.user)
+
+
+@app.put("/api/notify", dependencies=[Depends(auth)])
+async def notify_put(body: dict[str, Any], request: Request) -> dict[str, Any]:
+    """{ready: {group: bool}, rules: […], quiet: {from, to} or null}, always all of it (see notify.py)"""
+    try:
+        notify.set_settings(request.state.user, body)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    return notify.public(request.state.user)
+
+
+@app.post("/api/notify/test", dependencies=[Depends(auth)])
+async def notify_test(request: Request) -> dict[str, Any]:
+    notify.send(request.state.user, "Housecontrol", "Zkušební notifikace", urgent=True)
+    return {"ok": True}
+
+
+@app.post("/api/notify/devices", dependencies=[Depends(auth)])
+async def notify_register(body: dict[str, Any], request: Request) -> dict[str, Any]:
+    did, token = notify.register(str(body.get("name", "")), request.state.user)
+    return {"id": did, "token": token}
+
+
+@app.delete("/api/notify/devices/{did}", dependencies=[Depends(auth)])
+async def notify_remove(did: str, request: Request) -> dict[str, Any]:
+    d = notify.data["devices"].get(did)
+    if not d or d["user"] != (request.state.user or ""):
+        raise HTTPException(404, "Zařízení nenalezeno")
+    notify.remove(did)
+    return notify.public(request.state.user)
+
+
+@app.post("/api/notify/pull")
+async def notify_pull(body: dict[str, Any], request: Request) -> dict[str, Any]:
+    """A phone picks up its messages with its own token, see Notify.pull"""
+    did = notify.device_for(bearer(request))
+    if not did:
+        raise HTTPException(401, "Neznámé zařízení")
+    return notify.pull(did, body.get("ack"), body.get("push"))
 
 
 @app.get("/api/lan", dependencies=[Depends(auth)])
@@ -1563,6 +1626,7 @@ async def users_delete(name: str, request: Request) -> list[dict[str, Any]]:
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
     presence.remove_user(name)
+    notify.remove_user(user or name)
     screens.remove_user(user or name)
     if store.data.get("layouts", {}).pop(user, None):
         store.save()

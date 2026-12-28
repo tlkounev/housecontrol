@@ -293,7 +293,7 @@ def test_new_installation_has_no_plugins(tmp_path):
     pl = plugins(Store(tmp_path / "c.json"), tmp_path)
     asyncio.run(pl.prepare("zigbee2mqtt"))
     assert not pl.installed
-    assert {x["id"] for x in asyncio.run(pl.catalog())} == {"tapo", "zigbee2mqtt", "slwf01pro", "homemote", "roborock"}  # GitHub is not reachable here
+    assert {x["id"] for x in asyncio.run(pl.catalog())} == {"tapo", "zigbee2mqtt", "slwf01pro", "homemote", "roborock", "myskoda"}  # GitHub is not reachable here
 
 
 class FakeMqtt:
@@ -996,5 +996,72 @@ def test_homemote_plugin(tmp_path, monkeypatch):
         assert len(pl.devices) == 1 and d["name"] == "Televize"
         fake.on = False
         assert (await pl.test("homemote", {"host": "10.0.0.60"}, d["id"]))["on"] is False
+        await pl.close()
+    asyncio.run(main())
+
+
+VIN = "TMBJR7NX0P0000001"
+
+
+class FakeSkoda:
+    """The MyŠkoda Public API: one car, one key."""
+    def __init__(self):
+        self.status, self.type, self.calls = 200, None, 0
+        self.vehicle = {
+            "vin": VIN, "name": "Octavia", "licensePlate": "1AB 2345", "odometer": {"mileageInKm": 45210},
+            "status": {"overall": {"doorsLocked": "NO", "locked": "NO", "doors": "CLOSED", "windows": "OPEN", "lights": "OFF"},
+                       "detail": {"sunroof": "UNSUPPORTED", "trunk": "CLOSED", "bonnet": "CLOSED"},
+                       "carCapturedTimestamp": "2026-12-28T18:30:00.123Z"},
+            "parkingPosition": {"state": "PARKED", "gpsCoordinates": {"latitude": 50.1, "longitude": 14.4}, "formattedAddress": "Ulice 1, Praha"},
+            "fuelStatus": {"carType": "GASOLINE", "totalRangeInKm": 540,
+                           "primaryEngineRange": {"engineType": "GASOLINE", "currentFuelLevelInPercent": 62, "remainingRangeInKm": 540}}}
+
+    async def answer(self, pid, arg):
+        assert arg["url"] == f"https://public.api.connect.skoda-auto.cz/api/v1/vehicles/{VIN}"
+        self.calls += 1
+        ok = self.status == 200 and arg["headers"]["X-API-Key"] == "klic"
+        body = {"vehicle": self.vehicle, "errors": []} if ok else {"type": self.type or "x/api-key-not-authorized"}
+        return {"status": 200 if ok else self.status if self.status != 200 else 403,
+                "headers": {"x-api-key-expires-at": "2100-01-01T00:00:00Z"}, "body": json.dumps(body).encode().hex()}
+
+
+def test_myskoda_plugin(tmp_path, monkeypatch):
+    fake = FakeSkoda()
+    monkeypatch.setattr(Plugins, "request", lambda self, pid, arg: fake.answer(pid, arg))
+    store = Store(tmp_path / "c.json")
+    pl = plugins(store, tmp_path)
+
+    async def main():
+        await pl.install((FOLDER / "myskoda.js").read_text(encoding="utf-8"), "catalog")
+        with pytest.raises(PluginError, match="17 znaků"):
+            await pl.signin("myskoda", {"vin": "123", "key": "klic"})
+        with pytest.raises(PluginError, match="neplatí pro tohle auto"):
+            await pl.signin("myskoda", {"vin": VIN, "key": "jiny"})
+        await pl.signin("myskoda", {"vin": VIN.lower(), "key": " klic "})
+        (d,) = pl.devices
+        assert d["kind"] == "car" and d["name"] == "Octavia" and "klic" not in json.dumps(pl.public())
+        await pl._ask_car(d)
+        v = pl.sink.car_view(d, admin=True)
+        assert v["online"] and v["locked"] is False and v["open"] == ["okna"] and v["closed"] is False and v["lights"] is False
+        assert (v["fuel"], v["battery"], v["range"], v["mileage"], v["moving"]) == (62, None, 540, 45210, False)
+        assert v["time"] == pytest.approx(1798482600.123) and v["key_days"] > 10000
+        assert v["position"] == {"lat": 50.1, "lon": 14.4, "address": "Ulice 1, Praha"} and pl.sink.car_view(d)["position"] is None
+        fake.status, fake.type = 401, "https://x/api-key-expired"
+        await pl._ask_car(d)
+        assert pl.sink.car_view(d)["online"]
+        await pl._ask_car(d)
+        v = pl.sink.car_view(d)
+        assert v["online"] is False and "Platnost klíče skončila" in v["error"] and v["fuel"] == 62  # the last known values stay
+        n = fake.calls
+        pl.asked[d["id"]] = time.time()
+        pl.save_device("myskoda", "car", "Auto", d["config"], d["id"])
+        t = asyncio.create_task(pl.poll())
+        await asyncio.sleep(0.2)
+        assert fake.calls == n  # a new name does not cost a question
+        t.cancel()
+        fake.status, fake.vehicle = 200, {"vin": VIN}
+        await pl._ask_car(d)
+        v = pl.sink.car_view(d)
+        assert v["online"] and all(v[k] is None for k in ("locked", "open", "closed", "fuel", "range", "time"))
         await pl.close()
     asyncio.run(main())

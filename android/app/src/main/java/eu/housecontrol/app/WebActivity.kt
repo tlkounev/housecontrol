@@ -15,6 +15,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -143,6 +144,7 @@ open class WebActivity : Activity() {
         updater.handleIntent(intent)
         updater.checkIfDue(manual = false)
         Presence.register(this)  // keeps the alert alive and reports the current state
+        Notify.start(this)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -155,6 +157,7 @@ open class WebActivity : Activity() {
         super.onResume()
         web.onResume()
         updater.onResume()
+        refreshNotify()  // the user may be back from the system settings
         if (serverDlg == null && System.currentTimeMillis() - lastPick > 60_000) pickAndLoad(force = false)
     }
 
@@ -403,7 +406,26 @@ open class WebActivity : Activity() {
                 Presence.register(this)
                 refreshPresence()
             }
+            REQ_NOTIFY -> refreshNotify()
         }
+    }
+
+    // --- permission for notifications --------------------------------------------------------
+    /** The system asks at most twice, then only its settings help. */
+    private fun askNotify(settings: Boolean) {
+        if (Notify.allowed(this)) return refreshNotify()
+        val asked = prefs.getBoolean("notifyAsked", false)
+        if (Build.VERSION.SDK_INT >= 33 && (!asked || shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))) {
+            prefs.edit().putBoolean("notifyAsked", true).apply()
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFY)
+        } else if (settings) try {
+            startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun refreshNotify() {
+        if (pageTrusted) web.evaluateJavascript("window.ntChanged&&ntChanged()", null)
     }
 
     private fun refreshPresence() {
@@ -560,6 +582,34 @@ open class WebActivity : Activity() {
             if (ok()) runOnUiThread { Presence.checkNow(this@WebActivity) }
         }
 
+        @JavascriptInterface
+        fun notifyStatus(): String = if (ok()) Notify.status(this@WebActivity) else "{}"
+
+        @JavascriptInterface
+        fun notifySetup(json: String) {
+            if (!ok()) return
+            runOnUiThread {
+                Notify.setup(this@WebActivity, json)
+                askNotify(settings = false)
+            }
+        }
+
+        @JavascriptInterface
+        fun notifyDisable() {
+            if (ok()) Notify.disable(applicationContext)
+        }
+
+        @JavascriptInterface
+        fun notifyAllow() {
+            if (ok()) runOnUiThread { askNotify(settings = true) }
+        }
+
+        /** Pick up what is waiting now. */
+        @JavascriptInterface
+        fun notifyCheck() {
+            if (ok()) thread { Notify.pull(applicationContext) }
+        }
+
         /** The system share sheet (invitation for another user). */
         @JavascriptInterface
         fun share(text: String) {
@@ -587,5 +637,6 @@ open class WebActivity : Activity() {
         private const val REQ_LOCATION = 10
         private const val REQ_BACKGROUND = 11
         private const val REQ_FILE = 12
+        private const val REQ_NOTIFY = 13
     }
 }

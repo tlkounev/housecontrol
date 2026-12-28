@@ -10,6 +10,15 @@
       "sha256": "1bebfa0118bdae7b4f4e71aada0011a7ef50bca1c2404ad125a0bc8bf472d015"
     },
     {
+      "id": "myskoda",
+      "name": "MyŠkoda",
+      "version": "1.0.0",
+      "api": 1,
+      "description": "Údaje o autě z oficiálního rozhraní Škody: zámek, dveře a okna, palivo, dojezd, stav tachometru a místo parkování. Rozhraní je jen pro osobní použití.",
+      "file": "myskoda.js",
+      "sha256": "f201d4d08a15d7398e39d9d98eb54ace71baa5326123d3423e2c41fcfd85639d"
+    },
+    {
       "id": "roborock",
       "name": "Roborock",
       "version": "1.1.0",

@@ -162,6 +162,12 @@ class Presence:
         return (bool(known) and not any(h for h, _ in known) and not any(why == "new" for (_, why), _ in states)
                 and now - max(d.get("since") or 0 for _, d in known) >= self.delay())
 
+    def anyone(self, now: float) -> bool | None:
+        """Somebody is at home; None = not known (no phones, or they have just left)."""
+        if any(self.device_state(d, now)[0] for d in self.data["devices"].values()):
+            return True
+        return False if self.all_out(now) else None
+
     def everybody_far(self, now: float) -> bool:
         """All phones are outside the radius for cleaning (without an own one: outside the radius of each user) and none
         is on the home network; does not depend on "enabled"."""

@@ -13,7 +13,7 @@ The interface of Housecontrol is in Czech; this guide names its parts in English
 - [What a plugin can and cannot do](#what-a-plugin-can-and-cannot-do)
 - [The description](#the-description)
 - [Reference: plugs](#plugs) · [hc](#hc) · [MQTT, sensors, pairing](#mqtt-sensors-pairing) · [air conditioners](#air-conditioners) ·
-  [vacuum cleaners](#vacuum-cleaners) · [televisions](#televisions) · [signing in](#signing-in-to-the-vendors-account)
+  [vacuum cleaners](#vacuum-cleaners) · [televisions](#televisions) · [cars](#cars) · [signing in](#signing-in-to-the-vendors-account)
 - [Share your plugin](#share-your-plugin)
 
 ## Is a plugin possible for my device?
@@ -27,10 +27,11 @@ The interface of Housecontrol is in Czech; this guide names its parts in English
 | `ac` | an air conditioner | MQTT |
 | `vacuum` | a robotic vacuum cleaner on its own tile | HTTP(S) or TCP in the home network, the vendor's cloud over HTTPS |
 | `tv` | a television on its own tile with a remote | HTTP(S) or TCP in the home network |
+| `car` | the state of a car on its own tile | the maker's cloud over HTTPS |
 
 Only a plugin with MQTT topics runs all the time. Others run when Housecontrol asks for something, which is enough for a plug but not
 for a sensor or an air conditioner that has to report by itself. Vacuum cleaners are asked for their state every
-10–30 s, televisions every 10 s. Bluetooth, UDP and WebSocket are not available.
+10–30 s, televisions every 10 s, cars every 5 minutes. Bluetooth, UDP and WebSocket are not available.
 
 You need to know how the device is controlled: look for "local API", "HTTP API" or "MQTT" in its documentation. Try it first without
 Housecontrol, for example `curl "http://192.168.1.50/relay/0?turn=on"`. When that works, the plugin is easy.
@@ -141,7 +142,7 @@ computes for more than 5 s without a break is stopped (and started again by the 
 | `id` | permanent name of the plugin: 2–31 characters `a-z 0-9 -`, starts with a letter. The same `id` replaces the installed plugin. |
 | `name`, `version` | shown to the administrator; the version has the form `1.2.3` |
 | `author`, `description` | optional |
-| `kinds` | one or more of `plug`, `light`, `sensor`, `ac`, `vacuum`, `remote`, `tv` |
+| `kinds` | one or more of `plug`, `light`, `sensor`, `ac`, `vacuum`, `remote`, `tv`, `car` |
 | `device_ports` | ports of the devices in the home network, 10 at most |
 | `internet_hosts` | hosts on the internet, exact names without `https://`, 10 at most |
 | `settings` | fields filled in once for the whole plugin → `ctx.settings` |
@@ -264,6 +265,15 @@ of `{value, name}` to choose from and `suction` the value in use; `mops` and `mo
 - `tv.inputs(ctx)` → `[{value, name}]` and `tv.input(ctx, value)` – switching the input
 
 Throw an error when the television refuses something; the user sees the text. The device needs a field `host` in `device`.
+
+## Cars
+
+- `car.state(ctx)` → `{locked, open, lights, moving, fuel, battery, range, mileage, position, time, expires}`, everything optional (`null` = not known)
+
+`locked`, `lights` and `moving` are booleans, `open` is a list of the names of what is open (empty = all closed), `fuel` and `battery` are in %, `range` and
+`mileage` in km, `position` is `{lat, lon, address}` (shown only to administrators), `time` says how old the data are and `expires` when the access to them
+ends (both in ms). It is called every 5 minutes; the last known values stay on the tile when it throws an error. Return the car from `server.signin` with the
+kind `car`, see below; `myskoda.js` is a complete example.
 
 ## A server with the devices
 

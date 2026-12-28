@@ -126,7 +126,7 @@ object Presence {
         ).distinct()
     }
 
-    private fun open(base: String, path: String, token: String): HttpURLConnection {
+    fun open(base: String, path: String, token: String): HttpURLConnection {
         val c = URL("$base$path").openConnection() as HttpURLConnection
         c.connectTimeout = 4000
         c.readTimeout = 8000
@@ -446,6 +446,7 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             Presence.register(ctx)
+            Notify.start(ctx)
         }
     }
 }

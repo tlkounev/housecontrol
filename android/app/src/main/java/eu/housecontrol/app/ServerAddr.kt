@@ -80,6 +80,7 @@ object ServerAddr {
         prefs(ctx).edit().putString(WebActivity.KEY_SERVER, url)
             .remove(WebActivity.KEY_LOCAL).remove(KEY_AUTO).remove(KEY_AUTO_KEY).remove(KEY_LAST).apply()
         if (Presence.configured(ctx)) Presence.disable(ctx)
+        if (Notify.configured(ctx)) Notify.disable(ctx)
     }
 
     /** May the app send its login to this address now? Only the address learned from the backend needs the proof.
