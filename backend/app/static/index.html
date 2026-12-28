@@ -1548,9 +1548,12 @@ $("fixGo").onclick=()=>{const A=window.HCApp;if(!A||!A.presenceCheck)return;cons
  try{A.presenceCheck()}catch(e){}let n=0;const t=setInterval(()=>{const f=phoneFix();if((f&&f.ts!==before)||++n>20){clearInterval(t);drawFix(true);if(!f||f.ts===before)$("fixText").textContent="Polohu se nepodařilo zjistit (je zapnutá poloha a povolená aplikaci?)";else setTimeout(loadPres,3000)}},1000)};
 // shared positions of phones (administrators only; everybody can turn his sharing off in the app)
 let usersLayer=null;
-function drawUsers(p){if(!lmap||!window.L)return;if(usersLayer){lmap.removeLayer(usersLayer);usersLayer=null}if(!locEdit()||!p)return;
- const ms=p.devices.filter(d=>d.loc).map(d=>L.circleMarker([d.loc.lat,d.loc.lon],{radius:7,color:"#fff",weight:2,fillColor:d.home?"#16a34a":"#7c3aed",fillOpacity:1})
-  .bindTooltip(`${esc(d.name)}${d.user?" ("+esc(d.user)+")":""} · před ${ago(d.loc.age)}${d.loc.acc?" · ±"+d.loc.acc+" m":""}`,{permanent:true,direction:"top",offset:[0,-8],className:"utip"}));
+function drawUsers(p){if(!lmap||!window.L)return;if(!lmap.getPane("phones"))lmap.createPane("phones").style.zIndex=640;  // above the pin of the house, a phone at home is right under it
+ if(usersLayer){lmap.removeLayer(usersLayer);usersLayer=null}if(!locEdit()||!p)return;
+ // the name only under the mouse or after a tap; the point has a larger invisible one for fingers, a tap on it does not move the house
+ const ms=p.devices.filter(d=>d.loc).flatMap(d=>[L.circleMarker([d.loc.lat,d.loc.lon],{pane:"phones",radius:7,color:"#fff",weight:2,fillColor:d.home?"#16a34a":"#7c3aed",fillOpacity:1,interactive:false}),
+  L.circleMarker([d.loc.lat,d.loc.lon],{pane:"phones",radius:16,stroke:false,fillOpacity:0,bubblingMouseEvents:false}).on("click",e=>{const t=e.target;if(e.originalEvent.pointerType==="mouse")return;clearTimeout(t.hide);setTimeout(()=>t.openTooltip(),80);t.hide=setTimeout(()=>t.closeTooltip(),5000)})
+  .bindTooltip(`${esc(d.name)}${d.user?" ("+esc(d.user)+")":""} · před ${ago(d.loc.age)}${d.loc.acc?" · ±"+d.loc.acc+" m":""}`,{direction:"top",offset:[0,-8],className:"utip"})]);
  if(ms.length)usersLayer=L.layerGroup(ms).addTo(lmap)}
 function loadLeaflet(){return window.L?Promise.resolve():new Promise((ok,err)=>{const c=document.createElement("link");c.rel="stylesheet";c.href="vendor/leaflet/leaflet.css";document.head.append(c);
  const sc=document.createElement("script");sc.src="vendor/leaflet/leaflet.js";sc.onload=ok;sc.onerror=err;document.head.append(sc)})}
