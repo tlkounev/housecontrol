@@ -210,7 +210,7 @@ def env():
     threading.Thread(target=fake.serve_forever, daemon=True).start()
 
     envv = {**os.environ, "MODULE_HTTP_PORT": str(fake.server_address[1]), "MQTT_HOST": "127.0.0.1", "MQTT_PORT": str(mport), "DATA_DIR": str(tmp / "data"), "HOST_STATUS_DIR": str(tmp / "host-status"),
-            "FOLLOWME_INTERVAL": "2", "TZ": "Europe/Prague", "AUTH": "off", "PLUGIN_CATALOG_URL": "http://127.0.0.1:1/c.json", "BACKEND_MANIFEST_URL": "http://127.0.0.1:1/none", "FIRMWARE_MANIFEST_URL": "http://127.0.0.1:1/none",
+            "FOLLOWME_INTERVAL": "2", "PUSH_RELAY": "off", "TZ": "Europe/Prague", "AUTH": "off", "PLUGIN_CATALOG_URL": "http://127.0.0.1:1/c.json", "BACKEND_MANIFEST_URL": "http://127.0.0.1:1/none", "FIRMWARE_MANIFEST_URL": "http://127.0.0.1:1/none",
             # no outside services in tests (audit Q1)
             "OPEN_METEO_URL": "http://127.0.0.1:1/om", "MET_URL": "http://127.0.0.1:1/met", "PHOTON_URL": "http://127.0.0.1:1",
             "DOCKER_SOCKET": str(tmp / "no-docker.sock"), "PRESENCE_AWAY_DELAY": "0"}
@@ -508,6 +508,7 @@ def test_presence_api(env):
 def test_notifications_api(env):
     base = env["base"]
     n = httpx.get(base + "/api/notify").json()
+    assert n["instant"] is False  # PUSH_RELAY=off
     assert {g["id"] for g in n["groups"]} >= {"climate", "car"} and n["rules"] == [] and "home" in {s["id"] for s in n["subjects"]}
     assert httpx.put(base + "/api/notify", json={"rules": [{"subject": "home", "prop": "anyone", "op": "below", "value": 1}]}).status_code == 400
     r = httpx.put(base + "/api/notify", json={"ready": {"climate": True}, "quiet": {"from": "22:00", "to": "06:00"},
@@ -539,7 +540,7 @@ def test_backup_and_restore_on_a_new_machine(env, tmp_path):
     # a new installation: no account yet, the restore is allowed from the home network; Docker (here the test) starts it again
     port, data = free_port(), tmp_path / "new"
     new = f"http://127.0.0.1:{port}"
-    envv = {**os.environ, "MQTT_HOST": "127.0.0.1", "MQTT_PORT": "1", "DATA_DIR": str(data), "PLUGIN_CATALOG_URL": "http://127.0.0.1:1/c.json",
+    envv = {**os.environ, "PUSH_RELAY": "off", "MQTT_HOST": "127.0.0.1", "MQTT_PORT": "1", "DATA_DIR": str(data), "PLUGIN_CATALOG_URL": "http://127.0.0.1:1/c.json",
             "BACKEND_MANIFEST_URL": "http://127.0.0.1:1/none", "FIRMWARE_MANIFEST_URL": "http://127.0.0.1:1/none", "HOME_NETS": "127.0.0.0/8"}
 
     def run():

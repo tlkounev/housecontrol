@@ -34,6 +34,6 @@ Limits (in memory): 60 wake-ups an hour and 500 a day for a phone, 600 requests 
      behind any reverse proxy or in any service that runs containers. The file must be readable for the user `node` (uid 1000). Behind a proxy set `CLIENT_IP_HEADER` to the header it puts the client's
      address in, otherwise all clients share one limit.
    - **functions:** `worker.js` for services with the Workers API (`wrangler.toml` is for Cloudflare Workers).
-5. Give the backend its address: `PUSH_RELAY=https://…`
+5. The backend uses the address in `backend/app/config.py`; another relay (an app built with another Firebase project): `PUSH_RELAY=https://…`
 
 Tests: `npm test` (Node 20+, no dependencies).
