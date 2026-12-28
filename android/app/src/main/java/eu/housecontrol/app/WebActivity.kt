@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.DownloadManager
 import android.app.UiModeManager
 import android.content.Intent
 import android.content.SharedPreferences
@@ -15,6 +16,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
@@ -22,6 +24,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.webkit.CookieManager
+import android.webkit.URLUtil
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -97,6 +100,8 @@ open class WebActivity : Activity() {
                 return true
             }
         }
+        // a file from the backend (its backup) goes to Downloads
+        web.setDownloadListener { url, agent, disposition, mime, _ -> download(url, agent, disposition, mime) }
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url
@@ -361,6 +366,27 @@ open class WebActivity : Activity() {
         showServerDialog(d)
     }
 
+    private fun download(url: String, agent: String?, disposition: String?, mime: String?) {
+        if (!pageTrusted || !allowed(Uri.parse(url))) return
+        try {
+            val name = Regex("filename=\"([A-Za-z0-9._-]{1,100})\"").find(disposition ?: "")?.groupValues?.get(1)
+                ?: URLUtil.guessFileName(url, disposition, mime)
+            val r = DownloadManager.Request(Uri.parse(url))
+                .addRequestHeader("Cookie", CookieManager.getInstance().getCookie(url) ?: "")
+                .addRequestHeader("User-Agent", agent ?: "")
+                .setMimeType("application/octet-stream")
+                .setTitle(name)
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            // before Android 10 the shared folder needs a permission, the app's own one does not
+            if (Build.VERSION.SDK_INT >= 29) r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
+            else r.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, name)
+            getSystemService(DownloadManager::class.java).enqueue(r)
+            toast("Ukládám do Stažených souborů: $name")
+        } catch (_: Exception) {
+            toast("Soubor se nepodařilo stáhnout")
+        }
+    }
+
     // --- location permission for presence ---------------------------------------------------
     private fun askLocation() {
         when (Presence.permission(this)) {
@@ -581,6 +607,10 @@ open class WebActivity : Activity() {
         fun presenceCheck() {
             if (ok()) runOnUiThread { Presence.checkNow(this@WebActivity) }
         }
+
+        /** This version can save a file the page offers. */
+        @JavascriptInterface
+        fun canDownload(): Boolean = ok()
 
         @JavascriptInterface
         fun notifyStatus(): String = if (ok()) Notify.status(this@WebActivity) else "{}"

@@ -28,6 +28,7 @@ from urllib.parse import urlsplit
 import aiomqtt
 import httpx
 
+from .backup import BackupError, plugin_zip
 from .ghfetch import fetch_json, fetch_text
 from .plugin_devices import PluginDevices, PluginError, device_id
 from .store import Store, new_id
@@ -125,7 +126,7 @@ def parse_manifest(source: str) -> dict[str, Any]:
             "author": _text(m, "author", 80, False), "kinds": sorted(set(kinds)), "device_ports": sorted(set(ports)),
             "internet_hosts": sorted({h.lower() for h in hosts}), "settings": settings, "mqtt_topics": topics,
             "mqtt_skip": skip, "mqtt_publish": pub, "setup": _text(m, "setup", 500, False),
-            "pairing": m.get("pairing") is True, "login": _text(m, "login", 80, False),
+            "pairing": m.get("pairing") is True, "backup": m.get("backup") is True, "login": _text(m, "login", 80, False),
             "device": _fields(m.get("device", []), "device"), "signin": _fields(m.get("signin", []), "signin")}
 
 
@@ -713,6 +714,18 @@ class Plugins:
             raise PluginError("Tohle zařízení spravuje plugin sám")
         self.store.data["devices"] = [d for d in self.devices if d["id"] != did]
         self.store.save()
+
+    async def backups(self) -> tuple[dict[str, bytes], list[str]]:
+        """Data of the servers behind plugins for a backup, and what is missing in it."""
+        out, missing = {}, []
+        for pid, m in self.manifests.items():
+            if m["backup"]:
+                try:
+                    out[pid] = plugin_zip(await self.call(pid, "backup.create", None))
+                except (PluginError, BackupError) as e:
+                    log.warning("Záloha pluginu %s: %s", pid, e)
+                    missing.append(f"{m['name']}: {e}")
+        return out, missing
 
     # --- calling a plugin --------------------------------------------------------------------------
     def worker(self, pid: str) -> Worker:

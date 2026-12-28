@@ -5,16 +5,19 @@ import hashlib
 import hmac
 import ipaddress
 import logging
+import os
 import re
 import secrets
+import signal
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .auth import SESSION_COOKIE, Auth
@@ -25,6 +28,7 @@ from .discovery import Discovery
 from .mqttaccounts import ModuleAccounts
 from .firmware import Firmware, fw_tuple, push_to_module
 from .history import RETENTION_DAYS, History
+from . import backup as backup_mod
 from . import invite as invite_mod
 from .lanaddr import LanAddress
 from .motion import Motion
@@ -77,6 +81,7 @@ def check_control(body: dict[str, Any], target_required: bool = False) -> dict[s
     return body
 
 registry = Registry()
+backup_mod.apply_pending(cfg.data_dir)  # before anything reads the data
 store = Store(cfg.data_dir / "config.json")
 mqtt = MqttService(cfg)
 firmware = Firmware(cfg)
@@ -1534,6 +1539,61 @@ async def auth_setup(request: Request, body: dict[str, Any]) -> JSONResponse:
         raise HTTPException(400, str(e)) from None
     log.info("Účet %s (administrátor) vytvořen", user)
     return login_response(request, user, True)
+
+
+# --- backup -----------------------------------------------------------------------------
+backups: dict[str, tuple[float, str, bytes]] = {}  # ready to be downloaded: id -> (time, file name, content), only the last one
+BACKUP_KEEP = 600
+
+
+@app.post("/api/backup", dependencies=[Depends(admin)])
+async def backup_create(body: dict[str, Any]) -> dict[str, Any]:
+    """Prepares the file; it is downloaded by a plain link, which also the Android app can do."""
+    password = str(body.get("password") or "")
+    if len(password) < backup_mod.MIN_PASSWORD:
+        raise HTTPException(400, f"Heslo zálohy musí mít aspoň {backup_mod.MIN_PASSWORD} znaků")
+    registry.flush_sensors()
+    extra, missing = await plugins.backups()
+    blob = await asyncio.to_thread(backup_mod.create, cfg.data_dir, cfg.version, password, extra)
+    bid, name = secrets.token_urlsafe(16), f"housecontrol-{scheduler.now():%Y-%m-%d}.hcbackup"
+    backups.clear()
+    backups[bid] = (time.time(), name, blob)
+    asyncio.get_running_loop().call_later(BACKUP_KEEP, backups.pop, bid, None)
+    return {"id": bid, "name": name, "size": len(blob), "missing": missing}
+
+
+@app.get("/api/backup/{bid}", dependencies=[Depends(admin)])
+async def backup_file(bid: str) -> Response:
+    if bid not in backups:
+        raise HTTPException(404, "Záloha už není připravená, vytvoř ji znovu")
+    _, name, blob = backups[bid]
+    return Response(blob, media_type="application/octet-stream",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
+
+
+@app.post("/api/backup/restore")
+async def backup_restore(request: Request) -> dict[str, Any]:
+    """The file as the body, its password (percent-encoded) in X-Backup-Password. An administrator, or anybody at home while
+    there is no account yet – the same as creating the first one."""
+    if authm.setup_required():
+        if not from_lan(request) and not cfg.allow_remote_setup:
+            raise HTTPException(403, "Obnovit zálohu jde jen z domácí sítě (přímo na adrese backendu, ne přes tunel)")
+    else:
+        auth(request)
+        admin(request)
+    blob = bytearray()
+    async for part in request.stream():
+        blob += part
+        if len(blob) > backup_mod.MAX_FILE:
+            raise HTTPException(413, "Soubor je příliš velký")
+    password = unquote(request.headers.get("x-backup-password", ""))
+    try:
+        info = await asyncio.to_thread(backup_mod.prepare, cfg.data_dir, cfg.version, password, bytes(blob))
+    except backup_mod.BackupError as e:
+        raise HTTPException(400, str(e)) from None
+    log.info("Obnova ze zálohy připravená, backend se restartuje")
+    asyncio.get_running_loop().call_later(1, os.kill, os.getpid(), signal.SIGTERM)  # Docker starts it again
+    return {"ok": True, **info}
 
 
 _hash_slots = asyncio.Semaphore(2)  # scrypt is slow on purpose: at most two at once and off the event loop

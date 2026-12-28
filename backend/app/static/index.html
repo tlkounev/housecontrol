@@ -312,6 +312,9 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
    <div style="flex:2;min-width:120px"><label>Heslo (min. 8 znaků)</label><input type="password" id="u_pass" minlength="8" required autocomplete="new-password"></div>
    <div style="flex:1;min-width:110px"><label>Role</label><select id="u_role"><option value="user">uživatel</option><option value="admin">administrátor</option></select></div>
    <button class="b sm p">Přidat</button></form></details></div>
+ <div class="card sec"><details class="xsum"><summary>Záloha</summary>
+  <details class="hlp"><summary>Nápověda</summary><div class="hint">Jeden soubor se vším: nastavení, uživatelé, plány, pluginy, historie a data Zigbee2MQTT. Jsou v něm i hesla, proto je zašifrovaný heslem, které zadáš. Bez toho hesla zálohu nejde obnovit.</div></details>
+  <div class="row" style="margin-top:8px"><button class="b sm p" id="bk_make">Stáhnout zálohu</button><button class="b sm" id="bk_load">Obnovit ze zálohy</button></div></details></div>
  <div class="card"><div class="lbl">Stav</div><div id="sysStatus" style="margin-top:8px">…</div>
   <details class="xsum" id="logBox" style="margin-top:8px"><summary>Log backendu</summary><div class="row" style="margin:6px 0"><span class="hint sp" id="logInfo"></span><button class="b sm" id="logLoad">Obnovit</button></div><pre id="beLog" style="max-height:360px;overflow:auto;font-size:11px;white-space:pre-wrap;word-break:break-word;background:var(--bg);padding:8px;border-radius:8px;margin:0"></pre></details></div>
 </section>
@@ -462,6 +465,7 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
  <div class="ck" id="lg_remBox"><input type="checkbox" id="lg_rem" checked><span>Zůstat přihlášen 30 dní</span></div>
  <div class="err" id="lg_err" style="min-height:18px"></div>
  <button class="b p" id="lg_go" style="width:100%;margin-top:6px">Přihlásit</button>
+ <button class="b" type="button" id="lg_restore" style="width:100%;margin-top:8px;display:none">Obnovit ze zálohy</button>
 </form></dialog>
 <dialog id="pwDlg"><form id="pwForm">
  <h2>Změnit heslo</h2>
@@ -1844,11 +1848,27 @@ $("updAppGo").onclick=()=>{try{window.HCApp.checkUpdate()}catch(e){}};
 $("updFwGo").onclick=()=>{try{localStorage.setItem("hcFwSnooze",String(Date.now()+3600000))}catch(e){}$("updFw").style.display="none";updBannerVis();location.hash="admin";setTimeout(()=>$("acTable").scrollIntoView({block:"center"}),300)};
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&started){load();checkUpdates()}});
 $("beCheck").onclick=async()=>{try{const r=await api("/api/updates?refresh=force");updInfo=r;be=r.backend;renderBe();renderUpdExtra();loadFwInfo()}catch(e){loadBe(true)}};$("beUpdate").onclick=beUpdate;$("updGo").onclick=beUpdate;
+// ---------- backup ----------
+$("bk_make").onclick=()=>{const A=window.HCApp;if(A&&!A.canDownload)return msg("Tahle verze aplikace soubor uložit neumí. Aktualizuj ji, nebo zálohu stáhni v prohlížeči.",7000);
+ pShow("Stáhnout zálohu",`<form id="bk_f"><label>Heslo zálohy (aspoň 8 znaků)</label><input type="password" id="bk_p" minlength="8" autocomplete="new-password" required><label>Heslo znovu</label><input type="password" id="bk_p2" autocomplete="new-password" required><div id="bk_res" style="margin-top:10px;font-size:14px"></div><div class="row" style="margin-top:14px"><button class="b p" id="bk_go">Stáhnout</button></div></form>`);
+ $("bk_f").onsubmit=async e=>{e.preventDefault();const o=$("bk_res"),b=$("bk_go");if($("bk_p").value!==$("bk_p2").value){o.innerHTML='<span class="err">Hesla se neshodují</span>';return}
+  b.disabled=true;o.innerHTML='<span class="hint">Připravuji zálohu…</span>';
+  try{const r=await api("/api/backup","POST",{password:$("bk_p").value}),a=document.createElement("a");a.href="/api/backup/"+encodeURIComponent(r.id);a.download=r.name;document.body.append(a);a.click();a.remove();
+   o.innerHTML=`<span class="ok">✓ ${esc(r.name)} (${r.size<1e6?Math.ceil(r.size/1024)+" kB":(r.size/1048576).toFixed(1).replace(".",",")+" MB"})</span>${r.missing.map(m=>`<div class="warn">V záloze chybí ${esc(m)}</div>`).join("")}`}
+  catch(err){o.innerHTML=`<span class="err">✗ ${esc(err.message)}</span>`}finally{b.disabled=false}}};
+function openRestore(first){pShow("Obnovit ze zálohy",`<form id="bk_f"><label>Soubor zálohy</label><input type="file" id="bk_file" required><label>Heslo zálohy</label><input type="password" id="bk_p" autocomplete="off" required>${first?"":'<div class="warn" style="margin-top:10px">Současné nastavení se nahradí zálohou a všichni se budou muset znovu přihlásit.</div>'}<div id="bk_res" style="margin-top:10px;font-size:14px"></div><div class="row" style="margin-top:14px"><button class="b p" id="bk_go">Obnovit</button></div></form>`);
+ $("bk_f").onsubmit=async e=>{e.preventDefault();const o=$("bk_res"),b=$("bk_go"),f=$("bk_file").files[0];if(!f)return;b.disabled=true;o.innerHTML='<span class="hint">Nahrávám a kontroluji…</span>';
+  try{const q=await fetch("/api/backup/restore",{method:"POST",headers:{"Content-Type":"application/octet-stream","X-Backup-Password":encodeURIComponent($("bk_p").value)},body:f}),r=await q.json().catch(()=>({}));if(!q.ok)throw new Error(r.error||(typeof r.detail==="string"?r.detail:"HTTP "+q.status));
+   o.innerHTML='<span class="hint">Backend se restartuje…</span>';let up=false;for(let i=0;i<60&&!up;i++){await new Promise(s=>setTimeout(s,2000));if(i>1)try{up=(await fetch("/api/auth/status",{cache:"no-store"})).ok}catch(_){}}
+   if(!up)throw new Error("Backend se po obnově zatím nerozběhl");
+   o.innerHTML=`<span class="ok">✓ Obnoveno</span>${r.plugins.length?'<div class="hint" style="margin-top:6px">Zbývá jednou restartovat kontejner Zigbee2MQTT, převezme si svoje data.</div>':""}`;b.textContent="Pokračovat";b.disabled=false;b.type="button";b.onclick=()=>location.reload()}
+  catch(err){o.innerHTML=`<span class="err">✗ ${esc(err.message)}</span>`;b.disabled=false}}}
+$("bk_load").onclick=()=>openRestore(false);$("lg_restore").onclick=()=>openRestore(true);
 // ---------- login ----------
 let authSt=null,started=false;
 function showLogin(){if($("login").open)return;const setup=authSt&&authSt.setup_required;
  $("lgTitle").textContent=setup?"Vytvoř účet":"Přihlášení";$("lgHint").textContent=setup?"Backend zatím nemá účet. Ten, který teď vytvoříš, bude jediný s přístupem.":"";
- $("lg_pass2Box").style.display=setup?"":"none";$("lg_pass2").required=setup;$("lg_remBox").style.display=setup?"none":"";
+ $("lg_pass2Box").style.display=setup?"":"none";$("lg_pass2").required=setup;$("lg_remBox").style.display=setup?"none":"";$("lg_restore").style.display=setup?"":"none";
  $("lg_pass").autocomplete=setup?"new-password":"current-password";$("lg_go").textContent=setup?"Vytvořit účet":"Přihlásit";$("lg_err").textContent="";
  $("login").showModal()}
 $("login").addEventListener("cancel",e=>e.preventDefault());

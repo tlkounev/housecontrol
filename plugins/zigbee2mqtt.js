@@ -3,11 +3,12 @@
   "api": 1,
   "id": "zigbee2mqtt",
   "name": "Zigbee",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "author": "tlkounev",
   "description": "Zigbee čidla, zásuvky, světla a ovladače všech výrobců přes Zigbee2MQTT. Potřebuje Zigbee adaptér a běžící Zigbee2MQTT.",
   "kinds": ["plug", "light", "sensor", "remote"],
   "pairing": true,
+  "backup": true,
   "mqtt_topics": ["{topic}/#"],
   "mqtt_skip": ["{topic}/bridge/logging", "{topic}/bridge/definitions", "{topic}/bridge/extensions", "{topic}/bridge/converters"],
   "settings": [
@@ -22,6 +23,7 @@ const SPEED = 130;           // brightness steps (of 254) per second while a but
 const TIMER = "hc_timer";    // where Zigbee2MQTT puts the countdown of a plug
 const pending = new Map();   // transaction -> resolve
 const waiting = new Set();   // {name, on, resolve}: a plug is to report its new state
+let saved = null;            // resolve of a running backup
 let known = null;            // names from bridge/devices; null = the list has not come yet
 let early = new Map();       // values that came before it
 let devices = [], options = {}, plugs = new Map();  // plugs: ieee -> {name, on, off, model}
@@ -174,6 +176,8 @@ function bridge(sub, data) {
     pairing();
     options = (data.config || {}).devices || {};
     if (known) announce();
+  } else if (sub === "response/backup" && data && saved) {
+    saved(data);
   } else if (sub.startsWith("response/") && data && pending.has(data.transaction)) {
     pending.get(data.transaction)(data);
   } else if (sub === "event" && data && data.data) {
@@ -214,6 +218,19 @@ definePlugin({
       if (known.has(sub)) { hc.sensors.update(sub, data); lightValues(sub, data); plugValues(sub, data); }
       if (typeof data.action === "string" && !(info && info.retained)) pressed(sub, data.action);  // an old press must not repeat after our restart
       for (const w of [...waiting]) if (w.name === sub && data.state === w.value) w.resolve(true);
+    },
+  },
+  backup: {
+    // the data directory of Zigbee2MQTT as a zip in Base64
+    async create(ctx) {
+      const answer = new Promise(r => { saved = r; });
+      try {
+        await hc.mqtt.publish(`${ctx.settings.topic}/bridge/request/backup`, "");
+        const r = await Promise.race([answer, hc.sleep(25000)]);
+        if (!r) throw new Error("Zigbee2MQTT neodpověděl");
+        if (r.status !== "ok" || !r.data || !r.data.zip) throw new Error("Zigbee2MQTT: " + (r.error || "chyba"));
+        return r.data.zip;
+      } finally { saved = null; }
     },
   },
   pairing: {

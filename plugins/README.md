@@ -148,6 +148,7 @@ computes for more than 5 s without a break is stopped (and started again by the 
 | `settings` | fields filled in once for the whole plugin → `ctx.settings` |
 | `device` | fields filled in for every device → `ctx.device`; leave it out when the plugin finds its devices by itself |
 | `mqtt_topics`, `mqtt_publish`, `mqtt_skip` | see [MQTT](#mqtt-sensors-pairing) |
+| `backup` | `true` when `backup.create(ctx)` returns the data of the plugin's own server as a zip in Base64 (1.5 MB at most); a restore unpacks it to `restore/<id>` in the data directory |
 | `login` | label of the user name, when the devices are added by [signing in](#signing-in-to-the-vendors-account) |
 | `signin` | fields filled in only when adding, see [a server with the devices](#a-server-with-the-devices) |
 | `pairing` | `true` when the plugin can pair new devices |

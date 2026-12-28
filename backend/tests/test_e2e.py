@@ -2,6 +2,8 @@
 
 Run:  pytest -q backend/tests   (needs `mosquitto` in PATH)
 """
+import base64
+import io
 import json
 import os
 import shutil
@@ -10,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import time
 from datetime import datetime
@@ -161,7 +164,7 @@ def env():
         received.append((m.topic, m.payload.decode()))
         if not m.topic.startswith("zigbee2mqtt/bridge/request/"):
             return
-        req, path = json.loads(m.payload), m.topic[len("zigbee2mqtt/bridge/request/"):]
+        req, path = json.loads(m.payload or b"{}"), m.topic[len("zigbee2mqtt/bridge/request/"):]
         resp = {"status": "ok", "data": {}, "transaction": req.get("transaction")}
         if path == "permit_join":
             end = int((time.time() + req["time"]) * 1000) if req["time"] else None
@@ -181,6 +184,12 @@ def env():
         elif path == "device/options":
             if req["id"] != "obyvak/teplota":
                 resp = {"status": "error", "error": "Device not found", "transaction": req.get("transaction")}
+        elif path == "backup":  # its payload has to be empty, so there is no transaction either
+            assert m.payload == b""
+            z = io.BytesIO()
+            with zipfile.ZipFile(z, "w") as f:
+                f.writestr("configuration.yaml", "network_key: tajny")
+            resp = {"status": "ok", "data": {"zip": base64.b64encode(z.getvalue()).decode()}}
         elif path == "device/remove":
             z2m_devices[:] = [d for d in z2m_devices if d["friendly_name"] != req["id"]]
             c.publish("zigbee2mqtt/bridge/devices", json.dumps(z2m_devices), retain=True)
@@ -514,6 +523,45 @@ def test_notifications_api(env):
     assert httpx.delete(f"{base}/api/notify/devices/{d['id']}").json()["devices"] == []
     assert httpx.post(base + "/api/notify/pull", json={"ack": 0}, headers=phone).status_code == 401
     httpx.put(base + "/api/notify", json={})
+
+
+def test_backup_and_restore_on_a_new_machine(env, tmp_path):
+    base = env["base"]
+    room = httpx.post(base + "/api/rooms", json={"name": "Ze zálohy"}).json()
+    b = httpx.post(base + "/api/backup", json={"password": "tajneheslo"}, timeout=40).json()
+    assert b["missing"] == [] and b["name"].endswith(".hcbackup")
+    r = httpx.get(f"{base}/api/backup/{b['id']}")
+    assert b["name"] in r.headers["content-disposition"] and len(r.content) == b["size"]
+    assert httpx.get(base + "/api/backup/jina").status_code == 404
+    assert httpx.post(base + "/api/backup", json={"password": "x"}).status_code == 400
+    httpx.delete(f"{base}/api/rooms/{room['id']}")
+
+    # a new installation: no account yet, the restore is allowed from the home network; Docker (here the test) starts it again
+    port, data = free_port(), tmp_path / "new"
+    new = f"http://127.0.0.1:{port}"
+    envv = {**os.environ, "MQTT_HOST": "127.0.0.1", "MQTT_PORT": "1", "DATA_DIR": str(data), "PLUGIN_CATALOG_URL": "http://127.0.0.1:1/c.json",
+            "BACKEND_MANIFEST_URL": "http://127.0.0.1:1/none", "FIRMWARE_MANIFEST_URL": "http://127.0.0.1:1/none", "HOME_NETS": "127.0.0.0/8"}
+
+    def run():
+        p = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(port)], cwd=ROOT, env=envv)
+        wait_for(lambda: httpx.get(new + "/api/auth/status").status_code == 200)
+        return p
+    p = run()
+    try:
+        def restore(password, **kw):
+            return httpx.post(new + "/api/backup/restore", content=r.content, headers={"X-Backup-Password": password, **kw}, timeout=40)
+        assert restore("tajneheslo", **{"CF-Ray": "x"}).status_code == 403
+        assert "Špatné heslo" in restore("spatne").json()["error"]
+        assert restore("tajneheslo").json()["plugins"] == ["zigbee2mqtt"]
+        assert p.wait(20) is not None
+        p = run()
+        conf = json.loads((data / "config.json").read_text(encoding="utf-8"))
+        assert "Ze zálohy" in [x["name"] for x in conf["rooms"]] and {"zigbee2mqtt", "slwf01pro"} <= set(conf["plugins"])
+        assert (data / "restore" / "zigbee2mqtt" / "configuration.yaml").read_text() == "network_key: tajny"
+        httpx.post(new + "/api/auth/setup", json={"username": "ondra", "password": "tajneheslo1"})
+        assert restore("tajneheslo").status_code == 401  # there is an account now
+    finally:
+        p.terminate()
 
 
 def test_module_settings_proxy(env):

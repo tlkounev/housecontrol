@@ -22,8 +22,11 @@ services:
       ZIGBEE2MQTT_CONFIG_MQTT_USER: ${HC_Z2M_MQTT_USER:-}
       ZIGBEE2MQTT_CONFIG_MQTT_PASSWORD: ${HC_Z2M_MQTT_PASSWORD:-}
       ZIGBEE2MQTT_CONFIG_FRONTEND_AUTH_TOKEN: ${HC_Z2M_FRONTEND_TOKEN:-}
+    # after a restore from a backup in the web UI: restart this container once, it takes its data over and goes on
+    command: ["sh", "-c", "if [ -d /restore/zigbee2mqtt ]; then cp -r /restore/zigbee2mqtt/. /app/data/ && rm -rf /restore/zigbee2mqtt; fi; exec /sbin/tini -- node index.js"]
     volumes:
       - ./z2m:/app/data
+      - ./backend/restore:/restore
 
   backend:
     image: ghcr.io/tlkounev/housecontrol-backend:latest
