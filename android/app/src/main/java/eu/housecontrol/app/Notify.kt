@@ -146,10 +146,10 @@ object Notify {
         return false
     }
 
-    private fun channels(ctx: Context) {
+    fun channels(ctx: Context) {
         ctx.getSystemService(NotificationManager::class.java)?.createNotificationChannels(listOf(
-            NotificationChannel(CH_NORMAL, "Notifikace", NotificationManager.IMPORTANCE_HIGH),
-            NotificationChannel(CH_QUIET, "Notifikace v nočním klidu", NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(CH_NORMAL, Lang.text(ctx, R.string.ch_normal), NotificationManager.IMPORTANCE_HIGH),
+            NotificationChannel(CH_QUIET, Lang.text(ctx, R.string.ch_quiet), NotificationManager.IMPORTANCE_LOW),
         ))
     }
 

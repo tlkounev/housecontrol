@@ -1,4 +1,52 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Housecontrol</string>
+    <string name="app_name" translatable="false">Housecontrol</string>
+    <string name="update_on_phone">Install the update on the phone</string>
+    <string name="up_to_date">The app is up to date (%1$s)</string>
+    <string name="check_failed">Checking for updates failed: %1$s</string>
+    <string name="new_version">New version %1$s</string>
+    <string name="new_version_text">You have version %1$s. The app downloads the new version from GitHub and installs it.</string>
+    <string name="update">Update</string>
+    <string name="later">Later</string>
+    <string name="allow_install">Allow installing updates</string>
+    <string name="allow_install_text">Android has to be told once that this app may install its own updates. Turn on “Allow from this source” in the next window and come back.</string>
+    <string name="open_settings">Open settings</string>
+    <string name="allow_install_tv">Allow the installation in the settings of the television: Apps → Security and restrictions → Unknown sources</string>
+    <string name="cancel">Cancel</string>
+    <string name="updating_to">Update %1$s</string>
+    <string name="downloading">Downloading…</string>
+    <string name="wrong_size">the size of the file does not match</string>
+    <string name="wrong_sum">the SHA-256 checksum does not match</string>
+    <string name="update_failed">The update failed: %1$s</string>
+    <string name="code">code %1$d</string>
+    <string name="install_failed">The installation failed: %1$s</string>
+    <string name="no_file_app">There is no app for choosing a file on the phone</string>
+    <string name="connection_error">connection error</string>
+    <string name="bad_invitation">Invalid invitation</string>
+    <string name="another_server">another server</string>
+    <string name="connect_question">Connect the app to the server %1$s?</string>
+    <string name="reconnect_question">The app is connected to %1$s. Connect it to %2$s? You will have to sign in and turn on the reporting of the location again.</string>
+    <string name="invitation">Invitation</string>
+    <string name="connect">Connect</string>
+    <string name="address_hint">e.g. home.example.com</string>
+    <string name="server_address">Server address</string>
+    <string name="address_tv">Enter the address at which you open Housecontrol on the phone or in a browser.</string>
+    <string name="address_first">Do you have an invitation? Open it on the phone and tap “Open in the app”, the address is filled in by itself. Otherwise enter it here.</string>
+    <string name="address_change">The address is set by the administrator and the app takes it by itself. Change it only to connect to another server.</string>
+    <string name="save">Save</string>
+    <string name="bad_address">Invalid address</string>
+    <string name="saving_to_downloads">Saving to Downloads: %1$s</string>
+    <string name="download_failed">The file could not be downloaded</string>
+    <string name="phone_location">Location of the phone</string>
+    <string name="phone_location_text">The app needs the location so that the backend knows that nobody is home. It sends “home / away” and, with sharing on, also the location, which the administrator can see. Sharing can be turned off in Settings any time.</string>
+    <string name="go_on">Continue</string>
+    <string name="background_location">Location in the background too</string>
+    <string name="background_location_text">Leaving and coming home is noticed with the app closed only with the location permission “Allow all the time”. Choose it in the next window.</string>
+    <string name="not_now">Not now</string>
+    <string name="no_location">Without the location, absence cannot be recognized</string>
+    <string name="server_unavailable">The server is unavailable</string>
+    <string name="try_again">Try again</string>
+    <string name="ch_normal">Notifications</string>
+    <string name="ch_quiet">Notifications in quiet hours</string>
+    <string name="old_shortcut">Remove this shortcut – the state is now shown by the icon of the app</string>
 </resources>

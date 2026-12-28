@@ -3,7 +3,7 @@
   "api": 1,
   "id": "zigbee2mqtt",
   "name": "Zigbee",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "author": "tlkounev",
   "description": "Zigbee čidla, zásuvky, světla a ovladače všech výrobců přes Zigbee2MQTT. Potřebuje Zigbee adaptér a běžící Zigbee2MQTT.",
   "kinds": ["plug", "light", "sensor", "remote"],
@@ -13,7 +13,39 @@
   "mqtt_skip": ["{topic}/bridge/logging", "{topic}/bridge/definitions", "{topic}/bridge/extensions", "{topic}/bridge/converters"],
   "settings": [
     {"key": "topic", "label": "Základní téma Zigbee2MQTT", "type": "topic", "default": "zigbee2mqtt", "hint": "Měň jen tehdy, když ho máš jiné i v nastavení Zigbee2MQTT."}
-  ]
+  ],
+  "i18n": {
+    "en": {
+      "Zigbee čidla, zásuvky, světla a ovladače všech výrobců přes Zigbee2MQTT. Potřebuje Zigbee adaptér a běžící Zigbee2MQTT.": "Zigbee sensors, plugs, lights and remotes of all vendors through Zigbee2MQTT. Needs a Zigbee adapter and a running Zigbee2MQTT.",
+      "Základní téma Zigbee2MQTT": "Base topic of Zigbee2MQTT",
+      "Měň jen tehdy, když ho máš jiné i v nastavení Zigbee2MQTT.": "Change it only when you have another one in the settings of Zigbee2MQTT too.",
+      "Resetuji světlo podle sériového čísla…": "Resetting the light by its serial number…",
+      "Jen Philips Hue: 6 znaků ze světla (0–9 a A–F), víc čísel odděl mezerou. Světlo musí mít proud a být blízko Zigbee adaptéru. Odpojí se od Hue Bridge. Ostatní Zigbee zařízení asi půl minuty neodpovídají.": "Philips Hue only: 6 characters from the light (0–9 and A–F), separate more numbers with a space. The light has to have power and be close to the Zigbee adapter. It is disconnected from the Hue Bridge. Other Zigbee devices do not answer for about half a minute.",
+      "Zigbee2MQTT neodpověděl": "Zigbee2MQTT did not answer",
+      "chyba": "error",
+      "reset už probíhá, chvíli počkej": "a reset is already running, wait a moment",
+      "sériové číslo má 6 znaků, jen 0–9 a A–F": "a serial number has 6 characters, only 0–9 and A–F",
+      "světlo není v síti Zigbee": "the light is not in the Zigbee network",
+      "světlo neodpovědělo, možná je bez proudu": "the light did not answer, maybe it has no power",
+      "zásuvka není v síti Zigbee": "the plug is not in the Zigbee network",
+      "zásuvka neodpověděla": "the plug did not answer"
+    },
+    "sk": {
+      "Zigbee čidla, zásuvky, světla a ovladače všech výrobců přes Zigbee2MQTT. Potřebuje Zigbee adaptér a běžící Zigbee2MQTT.": "Zigbee čidlá, zásuvky, svetlá a ovládače všetkých výrobcov cez Zigbee2MQTT. Potrebuje Zigbee adaptér a bežiaci Zigbee2MQTT.",
+      "Základní téma Zigbee2MQTT": "Základná téma Zigbee2MQTT",
+      "Měň jen tehdy, když ho máš jiné i v nastavení Zigbee2MQTT.": "Meň len vtedy, keď ju máš inú aj v nastaveniach Zigbee2MQTT.",
+      "Resetuji světlo podle sériového čísla…": "Resetujem svetlo podľa sériového čísla…",
+      "Jen Philips Hue: 6 znaků ze světla (0–9 a A–F), víc čísel odděl mezerou. Světlo musí mít proud a být blízko Zigbee adaptéru. Odpojí se od Hue Bridge. Ostatní Zigbee zařízení asi půl minuty neodpovídají.": "Len Philips Hue: 6 znakov zo svetla (0–9 a A–F), viac čísel oddeľ medzerou. Svetlo musí mať prúd a byť blízko Zigbee adaptéra. Odpojí sa od Hue Bridge. Ostatné Zigbee zariadenia asi pol minúty neodpovedajú.",
+      "Zigbee2MQTT neodpověděl": "Zigbee2MQTT neodpovedal",
+      "chyba": "chyba",
+      "reset už probíhá, chvíli počkej": "reset už prebieha, chvíľu počkaj",
+      "sériové číslo má 6 znaků, jen 0–9 a A–F": "sériové číslo má 6 znakov, len 0–9 a A–F",
+      "světlo není v síti Zigbee": "svetlo nie je v sieti Zigbee",
+      "světlo neodpovědělo, možná je bez proudu": "svetlo neodpovedalo, možno je bez prúdu",
+      "zásuvka není v síti Zigbee": "zásuvka nie je v sieti Zigbee",
+      "zásuvka neodpověděla": "zásuvka neodpovedala"
+    }
+  }
 }
 */
 "use strict";

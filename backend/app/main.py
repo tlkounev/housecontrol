@@ -30,6 +30,7 @@ from .firmware import Firmware, fw_tuple, push_to_module
 from .history import RETENTION_DAYS, History
 from . import backup as backup_mod
 from . import stack
+from . import i18n
 from . import invite as invite_mod
 from .lanaddr import LanAddress
 from .motion import Motion
@@ -56,7 +57,8 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 log = logging.getLogger("housecontrol")
 
 STATIC = Path(__file__).parent / "static"
-UI_BUILD = hashlib.md5((STATIC / "index.html").read_bytes()).hexdigest()[:12]  # an open page reloads itself when it changes
+# an open page reloads itself when it changes
+UI_BUILD = hashlib.md5(b"".join(f.read_bytes() for f in (STATIC / "index.html", *sorted(i18n.HERE.glob("*.json"))))).hexdigest()[:12]
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 MODES = {"off", "auto", "cool", "dry", "heat", "fan_only"}
 FANS = {"auto", "silent", "low", "medium", "high", "turbo"}
@@ -103,6 +105,7 @@ history = History(cfg.data_dir / "history.db", registry, store, cfg.sensor_max_a
 sink = PluginDevices(store, registry)
 plugins = Plugins(store, cfg.data_dir, cfg.plugin_catalog_url, sink, mqtt)
 mqtt.on_plugin = plugins.on_message
+i18n.plugins = plugins.descriptions
 motion = Motion(store, sink, plugins, lambda: weather.location)
 sink.on_motion, sink.on_light = motion.sensor, motion.light
 sink.on_remote = Remotes(store, sink, plugins, lambda ids: lights_by_hand(ids)).press
@@ -113,7 +116,8 @@ control = RoomControl(cfg, registry, store, plugins, plugins, discovery, presenc
 scheduler = Scheduler(cfg, store, plugins, apply=control.apply, reg=registry)
 control.scheduler = scheduler
 vacuum_plan = VacuumPlan(store, sink, plugins, presence, scheduler)
-notify = Notify(store, Store(cfg.data_dir / "notifications.json"), lambda: notify_state(), scheduler.now, cfg.push_relay)
+notify = Notify(store, Store(cfg.data_dir / "notifications.json"), lambda: notify_state(), scheduler.now, cfg.push_relay,
+                lambda user: store.data["langs"].get(user or "local") or store.data.get("langs_seen", {}).get(user or "local"))
 light_plan = LightPlan(store, sink, plugins, presence, scheduler, motion, lambda: weather.location)
 plugins.on_command = control.remote.sent
 history.heater_state = lambda rid: control.heater.get(rid, {}).get("on")
@@ -143,6 +147,8 @@ async def on_ac(ac_id: str) -> None:
     await history.on_ac(ac_id)
 
 sink.on_ac = on_ac
+if "langs" not in store.data:  # people who used it before there were languages keep Czech
+    store.data["langs"] = dict.fromkeys(authm.users, "cs") if authm.users else {}
 for _room in store.rooms:  # rooms from versions before 0.1.7
     if _room.get("regulation") not in REGULATIONS:
         _room["regulation"] = regulation_of(_room)
@@ -175,7 +181,7 @@ def user_layout(user: str) -> dict[str, Any]:
 
 
 def user_ui(user: str) -> dict[str, Any]:
-    return {**ui_settings(), **user_layout(user)}
+    return {**ui_settings(), **user_layout(user), "lang": store.data.get("langs", {}).get(user)}
 
 
 def tile_keys(v: Any, error: str) -> list[str]:
@@ -308,7 +314,8 @@ ring_log = RingLog()
 logging.getLogger().addHandler(ring_log)
 STARTED = time.time()
 
-app = FastAPI(title="housecontrol", version=cfg.version, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="housecontrol", version=cfg.version, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None,
+              default_response_class=i18n.Answer)
 
 
 def bearer(request: Request) -> str | None:
@@ -892,7 +899,7 @@ async def notify_put(body: dict[str, Any], request: Request) -> dict[str, Any]:
 
 @app.post("/api/notify/test", dependencies=[Depends(auth)])
 async def notify_test(request: Request) -> dict[str, Any]:
-    notify.send(request.state.user, "Housecontrol", "Zkušební notifikace", urgent=True)
+    notify.send(request.state.user, "Housecontrol", i18n.tr("Zkušební notifikace"), urgent=True)
     return {"ok": True}
 
 
@@ -971,8 +978,8 @@ async def invite_get() -> dict[str, Any]:
 
 
 @app.get(invite_mod.PAGE)
-async def invite_page() -> FileResponse:
-    return FileResponse(STATIC / "invite.html", media_type="text/html", headers={"Cache-Control": "no-cache"})
+async def invite_page(request: Request) -> Response:
+    return localized(request, "invite.html")
 
 
 @app.get(invite_mod.PAGE + "/aplikace")
@@ -1115,7 +1122,7 @@ async def plugins_delete(pid: str) -> dict[str, Any]:
     used += [r["name"] for r in store.rooms if (s := registry.sensors.get(r.get("sensor") or "")) and s.plugin == pid]
     used += [r["name"] for r in store.rooms if (a := registry.acs.get(r.get("ac") or "")) and a.plugin == pid]
     if used:
-        raise HTTPException(409, "Plugin používají místnosti: " + ", ".join(sorted(set(used))))
+        raise HTTPException(409, f"Plugin používají místnosti: {', '.join(sorted(set(used)))}")
     try:
         async with _plugin_lock:
             await plugins.remove(pid)
@@ -1176,7 +1183,7 @@ async def devices_save(body: dict[str, Any]) -> dict[str, Any]:
 async def devices_delete(did: str) -> dict[str, Any]:
     used = rooms_with({did})
     if used:
-        raise HTTPException(409, "Zařízení používá místnost " + ", ".join(used))
+        raise HTTPException(409, f"Zařízení používá místnost {', '.join(used)}")
     try:
         plugins.delete_device(did)
     except KeyError:
@@ -1305,7 +1312,7 @@ def light_command(v: dict[str, Any], body: dict[str, Any]) -> dict[str, Any]:
             cmd[k] = val
         elif k in ("brightness", "temp") and isinstance(val, (int, float)) and not isinstance(val, bool):
             if not v["can"][k]:
-                raise HTTPException(400, "Tohle světlo neumí měnit " + ("jas" if k == "brightness" else "teplotu bílé"))
+                raise HTTPException(400, "Tohle světlo neumí měnit jas" if k == "brightness" else "Tohle světlo neumí měnit teplotu bílé")
             lo, hi = (1, 100) if k == "brightness" else (v["temp_min"], v["temp_max"])
             if not lo <= val <= hi:
                 raise HTTPException(400, f"Hodnota musí být {lo}–{hi}")
@@ -1497,6 +1504,10 @@ async def ui_put(body: dict[str, Any], request: Request) -> dict[str, Any]:
         if not isinstance(v, dict) or not all(k in ("plans", "notify", "settings") and isinstance(x, dict) for k, x in v.items()):
             raise HTTPException(400, "Neplatná ikona")
         common["tile_looks"] = {k: tile_look(x) for k, x in v.items()}
+    if "lang" in body:
+        if not i18n.known(body["lang"]):
+            raise HTTPException(400, "Neznámý jazyk")
+        store.data.setdefault("langs", {})[user] = body["lang"]
     if "temp_unit" in body:
         if body["temp_unit"] not in ("C", "F"):
             raise HTTPException(400, "Jednotka musí být C nebo F")
@@ -1524,9 +1535,10 @@ async def auth_status(request: Request) -> dict[str, Any]:
     if authm.enabled and not authm.setup_required():
         user = authm.session_user(session_token(request))
     if not authm.enabled:
-        return {"enabled": False, "setup_required": False, "logged_in": True, "username": None, "role": "admin"}
+        return {"enabled": False, "setup_required": False, "logged_in": True, "username": None, "role": "admin",
+                "langs": i18n.languages()}
     return {"enabled": True, "setup_required": authm.setup_required(), "logged_in": user is not None,
-            "username": user, "role": authm.role(user) if user else None}
+            "username": user, "role": authm.role(user) if user else None, "langs": i18n.languages()}
 
 
 @app.post("/api/auth/setup")
@@ -1689,6 +1701,7 @@ async def users_delete(name: str, request: Request) -> list[dict[str, Any]]:
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
     presence.remove_user(name)
+    store.data["langs"].pop(user or name, None)
     notify.remove_user(user or name)
     screens.remove_user(user or name)
     if store.data.get("layouts", {}).pop(user, None):
@@ -2096,13 +2109,15 @@ async def discovery_configure(body: dict[str, Any]) -> dict[str, Any]:
 
 @app.exception_handler(HTTPException)
 async def http_error(_: Request, exc: HTTPException) -> JSONResponse:
-    return JSONResponse({"ok": False, "error": exc.detail}, status_code=exc.status_code)
+    text = i18n.tr(exc.detail) if isinstance(exc.detail, str) else exc.detail
+    return JSONResponse({"ok": False, "error": text}, status_code=exc.status_code)
 
 
 @app.middleware("http")
 async def no_stale_ui(request: Request, call_next):
     """The web UI changes with every backend version: browsers and the app's WebView must revalidate it
     (a quick 304 thanks to ETag) instead of showing a cached old page after an update."""
+    i18n.LANG.set(page_language(request, False))
     resp = await call_next(request)
     if not request.url.path.startswith("/api/") and not request.url.path.startswith("/firmware/"):
         resp.headers["Cache-Control"] = "no-cache"
@@ -2122,6 +2137,37 @@ SECURITY_HEADERS = {
                                "img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self'; "
                                "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
 }
+
+
+def page_language(request: Request, page: bool) -> str:
+    """A page: what the user has chosen, else (before the login) this browser, else what the browser asks for.
+    An answer of the API: the language of the page that asks, it is in the cookie."""
+    chosen = None
+    if page:
+        user = "local" if not authm.enabled else None if authm.setup_required() else authm.session_user(session_token(request))
+        chosen = store.data.get("langs", {}).get(user or "")
+    return i18n.known(chosen) or i18n.known(request.cookies.get(i18n.COOKIE)) or i18n.accepted(request.headers.get("accept-language"))
+
+
+def localized(request: Request, file: str) -> Response:
+    lang = page_language(request, True)
+    raw, etag = i18n.page(file, lang)
+    user = authm.session_user(session_token(request)) if authm.enabled and not authm.setup_required() else "local"
+    if user and store.data.get("langs_seen", {}).get(user) != lang:  # notifications have to know it as well
+        store.data.setdefault("langs_seen", {})[user] = lang
+        store.save()
+    headers = {"ETag": etag, "Cache-Control": "no-cache", "Vary": "Cookie, Accept-Language"}
+    resp = Response(status_code=304, headers=headers) if request.headers.get("if-none-match") == etag else \
+        Response(raw, media_type="text/html; charset=utf-8", headers=headers)
+    if request.cookies.get(i18n.COOKIE) != lang:
+        resp.set_cookie(i18n.COOKIE, lang, max_age=365 * 86400, samesite="lax", path="/")
+    return resp
+
+
+@app.get("/")
+@app.get("/index.html")
+async def ui_page(request: Request) -> Response:
+    return localized(request, "index.html")
 
 
 app.mount("/", StaticFiles(directory=STATIC, html=True), name="ui")

@@ -3,7 +3,7 @@
 A plugin teaches Housecontrol to work with devices of another vendor. It is a single JavaScript file: no build, no
 libraries, nothing to install. You write it in any text editor, upload it in the web UI or the app and it runs.
 
-The interface of Housecontrol is in Czech; this guide names its parts in English.
+The interface of Housecontrol is available in more languages; this guide names its parts in English.
 
 - [Is a plugin possible for my device?](#is-a-plugin-possible-for-my-device)
 - [Your first plugin](#your-first-plugin)
@@ -148,6 +148,7 @@ computes for more than 5 s without a break is stopped (and started again by the 
 | `settings` | fields filled in once for the whole plugin → `ctx.settings` |
 | `device` | fields filled in for every device → `ctx.device`; leave it out when the plugin finds its devices by itself |
 | `mqtt_topics`, `mqtt_publish`, `mqtt_skip` | see [MQTT](#mqtt-sensors-pairing) |
+| `i18n` | translations of the texts of the plugin, `{"en": {"Zásuvka vrátila HTTP {0}": "The plug returned HTTP {0}"}}`: the key is the text as the plugin sends it (also labels, hints and the description), `{0}`, `{1}` … stand for the values in it. A text without a translation is shown as it is |
 | `backup` | `true` when `backup.create(ctx)` returns the data of the plugin's own server as a zip in Base64 (1.5 MB at most); a restore unpacks it to `restore/<id>` in the data directory |
 | `login` | label of the user name, when the devices are added by [signing in](#signing-in-to-the-vendors-account) |
 | `signin` | fields filled in only when adding, see [a server with the devices](#a-server-with-the-devices) |

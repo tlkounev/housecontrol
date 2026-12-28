@@ -6,11 +6,13 @@ on:
     paths:
       - 'backend/**'
       - 'plugins/**'
+      - 'i18n/**'
       - '.github/workflows/backend.yml'
   pull_request:
     paths:
       - 'backend/**'
       - 'plugins/**'
+      - 'i18n/**'
   workflow_dispatch:
 
 permissions:

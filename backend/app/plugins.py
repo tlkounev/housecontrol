@@ -88,6 +88,14 @@ def _fields(raw: Any, where: str) -> list[dict[str, Any]]:
     return out
 
 
+def _i18n(raw: Any) -> dict[str, dict[str, str]]:
+    ok = isinstance(raw, dict) and len(raw) <= 50 and all(
+        isinstance(t, dict) and len(t) <= 500 and all(isinstance(v, str) and len(v) <= 1000 for v in t.values()) for t in raw.values())
+    if raw is not None and not ok:
+        raise PluginError("Popis pluginu: neplatné „i18n“")
+    return raw or {}
+
+
 def parse_manifest(source: str) -> dict[str, Any]:
     if len(source.encode("utf-8", "replace")) > MAX_SOURCE:
         raise PluginError(f"Plugin je větší než {MAX_SOURCE // 1024} kB")
@@ -126,7 +134,8 @@ def parse_manifest(source: str) -> dict[str, Any]:
             "author": _text(m, "author", 80, False), "kinds": sorted(set(kinds)), "device_ports": sorted(set(ports)),
             "internet_hosts": sorted({h.lower() for h in hosts}), "settings": settings, "mqtt_topics": topics,
             "mqtt_skip": skip, "mqtt_publish": pub, "setup": _text(m, "setup", 500, False),
-            "pairing": m.get("pairing") is True, "backup": m.get("backup") is True, "login": _text(m, "login", 80, False),
+            "pairing": m.get("pairing") is True, "backup": m.get("backup") is True, "i18n": _i18n(m.get("i18n")),
+            "login": _text(m, "login", 80, False),
             "device": _fields(m.get("device", []), "device"), "signin": _fields(m.get("signin", []), "signin")}
 
 
@@ -403,6 +412,12 @@ class Plugins:
         self.https = httpx.AsyncHTTPTransport(retries=0)
         self.bundled = self._catalog_items(json.loads((BUNDLED / "catalog.json").read_text(encoding="utf-8"))) if BUNDLED.exists() else []
         self.catalog_cache: tuple[float, list[dict[str, Any]]] = (0.0, self.bundled)
+        self.shipped: dict[str, dict[str, Any]] = {}
+        for x in self.bundled:
+            try:
+                self.shipped[x["id"]] = parse_manifest((BUNDLED / f"{x['id']}.js").read_text(encoding="utf-8"))
+            except (OSError, PluginError) as e:
+                log.warning("Přibalený plugin %s: %s", x["id"], e)
         for pid, p in self.installed.items():
             try:
                 self.manifests[pid] = parse_manifest(self._source(pid, p))
@@ -427,7 +442,15 @@ class Plugins:
             raise PluginError("soubor pluginu se liší od schváleného – nainstaluj ho znovu")
         return src
 
+    def descriptions(self) -> list[dict[str, Any]]:
+        """For translations: the installed plugins and the ones that come with the backend."""
+        return [*self.manifests.values(), *(m for k, m in self.shipped.items() if k not in self.manifests)]
+
     # --- what the web UI sees (secrets never leave the backend) -------------------------------
+    @staticmethod
+    def _shown(m: dict[str, Any] | None) -> dict[str, Any] | None:
+        return {k: v for k, v in m.items() if k != "i18n"} if m else None
+
     @staticmethod
     def _public(fields: list[dict[str, Any]], values: dict[str, Any]) -> dict[str, Any]:
         out = {f["key"]: values.get(f["key"], "") for f in fields if f["type"] != "secret"}
@@ -437,7 +460,8 @@ class Plugins:
         plugins = []
         for pid, p in self.installed.items():
             m = self.manifests.get(pid)
-            plugins.append({"id": pid, "version": p.get("version"), "source": p.get("source"), "manifest": m, "error": self.broken.get(pid),
+            plugins.append({"id": pid, "version": p.get("version"), "source": p.get("source"), "manifest": self._shown(m),
+                            "error": self.broken.get(pid),
                             "settings": self._public(m["settings"], p.get("settings", {})) if m else {}})
         devs = []
         for d in self.devices:
@@ -451,13 +475,14 @@ class Plugins:
         m = parse_manifest(source)
         old = self.installed.get(m["id"])
         known = rights(self.manifests.get(m["id"]))
-        return {"manifest": m, "sha256": hashlib.sha256(source.encode()).hexdigest(), "installed": old.get("version") if old else None,
+        return {"manifest": self._shown(m), "sha256": hashlib.sha256(source.encode()).hexdigest(),
+                "installed": old.get("version") if old else None,
                 "new_rights": sorted(rights(m) - known) if old else []}
 
     async def install(self, source: str, origin: str) -> dict[str, Any]:
         """Starts the plugin first; one that does not even load does not replace the working version."""
         info = self.inspect(source)
-        m, pid = info["manifest"], info["manifest"]["id"]
+        m, pid = parse_manifest(source), info["manifest"]["id"]  # also with the translations
         settings = (self.installed.get(pid) or {}).get("settings") or {}
         for f in m["settings"]:
             if f["default"]:

@@ -419,7 +419,8 @@ def test_tile_icon(env):
 def test_ui_settings(env):
     base = env["base"]
     ov = httpx.get(base + "/api/overview").json()
-    assert ov["ui"] == {"tile_order": [], "outdoor_sources": None, "hidden_tiles": [], "temp_unit": "C", "tile_looks": {}, "areas": [], "tile_area": {}}
+    assert ov["ui"] == {"tile_order": [], "outdoor_sources": None, "hidden_tiles": [], "temp_unit": "C", "tile_looks": {}, "areas": [], "tile_area": {},
+                        "lang": None}
     assert httpx.put(base + "/api/ui", json={"temp_unit": "K"}).status_code == 400
     assert httpx.put(base + "/api/ui", json={"temp_unit": "F"}).json()["temp_unit"] == "F"
     httpx.put(base + "/api/ui", json={"temp_unit": "C", "tile_looks": {}})
@@ -552,7 +553,7 @@ def test_backup_and_restore_on_a_new_machine(env, tmp_path):
         def restore(password, **kw):
             return httpx.post(new + "/api/backup/restore", content=r.content, headers={"X-Backup-Password": password, **kw}, timeout=40)
         assert restore("tajneheslo", **{"CF-Ray": "x"}).status_code == 403
-        assert "Špatné heslo" in restore("spatne").json()["error"]
+        assert "Špatné heslo" in restore("spatne", **{"Accept-Language": "cs"}).json()["error"]
         assert restore("tajneheslo").json()["plugins"] == ["zigbee2mqtt"]
         assert p.wait(20) is not None
         p = run()
@@ -563,6 +564,28 @@ def test_backup_and_restore_on_a_new_machine(env, tmp_path):
         assert restore("tajneheslo").status_code == 401  # there is an account now
     finally:
         p.terminate()
+
+
+def test_languages(env):
+    base = env["base"]
+
+    def get(lang=None, cookie=None, **kw):
+        h = {"Accept-Language": lang or "xx", **({"Cookie": f"hc_lang={cookie}"} if cookie else {}), **kw}
+        return httpx.get(base + "/", headers=h)
+    r = get("sk-SK,sk;q=0.9")
+    assert '<html lang="sk">' in r.text and "Nastavenia" in r.text and r.cookies["hc_lang"] == "sk"
+    assert get("sk", **{"If-None-Match": r.headers["etag"]}).status_code == 304
+    assert '<html lang="en">' in get("sk", "en").text and '<html lang="cs">' in get("cs").text
+    assert "Pozvánka" not in httpx.get(base + "/pozvanka", headers={"Accept-Language": "en"}).text
+    assert httpx.get(base + "/flags/sk.svg").status_code == 200
+    err = httpx.delete(base + "/api/rooms/nic", headers={"Cookie": "hc_lang=en", "Accept-Language": "cs"}).json()["error"]
+    assert err == "Room not found"
+    assert httpx.put(base + "/api/ui", json={"lang": "xx"}).status_code == 400
+    assert httpx.put(base + "/api/ui", json={"lang": "sk"}).json()["lang"] == "sk"
+    assert '<html lang="sk">' in get("cs", "en").text  # what the user has chosen wins on every device
+    n = httpx.get(base + "/api/notify", headers={"Cookie": "hc_lang=sk"}).json()
+    assert {g["name"] for g in n["groups"]} >= {"Svetlá"} and n["props"]["on"]["states"] == ["zapnuté", "vypnuté"]
+    httpx.put(base + "/api/ui", json={"lang": "cs"})
 
 
 def test_module_settings_proxy(env):

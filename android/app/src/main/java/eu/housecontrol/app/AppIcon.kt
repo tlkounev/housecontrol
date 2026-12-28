@@ -59,7 +59,7 @@ object AppIcon {
         try {
             val sm = ctx.getSystemService(ShortcutManager::class.java) ?: return
             if (sm.pinnedShortcuts.any { it.id == "status" && it.isEnabled }) {
-                sm.disableShortcuts(listOf("status"), "Odeber tohoto zástupce – stav teď ukazuje ikona aplikace")
+                sm.disableShortcuts(listOf("status"), Lang.text(ctx, R.string.old_shortcut))
             }
         } catch (_: Exception) {
         }

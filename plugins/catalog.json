@@ -3,56 +3,56 @@
     {
       "id": "homemote",
       "name": "Homemote",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "api": 1,
       "description": "Televize a boxy s Google TV nebo Android TV přes server Homemote.",
       "file": "homemote.js",
-      "sha256": "1bebfa0118bdae7b4f4e71aada0011a7ef50bca1c2404ad125a0bc8bf472d015"
+      "sha256": "cb545ae281f1e6b8738e0dd98f264580b047c199102e139dccbcf2f472a1982f"
     },
     {
       "id": "myskoda",
       "name": "MyŠkoda",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "api": 1,
       "description": "Údaje o autě z oficiálního rozhraní Škody: zámek, dveře a okna, palivo, dojezd, stav tachometru a místo parkování. Rozhraní je jen pro osobní použití.",
       "file": "myskoda.js",
-      "sha256": "f201d4d08a15d7398e39d9d98eb54ace71baa5326123d3423e2c41fcfd85639d"
+      "sha256": "9492f3d4ab727938f1f9b911ef55140e6647bb55e5a320da882d6ee60736c156"
     },
     {
       "id": "roborock",
       "name": "Roborock",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "api": 1,
       "description": "Robotické vysavače Roborock přidané v aplikaci Roborock. Ovládají se přímo v domácí síti, internet je potřeba jen při přidání.",
       "file": "roborock.js",
-      "sha256": "71f09dda8629b673d2295fdd5378d35561979e5396602fb32a3b6808bc0c1186"
+      "sha256": "ea564be3e7e06ab018662a61f0cec3d385a86c5e60f7443740dc0286298d21a2"
     },
     {
       "id": "slwf01pro",
       "name": "Klimatizace SLWF-01pro",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "api": 1,
       "description": "Klimatizace Midea a příbuzné značky s Wi-Fi modulem SMLIGHT SLWF-01pro a firmwarem Housecontrol.",
       "file": "slwf01pro.js",
-      "sha256": "87aeecaebc72001796201d16bae20da1678f9206fbe9df6a304b3161af9a5709"
+      "sha256": "8b1c6b5ad0805e09a171f648ccc4324b4277d4183f5ef9478f1d763bf0329583"
     },
     {
       "id": "tapo",
       "name": "Tapo",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "api": 1,
       "description": "Wi-Fi zásuvky TP-Link Tapo (P100, P110 a podobné). Ovládají se přímo v domácí síti.",
       "file": "tapo.js",
-      "sha256": "ca4b9dc753ab597104de2809d17a5f2e49f4d67c1085efcf4946545b87bad1a2"
+      "sha256": "f938c42d3cd14658a8de9f91e1e1eaffeeb76742920f7544026578c794b5043a"
     },
     {
       "id": "zigbee2mqtt",
       "name": "Zigbee",
-      "version": "1.5.0",
+      "version": "1.5.1",
       "api": 1,
       "description": "Zigbee čidla, zásuvky, světla a ovladače všech výrobců přes Zigbee2MQTT. Potřebuje Zigbee adaptér a běžící Zigbee2MQTT.",
       "file": "zigbee2mqtt.js",
-      "sha256": "e2486c4db744fe172d48978c7a406362f9d92705b2d488f3c66a7eb7e89101c0"
+      "sha256": "a5dcf282584d5a747711ce35c7a57f2547535b16e25e95504a4ce61c5ac57650"
     }
   ]
 }

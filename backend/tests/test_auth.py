@@ -42,7 +42,9 @@ def test_login_flow(srv):
     assert r.status_code == 200 and r.json()["token"]
     assert "hc_session" in c.cookies and "tajneheslo1" not in (tmp / "auth.json").read_text()
     assert c.get("/api/overview").status_code == 200
-    assert c.get("/api/auth/status").json() == {"enabled": True, "setup_required": False, "logged_in": True, "username": "ondra", "role": "admin"}
+    st = c.get("/api/auth/status").json()
+    assert ["cs", "Čeština"] in st.pop("langs")
+    assert st == {"enabled": True, "setup_required": False, "logged_in": True, "username": "ondra", "role": "admin"}
     assert httpx.post(base + "/api/auth/setup", json={"username": "x", "password": "12345678x"}).status_code == 409
 
     # bearer token from login works for API clients (future Android app); API_TOKEN too

@@ -94,7 +94,7 @@ open class WebActivity : Activity() {
                     startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_FILE)
                 } catch (_: Exception) {
                     fileCallback = null
-                    toast("V telefonu není aplikace pro výběr souboru")
+                    toast(t(R.string.no_file_app))
                     return false
                 }
                 return true
@@ -120,7 +120,7 @@ open class WebActivity : Activity() {
                     ServerAddr.carryLogin(this@WebActivity, active)
                     view.loadUrl(active)
                 } else {
-                    showError(error.description?.toString() ?: "chyba připojení")
+                    showError(error.description?.toString() ?: t(R.string.connection_error))
                 }
             }
 
@@ -302,20 +302,20 @@ open class WebActivity : Activity() {
         if ((i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return false
         val url = ServerAddr.clean(data.getQueryParameter("u") ?: "")
         if (url == null) {
-            toast("Neplatná pozvánka")
+            toast(t(R.string.bad_invitation))
             return false
         }
-        val current = publicUrl().ifEmpty { if (localUrl().isEmpty()) "" else "jinému serveru" }
+        val current = publicUrl().ifEmpty { if (localUrl().isEmpty()) "" else t(R.string.another_server) }
         if (url == publicUrl() || url == localUrl()) return false  // already set
-        val text = if (current.isEmpty()) "Připojit aplikaci k serveru $url?"
-        else "Aplikace je připojená k ${current.removePrefix("https://")}. Přepojit ji na $url? Bude potřeba nové přihlášení a znovu zapnout hlášení polohy."
+        val text = if (current.isEmpty()) t(R.string.connect_question, url)
+        else t(R.string.reconnect_question, current.removePrefix("https://"), url)
         showServerDialog(
             AlertDialog.Builder(this)
-                .setTitle("Pozvánka")
+                .setTitle(t(R.string.invitation))
                 .setMessage(text)
                 .setCancelable(false)
-                .setPositiveButton("Připojit") { _, _ -> useServer(url) }
-                .setNegativeButton("Zrušit") { _, _ -> if (active.isEmpty()) web.post { pickAndLoad(force = true) } }
+                .setPositiveButton(t(R.string.connect)) { _, _ -> useServer(url) }
+                .setNegativeButton(t(R.string.cancel)) { _, _ -> if (active.isEmpty()) web.post { pickAndLoad(force = true) } }
                 .create()
         )
         return true
@@ -337,26 +337,26 @@ open class WebActivity : Activity() {
         val e = EditText(this)
         e.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         e.setText(old)
-        e.hint = "např. dum.example.com"
+        e.hint = t(R.string.address_hint)
         e.setSelection(e.text.length)
         box.addView(e)
         val dlg = AlertDialog.Builder(this)
-            .setTitle("Adresa serveru")
+            .setTitle(t(R.string.server_address))
             .setMessage(
-                if (tv) "Zadej adresu, na které Housecontrol otevíráš v telefonu nebo v prohlížeči."
-                else if (first) "Máš pozvánku? Otevři ji v telefonu a klepni na „Otevřít v aplikaci“, adresa se vyplní sama. Jinak ji zadej tady."
-                else "Adresu nastavuje administrátor a aplikace si ji bere sama. Měň ji jen pro připojení k jinému serveru."
+                if (tv) t(R.string.address_tv)
+                else if (first) t(R.string.address_first)
+                else t(R.string.address_change)
             )
             .setView(box)
-            .setPositiveButton("Uložit", null)
+            .setPositiveButton(t(R.string.save), null)
             .setCancelable(!first)
-        if (!first) dlg.setNegativeButton("Zrušit", null)
+        if (!first) dlg.setNegativeButton(t(R.string.cancel), null)
         val d = dlg.create()
         d.setOnShowListener {
             d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val url = ServerAddr.clean(e.text.toString())
                 if (url == null) {
-                    e.error = "Neplatná adresa"
+                    e.error = t(R.string.bad_address)
                     return@setOnClickListener
                 }
                 d.dismiss()
@@ -381,9 +381,9 @@ open class WebActivity : Activity() {
             if (Build.VERSION.SDK_INT >= 29) r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
             else r.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, name)
             getSystemService(DownloadManager::class.java).enqueue(r)
-            toast("Ukládám do Stažených souborů: $name")
+            toast(t(R.string.saving_to_downloads, name))
         } catch (_: Exception) {
-            toast("Soubor se nepodařilo stáhnout")
+            toast(t(R.string.download_failed))
         }
     }
 
@@ -391,20 +391,20 @@ open class WebActivity : Activity() {
     private fun askLocation() {
         when (Presence.permission(this)) {
             "none" -> AlertDialog.Builder(this)
-                .setTitle("Poloha telefonu")
-                .setMessage("Aby backend poznal, že nikdo není doma, potřebuje aplikace polohu. Posílá „doma / pryč“ a při zapnutém sdílení i polohu, kterou vidí administrátor. Sdílení jde kdykoli vypnout v Nastavení.")
-                .setPositiveButton("Pokračovat") { _, _ ->
+                .setTitle(t(R.string.phone_location))
+                .setMessage(t(R.string.phone_location_text))
+                .setPositiveButton(t(R.string.go_on)) { _, _ ->
                     requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), REQ_LOCATION)
                 }
-                .setNegativeButton("Zrušit", null)
+                .setNegativeButton(t(R.string.cancel), null)
                 .show()
             "foreground" -> AlertDialog.Builder(this)
-                .setTitle("Poloha i na pozadí")
-                .setMessage("Odchod a příchod se pozná i se zavřenou aplikací jen s povolením polohy „Povolit vždy“. V dalším okně ho vyber.")
-                .setPositiveButton("Pokračovat") { _, _ ->
+                .setTitle(t(R.string.background_location))
+                .setMessage(t(R.string.background_location_text))
+                .setPositiveButton(t(R.string.go_on)) { _, _ ->
                     if (Build.VERSION.SDK_INT >= 29) requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), REQ_BACKGROUND)
                 }
-                .setNegativeButton("Teď ne") { _, _ -> Presence.register(this); refreshPresence() }
+                .setNegativeButton(t(R.string.not_now)) { _, _ -> Presence.register(this); refreshPresence() }
                 .show()
             else -> {
                 Presence.register(this)
@@ -427,7 +427,7 @@ open class WebActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         val granted = grantResults.isNotEmpty() && grantResults.any { it == PackageManager.PERMISSION_GRANTED }
         when (requestCode) {
-            REQ_LOCATION -> if (granted) askLocation() else toast("Bez polohy se nepřítomnost nepozná")
+            REQ_LOCATION -> if (granted) askLocation() else toast(t(R.string.no_location))
             REQ_BACKGROUND -> {
                 Presence.register(this)
                 refreshPresence()
@@ -468,7 +468,7 @@ open class WebActivity : Activity() {
         box.visibility = View.GONE
         box.isClickable = true
         val title = TextView(this)
-        title.text = "Server je nedostupný"
+        title.text = t(R.string.server_unavailable)
         title.textSize = 20f
         title.gravity = Gravity.CENTER
         errorText = TextView(this)
@@ -476,13 +476,13 @@ open class WebActivity : Activity() {
         errorText.setPadding(0, dp(8), 0, dp(20))
         val retry = Button(this)
         retryButton = retry
-        retry.text = "Zkusit znovu"
+        retry.text = t(R.string.try_again)
         retry.setOnClickListener {
             box.visibility = View.GONE
             pickAndLoad(force = true)
         }
         val change = Button(this)
-        change.text = "Adresa serveru"
+        change.text = t(R.string.server_address)
         change.setOnClickListener { askServer(first = false) }
         box.addView(title)
         box.addView(errorText)
@@ -529,6 +529,8 @@ open class WebActivity : Activity() {
     }
 
     fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    private fun t(id: Int, vararg args: Any): String = Lang.text(this, id, *args)
 
     fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
@@ -606,6 +608,12 @@ open class WebActivity : Activity() {
         @JavascriptInterface
         fun presenceCheck() {
             if (ok()) runOnUiThread { Presence.checkNow(this@WebActivity) }
+        }
+
+        /** The language chosen in the web UI also applies to the windows of the app and its notification channels. */
+        @JavascriptInterface
+        fun setLang(code: String) {
+            if (ok()) Lang.set(applicationContext, code)
         }
 
         /** This version can save a file the page offers. */

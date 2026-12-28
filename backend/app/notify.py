@@ -22,6 +22,7 @@ from typing import Any
 
 import httpx
 
+from . import i18n
 from .store import Store, new_id
 
 log = logging.getLogger("notify")
@@ -34,6 +35,8 @@ OFFLINE = 600        # s without the device before it is worth a message
 LOW, LOW_OK = 15, 25  # % of a battery: worth a message, fine again
 UNLOCKED = 900       # s, a car left unlocked
 KEY_DAYS = 14        # access to a car's data ends soon
+HOME, OUTDOOR = "Domácnost", "Venku (podle počasí)"
+POINT = {"en", "zh", "ja", "ko", "hi", "bn", "ar"}  # languages with a decimal point
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 TOKEN_RE = re.compile(r"^[A-Za-z0-9_:\-]{20,400}$")
 
@@ -97,9 +100,9 @@ def facts(s: dict[str, Any]) -> list[dict[str, Any]]:
     for x in s["sensors"]:
         if "battery" in x["values"]:
             add("sensor", x["name"], x["name"], {"battery": _num(x["values"]["battery"])})
-    out.append({"id": "home", "kind": "home", "name": "Domácnost", "props": {"anyone": s["anyone"]}})
+    out.append({"id": "home", "kind": "home", "name": HOME, "props": {"anyone": s["anyone"]}})
     if s.get("outdoor") is not None:
-        add("outdoor", "temp", "Venku (podle počasí)", {"temp": _num(s["outdoor"])})
+        add("outdoor", "temp", OUTDOOR, {"temp": _num(s["outdoor"])})
     return out
 
 
@@ -150,9 +153,10 @@ def validate(body: dict[str, Any]) -> dict[str, Any]:
 
 
 class Notify:
-    def __init__(self, store: Store, box: Store, state: Callable[[], dict[str, Any]], now: Callable[[], datetime], relay: str = "") -> None:
+    def __init__(self, store: Store, box: Store, state: Callable[[], dict[str, Any]], now: Callable[[], datetime], relay: str = "",
+                 lang: Callable[[str], str | None] = lambda user: None) -> None:
         """store: settings and phones, box: messages and what has already been said (its own file, written often)"""
-        self.store, self.box, self.state, self.now, self.relay = store, box, state, now, relay.rstrip("/")
+        self.store, self.box, self.state, self.now, self.relay, self.lang = store, box, state, now, relay.rstrip("/"), lang
         self.last: dict[tuple[str, str], Any] = {}        # (subject, prop) -> the last known value
         self.since: dict[str, float] = {}                 # a rule or a group's condition -> since when it holds
         self.wake: set[str] = set()                        # users whose phones are to be woken
@@ -244,13 +248,20 @@ class Notify:
     def public(self, user: str | None) -> dict[str, Any]:
         props = {k: {"name": n, "states": list(u)} if isinstance(u, tuple) else {"name": n, "unit": u} for k, (n, u) in PROPS.items()}
         return {**self.settings(user), "groups": [{"id": k, "name": v} for k, v in GROUPS.items()], "props": props,
-                "subjects": [{k: f[k] for k in ("id", "kind", "name", "props")} for f in facts(self.state()) if f["props"]],
+                "subjects": [{**{k: f[k] for k in ("id", "kind", "props")},
+                              "name": i18n.tr(f["name"]) if f["kind"] in ("home", "outdoor") else f["name"]}
+                             for f in facts(self.state()) if f["props"]],
                 "devices": [{"id": k, "name": d["name"], "seen": d["seen"], "push": bool(d["push"])}
                             for k, d in self.data["devices"].items() if d["user"] == (user or "")],
                 "instant": bool(self.relay) and self.relay_ok is not False,
                 "log": [{k: m[k] for k in ("ts", "title", "text")} for m in reversed(self.messages.get(user or "", []))][:30]}
 
     # --- messages ---------------------------------------------------------------------------
+    def _tr(self, user: str, text: str) -> str:
+        lang = self.lang(user) or i18n.SOURCE
+        text = i18n.tr(text, lang)
+        return re.sub(r"(\d),(\d)", r"\1.\2", text) if lang in POINT else text
+
     def is_quiet(self, user: str) -> bool:
         q = self.settings(user).get("quiet")
         if not q:
@@ -318,7 +329,7 @@ class Notify:
         for user, conf in list(self.data["users"].items()):
             for group, title, text in events:
                 if conf["ready"].get(group):
-                    self.send(user, title, text)
+                    self.send(user, self._tr(user, title) if title in (HOME, OUTDOOR) else title, self._tr(user, text))
             for r in conf["rules"]:
                 changed |= self._rule(user, r, subjects, s["anyone"], ts)
         if changed:
@@ -404,7 +415,8 @@ class Notify:
             return False
         self.said[key] = ts
         text = r["text"] or f"{PROPS[r['prop']][0]}: {show(r['prop'], v, self.state().get('temp_unit') == 'F')}"
-        self.send(user, f["name"], text, r["urgent"])
+        name = self._tr(user, f["name"]) if f["kind"] in ("home", "outdoor") else f["name"]
+        self.send(user, name, text if r["text"] else self._tr(user, text), r["urgent"])
         return True
 
     async def loop(self) -> None:

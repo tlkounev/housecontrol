@@ -3,7 +3,7 @@
   "api": 1,
   "id": "homemote",
   "name": "Homemote",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "tlkounev",
   "description": "Televize a boxy s Google TV nebo Android TV přes server Homemote.",
   "kinds": ["tv"],
@@ -13,7 +13,33 @@
   ],
   "signin": [
     {"key": "password", "label": "Heslo do Homemote", "type": "secret", "hint": "Neuloží se. Homemote podle něj vydá klíč, který v něm můžeš kdykoli odhlásit."}
-  ]
+  ],
+  "i18n": {
+    "en": {
+      "Televize a boxy s Google TV nebo Android TV přes server Homemote.": "Televisions and boxes with Google TV or Android TV through a Homemote server.",
+      "Adresa serveru Homemote": "Address of the Homemote server",
+      "IP adresa v domácí síti, bez portu. Homemote musí běžet na portu 888.": "IP address in the home network, without a port. Homemote has to run on port 888.",
+      "Heslo do Homemote": "Homemote password",
+      "Neuloží se. Homemote podle něj vydá klíč, který v něm můžeš kdykoli odhlásit.": "It is not stored. Homemote gives out a key for it, which you can sign out there any time.",
+      "Homemote na adrese {0} neodpovídá": "Homemote at {0} does not answer",
+      "Homemote Housecontrol odhlásil, přidej televizi znovu": "Homemote has signed Housecontrol out, add the television again",
+      "Televize už v Homemote není": "The television is no longer in Homemote",
+      "Homemote odpověděl {0}": "Homemote answered {0}",
+      "V Homemote není žádná spárovaná televize": "There is no paired television in Homemote"
+    },
+    "sk": {
+      "Televize a boxy s Google TV nebo Android TV přes server Homemote.": "Televízory a boxy s Google TV alebo Android TV cez server Homemote.",
+      "Adresa serveru Homemote": "Adresa servera Homemote",
+      "IP adresa v domácí síti, bez portu. Homemote musí běžet na portu 888.": "IP adresa v domácej sieti, bez portu. Homemote musí bežať na porte 888.",
+      "Heslo do Homemote": "Heslo do Homemote",
+      "Neuloží se. Homemote podle něj vydá klíč, který v něm můžeš kdykoli odhlásit.": "Neuloží sa. Homemote podľa neho vydá kľúč, ktorý v ňom môžeš kedykoľvek odhlásiť.",
+      "Homemote na adrese {0} neodpovídá": "Homemote na adrese {0} neodpovedá",
+      "Homemote Housecontrol odhlásil, přidej televizi znovu": "Homemote Housecontrol odhlásil, pridaj televízor znova",
+      "Televize už v Homemote není": "Televízor už v Homemote nie je",
+      "Homemote odpověděl {0}": "Homemote odpovedal {0}",
+      "V Homemote není žádná spárovaná televize": "V Homemote nie je žiadny spárovaný televízor"
+    }
+  }
 }
 */
 // API of the server: https://github.com/tlkounev/homemote/blob/main/API.md

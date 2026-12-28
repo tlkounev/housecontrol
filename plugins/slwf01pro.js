@@ -3,13 +3,23 @@
   "api": 1,
   "id": "slwf01pro",
   "name": "Klimatizace SLWF-01pro",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "author": "tlkounev",
   "description": "Klimatizace Midea a příbuzné značky s Wi-Fi modulem SMLIGHT SLWF-01pro a firmwarem Housecontrol.",
   "setup": "Modul s firmwarem Housecontrol připoj k domácí Wi-Fi. Pak ho najdeš v Administraci pod Klimatizace tlačítkem Hledat moduly.",
   "kinds": ["ac"],
   "mqtt_topics": ["+/state", "+/+/state", "+/availability", "+/+/availability"],
-  "mqtt_publish": ["+/set", "+/+/set", "+/followme", "+/+/followme"]
+  "mqtt_publish": ["+/set", "+/+/set", "+/followme", "+/+/followme"],
+  "i18n": {
+    "en": {
+      "Klimatizace Midea a příbuzné značky s Wi-Fi modulem SMLIGHT SLWF-01pro a firmwarem Housecontrol.": "Midea air conditioners and related brands with the SMLIGHT SLWF-01pro Wi-Fi module and the Housecontrol firmware.",
+      "Modul s firmwarem Housecontrol připoj k domácí Wi-Fi. Pak ho najdeš v Administraci pod Klimatizace tlačítkem Hledat moduly.": "Connect the module with the Housecontrol firmware to the home Wi-Fi. Then find it in Administration under Modules with the button Search for modules."
+    },
+    "sk": {
+      "Klimatizace Midea a příbuzné značky s Wi-Fi modulem SMLIGHT SLWF-01pro a firmwarem Housecontrol.": "Klimatizácie Midea a príbuzné značky s Wi-Fi modulom SMLIGHT SLWF-01pro a firmvérom Housecontrol.",
+      "Modul s firmwarem Housecontrol připoj k domácí Wi-Fi. Pak ho najdeš v Administraci pod Klimatizace tlačítkem Hledat moduly.": "Modul s firmvérom Housecontrol pripoj k domácej Wi-Fi. Potom ho nájdeš v Administrácii pod Moduly tlačidlom Hľadať moduly."
+    }
+  }
 }
 */
 "use strict";

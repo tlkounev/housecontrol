@@ -3,7 +3,7 @@
   "api": 1,
   "id": "tapo",
   "name": "Tapo",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "tlkounev",
   "description": "Wi-Fi zásuvky TP-Link Tapo (P100, P110 a podobné). Ovládají se přímo v domácí síti.",
   "kinds": ["plug"],
@@ -15,7 +15,43 @@
   ],
   "device": [
     {"key": "host", "label": "IP adresa zásuvky", "type": "host", "hint": "Najdeš ji v aplikaci Tapo v informacích o zařízení. V routeru jí nastav pevnou adresu."}
-  ]
+  ],
+  "i18n": {
+    "en": {
+      "Wi-Fi zásuvky TP-Link Tapo (P100, P110 a podobné). Ovládají se přímo v domácí síti.": "TP-Link Tapo Wi-Fi plugs (P100, P110 and similar). Controlled directly in the home network.",
+      "E-mail účtu Tapo": "E-mail of the Tapo account",
+      "Heslo účtu Tapo": "Password of the Tapo account",
+      "Stejné jako v aplikaci Tapo. Zásuvka ho vyžaduje i při ovládání doma.": "The same as in the Tapo app. The plug wants it even when it is controlled at home.",
+      "IP adresa zásuvky": "IP address of the plug",
+      "Najdeš ji v aplikaci Tapo v informacích o zařízení. V routeru jí nastav pevnou adresu.": "You find it in the Tapo app in the information about the device. Give it a fixed address in the router.",
+      "Zásuvka odpověděla jinak, než plugin čeká (HTTP {0}). V aplikaci Tapo zapni „Kompatibilita s třetími stranami“ a zkus to znovu.": "The plug answered in a way the plugin does not expect (HTTP {0}). Turn on “Third-Party Compatibility” in the Tapo app and try again.",
+      "Zásuvka odmítla přihlášení. Zkontroluj e-mail a heslo účtu Tapo, záleží i na velikosti písmen.": "The plug refused the sign-in. Check the e-mail and the password of the Tapo account, upper and lower case matters.",
+      "Zásuvka nedokončila přihlášení (HTTP {0})": "The plug did not finish the sign-in (HTTP {0})",
+      "Zásuvka vrátila HTTP {0}": "The plug returned HTTP {0}",
+      "Odpověď zásuvky má špatný podpis": "The answer of the plug has a wrong signature",
+      "Zásuvka ukončila přihlášení": "The plug ended the sign-in",
+      "Zásuvka odmítla {0} (chyba {1})": "The plug refused {0} (error {1})",
+      "Zařízení": "The device",
+      "{0} není jednoduchá zásuvka, plugin ho neumí": "{0} is not a simple plug, the plugin does not support it"
+    },
+    "sk": {
+      "Wi-Fi zásuvky TP-Link Tapo (P100, P110 a podobné). Ovládají se přímo v domácí síti.": "Wi-Fi zásuvky TP-Link Tapo (P100, P110 a podobné). Ovládajú sa priamo v domácej sieti.",
+      "E-mail účtu Tapo": "E-mail účtu Tapo",
+      "Heslo účtu Tapo": "Heslo účtu Tapo",
+      "Stejné jako v aplikaci Tapo. Zásuvka ho vyžaduje i při ovládání doma.": "Rovnaké ako v aplikácii Tapo. Zásuvka ho vyžaduje aj pri ovládaní doma.",
+      "IP adresa zásuvky": "IP adresa zásuvky",
+      "Najdeš ji v aplikaci Tapo v informacích o zařízení. V routeru jí nastav pevnou adresu.": "Nájdeš ju v aplikácii Tapo v informáciách o zariadení. V routeri jej nastav pevnú adresu.",
+      "Zásuvka odpověděla jinak, než plugin čeká (HTTP {0}). V aplikaci Tapo zapni „Kompatibilita s třetími stranami“ a zkus to znovu.": "Zásuvka odpovedala inak, než plugin čaká (HTTP {0}). V aplikácii Tapo zapni „Kompatibilita s tretími stranami“ a skús to znova.",
+      "Zásuvka odmítla přihlášení. Zkontroluj e-mail a heslo účtu Tapo, záleží i na velikosti písmen.": "Zásuvka odmietla prihlásenie. Skontroluj e-mail a heslo účtu Tapo, záleží aj na veľkosti písmen.",
+      "Zásuvka nedokončila přihlášení (HTTP {0})": "Zásuvka nedokončila prihlásenie (HTTP {0})",
+      "Zásuvka vrátila HTTP {0}": "Zásuvka vrátila HTTP {0}",
+      "Odpověď zásuvky má špatný podpis": "Odpoveď zásuvky má nesprávny podpis",
+      "Zásuvka ukončila přihlášení": "Zásuvka ukončila prihlásenie",
+      "Zásuvka odmítla {0} (chyba {1})": "Zásuvka odmietla {0} (chyba {1})",
+      "Zařízení": "Zariadenie",
+      "{0} není jednoduchá zásuvka, plugin ho neumí": "{0} nie je jednoduchá zásuvka, plugin ho nevie"
+    }
+  }
 }
 */
 // Local protocol of Tapo devices: a two-step handshake proves that both sides know the account, then every request is

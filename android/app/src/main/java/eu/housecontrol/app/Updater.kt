@@ -41,7 +41,7 @@ class Updater(private val act: WebActivity) {
 
     fun checkIfDue(manual: Boolean) {
         if (act is CarActivity) {  // the installer cannot be confirmed on the screen of a car
-            if (manual) act.toast("Aktualizaci nainstaluj v telefonu")
+            if (manual) act.toast(Lang.text(act, R.string.update_on_phone))
             return
         }
         if (checking) return
@@ -55,12 +55,12 @@ class Updater(private val act: WebActivity) {
                 act.runOnUiThread {
                     checking = false
                     if (m.getLong("versionCode") > currentCode()) offer(m)
-                    else if (manual) act.toast("Aplikace je aktuální (${currentVersion()})")
+                    else if (manual) act.toast(Lang.text(act, R.string.up_to_date, currentVersion()))
                 }
             } catch (e: Exception) {
                 act.runOnUiThread {
                     checking = false
-                    if (manual) act.toast("Kontrola aktualizace selhala: ${e.message}")
+                    if (manual) act.toast(Lang.text(act, R.string.check_failed, e.message ?: ""))
                 }
             }
         }
@@ -79,10 +79,10 @@ class Updater(private val act: WebActivity) {
     private fun offer(m: JSONObject) {
         if (act.isFinishing) return
         AlertDialog.Builder(act)
-            .setTitle("Nová verze ${m.getString("version")}")
-            .setMessage("Máš verzi ${currentVersion()}. Aplikace stáhne novou verzi z GitHubu a nainstaluje ji.")
-            .setPositiveButton("Aktualizovat") { _, _ -> start(m) }
-            .setNegativeButton("Později", null)
+            .setTitle(Lang.text(act, R.string.new_version, m.getString("version")))
+            .setMessage(Lang.text(act, R.string.new_version_text, currentVersion()))
+            .setPositiveButton(Lang.text(act, R.string.update)) { _, _ -> start(m) }
+            .setNegativeButton(Lang.text(act, R.string.later), null)
             .show()
     }
 
@@ -92,9 +92,9 @@ class Updater(private val act: WebActivity) {
             return
         }
         AlertDialog.Builder(act)
-            .setTitle("Povolit instalaci aktualizací")
-            .setMessage("Android potřebuje jednorázově povolit, aby tato aplikace mohla instalovat svoje aktualizace. V dalším okně zapni „Povolit z tohoto zdroje“ a vrať se zpět.")
-            .setPositiveButton("Otevřít nastavení") { _, _ ->
+            .setTitle(Lang.text(act, R.string.allow_install))
+            .setMessage(Lang.text(act, R.string.allow_install_text))
+            .setPositiveButton(Lang.text(act, R.string.open_settings)) { _, _ ->
                 waitingForPermission = m
                 try {
                     act.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + act.packageName)))
@@ -102,17 +102,17 @@ class Updater(private val act: WebActivity) {
                     try {
                         act.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES))
                     } catch (_: Exception) {
-                        act.toast("Povol instalaci v nastavení televize: Aplikace → Zabezpečení a omezení → Neznámé zdroje")
+                        act.toast(Lang.text(act, R.string.allow_install_tv))
                     }
                 }
             }
-            .setNegativeButton("Zrušit", null)
+            .setNegativeButton(Lang.text(act, R.string.cancel), null)
             .show()
     }
 
     private fun download(m: JSONObject) {
         val version = m.getString("version")
-        val dlg = AlertDialog.Builder(act).setTitle("Aktualizace $version").setMessage("Stahuji…").setCancelable(false).create()
+        val dlg = AlertDialog.Builder(act).setTitle(Lang.text(act, R.string.updating_to, version)).setMessage(Lang.text(act, R.string.downloading)).setCancelable(false).create()
         dlg.show()
         progress = dlg
         thread {
@@ -144,14 +144,14 @@ class Updater(private val act: WebActivity) {
                     }
                 }
                 val sha = digest.digest().joinToString("") { "%02x".format(it) }
-                if (size > 0 && done != size) throw Exception("nesouhlasí velikost souboru")
-                if (m.has("sha256") && !sha.equals(m.getString("sha256"), ignoreCase = true)) throw Exception("nesouhlasí kontrolní součet SHA-256")
+                if (size > 0 && done != size) throw Exception(Lang.text(act, R.string.wrong_size))
+                if (m.has("sha256") && !sha.equals(m.getString("sha256"), ignoreCase = true)) throw Exception(Lang.text(act, R.string.wrong_sum))
                 act.runOnUiThread { dlg.setMessage("Instaluji…") }
                 install(file)
             } catch (e: Exception) {
                 act.runOnUiThread {
                     dlg.dismiss()
-                    act.toast("Aktualizace selhala: ${e.message}")
+                    act.toast(Lang.text(act, R.string.update_failed, e.message ?: ""))
                 }
             }
         }
@@ -196,8 +196,8 @@ class Updater(private val act: WebActivity) {
             }
             else -> {
                 progress?.dismiss()
-                val text = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "kód $status"
-                act.toast("Instalace se nezdařila: $text")
+                val text = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: Lang.text(act, R.string.code, status)
+                act.toast(Lang.text(act, R.string.install_failed, text))
             }
         }
     }

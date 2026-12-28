@@ -3,7 +3,7 @@
   "api": 1,
   "id": "myskoda",
   "name": "MyŠkoda",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "tlkounev",
   "description": "Údaje o autě z oficiálního rozhraní Škody: zámek, dveře a okna, palivo, dojezd, stav tachometru a místo parkování. Rozhraní je jen pro osobní použití.",
   "kinds": ["car"],
@@ -13,7 +13,51 @@
   ],
   "signin": [
     {"key": "key", "label": "Klíč k rozhraní (API key)", "type": "secret", "hint": "Vytvoříš ho v aplikaci MyŠkoda 8.16 nebo novější, odkaz: go.skoda.eu/api-keys. Vyber u něj tohle auto."}
-  ]
+  ],
+  "i18n": {
+    "en": {
+      "Údaje o autě z oficiálního rozhraní Škody: zámek, dveře a okna, palivo, dojezd, stav tachometru a místo parkování. Rozhraní je jen pro osobní použití.": "Data about the car from the official Škoda interface: lock, doors and windows, fuel, range, mileage and the parking place. The interface is for personal use only.",
+      "VIN": "VIN",
+      "17 znaků, najdeš ho v aplikaci MyŠkoda nebo v technickém průkazu.": "17 characters, you find it in the MyŠkoda app or in the registration certificate.",
+      "Klíč k rozhraní (API key)": "Key to the interface (API key)",
+      "Vytvoříš ho v aplikaci MyŠkoda 8.16 nebo novější, odkaz: go.skoda.eu/api-keys. Vyber u něj tohle auto.": "Create it in the MyŠkoda app 8.16 or newer, link: go.skoda.eu/api-keys. Choose this car for it.",
+      "Platnost klíče skončila. Vytvoř v aplikaci MyŠkoda nový a přidej auto znovu.": "The key has expired. Create a new one in the MyŠkoda app and add the car again.",
+      "Klíč neplatí pro tohle auto.": "The key is not valid for this car.",
+      "Škoda dovoluje jen omezený počet dotazů za hodinu, zkusím to později.": "Škoda allows only a limited number of requests an hour, trying again later.",
+      "Server Škody neodpovídá": "The Škoda server does not answer",
+      "Klíč neplatí": "The key is not valid",
+      "Auto s tímhle VIN Škoda nezná": "Škoda does not know a car with this VIN",
+      "Server Škody odpověděl {0}": "The Škoda server answered {0}",
+      "dveře": "doors",
+      "okna": "windows",
+      "kufr": "boot",
+      "kapota": "bonnet",
+      "střešní okno": "sunroof",
+      "VIN má 17 znaků, číslic a písmen bez I, O a Q": "A VIN has 17 characters, digits and letters without I, O and Q",
+      "Auto": "Car"
+    },
+    "sk": {
+      "Údaje o autě z oficiálního rozhraní Škody: zámek, dveře a okna, palivo, dojezd, stav tachometru a místo parkování. Rozhraní je jen pro osobní použití.": "Údaje o aute z oficiálneho rozhrania Škody: zámok, dvere a okná, palivo, dojazd, stav tachometra a miesto parkovania. Rozhranie je len na osobné použitie.",
+      "VIN": "VIN",
+      "17 znaků, najdeš ho v aplikaci MyŠkoda nebo v technickém průkazu.": "17 znakov, nájdeš ho v aplikácii MyŠkoda alebo v technickom preukaze.",
+      "Klíč k rozhraní (API key)": "Kľúč k rozhraniu (API key)",
+      "Vytvoříš ho v aplikaci MyŠkoda 8.16 nebo novější, odkaz: go.skoda.eu/api-keys. Vyber u něj tohle auto.": "Vytvoríš ho v aplikácii MyŠkoda 8.16 alebo novšej, odkaz: go.skoda.eu/api-keys. Vyber pri ňom toto auto.",
+      "Platnost klíče skončila. Vytvoř v aplikaci MyŠkoda nový a přidej auto znovu.": "Platnosť kľúča sa skončila. Vytvor v aplikácii MyŠkoda nový a pridaj auto znova.",
+      "Klíč neplatí pro tohle auto.": "Kľúč neplatí pre toto auto.",
+      "Škoda dovoluje jen omezený počet dotazů za hodinu, zkusím to později.": "Škoda dovoľuje len obmedzený počet dopytov za hodinu, skúsim to neskôr.",
+      "Server Škody neodpovídá": "Server Škody neodpovedá",
+      "Klíč neplatí": "Kľúč neplatí",
+      "Auto s tímhle VIN Škoda nezná": "Auto s týmto VIN Škoda nepozná",
+      "Server Škody odpověděl {0}": "Server Škody odpovedal {0}",
+      "dveře": "dvere",
+      "okna": "okná",
+      "kufr": "kufor",
+      "kapota": "kapota",
+      "střešní okno": "strešné okno",
+      "VIN má 17 znaků, číslic a písmen bez I, O a Q": "VIN má 17 znakov, číslic a písmen bez I, O a Q",
+      "Auto": "Auto"
+    }
+  }
 }
 */
 // MyŠkoda Public API, https://public.api.connect.skoda-auto.cz/docs – 20 requests an hour for one car, so everything is read at once.

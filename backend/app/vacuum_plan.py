@@ -61,7 +61,7 @@ class VacuumPlan:
                     if why:
                         done[e["id"]] = day
                         self.store.save()
-                        self._note(now, d, e, "vynecháno – " + why)
+                        self._note(now, d, e, f"vynecháno – {why}")
                     continue
                 if away and near or self.retry_at.get(run, 0) > ts:
                     continue
@@ -101,7 +101,7 @@ class VacuumPlan:
     def _note(self, now: datetime, d: dict[str, Any], e: dict[str, Any], result: str) -> None:
         log.info("%s: plánovaný úklid %s: %s", d["name"], e["time"], result)
         self.scheduler.last_runs.insert(0, {"time": now.strftime("%Y-%m-%d %H:%M"), "room": d["name"],
-                                            "action": {"text": "úklid " + e["time"]}, "result": result})
+                                            "action": {"text": f"úklid {e['time']}"}, "result": result})
         del self.scheduler.last_runs[20:]
 
     async def loop(self) -> None:
