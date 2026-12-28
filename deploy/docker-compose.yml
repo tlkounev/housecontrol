@@ -8,9 +8,31 @@ services:
     image: eclipse-mosquitto:2
     restart: unless-stopped
     ports: ["1883:1883"]           # the SLWF modules connect from the LAN
+    environment:
+      HC_MQTT_USER: ${HC_MQTT_USER:-}
+    # Makes its configuration when there is none. Takes accounts from a restored backup (/restore), unless this machine
+    # already has its own (.env from hc-host.sh). Files are copied by content, never as links.
+    command:
+      - sh
+      - -c
+      - |
+        cd /mosquitto/config
+        if [ -d /restore/mosquitto ]; then
+          if [ -z "$$HC_MQTT_USER" ]; then
+            for f in passwd.base passwd acl hc-mode mosquitto.conf; do
+              if [ -f /restore/mosquitto/$$f ]; then rm -f $$f; (umask 077; cat /restore/mosquitto/$$f >$$f); chown mosquitto:mosquitto $$f; fi
+            done
+            chmod 644 mosquitto.conf hc-mode
+          fi
+          rm -rf /restore/mosquitto
+        fi
+        [ -f mosquitto.conf ] || printf 'listener 1883\nallow_anonymous true\npersistence true\npersistence_location /mosquitto/data/\n' >mosquitto.conf
+        [ -d /restore/mosquitto ] || (while sleep 5; do if [ -d /restore/mosquitto ]; then kill 1; sleep 60; fi; done) &
+        exec /usr/sbin/mosquitto -c /mosquitto/config/mosquitto.conf
     volumes:
       - ./mosquitto/config:/mosquitto/config
       - ./mosquitto/data:/mosquitto/data
+      - ./backend/restore:/restore
 
   zigbee2mqtt:
     image: koenkk/zigbee2mqtt:2    # major version 2; a new major version is a conscious change
@@ -22,8 +44,16 @@ services:
       ZIGBEE2MQTT_CONFIG_MQTT_USER: ${HC_Z2M_MQTT_USER:-}
       ZIGBEE2MQTT_CONFIG_MQTT_PASSWORD: ${HC_Z2M_MQTT_PASSWORD:-}
       ZIGBEE2MQTT_CONFIG_FRONTEND_AUTH_TOKEN: ${HC_Z2M_FRONTEND_TOKEN:-}
-    # after a restore from a backup in the web UI: restart this container once, it takes its data over and goes on
-    command: ["sh", "-c", "if [ -d /restore/zigbee2mqtt ]; then cp -r /restore/zigbee2mqtt/. /app/data/ && rm -rf /restore/zigbee2mqtt; fi; exec /sbin/tini -- node index.js"]
+    # A restore in the web UI leaves the data in /restore: the container notices it, restarts and takes them over.
+    # The account from the backup is used only when .env has none.
+    command:
+      - sh
+      - -c
+      - |
+        if [ -d /restore/zigbee2mqtt ]; then cp -r /restore/zigbee2mqtt/. /app/data/; rm -rf /restore/zigbee2mqtt; fi
+        if [ -z "$$ZIGBEE2MQTT_CONFIG_MQTT_USER" ] && [ -f /app/data/hc.env ]; then set -a; . /app/data/hc.env; set +a; fi
+        [ -d /restore/zigbee2mqtt ] || (while sleep 5; do if [ -d /restore/zigbee2mqtt ]; then kill 1; sleep 60; fi; done) &
+        exec /sbin/tini -- node index.js
     volumes:
       - ./z2m:/app/data
       - ./backend/restore:/restore
@@ -38,6 +68,9 @@ services:
       MQTT_HOST: mosquitto
       MQTT_USER: ${HC_MQTT_USER:-}
       MQTT_PASSWORD: ${HC_MQTT_PASSWORD:-}
+      HC_Z2M_MQTT_USER: ${HC_Z2M_MQTT_USER:-}         # only for the backup
+      HC_Z2M_MQTT_PASSWORD: ${HC_Z2M_MQTT_PASSWORD:-}
+      HC_Z2M_FRONTEND_TOKEN: ${HC_Z2M_FRONTEND_TOKEN:-}
       # API_TOKEN: change-me        # optional static token for scripts (the web UI has its own login)
     volumes:
       - ./backend:/data

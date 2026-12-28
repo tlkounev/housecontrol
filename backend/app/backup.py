@@ -1,12 +1,13 @@
 """The whole backend in one encrypted file, and back.
 
 The file: MAGIC, salt (16 B), nonce (12 B), then a zip encrypted by AES-256-GCM with a key derived from the password (scrypt).
-In the zip: about.json, data/… (files of the data directory) and plugins-data/<plugin>.zip with what a plugin asked its own
-server for (Zigbee2MQTT: its data directory, so nothing has to be paired again).
+In the zip: about.json, data/… (files of the data directory), stack/… (files of the other containers,
+see stack.py) and plugins-data/<plugin>.zip with what a plugin asked its own server for
+(Zigbee2MQTT: its data directory, so nothing has to be paired again).
 
 A restore only checks the file and prepares everything in PENDING; the files are swapped at the next start, before anything
-reads them (apply_pending). The previous ones stay in BEFORE. Data of plugins are unpacked to RESTORE/<plugin>, where the
-server of the plugin takes them over when it starts (deploy/docker-compose.yml)."""
+reads them (apply_pending). The previous ones stay in BEFORE. What belongs to the other containers comes to
+RESTORE/<container>; they notice it, restart and take it over (deploy/docker-compose.yml)."""
 from __future__ import annotations
 
 import base64
@@ -32,10 +33,11 @@ MAGIC = b"HCBACKUP1\n"
 MAX_FILE = 200 << 20      # an uploaded backup
 MAX_UNPACKED = 500 << 20
 MIN_PASSWORD = 8
-JSON_FILES = ("config.json", "auth.json", "sensors.json", "notifications.json")
+JSON_FILES = ("config.json", "auth.json", "sensors.json", "notifications.json", "stack.json")
 HISTORY = "history.db"
 PLUGIN_RE = re.compile(r"plugins/[a-z][a-z0-9-]{1,30}\.js")
 PID_RE = re.compile(r"plugins-data/([a-z][a-z0-9-]{1,30})\.zip")
+STACK_RE = re.compile(r"stack/(mosquitto/(mosquitto\.conf|passwd|passwd\.base|acl|hc-mode)|zigbee2mqtt/hc\.env)")
 PENDING, BEFORE, RESTORE = "restore-pending", "before-restore", "restore"
 
 
@@ -47,21 +49,23 @@ def _key(password: str, salt: bytes) -> bytes:
     return Scrypt(salt=salt, length=32, n=2**15, r=8, p=1).derive(password.encode())
 
 
-def create(data_dir: Path, version: str, password: str, extra: dict[str, bytes]) -> bytes:
-    """extra: plugin -> its zip. Slow, off the event loop."""
+def create(data_dir: Path, version: str, password: str, extra: dict[str, bytes], stack: dict[str, bytes] | None = None) -> bytes:
+    """extra: plugin -> its zip, stack: see stack.for_backup. Slow, off the event loop."""
     if len(password) < MIN_PASSWORD:
         raise BackupError(f"Heslo zálohy musí mít aspoň {MIN_PASSWORD} znaků")
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("about.json", json.dumps({"version": version, "ts": time.time()}))
         for name in JSON_FILES:
-            if (data_dir / name).is_file():
+            if (data_dir / name).is_file() and f"data/{name}" not in (stack or {}):
                 z.write(data_dir / name, "data/" + name)
         for f in sorted((data_dir / "plugins").glob("*.js")):
             if PLUGIN_RE.fullmatch(f"plugins/{f.name}"):
                 z.write(f, f"data/plugins/{f.name}")
         if (data_dir / HISTORY).is_file():
             z.writestr("data/" + HISTORY, _history(data_dir / HISTORY))
+        for name, raw in (stack or {}).items():
+            z.writestr(name, raw)
         for pid, raw in extra.items():
             z.writestr(f"plugins-data/{pid}.zip", raw)
     salt, nonce = secrets.token_bytes(16), secrets.token_bytes(12)
@@ -125,7 +129,7 @@ def prepare(data_dir: Path, version: str, password: str, blob: bytes) -> dict[st
             if _version(about.get("version")) > _version(version):
                 raise BackupError(f"Záloha je z novější verze backendu ({about['version']}). Nejdřív backend aktualizuj.")
             (tmp / "data" / "plugins").mkdir(parents=True)
-            plugins = []
+            plugins, late = [], {}
             for name, info in files.items():
                 rel, pid = name.removeprefix("data/"), PID_RE.fullmatch(name)
                 if name.startswith("data/") and (rel in JSON_FILES or rel == HISTORY or PLUGIN_RE.fullmatch(rel)):
@@ -134,6 +138,8 @@ def prepare(data_dir: Path, version: str, password: str, blob: bytes) -> dict[st
                         raw = _json(rel, raw)
                     (tmp / "data" / rel).write_bytes(raw)
                     (tmp / "data" / rel).chmod(0o600)
+                elif STACK_RE.fullmatch(name):
+                    late[name.removeprefix("stack/")] = z.read(info)
                 elif pid:
                     plugins.append(pid[1])
                     with zipfile.ZipFile(io.BytesIO(z.read(info))) as inner:
@@ -141,6 +147,11 @@ def prepare(data_dir: Path, version: str, password: str, blob: bytes) -> dict[st
                             to = tmp / RESTORE / pid[1] / i.filename
                             to.parent.mkdir(parents=True, exist_ok=True)
                             to.write_bytes(inner.read(i))
+            for name, raw in late.items():  # after the data of plugins, so that nothing in them can replace these
+                to = tmp / RESTORE / name
+                to.parent.mkdir(parents=True, exist_ok=True)
+                to.write_bytes(raw)
+                to.chmod(0o600)
             if not (tmp / "data" / "config.json").exists():
                 raise BackupError("V záloze chybí nastavení")
             if (tmp / "data" / HISTORY).exists():
@@ -195,8 +206,11 @@ def apply_pending(data_dir: Path) -> bool:
     for new in (pend / "data").iterdir():
         new.rename(data_dir / new.name)
     if (pend / RESTORE).is_dir():
-        shutil.rmtree(data_dir / RESTORE, ignore_errors=True)
-        (pend / RESTORE).rename(data_dir / RESTORE)
+        # the directory itself is mounted in the other containers, so it has to stay; each part appears there at once
+        (data_dir / RESTORE).mkdir(exist_ok=True)
+        for part in (pend / RESTORE).iterdir():
+            shutil.rmtree(data_dir / RESTORE / part.name, ignore_errors=True)
+            part.rename(data_dir / RESTORE / part.name)
     shutil.rmtree(pend)
     log.info("Obnoveno ze zálohy, předchozí data jsou v %s", before)
     return True

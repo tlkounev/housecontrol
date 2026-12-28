@@ -29,6 +29,7 @@ from .mqttaccounts import ModuleAccounts
 from .firmware import Firmware, fw_tuple, push_to_module
 from .history import RETENTION_DAYS, History
 from . import backup as backup_mod
+from . import stack
 from . import invite as invite_mod
 from .lanaddr import LanAddress
 from .motion import Motion
@@ -82,6 +83,7 @@ def check_control(body: dict[str, Any], target_required: bool = False) -> dict[s
 
 registry = Registry()
 backup_mod.apply_pending(cfg.data_dir)  # before anything reads the data
+cfg.mqtt_user, cfg.mqtt_password = (stack.load(cfg.data_dir).get(k) or None for k in ("mqtt_user", "mqtt_password"))
 store = Store(cfg.data_dir / "config.json")
 mqtt = MqttService(cfg)
 firmware = Firmware(cfg)
@@ -1492,7 +1494,7 @@ async def ui_put(body: dict[str, Any], request: Request) -> dict[str, Any]:
         v = body["tile_looks"]
         if request.state.role != "admin":
             raise HTTPException(403, "Jen pro administrátora")
-        if not isinstance(v, dict) or not all(k in ("plans", "settings") and isinstance(x, dict) for k, x in v.items()):
+        if not isinstance(v, dict) or not all(k in ("plans", "notify", "settings") and isinstance(x, dict) for k, x in v.items()):
             raise HTTPException(400, "Neplatná ikona")
         common["tile_looks"] = {k: tile_look(x) for k, x in v.items()}
     if "temp_unit" in body:
@@ -1554,7 +1556,8 @@ async def backup_create(body: dict[str, Any]) -> dict[str, Any]:
         raise HTTPException(400, f"Heslo zálohy musí mít aspoň {backup_mod.MIN_PASSWORD} znaků")
     registry.flush_sensors()
     extra, missing = await plugins.backups()
-    blob = await asyncio.to_thread(backup_mod.create, cfg.data_dir, cfg.version, password, extra)
+    files = stack.for_backup(cfg.data_dir, (selfupdate.host.info() or {}).get("mqtt_mode"), mqtt_accounts.accounts)
+    blob = await asyncio.to_thread(backup_mod.create, cfg.data_dir, cfg.version, password, extra, files)
     bid, name = secrets.token_urlsafe(16), f"housecontrol-{scheduler.now():%Y-%m-%d}.hcbackup"
     backups.clear()
     backups[bid] = (time.time(), name, blob)

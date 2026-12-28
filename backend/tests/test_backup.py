@@ -3,12 +3,15 @@ import base64
 import io
 import json
 import sqlite3
+import subprocess
 import zipfile
+from pathlib import Path
 
 import pytest
 
-from app import backup
+from app import backup, stack
 from app.backup import BackupError, apply_pending, create, plugin_zip, prepare
+from app.mqttaccounts import mosquitto_hash
 
 PW = "tajné heslo"
 
@@ -95,3 +98,53 @@ def test_nonsense(tmp_path):
     with pytest.raises(BackupError, match="neplatný název"):
         prepare(tmp_path, "1", PW, create(tmp_path, "1", PW, {"zigbee2mqtt": evil}))
     assert not (tmp_path / "restore-pending").exists() and not (tmp_path / "restore-pending.tmp").exists()
+
+
+ENV = {"MQTT_USER": "housecontrol", "MQTT_PASSWORD": "be", "HC_Z2M_MQTT_USER": "zigbee2mqtt", "HC_Z2M_MQTT_PASSWORD": "z'm", "HC_Z2M_FRONTEND_TOKEN": "tok"}
+
+
+@pytest.fixture
+def clean(monkeypatch):
+    for k in ENV:
+        monkeypatch.delenv(k, raising=False)
+    return monkeypatch
+
+
+def test_accounts_of_the_other_containers(tmp_path, clean):
+    mods = {"klima": {"pw": "p", "hash": mosquitto_hash("p")}, "housecontrol": {"hash": mosquitto_hash("x")}, "zly": {"hash": "x\nhacker:y"}}
+    assert stack.for_backup(tmp_path, None, mods) == {}  # Mosquitto without accounts
+    for k, v in ENV.items():
+        clean.setenv(k, v)
+    f = {k: v.decode() for k, v in stack.for_backup(tmp_path, "locked", mods).items()}
+    assert [x.split(":")[0] for x in f["stack/mosquitto/passwd"].split()] == ["housecontrol", "zigbee2mqtt", "klima"]
+    assert "allow_anonymous false" in f["stack/mosquitto/mosquitto.conf"] and f["stack/mosquitto/hc-mode"] == "locked\n"
+    env = subprocess.run(["sh", "-c", f["stack/zigbee2mqtt/hc.env"] + 'printf %s "$ZIGBEE2MQTT_CONFIG_MQTT_PASSWORD"'], capture_output=True, text=True)
+    assert env.stdout == "z'm"
+
+    # through the file to another machine, which has no .env
+    a, b = tmp_path / "a", tmp_path / "b"
+    fill(a, "stary", 1).close()
+    b.mkdir()
+    (b / "restore").mkdir()
+    inode = (b / "restore").stat().st_ino
+    files = stack.for_backup(a, "locked", mods)
+    prepare(b, "1.0.0", PW, create(a, "1.0.0", PW, {"zigbee2mqtt": zipped({"configuration.yaml": "x", "hc.env": "podvrh"})}, files))
+    apply_pending(b)
+    assert (b / "restore").stat().st_ino == inode  # mounted in the other containers
+    assert (b / "restore" / "mosquitto" / "passwd").read_bytes() == files["stack/mosquitto/passwd"]
+    assert "podvrh" not in (b / "restore" / "zigbee2mqtt" / "hc.env").read_text()
+    for k in ENV:
+        clean.delenv(k)
+    s = stack.load(b)
+    assert s["mqtt_password"] == "be" and s["z2m_password"] == "z'm"
+    again = stack.for_backup(b, None, {})  # a backup of the restored machine is complete too
+    assert b"allow_anonymous false" in again["stack/mosquitto/mosquitto.conf"] and again["stack/zigbee2mqtt/hc.env"] == files["stack/zigbee2mqtt/hc.env"]
+    clean.setenv("MQTT_USER", "housecontrol")
+    clean.setenv("MQTT_PASSWORD", "jine")
+    assert stack.load(b) == {"mqtt_user": "housecontrol", "mqtt_password": "jine"}  # the machine's own accounts win
+
+
+def test_acl_is_the_same_as_in_the_host_service():
+    text = (Path(__file__).resolve().parents[2] / "deploy" / "hc-host.sh").read_text()
+    acl = text.split("<<'EOF'\n", 1)[1].split("\nEOF\n", 1)[0]
+    assert acl.splitlines()[1:] == stack.ACL.splitlines()[1:]

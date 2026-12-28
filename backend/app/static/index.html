@@ -145,10 +145,10 @@ html.mouse .tile:hover:active:not(.lift){transform:scale(1.01)}
 .otb::before{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .15s;margin:0 4px 0 2px}.otb.open::before{transform:rotate(45deg)}
 .opanel{margin-bottom:6px}
 /* settings and administration: all card titles look the same, folding ones blue with an arrow, the card's button top right */
-#settings .lbl,#admin .lbl{font-size:15px;font-weight:600;line-height:20px;color:var(--fg);text-transform:none;letter-spacing:0}
-#settings .xsum>summary,#admin .xsum>summary{line-height:20px;padding:5px 0}
+#settings .lbl,#notify .lbl,#admin .lbl{font-size:15px;font-weight:600;line-height:20px;color:var(--fg);text-transform:none;letter-spacing:0}
+#settings .xsum>summary,#notify .xsum>summary,#admin .xsum>summary{line-height:20px;padding:5px 0}
 .sub{color:var(--mut);font-size:13px;line-height:20px}.sub b{font-weight:600}
-#settings table,#admin table{font-size:14px}#settings td,#settings th,#admin td,#admin th{padding-left:3px;padding-right:3px}#admin td select{font-size:12px;padding:5px 2px;min-width:108px}#admin td .b.sm{padding:4px 7px}
+#settings table,#notify table,#admin table{font-size:14px}#settings td,#settings th,#notify td,#notify th,#admin td,#admin th{padding-left:3px;padding-right:3px}#admin td select{font-size:12px;padding:5px 2px;min-width:108px}#admin td .b.sm{padding:4px 7px}
 .sec{position:relative;padding:10px 14px}.sec>.xsum{margin:0}.sec>.xsum>summary{padding-right:150px!important}.sec>.xsum[open]>summary{margin-bottom:6px}.sec>.secb{position:absolute;right:14px;top:11px}
 details.hlp{margin:4px 0}details.hlp>summary{cursor:pointer;list-style:none;font-size:12px;color:var(--mut);display:inline-flex;align-items:center;gap:4px}details.hlp>summary::-webkit-details-marker{display:none}
 details.hlp>summary::before{content:"i";display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:50%;border:1px solid currentColor;font-size:10px;font-weight:700;font-style:italic}
@@ -237,6 +237,13 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
 <main>
 <section id="home" class="a"><div class="abar" id="areaBar" role="tablist" aria-label="Plochy"></div><div class="tiles" id="tiles"></div></section>
 <section id="plans"><div class="top"><button class="b sm" data-back>‹ Zpět</button><h2 id="nh_plans">Plány</h2></div><div id="planList"></div></section>
+<section id="notify"><div class="top"><button class="b sm" data-back>‹ Zpět</button><h2 id="nh_notify">Notifikace</h2></div>
+ <div class="card"><div class="row"><span class="sp" id="nt_info"></span><button class="b sm" id="nt_on" style="display:none"></button><button class="b sm" id="nt_test" style="display:none">Vyzkoušet</button></div>
+  <div id="nt_ready" style="margin-top:8px"></div></div>
+ <div class="card"><div class="row"><div class="lbl sp">Vlastní notifikace</div><button class="b sm p" id="nt_add">+ Přidat</button></div><div id="nt_rules"></div></div>
+ <div class="card"><div class="lbl">Noční klid</div><div class="ck"><input type="checkbox" id="nt_q"><label for="nt_q" style="margin:0">V noci doručovat bez zvuku</label></div><div class="row" id="nt_qt" style="display:none"><input type="time" id="nt_qf" aria-label="Od" style="width:auto"><span>–</span><input type="time" id="nt_qe" aria-label="Do" style="width:auto"></div></div>
+ <div class="card"><div class="lbl">Poslední notifikace</div><div class="wide" style="margin-top:4px"><table id="nt_log"></table></div></div>
+</section>
 <section id="settings"><div class="top"><button class="b sm" data-back>‹ Zpět</button><h2 id="nh_settings">Nastavení</h2></div>
  <div class="card" id="accCard"><div class="lbl">Účet</div><div id="accUser" style="margin-top:8px;overflow-wrap:anywhere"></div>
   <div class="row" style="margin-top:10px"><button class="b sm" id="appServer" style="display:none">Změnit server</button><button class="b sm" id="accPass">Změnit heslo</button><span class="sp"></span><button class="b sm d" id="accOut">Odhlásit</button></div></div>
@@ -246,12 +253,6 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
   <div style="margin-top:12px"><span>Ikony počasí <span class="hint">(toto zařízení)</span></span><div class="wsets" id="wsetBox"></div></div>
   <details class="xsum" style="margin-top:10px"><summary id="areaSum">Plochy</summary><details class="hlp"><summary>Nápověda</summary><div class="hint">Dlaždice můžeš rozdělit na víc ploch. Přepínají se lištou nahoře nebo přejetím prstu do strany. Pořadí ploch změníš podržením a přetažením.</div></details><div id="areaList" style="margin-top:6px"></div><button class="b sm" id="areaAdd" style="margin-top:8px">+ Přidat plochu</button></details>
   <details class="xsum" style="margin-top:4px"><summary>Pořadí a skrytí dlaždic</summary><details class="hlp"><summary>Nápověda</summary><div class="hint">Pořadí změníš podržením a přetažením – tady nebo přímo na hlavní stránce. Na jinou plochu dlaždici přesuneš přetažením na její název v liště. Okem dlaždici skryješ nebo zobrazíš.</div></details><div id="ordList" style="margin-top:6px"></div></details></div>
- <div class="card" id="ntCard" style="display:none"><div class="row"><div class="lbl sp">Notifikace</div><button class="b sm" id="nt_test">Vyzkoušet</button></div>
-  <div class="row" id="nt_phone" style="margin-top:8px"><span class="sp" id="nt_info"></span><button class="b sm" id="nt_on"></button></div>
-  <div id="nt_ready" style="margin-top:8px"></div>
-  <details class="xsum" style="margin-top:6px"><summary id="nt_sum">Vlastní notifikace</summary><div id="nt_rules"></div><button class="b sm" id="nt_add" style="margin-top:8px">+ Přidat notifikaci</button></details>
-  <details class="xsum" style="margin-top:4px"><summary>Noční klid</summary><div class="ck"><input type="checkbox" id="nt_q"><label for="nt_q" style="margin:0">V noci doručovat bez zvuku</label></div><div class="row" id="nt_qt"><input type="time" id="nt_qf" aria-label="Od" style="width:auto"><span>–</span><input type="time" id="nt_qe" aria-label="Do" style="width:auto"></div></details>
-  <details class="xsum" style="margin-top:4px"><summary>Poslední notifikace</summary><div class="wide"><table id="nt_log"></table></div></details></div>
  <div class="card" id="presMe"><div class="lbl">Moje zařízení</div>
   <div id="pr_phone" style="display:none;margin-top:8px" class="row"><span class="sp" id="pr_phoneInfo">Toto zařízení zatím nehlásí, jestli jsi doma.</span><button class="b sm" id="pr_phoneOn">Zapojit toto zařízení</button></div>
   <div class="wide" style="margin-top:10px"><table id="pr_mine"></table></div>
@@ -267,7 +268,7 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
   <div class="row" style="margin-top:8px"><button class="b sm" id="beCheck">Zkontrolovat GitHub</button><button class="b sm p" id="beUpdate" style="display:none">Aktualizovat</button></div></div>
  <div class="card adm sec"><details class="xsum" id="roomsBox"><summary id="roomsSum">Místnosti</summary><div class="wide"><table id="roomTable"></table></div></details><button class="b sm p secb" id="addRoom">+ Přidat místnost</button></div>
  <div class="card adm sec" id="ltCard"><details class="xsum"><summary id="ltSum">Světla</summary><div class="wide"><table id="ltTable"></table></div><div class="hint" id="ltFree" style="margin-top:8px"></div></details><button class="b sm p secb" id="ltAdd">+ Přidat dlaždici</button></div>
- <div class="card adm sec"><details class="xsum"><summary>Dlaždice Plány a Nastavení</summary><div class="wide"><table id="navTable"></table></div></details></div>
+ <div class="card adm sec"><details class="xsum"><summary>Dlaždice Plány, Notifikace a Nastavení</summary><div class="wide"><table id="navTable"></table></div></details></div>
  <div class="card adm sec" id="modCard"><details class="xsum" id="modBox"><summary id="modSum">Moduly</summary>
   <div class="hint" id="d_info"></div><button class="b sm p" id="d_all" style="display:none;margin:6px 0">Nastavit broker všem</button>
   <div class="wide"><table id="acTable"></table></div><div id="maccNote" class="hint" style="margin-top:6px"></div>
@@ -313,7 +314,7 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
    <div style="flex:1;min-width:110px"><label>Role</label><select id="u_role"><option value="user">uživatel</option><option value="admin">administrátor</option></select></div>
    <button class="b sm p">Přidat</button></form></details></div>
  <div class="card sec"><details class="xsum"><summary>Záloha</summary>
-  <details class="hlp"><summary>Nápověda</summary><div class="hint">Jeden soubor se vším: nastavení, uživatelé, plány, pluginy, historie a data Zigbee2MQTT. Jsou v něm i hesla, proto je zašifrovaný heslem, které zadáš. Bez toho hesla zálohu nejde obnovit.</div></details>
+  <details class="hlp"><summary>Nápověda</summary><div class="hint">Jeden soubor se vším: nastavení, uživatelé, plány, pluginy, historie, data Zigbee2MQTT a účty pro Mosquitto. Jsou v něm i hesla, proto je zašifrovaný heslem, které zadáš. Bez toho hesla zálohu nejde obnovit.</div></details>
   <div class="row" style="margin-top:8px"><button class="b sm p" id="bk_make">Stáhnout zálohu</button><button class="b sm" id="bk_load">Obnovit ze zálohy</button></div></details></div>
  <div class="card"><div class="lbl">Stav</div><div id="sysStatus" style="margin-top:8px">…</div>
   <details class="xsum" id="logBox" style="margin-top:8px"><summary>Log backendu</summary><div class="row" style="margin:6px 0"><span class="hint sp" id="logInfo"></span><button class="b sm" id="logLoad">Obnovit</button></div><pre id="beLog" style="max-height:360px;overflow:auto;font-size:11px;white-space:pre-wrap;word-break:break-word;background:var(--bg);padding:8px;border-radius:8px;margin:0"></pre></details></div>
@@ -576,6 +577,7 @@ function dispTarget(r){const l=localT[r.id];if(l&&l.until>Date.now())return l.v;
 function heaterOn(r){return !!(r.heater&&r.control&&r.control.heater&&r.control.heater.on)}
 // ---------- tiles ----------
 const ICONS={plans:'<svg class="ticon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h3M8 17h6"/></svg>',
+ notify:'<svg class="ticon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.268 21a2 2 0 0 0 3.464 0M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg>',
  settings:'<svg class="ticon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg>'};
 // order of the tiles: the stored order + new items at their default place (new rooms after the last room)
 function tileItems(){const h=new Set((ov.ui&&ov.ui.hidden_tiles)||[]);return tileOrder().filter(k=>!h.has(k)&&(areas().length<2||areaOf(k)===curArea()))}
@@ -626,8 +628,8 @@ function lookPick(el,x){let icon=AICONS[x&&x.icon]?x.icon:"",show=icon&&x.show||
 const lookHtml=x=>{const i=AICONS[x.icon],sh=i&&x.show||"text";return sh==="text"?esc(x.name):sh==="icon"?`<span role="img" aria-label="${esc(x.name)}" title="${esc(x.name)}">${AI(i[1])}</span>`:AI(i[1])+`<span>${esc(x.name)}</span>`};
 const tileHead=x=>{const i=AICONS[x.icon]&&x.show!=="text"&&x.show;return `<div class="tname${i?" ti":""}${i==="icon"?" io":""}">${lookHtml(x)}</div>`};
 const headName=(id,x)=>{$(id).classList.add("hl");$(id).innerHTML=lookHtml(x)};
-// Plans and Settings: the heading like any other tile, the chosen icon also replaces the usual one in the middle
-const NAVN={plans:"Plány",settings:"Nastavení"},navLook=k=>({name:NAVN[k],...((ov.ui.tile_looks||{})[k]||{})});
+// Plans, Notifications and Settings: the heading like any other tile, the chosen icon also replaces the usual one in the middle
+const NAVN={plans:"Plány",notify:"Notifikace",settings:"Nastavení"},navLook=k=>({name:NAVN[k],...((ov.ui.tile_looks||{})[k]||{})});
 const navTile=k=>{const x=navLook(k),i=AICONS[x.icon];return `<button class="tile nav" data-k="${k}" data-key="${k}" aria-label="${NAVN[k]}">${tileHead(x)}${i?AI(i[1]).replace("aico","ticon"):ICONS[k]}</button>`};
 function renderNavLook(){for(const k in NAVN)headName("nh_"+k,navLook(k));
  $("navTable").innerHTML=Object.keys(NAVN).map(k=>`<tr><td><span class="hl">${lookHtml({...navLook(k),show:navLook(k).icon?"both":"text"})}</span></td><td style="text-align:right"><button class="b sm" data-nl="${k}">Upravit</button></td></tr>`).join("")}
@@ -659,12 +661,12 @@ function editArea(a){let icon=a?a.icon:"";pShow(a?"Upravit plochu":"Nová plocha
   if(await saveUi({areas:l.length>1?l:[]})){$("pDlg").close();msg("Smazáno")}}}
 $("areaAdd").onclick=()=>editArea(null);
 $("areaList").addEventListener("click",e=>{const b=e.target.closest("[data-aed]"),a=b&&areas().find(x=>x.id===b.dataset.aed);if(a)editArea(a)});
-function tileOrder(){const def=[...ov.rooms.map(r=>"room:"+r.id),...(ov.light_tiles||[]).map(l=>"light:"+l.id),...(ov.vacuums||[]).map(v=>"vacuum:"+v.id),...(ov.tvs||[]).map(t=>"tv:"+t.id),...(ov.cars||[]).map(c=>"car:"+c.id),"outdoor","plans","settings"],valid=new Set(def);
+function tileOrder(){const def=[...ov.rooms.map(r=>"room:"+r.id),...(ov.light_tiles||[]).map(l=>"light:"+l.id),...(ov.vacuums||[]).map(v=>"vacuum:"+v.id),...(ov.tvs||[]).map(t=>"tv:"+t.id),...(ov.cars||[]).map(c=>"car:"+c.id),"outdoor","plans","notify","settings"],valid=new Set(def);
  const out=((ov.ui&&ov.ui.tile_order)||[]).filter(x=>valid.has(x));
  for(const k of def){if(out.includes(k))continue;const t=k.split(":")[0]+":";
-  if(t==="room:"||t==="light:"||t==="vacuum:"||t==="tv:"||t==="car:"){let p=-1;out.forEach((x,i)=>{if(x.startsWith("room:")||t!=="room:"&&x.startsWith("light:")||x.startsWith(t))p=i});out.splice(p+1,0,k)}else out.push(k)}
+  if(t==="room:"||t==="light:"||t==="vacuum:"||t==="tv:"||t==="car:"){let p=-1;out.forEach((x,i)=>{if(x.startsWith("room:")||t!=="room:"&&x.startsWith("light:")||x.startsWith(t))p=i});out.splice(p+1,0,k)}else if(k==="notify"&&out.includes("settings"))out.splice(out.indexOf("settings"),0,k);else out.push(k)}
  return out}
-function tileName(k){if(k==="outdoor")return "Venkovní teplota";if(k==="plans")return "Plány";if(k==="settings")return "Nastavení";const r=ov.rooms.find(x=>"room:"+x.id===k)||(ov.light_tiles||[]).find(x=>"light:"+x.id===k)||(ov.vacuums||[]).find(x=>"vacuum:"+x.id===k)||(ov.tvs||[]).find(x=>"tv:"+x.id===k)||(ov.cars||[]).find(x=>"car:"+x.id===k);return r?r.name:k}
+function tileName(k){if(k==="outdoor")return "Venkovní teplota";if(k==="plans")return "Plány";if(k==="notify")return "Notifikace";if(k==="settings")return "Nastavení";const r=ov.rooms.find(x=>"room:"+x.id===k)||(ov.light_tiles||[]).find(x=>"light:"+x.id===k)||(ov.vacuums||[]).find(x=>"vacuum:"+x.id===k)||(ov.tvs||[]).find(x=>"tv:"+x.id===k)||(ov.cars||[]).find(x=>"car:"+x.id===k);return r?r.name:k}
 function outdoorSources(){const list=[];
  for(const a of ov.acs){const v=a.state&&a.state.outdoor;list.push({key:"ac:"+a.id,name:a.name,kind:"venkovní jednotka klimatizace · jen teplota",t:a.online&&typeof v==="number"?v:null,h:null})}
  for(const s of ov.sensors)if(s.values.temperature!=null||(ov.ui.outdoor_sources||[]).includes("sensor:"+s.name))list.push({key:"sensor:"+s.name,name:s.name,kind:s.values.humidity!=null?"čidlo · teplota a vlhkost":"čidlo · teplota",t:s.values.temperature??null,h:s.values.humidity??null});
@@ -696,7 +698,7 @@ function renderTiles(){const g=$("tiles");if(sortActive&&!sortActive.el.isConnec
    // icon of the forecast model chosen in the outdoor window (its current hour), else the backend's current weather
    const wc=fn&&fn.code!=null?fn.code:ov.weather?ov.weather.code:null,wd=fn&&fn.code!=null?isDayAt(fn):ov.weather&&ov.weather.day;
    return `<button class="tile" data-k="outdoor" data-key="outdoor" aria-label="Venku"><div class="tname tw">${wc!=null?wicon(wc,wd,"wtile"):""}<span class="tplace">${esc(ov.place||(wc==null?"Venku":""))}</span></div><div class="ttemp">${fmtD(o.t)}</div>${tbot(outHum(o).h,"")}</button>`}
-  if(k==="plans"||k==="settings")return navTile(k);
+  if(k==="plans"||k==="notify"||k==="settings")return navTile(k);
   if(k.startsWith("light:")){const l=lightOf(k.slice(6));return l?lightTile(l,k):""}
   if(k.startsWith("vacuum:")){const v=vacOf(k.slice(7));return v?vacTile(v,k):""}
   if(k.startsWith("tv:")){const t=tvOf(k.slice(3));return t?tvTile(t,k):""}
@@ -1734,11 +1736,10 @@ async function loadNt(){try{nt=await api("/api/notify");renderNt()}catch(e){}}
 const ntNum=(p,v)=>p==="temp"?Math.round(toU(v)*10)/10:v,ntUnit=(p,v)=>p==="temp"?(isF()?"°F":"°C"):p==="key_days"?(v===1?"den":v>1&&v<5?"dny":"dní"):nt.props[p].unit;
 function ntDesc(r){const p=nt.props[r.prop],n=v=>v>=1440&&!(v%1440)?v/1440+" d":v>=60&&!(v%60)?v/60+" h":v+" min";
  return [r.op==="is"?`${p.name}: ${p.states[r.value?0:1]}`:`${p.name} ${r.op==="below"?"pod":"nad"} ${String(ntNum(r.prop,r.value)).replace(".",",")} ${ntUnit(r.prop,r.value)}`,r.for?"aspoň "+n(r.for):"",{home:"když je někdo doma",away:"když nikdo není doma"}[r.when],r.repeat?"opakovat po "+n(r.repeat):""].filter(Boolean).join(" · ")}
-function renderNt(){if(!nt)return;$("ntCard").style.display="";const A=ntApp(),mine=A&&nt.devices.find(d=>d.id===A.deviceId);
+function renderNt(){if(!nt)return;const A=ntApp(),mine=A&&nt.devices.find(d=>d.id===A.deviceId);
  $("nt_info").textContent=!A?"Notifikace chodí do aplikace pro Android.":!mine?"Na tomto telefonu jsou vypnuté.":!A.allowed?"Notifikace jsou v nastavení telefonu zakázané.":"Na tomto telefonu jsou zapnuté.";
  $("nt_on").style.display=A?"":"none";$("nt_on").textContent=!mine?"Zapnout":!A.allowed?"Povolit":"Vypnout";$("nt_on").dataset.a=!mine?"on":!A.allowed?"allow":"off";$("nt_test").style.display=nt.devices.length?"":"none";
  $("nt_ready").innerHTML=nt.groups.map(g=>`<div class="ck"><input type="checkbox" id="nt_g_${g.id}" data-ng="${g.id}" ${nt.ready[g.id]?"checked":""}><label for="nt_g_${g.id}" style="margin:0">${esc(g.name)}</label></div>`).join("");
- $("nt_sum").textContent=`Vlastní notifikace (${nt.rules.length})`;
  $("nt_rules").innerHTML=nt.rules.map(r=>{const s=nt.subjects.find(x=>x.id===r.subject);return `<div class="row" style="flex-wrap:nowrap;margin-top:8px"><input type="checkbox" data-nr="${esc(r.id)}" ${r.enabled?"checked":""} aria-label="Zapnuto"><span class="sp" style="min-width:0"><b>${esc(s?s.name:"Zařízení už neexistuje")}</b><div class="hint">${esc(ntDesc(r))}</div></span><button class="b sm" data-ne="${esc(r.id)}">Upravit</button></div>`}).join("");
  $("nt_q").checked=!!nt.quiet;$("nt_qt").style.display=nt.quiet?"":"none";if(nt.quiet){$("nt_qf").value=nt.quiet.from;$("nt_qe").value=nt.quiet.to}
  $("nt_log").innerHTML=nt.log.map(m=>`<tr><td><b>${esc(m.title)}</b><div class="hint">${esc(m.text)}</div></td><td class="hint" style="text-align:right;white-space:nowrap">${esc(new Date(m.ts*1000).toLocaleString("cs-CZ",{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"}))}</td></tr>`).join("")||'<tr><td class="hint">Zatím žádné.</td></tr>'}
@@ -1753,7 +1754,7 @@ $("nt_on").onclick=async e=>{const A=window.HCApp,a=e.target.dataset.a;try{
  if(a==="on"){const d=await api("/api/notify/devices","POST",{name:A.deviceName?A.deviceName():""});A.notifySetup(JSON.stringify({...d,server:location.origin}));await loadNt()}
  else if(a==="allow")A.notifyAllow();
  else{const id=ntApp().deviceId;A.notifyDisable();nt=await api("/api/notify/devices/"+encodeURIComponent(id),"DELETE");renderNt()}}catch(err){msg("Chyba: "+err.message,6000)}};
-window.ntChanged=()=>{if(view==="settings")renderNt()};  // called by the app after the system question
+window.ntChanged=()=>{if(view==="notify")renderNt()};  // called by the app after the system question
 function editNt(r){const o=r?{...r}:{enabled:true,subject:(nt.subjects[0]||{}).id,for:0,repeat:0,when:"always",text:"",urgent:false},sel=(l,v)=>l.map(([k,t])=>`<option value="${esc(k)}" ${String(k)===String(v)?"selected":""}>${esc(t)}</option>`).join("");
  pShow(r?"Upravit notifikaci":"Nová notifikace",'<form id="ne_f"></form>');const F=$("ne_f");
  const draw=()=>{const s=nt.subjects.find(x=>x.id===o.subject),ps=s?Object.keys(s.props):[];if(!ps.includes(o.prop)&&s){o.prop=ps[0];delete o.op}const p=nt.props[o.prop],st=p&&p.states;
@@ -1861,7 +1862,7 @@ function openRestore(first){pShow("Obnovit ze zálohy",`<form id="bk_f"><label>S
   try{const q=await fetch("/api/backup/restore",{method:"POST",headers:{"Content-Type":"application/octet-stream","X-Backup-Password":encodeURIComponent($("bk_p").value)},body:f}),r=await q.json().catch(()=>({}));if(!q.ok)throw new Error(r.error||(typeof r.detail==="string"?r.detail:"HTTP "+q.status));
    o.innerHTML='<span class="hint">Backend se restartuje…</span>';let up=false;for(let i=0;i<60&&!up;i++){await new Promise(s=>setTimeout(s,2000));if(i>1)try{up=(await fetch("/api/auth/status",{cache:"no-store"})).ok}catch(_){}}
    if(!up)throw new Error("Backend se po obnově zatím nerozběhl");
-   o.innerHTML=`<span class="ok">✓ Obnoveno</span>${r.plugins.length?'<div class="hint" style="margin-top:6px">Zbývá jednou restartovat kontejner Zigbee2MQTT, převezme si svoje data.</div>':""}`;b.textContent="Pokračovat";b.disabled=false;b.type="button";b.onclick=()=>location.reload()}
+   o.innerHTML=`<span class="ok">✓ Obnoveno</span>${r.plugins.length?'<div class="hint" style="margin-top:6px">Mosquitto a Zigbee2MQTT se teď samy restartují a převezmou si svoje účty a data. Trvá to asi minutu.</div>':""}`;b.textContent="Pokračovat";b.disabled=false;b.type="button";b.onclick=()=>location.reload()}
   catch(err){o.innerHTML=`<span class="err">✗ ${esc(err.message)}</span>`;b.disabled=false}}}
 $("bk_load").onclick=()=>openRestore(false);$("lg_restore").onclick=()=>openRestore(true);
 // ---------- login ----------
@@ -1887,18 +1888,19 @@ $("accPass").onclick=()=>{$("pw_err").textContent="";$("pwDlg").showModal()};
 $("pwForm").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/auth/password","POST",{old:$("pw_old").value,new:$("pw_new").value});$("pw_old").value=$("pw_new").value="";$("pwDlg").close();msg("Heslo změněno")}catch(err){$("pw_err").textContent=err.message}});
 // the app learns the backend's address in the home network by itself
 async function syncLan(){const A=window.HCApp;if(!A||!A.setLan)return;try{const l=await api("/api/lan");if(l.url||l.public)A.setLan(JSON.stringify(l))}catch(e){}}
-function start(){if(started){load();checkUpdates();setView();return}started=true;applyCols();renderWsets();load();checkUpdates();syncLan();setTimeout(()=>{if(ov&&(ov.location_set||ov.weather))loadFc().then(()=>{if(view==="home")renderTiles()})},2000);if(view==="settings"||view==="admin")setView();setTimeout(checkPhone,1500);
+function start(){if(started){load();checkUpdates();setView();return}started=true;applyCols();renderWsets();load();checkUpdates();syncLan();setTimeout(()=>{if(ov&&(ov.location_set||ov.weather))loadFc().then(()=>{if(view==="home")renderTiles()})},2000);if(view==="settings"||view==="admin"||view==="notify")setView();setTimeout(checkPhone,1500);
  setInterval(()=>{if(!document.hidden&&!$("dlg").open&&!$("login").open&&!sliding)load()},5000);
  setInterval(()=>{if(!document.hidden&&!beBusy&&!$("login").open)loadBe();if(!document.hidden&&fc)loadFc()},600000)}
 (async()=>{try{authSt=await api("/api/auth/status")}catch(e){authSt={logged_in:true}}if(authSt.logged_in)start();else showLogin()})();
 // ---------- views ----------
-function setView(){const v=(location.hash||"").slice(1);const was=view;view=["plans","settings","admin"].includes(v)?v:"home";if(view!=="admin")fromSet=false;
+function setView(){const v=(location.hash||"").slice(1);const was=view;view=["plans","notify","settings","admin"].includes(v)?v:"home";if(view!=="admin")fromSet=false;
  // one map for both: the administration moves the house, the settings only the own radius; an unsaved change is dropped
  if(view==="settings"||view==="admin"){$(view==="admin"?"locAdm":"locUser").appendChild($("locCard"));$("locCard").classList.toggle("card",view==="admin");if(was!==view){locPos=null;locR.dirty=false;acClose();$("loc_q").value=""}}
  document.querySelectorAll("main>section").forEach(x=>x.classList.toggle("a",x.id===view));window.scrollTo(0,0);
  document.body.dataset.view=view;const tb=document.querySelector(`#${view} .top`);if(tb)document.documentElement.style.setProperty("--toph",tb.offsetHeight+"px");
  render();if(view==="home"&&started)checkUpdates();if(!started)return;
- if(view==="settings"){loadAcc();renderApp();loadLoc();loadPres();loadNt()}
+ if(view==="settings"){loadAcc();renderApp();loadLoc();loadPres()}
+ if(view==="notify")loadNt();
  if(view==="admin"&&isAdmin()){loadDisc();loadBe();loadMacc();loadFwInfo();loadAcc();loadLoc();loadPlugins();loadPres()}}
 window.addEventListener("hashchange",setView);
 // ---------- Google TV: arrows of the remote move between controls ----------

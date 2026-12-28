@@ -60,7 +60,7 @@ Later updates: the **Firmware** tab can check GitHub and install a newer release
 Mosquitto (MQTT broker), Zigbee2MQTT and the backend. Everything is configured through files and volumes next to `docker-compose.yml`; nothing is tied to the host, so the folder can be moved to another machine (e.g. from a single-board computer to a NAS) as is. All images exist for amd64 and arm64.
 
 1. Copy [`deploy/`](deploy/) to the Docker host (e.g. `~/housecontrol`).
-2. Create `mosquitto/config/mosquitto.conf`:
+2. `mosquitto/config/mosquitto.conf` is made by itself at the first start; to have your own, create it before:
 
    ```
    listener 1883
@@ -116,9 +116,16 @@ Hosts without systemd (e.g. some NAS): mount the Docker socket into the backend 
 
 ### Backup and moving to another machine
 
-**Administration → Backup** puts everything into one file encrypted with a password you choose: settings, users, plans, plugins, history and the data of Zigbee2MQTT (its network key, so nothing has to be paired again). To restore it, use the same place, or *Obnovit ze zálohy* on the first screen of a new installation (only from the home network). The backend restarts itself; then restart the Zigbee2MQTT container once, it takes its data over from `backend/restore` (the `command` and `/restore` lines of `docker-compose.yml`). What was there before stays in `backend/before-restore`. A backup from a newer version of the backend is refused.
+**Administration → Backup** puts everything into one file encrypted with a password you choose: settings, users, plans, plugins, history, the data of Zigbee2MQTT (its network key, so nothing has to be paired again) and the Mosquitto accounts including the lock.
 
-Not in the file: `docker-compose.yml`, `.env` and the Mosquitto configuration with its accounts (run `hc-host.sh install` on the new machine, or configure Mosquitto there). On a machine with another address set the MQTT broker of the modules in **Administration → Modules**.
+On a new or reinstalled server:
+
+1. put [`docker-compose.yml`](deploy/docker-compose.yml) into an empty folder and run `docker compose up -d` – no other file is needed,
+2. open the backend from the home network and choose *Obnovit ze zálohy* on the first screen.
+
+The backend restarts itself. Mosquitto and Zigbee2MQTT notice their files in `backend/restore`, restart and take them over within a minute. On a machine that already runs, the restore is in **Administration → Backup**; what was there before stays in `backend/before-restore`. When `.env` of the machine has accounts from `hc-host.sh`, they stay and the ones from the backup are not used. A backup from a newer version of the backend is refused.
+
+Outside of the containers, and so not in the file: the host service (`sudo ./hc-host.sh install` again; it keeps the restored accounts), a tunnel and your own changes of `docker-compose.yml`. An older `docker-compose.yml` without `/restore` does not hand the data over to Mosquitto and Zigbee2MQTT. When the address of the server changes, set the MQTT broker of the modules in **Administration → Modules**.
 
 ### Updates
 
@@ -144,7 +151,7 @@ Web UI and REST API on port 8000 (Czech UI). Image: `ghcr.io/tlkounev/housecontr
 - **Icons of tiles:** rooms, light tiles and vacuum cleaners can have an icon next to their name in Administration; the tile and the window it opens then show the text, the icon, or both. The tiles *Plans* and *Settings* can have another icon too. The same set of icons is offered for areas.
 - **Televisions:** Google TV and Android TV through a [Homemote](https://github.com/tlkounev/homemote) server (plugin *Homemote*); the tile opens a remote with typing and input selection.
 - **Cars:** a tile with the lock, doors and windows, fuel or battery, range and mileage (plugin *MyŠkoda*, official MyŠkoda Public API, for personal use only; the key is created in the MyŠkoda app and expires, a new one is entered in the car's settings). The car is only read, every 5 minutes. Where it is parked is shown only to administrators.
-- **Notifications** in the Android app (0.1.30+): Settings → *Notifications*, every user has his own. Ready-made groups (climate, lights, televisions, vacuum cleaner, leaving and coming home, car, unavailable devices, low batteries) and own rules: a room, device or car, a value and a limit or a state, how long it has to last, always or only when somebody / nobody is home, repeating and an own text. Quiet hours deliver without a sound. The text goes straight from the backend to the phone; a [push relay](relay/README.md) and Firebase only wake the phone up. Without them (`PUSH_RELAY` empty) the phone asks about every 15 minutes.
+- **Notifications** in the Android app (0.1.30+): the tile *Notifications*, every user has his own. Ready-made groups (climate, lights, televisions, vacuum cleaner, leaving and coming home, car, unavailable devices, low batteries) and own rules: a room, device or car, a value and a limit or a state, how long it has to last, always or only when somebody / nobody is home, repeating and an own text. Quiet hours deliver without a sound. The text goes straight from the backend to the phone; a [push relay](relay/README.md) and Firebase only wake the phone up. Without them (`PUSH_RELAY` empty) the phone asks about every 15 minutes.
 - **Lights in plans:** a light tile has segments that begin and end at a time or relative to sunrise / sunset, with brightness and white temperature, always or only when somebody / nobody is home. A manual change holds until the next beginning or end.
 - **Planned cleaning:** in *Plans* a vacuum cleaner has days and times with suction and mopping; a run can be limited to the time when nobody is home (once a day in a time window), also with its own radius around the house – phones report only whether they are farther (Android app 0.1.29+). A started cleaning is always finished.
 - **Motion sensors:** a tile with lights can have a motion sensor and a time. Between sunset and sunrise a motion turns the lights on, they go off that long after the motion ends. What was switched by hand (app, remote, wall switch) is left alone.
