@@ -9,7 +9,7 @@
 *{-webkit-tap-highlight-color:transparent}  /* no blue square under a finger (Android WebView) */
 :root{--bg:#f4f5f7;--card:#fff;--fg:#1d2330;--mut:#6b7280;--line:#e3e6eb;--acc:#2563eb;--on:#16a34a;--warn:#d97706;--err:#dc2626;--off:#9aa3ae}
 @media(prefers-color-scheme:dark){:root{--bg:#111418;--card:#1b2027;--fg:#e8eaed;--mut:#9aa3ae;--line:#2c333d;--acc:#5b8def;--on:#22c55e;--warn:#f59e0b;--err:#ef4444;--off:#4b5563}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+*{box-sizing:border-box}body{overflow-x:clip;margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 main{max-width:960px;margin:auto;padding:16px 16px 40px}
 .top{display:flex;align-items:center;gap:10px;margin:-16px -16px 14px;padding:12px 16px;position:sticky;top:0;z-index:30;background:color-mix(in srgb,var(--bg) 92%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}.top h2{font-size:20px;margin:0}
 #loc_map{isolation:isolate;z-index:0}
@@ -624,7 +624,8 @@ const areaLabel=a=>a.name||(AICONS[a.icon]||["Plocha"])[0],areaIcon=a=>AICONS[a.
 function renderAreaBar(){const a=areas(),c=curArea();$("areaBar").classList.toggle("on",a.length>1);
  $("areaBar").innerHTML=a.length>1?a.map(x=>`<button role="tab" data-area="${esc(x.id)}" class="${x.id===c?"sel":""}" aria-selected="${x.id===c}" aria-label="${esc(areaLabel(x))}" title="${esc(areaLabel(x))}">${areaIcon(x)}${x.name?`<span>${esc(x.name)}</span>`:""}</button>`).join(""):""}
 function showArea(id){const a=areas(),f=a.findIndex(x=>x.id===curArea()),t=a.findIndex(x=>x.id===id);if(t<0||t===f)return;aCur=id;const g=$("tiles");
- renderTiles();g.classList.remove("fromL","fromR");void g.offsetWidth;g.classList.add(t>f?"fromR":"fromL");window.scrollTo(0,0);const b=$("areaBar").querySelector(".sel");if(b)b.scrollIntoView({block:"nearest",inline:"center"})}
+ renderTiles();g.classList.remove("fromL","fromR");void g.offsetWidth;g.classList.add(t>f?"fromR":"fromL");window.scrollTo(0,0);const B=$("areaBar"),b=B.querySelector(".sel");  // only the bar: scrollIntoView would also move the page by the tiles still sliding in
+ if(b)B.scrollLeft+=b.getBoundingClientRect().left+b.offsetWidth/2-B.getBoundingClientRect().left-B.clientWidth/2}
 $("areaBar").addEventListener("click",e=>{const b=e.target.closest("[data-area]");if(b)showArea(b.dataset.area)});
 $("tiles").addEventListener("animationend",()=>$("tiles").classList.remove("fromL","fromR"));
 {let sw=null;const h=$("home");  // a swipe to the side; a held tile (sortActive) is being moved instead
