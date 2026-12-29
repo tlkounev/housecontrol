@@ -890,7 +890,9 @@
   "Další úklid zítra {0}": "下次清扫：明天 {0}",
   "Další úklid {0} {1}": "下次清扫：{0} {1}",
   "Okna": "车窗",
-  "teplota {0} K": "色温 {0} K"
+  "teplota {0} K": "色温 {0} K",
+  "Vzhled": "外观",
+  "Výchozí": "默认"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "用户名必须为 1–40 个字符",
@@ -1212,6 +1214,7 @@
   "Vypnuto": "关闭",
   "{0} dní": "{0} 天",
   "den": "天",
-  "{0} dny": "{0} 天"
+  "{0} dny": "{0} 天",
+  "Neznámý vzhled": "未知外观"
  }
 }

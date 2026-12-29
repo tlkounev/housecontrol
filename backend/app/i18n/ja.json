@@ -890,7 +890,9 @@
   "Další úklid zítra {0}": "次の掃除: 明日 {0}",
   "Další úklid {0} {1}": "次の掃除: {0} {1}",
   "Okna": "窓",
-  "teplota {0} K": "色温度 {0} K"
+  "teplota {0} K": "色温度 {0} K",
+  "Vzhled": "外観",
+  "Výchozí": "標準"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "ユーザー名は 1～40 文字にしてください",
@@ -1212,6 +1214,7 @@
   "Vypnuto": "オフ",
   "{0} dní": "{0} 日",
   "den": "日",
-  "{0} dny": "{0} 日"
+  "{0} dny": "{0} 日",
+  "Neznámý vzhled": "不明な外観"
  }
 }

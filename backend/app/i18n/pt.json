@@ -890,7 +890,9 @@
   "Další úklid zítra {0}": "Próxima limpeza amanhã {0}",
   "Další úklid {0} {1}": "Próxima limpeza {0} {1}",
   "Okna": "Janelas",
-  "teplota {0} K": "temperatura {0} K"
+  "teplota {0} K": "temperatura {0} K",
+  "Vzhled": "Aspeto",
+  "Výchozí": "Predefinido"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "O nome de utilizador tem de ter 1–40 caracteres",
@@ -1212,6 +1214,7 @@
   "Vypnuto": "Desligado",
   "{0} dní": "{0} dias",
   "den": "dia",
-  "{0} dny": "{0} dias"
+  "{0} dny": "{0} dias",
+  "Neznámý vzhled": "Aspeto desconhecido"
  }
 }

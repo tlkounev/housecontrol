@@ -890,7 +890,9 @@
   "Další úklid zítra {0}": "Ďalšie upratovanie zajtra {0}",
   "Další úklid {0} {1}": "Ďalšie upratovanie {0} {1}",
   "Okna": "Okná",
-  "teplota {0} K": "teplota {0} K"
+  "teplota {0} K": "teplota {0} K",
+  "Vzhled": "Vzhľad",
+  "Výchozí": "Predvolený"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Používateľské meno musí mať 1–40 znakov",
@@ -1212,6 +1214,7 @@
   "Vypnuto": "Vypnuté",
   "{0} dní": "{0} dní",
   "den": "deň",
-  "{0} dny": "{0} dni"
+  "{0} dny": "{0} dni",
+  "Neznámý vzhled": "Neznámy vzhľad"
  }
 }

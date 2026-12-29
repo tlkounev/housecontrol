@@ -890,7 +890,9 @@
   "Další úklid zítra {0}": "Sonraki temizlik yarın {0}",
   "Další úklid {0} {1}": "Sonraki temizlik {0} {1}",
   "Okna": "Camlar",
-  "teplota {0} K": "sıcaklık {0} K"
+  "teplota {0} K": "sıcaklık {0} K",
+  "Vzhled": "Görünüm",
+  "Výchozí": "Varsayılan"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Kullanıcı adı 1–40 karakter olmalı",
@@ -1212,6 +1214,7 @@
   "Vypnuto": "Kapalı",
   "{0} dní": "{0} gün",
   "den": "gün",
-  "{0} dny": "{0} gün"
+  "{0} dny": "{0} gün",
+  "Neznámý vzhled": "Bilinmeyen görünüm"
  }
 }

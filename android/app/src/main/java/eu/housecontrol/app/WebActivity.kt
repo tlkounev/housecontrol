@@ -13,6 +13,7 @@ import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.Network
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -78,6 +79,8 @@ open class WebActivity : Activity() {
         root.addView(errorBox, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
         edgeToEdge(root)
+        barsBehind = root
+        prefs.getString(barsKey(), null)?.split(",")?.let { if (it.size == 2) paintBars(it[0], it[1]) }
 
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
@@ -499,9 +502,23 @@ open class WebActivity : Activity() {
     }
 
     // --- system bars ----------------------------------------------------------------------
+    private var barsBehind: View? = null
+
+    private fun isNight() = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+    private fun barsKey() = if (isNight()) "bars.night" else "bars.day"
+
+    /** The look chosen in the web UI continues behind the bars of the system, from its top colour to the bottom one. */
+    private fun paintBars(top: String, bottom: String) {
+        try {
+            barsBehind?.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.parseColor(top), Color.parseColor(bottom)))
+        } catch (_: IllegalArgumentException) {
+        }
+    }
+
     @Suppress("DEPRECATION")
     private fun edgeToEdge(root: View) {
-        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        val night = isNight()
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
         if (Build.VERSION.SDK_INT >= 30) {
@@ -572,6 +589,14 @@ open class WebActivity : Activity() {
 
         /** Look of the web UI chosen on this device. The page's own storage is separate for the home and the public address.
          *  null = the page is not trusted (yet), "" = not set. */
+        @JavascriptInterface
+        fun setBars(top: String, bottom: String) {
+            if (ok() && COLOR.matches(top) && COLOR.matches(bottom)) runOnUiThread {
+                prefs.edit().putString(barsKey(), "$top,$bottom").apply()
+                paintBars(top, bottom)
+            }
+        }
+
         @JavascriptInterface
         fun pref(key: String): String? = if (ok() && key in UI_PREFS) prefs.getString("ui.$key", "") else null
 
@@ -668,6 +693,7 @@ open class WebActivity : Activity() {
     }
 
     companion object {
+        private val COLOR = Regex("#[0-9a-fA-F]{6}")
         private val UI_PREFS = setOf("hcCols", "hcWIcons", "hcFcSrc")
         const val PREFS = "housecontrol"
         const val KEY_SERVER = "server"      // public address (kept from 0.1.x installs)

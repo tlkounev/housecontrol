@@ -890,7 +890,9 @@
   "Další úklid zítra {0}": "Next cleaning tomorrow {0}",
   "Další úklid {0} {1}": "Next cleaning {0} {1}",
   "Okna": "Windows",
-  "teplota {0} K": "white {0} K"
+  "teplota {0} K": "white {0} K",
+  "Vzhled": "Appearance",
+  "Výchozí": "Default"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "The user name has to have 1–40 characters",
@@ -1212,6 +1214,7 @@
   "Vypnuto": "Off",
   "{0} dní": "{0} days",
   "den": "day",
-  "{0} dny": "{0} days"
+  "{0} dny": "{0} days",
+  "Neznámý vzhled": "Unknown appearance"
  }
 }

@@ -233,24 +233,30 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
 @keyframes swv{50%{transform:translateY(2.5px)}}@keyframes swh{50%{transform:translateX(2.5px)}}
 @media (prefers-reduced-motion:reduce){.swrow .sel .av,.swrow .sel .ah,.acact.on svg{animation:none}}
 .tbig{font-size:40px;font-weight:600;text-align:center;margin:4px 0}
-</style></head><body>
+.bigt,.abar em,.tst{display:none}
+.skins{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px;margin-top:10px}.skins button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 6px;border:2px solid transparent;border-radius:16px;background:none;color:var(--fg);font:inherit;font-size:12px;line-height:1.2;text-align:center;cursor:pointer}.skins button.sel{border-color:var(--acc)}
+.skp{display:grid;grid-template-columns:1fr 1fr;gap:4px;width:76px;height:84px;padding:7px;border-radius:12px;align-content:start;background:var(--b)}.skp i{height:28px;border-radius:var(--q);background:var(--k)}.skp i:first-child{background:var(--h)}.skp i:last-child{grid-column:span 2;height:9px;border-radius:9px;margin-top:3px}.skp.glass i{box-shadow:inset 1px 1px 1px rgba(255,255,255,.7)}.skp{overflow:hidden}.skp.mat i{height:19px}.skp.mat i:first-child{grid-column:span 2}.skp.mat i:nth-child(4){display:none}.skp.mat i:nth-child(n+2):not(:last-child){height:24px}.skp.oneui i:nth-child(n+3):not(:last-child){height:16px}
+</style>
+<script>/* the look is set before the first drawing, the choice of the user then comes with /api/overview */
+{let k="";try{k=localStorage.getItem("hcSkin")||""}catch(e){}const h=document.documentElement;if(/HousecontrolApp\/\S+ (TV|CAR)/.test(navigator.userAgent))h.classList.add("lite");if(/^[a-z]{2,10}$/.test(k)){h.dataset.skin=k;document.write('<link rel="stylesheet" id="skinCss" href="skins.css">')}}</script></head><body>
 <div class="banner" id="updBanner"><div class="card" id="updBe" style="display:none"><span class="sp" id="updText"></span><button class="b p sm" id="updGo">Aktualizovat</button></div>
  <div class="card" id="updApp" style="display:none"><span class="sp" id="updAppText"></span><button class="b p sm" id="updAppGo">Aktualizovat</button></div>
  <div class="card" id="updFw" style="display:none"><span class="sp" id="updFwText"></span><button class="b sm" id="updFwGo">Zobrazit</button></div></div>
 <div id="errBar"><div id="errText"></div></div>
 <main>
-<section id="home" class="a"><div class="abar" id="areaBar" role="tablist" aria-label="Plochy"></div><div class="tiles" id="tiles"></div></section>
-<section id="plans"><div class="top"><button class="b sm" data-back>‹ Zpět</button><h2 id="nh_plans">Plány</h2></div><div id="planList"></div></section>
-<section id="notify"><div class="top"><button class="b sm" data-back>‹ Zpět</button><h2 id="nh_notify">Notifikace</h2></div>
+<section id="home" class="a"><div class="abar" id="areaBar" role="tablist" aria-label="Plochy"></div><div class="bigt" id="big_home"></div><div class="tiles" id="tiles"></div></section>
+<section id="plans"><div class="top"><button class="b sm" data-back>‹ Zpět</button><h2 id="nh_plans">Plány</h2></div><div class="bigt" id="big_plans"></div><div id="planList"></div></section>
+<section id="notify"><div class="top"><button class="b sm" data-back>‹ Zpět</button><h2 id="nh_notify">Notifikace</h2></div><div class="bigt" id="big_notify"></div>
  <div class="card"><div class="row"><span class="sp" id="nt_info"></span><button class="b sm" id="nt_on" style="display:none"></button><button class="b sm" id="nt_test" style="display:none">Vyzkoušet</button></div>
   <div id="nt_ready" style="margin-top:8px"></div></div>
  <div class="card"><div class="row"><div class="lbl sp">Vlastní notifikace</div><button class="b sm p" id="nt_add">+ Přidat</button></div><div id="nt_rules"></div></div>
  <div class="card"><div class="lbl">Noční klid</div><div class="ck"><input type="checkbox" id="nt_q"><label for="nt_q" style="margin:0">V noci doručovat bez zvuku</label></div><div class="row" id="nt_qt" style="display:none"><input type="time" id="nt_qf" aria-label="Od" style="width:auto"><span>–</span><input type="time" id="nt_qe" aria-label="Do" style="width:auto"></div></div>
  <div class="card"><div class="lbl">Poslední notifikace</div><div class="wide" style="margin-top:4px"><table id="nt_log"></table></div></div>
 </section>
-<section id="settings"><div class="top"><button class="b sm" data-back>‹ Zpět</button><h2 class="sp" id="nh_settings">Nastavení</h2><button class="flag" data-lang aria-label="Jazyk"></button></div>
+<section id="settings"><div class="top"><button class="b sm" data-back>‹ Zpět</button><h2 class="sp" id="nh_settings">Nastavení</h2><button class="flag" data-lang aria-label="Jazyk"></button></div><div class="bigt" id="big_settings"></div>
  <div class="card" id="accCard"><div class="lbl">Účet</div><div id="accUser" style="margin-top:8px;overflow-wrap:anywhere"></div>
   <div class="row" style="margin-top:10px"><button class="b sm" id="appServer" style="display:none">Změnit server</button><button class="b sm" id="accPass">Změnit heslo</button><span class="sp"></span><button class="b sm d" id="accOut">Odhlásit</button></div></div>
+ <div class="card"><div class="lbl">Vzhled</div><div class="skins" id="skinBox"></div></div>
  <div class="card"><div class="lbl">Dlaždice</div>
   <div class="row" style="margin-top:10px"><span class="sp">Dlaždic vedle sebe <span class="hint">(toto zařízení)</span></span><div class="seg" id="colSeg" style="margin:0"><button class="b sm" data-cols="">Auto</button><button class="b sm" data-cols="2">2</button><button class="b sm" data-cols="3">3</button><button class="b sm" data-cols="4">4</button></div></div>
   <div class="row" style="margin-top:12px"><span class="sp">Jednotky teploty</span><div class="seg" id="unitSeg" style="margin:0"><button class="b sm" data-unit="C">°C</button><button class="b sm" data-unit="F">°F</button></div></div>
@@ -266,7 +272,7 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
    <div class="row" style="margin-top:8px"><button class="b sm" id="appCheck">Zkontrolovat aktualizaci</button></div></div>
  <button class="card adm" id="goAdmin" type="button"><span class="sp"><b>Administrace</b><span class="hint">Aktualizace, místnosti, zařízení, Zigbee zařízení, uživatelé a log</span></span><span aria-hidden="true">›</span></button>
 </section>
-<section id="admin"><div class="top"><button class="b sm" data-back="settings">‹ Zpět</button><h2>Administrace</h2></div>
+<section id="admin"><div class="top"><button class="b sm" data-back="settings">‹ Zpět</button><h2>Administrace</h2></div><div class="bigt" id="big_admin"></div>
  <div class="card"><div class="row"><div class="lbl">Aktualizace</div><span class="sub">Backend <span id="beInfo">…</span></span></div>
   <div id="beNote" class="hint" style="margin-top:8px"></div>
   <div class="row" style="margin-top:8px"><button class="b sm" id="beCheck">Zkontrolovat GitHub</button><button class="b sm p" id="beUpdate" style="display:none">Aktualizovat</button></div></div>
@@ -515,7 +521,7 @@ const $=id=>document.getElementById(id);
 history.scrollRestoration="manual";  // closing a window goes back in the history, the page must stay where it was
 (()=>{const stack=[];let popping=false,pendingBack=false;const show=HTMLDialogElement.prototype.showModal;
  HTMLDialogElement.prototype.showModal=function(){const h=document.documentElement;h.style.scrollbarGutter=innerWidth>h.clientWidth?"stable":"";  // the page under it must not jump when its scrollbar goes
-  show.call(this);if(this.id==="login")return;
+  show.call(this);if(window.skinOpen)skinOpen(this);if(this.id==="login")return;
   if(pendingBack){pendingBack=false;history.replaceState({hcDlg:this.id},"")}else history.pushState({hcDlg:this.id},"");
   stack.push(this);
   if(!this._hcBound){this._hcBound=1;this.addEventListener("close",()=>{const i=stack.lastIndexOf(this);if(i<0)return;stack.splice(i,1);
@@ -572,7 +578,7 @@ let uiBuild=null;
 function newUi(){if(!ov.ui_build)return false;if(!uiBuild)uiBuild=ov.ui_build;
  if(uiBuild===ov.ui_build||!(view==="home"||view==="plans"&&!plansDirty.size)||document.querySelector("dialog[open]"))return false;
  location.reload();return true}
-async function load(){try{ov=await api("/api/overview");$("errBar").style.display="none";if(newUi())return;if(ov.ui.lang&&ov.ui.lang!==document.documentElement.lang&&(authSt||{}).langs&&authSt.langs.some(l=>l[0]===ov.ui.lang)&&view==="home"){location.reload();return}render()}catch(e){if(e.message!=="Nepřihlášeno"){$("errText").textContent="Backend je nedostupný: "+e.message;$("errBar").style.display="block"}}}
+async function load(){try{ov=await api("/api/overview");$("errBar").style.display="none";if(newUi())return;if((ov.ui.skin||"")!==SKIN)setSkin(ov.ui.skin||"");if(ov.ui.lang&&ov.ui.lang!==document.documentElement.lang&&(authSt||{}).langs&&authSt.langs.some(l=>l[0]===ov.ui.lang)&&view==="home"){location.reload();return}render()}catch(e){if(e.message!=="Nepřihlášeno"){$("errText").textContent="Backend je nedostupný: "+e.message;$("errBar").style.display="block"}}}
 function render(){if(!ov)return;renderUpdExtra();renderNavLook();
  if(view==="home")renderTiles();if(view==="settings"||view==="admin"){renderSettings();renderStatus();renderOrder();renderUnit()}if(view==="plans")renderPlans();if($("ctl").open)renderCtl();if($("lDlg").open)renderLight();if($("vDlg").open)renderVac();if($("tDlg").open)renderTv();if($("cDlg").open)renderCar();if($("outDlg").open)renderOutVal();if($("sDlg").open)renderSensorDlg();if($("mDlg").open)renderModuleDlg()}
 function renderUnit(){document.querySelectorAll("#unitSeg button").forEach(b=>b.classList.toggle("sel",b.dataset.unit===(isF()?"F":"C")));document.querySelectorAll(".unitl").forEach(e=>e.textContent=UNIT())}
@@ -645,7 +651,7 @@ const headName=(id,x)=>{$(id).classList.add("hl");$(id).innerHTML=lookHtml(x)};
 // Plans, Notifications and Settings: the heading like any other tile, the chosen icon also replaces the usual one in the middle
 const NAVN={plans:"Plány",notify:"Notifikace",settings:"Nastavení"},navLook=k=>({name:NAVN[k],...((ov.ui.tile_looks||{})[k]||{})});
 const navTile=k=>{const x=navLook(k),i=AICONS[x.icon];return `<button class="tile nav" data-k="${k}" data-key="${k}" aria-label="${NAVN[k]}">${tileHead(x)}${i?AI(i[1]).replace("aico","ticon"):ICONS[k]}</button>`};
-function renderNavLook(){for(const k in NAVN)headName("nh_"+k,navLook(k));
+function renderNavLook(){for(const k in NAVN)headName("nh_"+k,navLook(k));for(const k of ["settings","admin","plans","notify"]){const h=document.querySelector(`#${k}>.top h2`);if($("big_"+k)._h!==h.innerHTML)$("big_"+k).innerHTML=$("big_"+k)._h=h.innerHTML}
  $("navTable").innerHTML=Object.keys(NAVN).map(k=>`<tr><td><span class="hl">${lookHtml({...navLook(k),show:navLook(k).icon?"both":"text"})}</span></td><td style="text-align:end"><button class="b sm" data-nl="${k}">Upravit</button></td></tr>`).join("")}
 function editNavLook(k){pShow(NAVN[k],'<div id="nl_look" class="look"></div><div class="row" style="margin-top:14px"><button class="b p" type="button" id="nl_save">Uložit</button></div>');const look=lookPick($("nl_look"),navLook(k));
  $("nl_save").onclick=async()=>{if(await saveUi({tile_looks:{...(ov.ui.tile_looks||{}),[k]:look()}})){renderNavLook();$("pDlg").close();msg("Uloženo")}}}
@@ -654,12 +660,14 @@ const areas=()=>(ov&&ov.ui&&ov.ui.areas)||[],curArea=()=>{const a=areas();return
 const areaOf=k=>{const a=areas(),id=(ov.ui.tile_area||{})[k];return a.some(x=>x.id===id)?id:a.length?a[0].id:null};
 const areaLabel=a=>a.name||(AICONS[a.icon]||["Plocha"])[0],areaIcon=a=>AICONS[a.icon]?AI(AICONS[a.icon][1]):"";
 function renderAreaBar(){const a=areas(),c=curArea();$("areaBar").classList.toggle("on",a.length>1);
- $("areaBar").innerHTML=a.length>1?a.map(x=>`<button role="tab" data-area="${esc(x.id)}" class="${x.id===c?"sel":""}" aria-selected="${x.id===c}" aria-label="${esc(areaLabel(x))}" title="${esc(areaLabel(x))}">${areaIcon(x)}${x.name?`<span>${esc(x.name)}</span>`:""}</button>`).join(""):""}
+ const B=$("areaBar"),h=a.length>1?a.map(x=>`<button role="tab" data-area="${esc(x.id)}" class="${x.id===c?"sel":""}" aria-selected="${x.id===c}" aria-label="${esc(areaLabel(x))}" title="${esc(areaLabel(x))}">${areaIcon(x)}${x.name?`<span>${esc(x.name)}</span>`:""}</button>`).join("")+"<em></em>":"";if(h!==B._h){const old=B.querySelector("em"),sel=B._sel===c;B.innerHTML=B._h=h;if(old&&a.length>1)B.lastChild.replaceWith(old);if(!sel)B._sel=c}areaMark();$("big_home").textContent=a.length>1?(a.find(x=>x.id===c)||{}).name||"":""}
+// looks with a sliding mark of the current area
+function areaMark(){const B=$("areaBar"),b=B.querySelector(".sel"),m=B.querySelector("em");if(SKIN&&b&&m){m.style.left=b.offsetLeft+"px";m.style.width=b.offsetWidth+"px"}}
 function showArea(id){const a=areas(),f=a.findIndex(x=>x.id===curArea()),t=a.findIndex(x=>x.id===id);if(t<0||t===f)return;aCur=id;const g=$("tiles");
- renderTiles();g.classList.remove("fromL","fromR");void g.offsetWidth;g.classList.add(t>f?"fromR":"fromL");window.scrollTo(0,0);const B=$("areaBar"),b=B.querySelector(".sel");  // only the bar: scrollIntoView would also move the page by the tiles still sliding in
+ renderTiles();g.classList.remove("fromL","fromR");void g.offsetWidth;g.classList.add(t>f?"fromR":"fromL");if(SKIN)skinEnter();window.scrollTo(0,0);const B=$("areaBar"),b=B.querySelector(".sel");  // only the bar: scrollIntoView would also move the page by the tiles still sliding in
  if(b)B.scrollLeft+=b.getBoundingClientRect().left+b.offsetWidth/2-B.getBoundingClientRect().left-B.clientWidth/2}
 $("areaBar").addEventListener("click",e=>{const b=e.target.closest("[data-area]");if(b)showArea(b.dataset.area)});
-$("tiles").addEventListener("animationend",()=>$("tiles").classList.remove("fromL","fromR"));
+$("tiles").addEventListener("animationend",()=>{if(!SKIN)$("tiles").classList.remove("fromL","fromR")});
 {let sw=null;const h=$("home");  // a swipe to the side; a held tile (sortActive) is being moved instead
  h.addEventListener("touchstart",e=>{const t=e.touches[0];sw=e.touches.length===1&&areas().length>1&&!e.target.closest(".abar")?{x:t.clientX,y:t.clientY}:null},{passive:true});
  h.addEventListener("touchend",e=>{const s=sw,t=e.changedTouches[0];sw=null;if(!s||sortActive||Date.now()<sortNoClick)return;const dx=(t.clientX-s.x)*(RTL?-1:1),dy=t.clientY-s.y;if(Math.abs(dx)<60||Math.abs(dx)<2*Math.abs(dy))return;
@@ -707,7 +715,7 @@ function presIcon(r){const p=ov&&ov.presence;if(!p||!p.enabled)return "";
  return p.away?`<span class="pres" title="Nikdo není doma – snížená teplota ${fmtT(r&&r.away_temp!=null?r.away_temp:p.away_temp,1)}">${AWAY_I}</span>`:`<span class="pres" title="Někdo je doma">${HOME_I}</span>`}
 function tbot(h,chip){return `<div class="tbot"><span class="thum">${h!=null?DROP+Math.round(h)+" %":""}</span>${chip||""}</div>`}
 function renderTiles(){const g=$("tiles");if(sortActive&&!sortActive.el.isConnected)sortActive=null;if(sortActive||sortHeld)return;renderAreaBar();
- g.innerHTML=tileItems().map(k=>{
+ patchTiles(g,tileItems().map(k=>{
   if(k==="outdoor"){const o=outdoorValue();const fn=fc&&fc.source===fcSource()?fcNowRow():null;
    // icon of the forecast model chosen in the outdoor window (its current hour), else the backend's current weather
    const wc=fn&&fn.code!=null?fn.code:ov.weather?ov.weather.code:null,wd=fn&&fn.code!=null?isDayAt(fn):ov.weather&&ov.weather.day;
@@ -724,8 +732,13 @@ function renderTiles(){const g=$("tiles");if(sortActive&&!sortActive.el.isConnec
   else if(r.heater&&r.heater.enabled)chip=`<span class="chip ic" title="${ht?"Topí":"Termostat"}">${presIcon(r)}${MICON.heat}${fmtD(dispTarget(r),1)}</span>`;
   else if(r.ac)chip=!a?'<span class="chip">Čeká na data</span>':!a.online?'<span class="chip offline">Offline</span>':'<span class="chip">Vypnuto</span>';
   else if(r.heater)chip='<span class="chip">Vypnuto</span>';
-  return `<button class="${cls}" data-room="${r.id}" data-key="${esc(k)}">${tileHead(r)}<div class="ttemp ${tc[0]}" title="${esc(tc[1])}">${fmtD(rt.t)}</div>${rem!=null?`<div class="trem" title="Nastaveno ovladačem klimatizace">${REM_I}<span>${rem?`ovladač do ${esc(rem.replace("zítra ",""))}`:"ovladač"}</span></div>`:""}${tbot(rt.h,chip)}</button>`}).join("")}
-$("tiles").addEventListener("click",e=>{const t=e.target.closest(".tile");if(!t||Date.now()<sortNoClick)return;if(t.dataset.room)return openCtl(t.dataset.room);
+  return `<button class="${cls}" data-room="${r.id}" data-key="${esc(k)}">${tileHead(r)}<div class="ttemp ${tc[0]}" title="${esc(tc[1])}">${fmtD(rt.t)}</div>${rem!=null?`<div class="trem" title="Nastaveno ovladačem klimatizace">${REM_I}<span>${rem?`ovladač do ${esc(rem.replace("zítra ",""))}`:"ovladač"}</span></div>`:""}${tbot(rt.h,chip)}</button>`}))}
+function patchTiles(g,list){const old=new Map([...g.children].map(e=>[e.dataset.key,e])),T=document.createElement("template");let at=g.firstChild,i=0;
+ for(const h of list){if(!h)continue;T.innerHTML=h;const n=T.content.firstElementChild,o=old.get(n.dataset.key),e=o||n;
+  if(o){old.delete(n.dataset.key);if(o._h!==h){for(const a of n.attributes)if(o.getAttribute(a.name)!==a.value)o.setAttribute(a.name,a.value);o.innerHTML=n.innerHTML}}
+  e._h=h;e.style.setProperty("--i",i);e.classList.toggle("fst",!i++&&!!(e.dataset.room||e.dataset.k==="outdoor"));if(e===at)at=at.nextSibling;else g.insertBefore(e,at)}
+ for(const e of old.values())e.remove()}
+$("tiles").addEventListener("click",e=>{const t=e.target.closest(".tile");if(!t||Date.now()<sortNoClick)return;skinFrom={e:t,t:Date.now()};if(t.dataset.room)return openCtl(t.dataset.room);
  if(t.dataset.vac)return openVac(t.dataset.vac);if(t.dataset.tv)return openTv(t.dataset.tv);if(t.dataset.car)return openCar(t.dataset.car);
  if(t.dataset.light)return e.target.closest(".lbulb")?lightToggle(t.dataset.light):openLight(t.dataset.light);
  const k=t.dataset.k;if(k==="outdoor")openOut();else if(k){fromHome=true;location.hash=k}});
@@ -818,7 +831,7 @@ const lightText=l=>!l.online?"Nedostupné":l.on==null?"Neznámý stav":!l.on?"Zh
 const mixC=(a,b,t)=>"#"+[1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)*(1-t)+parseInt(b.slice(i,i+2),16)*t).toString(16).padStart(2,"0")).join("");
 const kCol=k=>{const t=Math.max(0,Math.min(1,(k-2200)/4300));return t<.5?mixC("#ffa647","#fff1d6",t*2):mixC("#fff1d6","#bcd8ff",t*2-1)};
 const lWhite=l=>l.online&&l.on&&l.can.temp&&l.temp!=null?kCol(l.temp):null,SUNICO='<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.400 1.400M5.600 18.400L7 17M17 7l1.400-1.400"/>',bulbOf=on=>on?BULB.replace('class="g"','fill="currentColor" fill-opacity=".45"'):BULB;
-function lightTile(l,k){const on=l.online&&l.on,c=lWhite(l);return `<button class="tile${on?" on m-light":""}" data-light="${esc(l.id)}" data-key="${esc(k)}">${tileHead(l)}<span class="lbulb${c?" w":""}"${c?` style="--lc:${c}"`:""} title="${on?"Zhasnout":"Rozsvítit"}">${bulbOf(on)}</span><div class="tbot"><span class="thum">${on&&l.can.brightness&&l.brightness!=null?AI(SUNICO)+l.brightness+" %":""}</span>${l.online?"<span></span>":`<span class="chip offline">Nedostupné</span>`}</div></button>`}
+function lightTile(l,k){const on=l.online&&l.on,c=lWhite(l);return `<button class="tile${on?" on m-light":""}" data-light="${esc(l.id)}" data-key="${esc(k)}">${tileHead(l)}<span class="lbulb${c?" w":""}"${c?` style="--lc:${c}"`:""} title="${on?"Zhasnout":"Rozsvítit"}">${bulbOf(on)}</span><div class="tbot"><span class="thum">${on&&l.can.brightness&&l.brightness!=null?AI(SUNICO)+l.brightness+" %":""}</span>${l.online&&!(on&&l.can.brightness&&l.brightness!=null)?`<span class="tst">${esc(lightText(l))}</span>`:""}${l.online?"<span></span>":`<span class="chip offline">Nedostupné</span>`}</div></button>`}
 async function lightSend(id,cmd){lLocal[id]={v:{...((lLocal[id]||{}).until>Date.now()?lLocal[id].v:{}),...cmd,...(cmd.brightness?{on:true}:{})},until:Date.now()+12000};renderTiles();if($("lDlg").open)renderLight();
  // one command at a time: while a slider moves, only the last value waits for its turn
  if(lBusy){lNext=lNext&&lNext[0]===id?[id,{...lNext[1],...cmd}]:[id,cmd];return}
@@ -844,7 +857,7 @@ function lightDraw(l,on){const D=$("l_dial"),[lo,hi]=lTr(l),br=lVal.brightness,k
  $("l_gl").style.color=c||"var(--mc)";$("l_glow").style.cssText=`opacity:${on?.15+.35*(l.can.brightness?br:80)/100:0}`;
  D.querySelectorAll(".dv").forEach(x=>x.setAttribute("aria-valuenow",x.dataset.d==="temp"?k:br));
  $("l_big").textContent=!l.can.brightness?"":on?br+" %":"–";$("l_big").style.display=l.can.brightness?"":"none";
- $("l_sub").textContent=!l.online?"Nedostupné":on&&l.can.temp?`teplota ${k.toLocaleString(LOCALE)} K`:""}
+ $("lDlg").style.setProperty("--glow",on?.25+.65*(l.can.brightness?br:80)/100:.08);$("l_sub").textContent=!l.online?"Nedostupné":on&&l.can.temp?`teplota ${k.toLocaleString(LOCALE)} K`:""}
 function renderLight(){const l=lightOf(lCur);if(!l){$("lDlg").close();return}const on=!!(l.online&&l.on);
  headName("l_name",l);$("l_pw").classList.toggle("on",on);lightDial(l);
  $("l_each").innerHTML=l.lights&&l.lights.length>1?`<div class="lbl">Jednotlivá světla</div>`+l.lights.map(x=>lightOf(x.id)).filter(Boolean).map(x=>`<div class="ck"><input type="checkbox" data-one="${esc(x.id)}" ${x.online&&x.on?"checked":""}><span>${esc(x.name)} <span class="hint">· ${esc(lightText(x))}</span></span></div>`).join(""):"";
@@ -1166,7 +1179,7 @@ function dur(sec){sec=Math.max(0,Math.round(sec));const h=Math.floor(sec/3600),m
 // slider value -> {kind:"next"|"min"|"forever", minutes, until}
 function holdOf(i,r){const ps=planStarts(r);if(i>=HMAX)return{kind:"forever"};const m=HMIN[i];
  if(ps.length&&r.plan&&r.plan.has_plan&&Math.abs(i-hIdx(ps[0].m))<=1)return{kind:"next",until:ps[0].t};return{kind:"min",minutes:m,until:new Date(Date.now()+m*60000)}}
-function setHoldUI(i,r,live,w="c"){const R=$(w+"_holdR");R.value=i;R.style.setProperty("--p",(i/HMAX*100)+"%");const p=r.plan||{},h=p.hold,v=holdOf(i,r);
+function setHoldUI(i,r,live,w="c"){const R=$(w+"_holdR");R.value=i;for(const x of [R,R.parentNode])x.style.setProperty("--p",(i/HMAX*100)+"%");for(const t of $(w+"_hticks").children)t.style.visibility=Math.abs(parseFloat(t.style.left)-i/HMAX*100)<4?"hidden":"";const p=r.plan||{},h=p.hold,v=holdOf(i,r);
  let until,big;if(!live&&!h&&v.kind==="forever"&&p.has_plan&&(r.edges||[]).length){const u=new Date(r.edges[0]*1000);until=`Do dalšího úseku · ${hm(u)}`;big=dur((u-Date.now())/1000)}
  else if(v.kind==="forever"){until=p.has_plan?"Plán pozastaven":"";big="Natrvalo"}
  else{const u=(!live&&h&&h.until)?new Date(h.until*1000):v.until;until=v.kind==="next"?`Do dalšího úseku · ${hm(u)}`:`Do ${hm(u)}`;big=dur((u-Date.now())/1000)}
@@ -1948,6 +1961,36 @@ function openRestore(first){pShow("Obnovit ze zálohy",`<form id="bk_f"><label>S
    o.innerHTML=`<span class="ok">✓ Obnoveno</span>${r.plugins.length?'<div class="hint" style="margin-top:6px">Mosquitto a Zigbee2MQTT se teď samy restartují a převezmou si svoje účty a data. Trvá to asi minutu.</div>':""}`;b.textContent="Pokračovat";b.disabled=false;b.type="button";b.onclick=()=>location.reload()}
   catch(err){o.innerHTML=`<span class="err">✗ ${esc(err.message)}</span>`;b.disabled=false}}}
 $("bk_load").onclick=()=>openRestore(false);$("lg_restore").onclick=()=>openRestore(true);
+// ---------- looks ----------
+// skins.css has the rules of all of them; the choice belongs to the user, this browser remembers it only for the first drawing
+var SKIN=document.documentElement.dataset.skin||"",skinFrom=null,skinTimer=0;
+const LITE=document.documentElement.classList.contains("lite"),CALM=matchMedia("(prefers-reduced-motion:reduce)"),DARK=matchMedia("(prefers-color-scheme:dark)");
+const SKINS={"":["Výchozí","#1b2538","#f97316","#2c3646","7px"],glass:["Liquid Glass","linear-gradient(160deg,#5b8fd6,#8a5aa8 60%,#d0607a)","rgba(255,170,110,.75)","rgba(255,255,255,.3)","9px"],oneui:["One UI","#000","#26262b","#26262b","10px"],mat:["Material Expressive","#2a221b","#d9480f","#4a3d32","10px"],aura:["Aurora","#050608","radial-gradient(at 35% 35%,#f97316,#e0218a 60%,#15181d)","#171a20","8px"]};
+// colours behind the bars of the system in the Android app: above, below
+const SKBAR={"":[["#f4f5f7"],["#111418"]],glass:[["#a9c4e4","#e39c92"],["#1a2658","#722c50"]],oneui:[["#f1f1f5"],["#000000"]],mat:[["#fbf4ee","#f1e6dc"],["#17120e","#2a221b"]],aura:[["#f7f8f9"],["#050608"]]};
+function skinBars(){const c=(SKBAR[SKIN]||SKBAR[""])[DARK.matches?1:0],A=window.HCApp;try{if(A&&A.setBars)A.setBars(c[0],c[1]||c[0])}catch(e){}document.querySelector("meta[name=theme-color]").content=SKIN?c[0]:"#1b2538"}
+DARK.addEventListener("change",()=>{skinBars();skinLens()});
+function setSkin(k){if(!(k in SKINS))k="";SKIN=k;try{k?localStorage.setItem("hcSkin",k):localStorage.removeItem("hcSkin")}catch(e){}
+ const h=document.documentElement,done=()=>{if(SKIN!==k)return;if(k)h.dataset.skin=k;else delete h.dataset.skin;renderSkins();skinBars();areaMark();skinLens();if(k&&view==="home")skinEnter()};
+ if(k&&!$("skinCss")){const l=document.createElement("link");l.rel="stylesheet";l.id="skinCss";l.href="skins.css";l.onload=done;document.head.append(l)}else done()}
+function renderSkins(){$("skinBox").innerHTML=Object.entries(SKINS).map(([k,[n,b,h,c,q]])=>`<button type="button" class="${k===SKIN?"sel":""}" data-skin-pick="${k}" aria-pressed="${k===SKIN}"><span class="skp ${k}" style="--b:${b};--h:${h};--k:${c};--q:${q}">${"<i></i>".repeat(5)}</span>${n}</button>`).join("")}
+$("skinBox").onclick=async e=>{const b=e.target.closest("[data-skin-pick]");if(!b)return;const k=b.dataset.skinPick;if(k===SKIN)return;setSkin(k);ov.ui.skin=k;try{ov.ui=await api("/api/ui","PUT",{skin:k})}catch(err){msg("Chyba: "+err.message,6000);load()}};
+function skinEnter(){const g=$("tiles");if(!g.classList.contains("fromR")&&!g.classList.contains("fromL"))g.classList.add("enter");clearTimeout(skinTimer);skinTimer=setTimeout(()=>g.classList.remove("enter","fromL","fromR"),1200)}
+// a window grows from its tile (glass, Material), comes from below (One UI) or out of the depth (Aurora)
+window.skinOpen=d=>{if(!SKIN||LITE||CALM.matches||d.id==="langDlg"||!d.animate)return;const f=skinFrom&&Date.now()-skinFrom.t<700&&skinFrom.e.isConnected?skinFrom.e.getBoundingClientRect():null,r=d.getBoundingClientRect();skinFrom=null;
+ const S=getComputedStyle(document.documentElement).getPropertyValue("--sp").trim()||"ease-out",low=SKIN==="oneui"&&innerWidth<=600;
+ const k=low?[{transform:"translateY(105%)"},{transform:"none"}]:SKIN==="aura"?[{opacity:0,transform:"scale(1.05)"},{opacity:1,transform:"none"}]:f?[{opacity:.2,transform:`translate(${f.left+f.width/2-r.left-r.width/2}px,${f.top+f.height/2-r.top-r.height/2}px) scale(${f.width/r.width},${f.height/r.height})`},{opacity:1,offset:.3},{opacity:1,transform:"none"}]:[{opacity:0,transform:"scale(.92)"},{opacity:1,transform:"none"}];
+ try{d.animate(k,{duration:SKIN==="aura"?600:520,easing:S});if(d.children.length>2)[...d.children].slice(1).forEach((c,i)=>c.animate([{opacity:0,translate:"0 16px"},{opacity:1,translate:"0 0"}],{duration:380,delay:70+Math.min(i,7)*45,easing:"cubic-bezier(.2,.8,.2,1)",fill:"backwards"}))}catch(e){}};
+// glass: the light follows the finger and the bar bends what is under it (Chromium; elsewhere it is only frosted)
+$("tiles").addEventListener("pointerdown",e=>{const t=SKIN==="glass"&&e.target.closest(".tile");if(!t)return;const r=t.getBoundingClientRect();t.style.setProperty("--x",e.clientX-r.left+"px");t.style.setProperty("--y",e.clientY-r.top+"px")});
+function skinLens(){const b=$("areaBar"),w=b.offsetWidth,h=b.offsetHeight,key=[w,h].join();if(SKIN!=="glass"||LITE||!w||!/Chrome\//.test(navigator.userAgent)||matchMedia("(prefers-reduced-transparency:reduce)").matches){b.style.backdropFilter="";b._lens="";return}if(b._lens===key)return;b._lens=key;
+ const c=document.createElement("canvas");c.width=w;c.height=h;const g=c.getContext("2d"),m=g.createImageData(w,h),R=h/2,E=20;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){const dx=x-Math.max(R,Math.min(w-R,x)),dy=y-R,d=Math.hypot(dx,dy)||1,k=Math.max(0,Math.min(1,(d-R+E)/E)),i=(y*w+x)*4;m.data[i]=128-127*k*k*dx/d;m.data[i+1]=128-127*k*k*dy/d;m.data[i+2]=128;m.data[i+3]=255}
+ g.putImageData(m,0,0);let s=$("skinLens");if(!s){s=document.createElement("div");s.id="skinLens";s.style.cssText="position:absolute;width:0;height:0;overflow:hidden";document.body.append(s)}
+ s.innerHTML=`<svg width="0" height="0" aria-hidden="true"><filter id="lens" color-interpolation-filters="sRGB" x="0" y="0" width="${w}" height="${h}" filterUnits="userSpaceOnUse"><feImage href="${c.toDataURL()}" width="${w}" height="${h}" result="m"/><feGaussianBlur in="SourceGraphic" stdDeviation="6" result="b"/><feDisplacementMap in="b" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>`;b.style.backdropFilter="url(#lens) saturate(1.5)"}
+addEventListener("resize",()=>{areaMark();skinLens()});
+addEventListener("scroll",()=>document.body.classList.toggle("scrolled",scrollY>70),{passive:true});
+renderSkins();skinBars();
 // ---------- language ----------
 const LANGNOW=document.documentElement.lang,flagImg=k=>`<img src="flags/${k}.svg" alt="">`;
 document.querySelectorAll("[data-lang]").forEach(b=>{b.innerHTML=flagImg(LANGNOW);b.onclick=()=>{const r=b.getBoundingClientRect(),d=$("langDlg");
@@ -1988,7 +2031,7 @@ function setView(){const v=(location.hash||"").slice(1);const was=view;view=["pl
  if(view==="settings"||view==="admin"){$(view==="admin"?"locAdm":"locUser").appendChild($("locCard"));$("locCard").classList.toggle("card",view==="admin");if(was!==view){locPos=null;locR.dirty=false;acClose();$("loc_q").value=""}}
  document.querySelectorAll("main>section").forEach(x=>x.classList.toggle("a",x.id===view));window.scrollTo(0,0);
  document.body.dataset.view=view;const tb=document.querySelector(`#${view} .top`);if(tb)document.documentElement.style.setProperty("--toph",tb.offsetHeight+"px");
- render();if(view==="home"&&started)checkUpdates();if(!started)return;
+ render();if(SKIN&&view==="home"&&was!=="home")skinEnter();if(view==="home"&&started)checkUpdates();if(!started)return;
  if(view==="settings"){loadAcc();renderApp();loadLoc();loadPres()}
  if(view==="notify")loadNt();
  if(view==="admin"&&isAdmin()){loadDisc();loadBe();loadMacc();loadFwInfo();loadAcc();loadLoc();loadPlugins();loadPres()}}

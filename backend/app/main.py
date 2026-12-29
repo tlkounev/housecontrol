@@ -58,7 +58,8 @@ log = logging.getLogger("housecontrol")
 
 STATIC = Path(__file__).parent / "static"
 # an open page reloads itself when it changes
-UI_BUILD = hashlib.md5(b"".join(f.read_bytes() for f in (STATIC / "index.html", *sorted(i18n.HERE.glob("*.json"))))).hexdigest()[:12]
+UI_FILES = (STATIC / "index.html", STATIC / "skins.css", *sorted(i18n.HERE.glob("*.json")))
+UI_BUILD = hashlib.md5(b"".join(f.read_bytes() for f in UI_FILES)).hexdigest()[:12]
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 MODES = {"off", "auto", "cool", "dry", "heat", "fan_only"}
 FANS = {"auto", "silent", "low", "medium", "high", "turbo"}
@@ -170,6 +171,7 @@ def ui_settings() -> dict[str, Any]:
 LAYOUT: dict[str, Any] = {"tile_order": [], "hidden_tiles": [], "areas": [], "tile_area": {}}
 AREA_ID_RE = re.compile(r"[a-z0-9]{1,16}")
 ICON_RE = re.compile(r"[a-z]{0,20}")
+SKINS = ("", "glass", "oneui", "mat", "aura")  # looks of the web UI, see static/skins.css; "" = the default one
 
 
 def user_layout(user: str) -> dict[str, Any]:
@@ -181,7 +183,8 @@ def user_layout(user: str) -> dict[str, Any]:
 
 
 def user_ui(user: str) -> dict[str, Any]:
-    return {**ui_settings(), **user_layout(user), "lang": store.data.get("langs", {}).get(user)}
+    return {**ui_settings(), **user_layout(user), "lang": store.data.get("langs", {}).get(user),
+            "skin": store.data.get("skins", {}).get(user, "")}
 
 
 def tile_keys(v: Any, error: str) -> list[str]:
@@ -1527,6 +1530,10 @@ async def ui_put(body: dict[str, Any], request: Request) -> dict[str, Any]:
         if not i18n.known(body["lang"]):
             raise HTTPException(400, "Neznámý jazyk")
         store.data.setdefault("langs", {})[user] = body["lang"]
+    if "skin" in body:
+        if body["skin"] not in SKINS:
+            raise HTTPException(400, "Neznámý vzhled")
+        store.data.setdefault("skins", {})[user] = body["skin"]
     if "temp_unit" in body:
         if body["temp_unit"] not in ("C", "F"):
             raise HTTPException(400, "Jednotka musí být C nebo F")
@@ -1721,6 +1728,7 @@ async def users_delete(name: str, request: Request) -> list[dict[str, Any]]:
         raise HTTPException(400, str(e)) from None
     presence.remove_user(name)
     store.data["langs"].pop(user or name, None)
+    store.data.get("skins", {}).pop(user or name, None)
     notify.remove_user(user or name)
     screens.remove_user(user or name)
     if store.data.get("layouts", {}).pop(user, None):

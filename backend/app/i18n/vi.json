@@ -890,7 +890,9 @@
   "Další úklid zítra {0}": "Lần dọn tiếp theo ngày mai {0}",
   "Další úklid {0} {1}": "Lần dọn tiếp theo {0} {1}",
   "Okna": "Cửa sổ",
-  "teplota {0} K": "nhiệt độ màu {0} K"
+  "teplota {0} K": "nhiệt độ màu {0} K",
+  "Vzhled": "Giao diện",
+  "Výchozí": "Mặc định"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Tên người dùng phải có 1–40 ký tự",
@@ -1212,6 +1214,7 @@
   "Vypnuto": "Tắt",
   "{0} dní": "{0} ngày",
   "den": "ngày",
-  "{0} dny": "{0} ngày"
+  "{0} dny": "{0} ngày",
+  "Neznámý vzhled": "Giao diện không xác định"
  }
 }

@@ -420,8 +420,13 @@ def test_ui_settings(env):
     base = env["base"]
     ov = httpx.get(base + "/api/overview").json()
     assert ov["ui"] == {"tile_order": [], "outdoor_sources": None, "hidden_tiles": [], "temp_unit": "C", "tile_looks": {}, "areas": [], "tile_area": {},
-                        "lang": None}
+                        "lang": None, "skin": ""}
     assert httpx.put(base + "/api/ui", json={"temp_unit": "K"}).status_code == 400
+    assert httpx.put(base + "/api/ui", json={"skin": "neon"}).status_code == 400
+    assert httpx.put(base + "/api/ui", json={"skin": "glass"}).json()["skin"] == "glass"
+    assert httpx.get(base + "/api/overview").json()["ui"]["skin"] == "glass"
+    assert httpx.put(base + "/api/ui", json={"skin": ""}).json()["skin"] == ""
+    assert httpx.get(base + "/skins.css").status_code == 200
     assert httpx.put(base + "/api/ui", json={"temp_unit": "F"}).json()["temp_unit"] == "F"
     httpx.put(base + "/api/ui", json={"temp_unit": "C", "tile_looks": {}})
     assert httpx.put(base + "/api/ui", json={"hidden_tiles": ["plans", "settings"]}).json()["hidden_tiles"] == ["plans"]

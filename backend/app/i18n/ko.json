@@ -890,7 +890,9 @@
   "Další úklid zítra {0}": "다음 청소: 내일 {0}",
   "Další úklid {0} {1}": "다음 청소: {0} {1}",
   "Okna": "창문",
-  "teplota {0} K": "색온도 {0} K"
+  "teplota {0} K": "색온도 {0} K",
+  "Vzhled": "모양",
+  "Výchozí": "기본"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "사용자 이름은 1–40자여야 합니다",
@@ -1212,6 +1214,7 @@
   "Vypnuto": "꺼짐",
   "{0} dní": "{0}일",
   "den": "일",
-  "{0} dny": "{0}일"
+  "{0} dny": "{0}일",
+  "Neznámý vzhled": "알 수 없는 모양"
  }
 }

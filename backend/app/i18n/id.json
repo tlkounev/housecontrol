@@ -890,7 +890,9 @@
   "Další úklid zítra {0}": "Pembersihan berikutnya besok {0}",
   "Další úklid {0} {1}": "Pembersihan berikutnya {0} {1}",
   "Okna": "Jendela",
-  "teplota {0} K": "suhu warna {0} K"
+  "teplota {0} K": "suhu warna {0} K",
+  "Vzhled": "Tampilan",
+  "Výchozí": "Bawaan"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Nama pengguna harus 1–40 karakter",
@@ -1212,6 +1214,7 @@
   "Vypnuto": "Mati",
   "{0} dní": "{0} hari",
   "den": "hari",
-  "{0} dny": "{0} hari"
+  "{0} dny": "{0} hari",
+  "Neznámý vzhled": "Tampilan tidak dikenal"
  }
 }
