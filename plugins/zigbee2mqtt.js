@@ -3,7 +3,7 @@
   "api": 1,
   "id": "zigbee2mqtt",
   "name": "Zigbee",
-  "version": "1.5.2",
+  "version": "1.5.3",
   "author": "tlkounev",
   "description": "Zigbee čidla, zásuvky, světla a ovladače všech výrobců přes Zigbee2MQTT. Potřebuje Zigbee adaptér a běžící Zigbee2MQTT.",
   "kinds": ["plug", "light", "sensor", "remote"],
@@ -56,6 +56,7 @@ let remotes = new Map();     // ieee -> {name, buttons: action -> button}
 const lit = new Set();       // {name, resolve}: a light is to report its new state
 let join = {on: false, end: 0}, version = "";
 let reset = {busy: false, error: ""};  // lights being reset by their serial numbers
+let arrived = null;          // ieee -> state of its interview, for devices that come during a reset and just after it
 
 // what the buttons of remotes do. Philips dimmers send "press" at once, then "hold" again and again while held.
 const DIMMER = {up_press: "up", down_press: "down", up_hold: "up_hold", down_hold: "down_hold", up_hold_release: "release", down_hold_release: "release"};
@@ -170,6 +171,30 @@ function pairing() {
     serial: atLeast(version, 2, 7) ? "Jen Philips Hue: 6 znaků ze světla (0–9 a A–F), víc čísel odděl mezerou. Světlo musí mít proud a být blízko Zigbee adaptéru. Odpojí se od Hue Bridge. Ostatní Zigbee zařízení asi půl minuty neodpovídají." : ""});
 }
 
+// Zigbee2MQTT says the reset is done a moment before the adapter is back on its channel, until then it refuses everything
+async function permitAfterReset(ctx) {
+  for (let i = 0; ; i++) {
+    await hc.sleep(2000);
+    try { return await permit(ctx, 254); } catch (e) { if (i === 4) throw e; }
+  }
+}
+
+// A light that came while the adapter was still going through the other channels could not be read, and Zigbee2MQTT does not
+// try again by itself.
+async function readArrived(ctx, mine) {
+  const tries = new Map();
+  for (let i = 0; i < 20 && arrived === mine; i++) {
+    for (const [ieee, status] of [...mine]) {
+      const n = tries.get(ieee) || 0;
+      if (status !== "failed" || n >= 3) continue;
+      tries.set(ieee, n + 1);
+      try { await request(ctx, "device/interview", {id: ieee}, 60); } catch (e) { /* its event tells how it ended */ }
+    }
+    await hc.sleep(3000);
+  }
+  if (arrived === mine) arrived = null;
+}
+
 function atLeast(v, major, minor) {
   const [a, b] = String(v).split(".").map(Number);
   return a > major || a === major && b >= minor;
@@ -203,6 +228,7 @@ function bridge(sub, data) {
     pending.get(data.transaction)(data);
   } else if (sub === "event" && data && data.data) {
     const d = data.data, def = d.definition || {};
+    if (arrived && d.ieee_address && (data.type === "device_joined" || data.type === "device_interview")) arrived.set(d.ieee_address, d.status || "joined");
     hc.pairing.event({type: data.type, name: d.friendly_name, uid: d.ieee_address, status: d.status, model: def.model, vendor: def.vendor, description: def.description});
   }
 }
@@ -265,14 +291,16 @@ definePlugin({
       if (reset.busy) throw new Error("reset už probíhá, chvíli počkej");
       if (!list.every(s => /^[0-9a-f]{6}$/i.test(s))) throw new Error("sériové číslo má 6 znaků, jen 0–9 a A–F");
       reset = {busy: true, error: ""};
+      const mine = arrived = new Map();
       pairing();
       (async () => {
         try {  // Zigbee2MQTT tries all 16 channels, a second or more each; it does not learn whether a light heard it
           await request(ctx, "action", {action: "philips_hue_factory_reset", params: {serial_numbers: list.map(s => s.toUpperCase())}}, 90);
-          await permit(ctx, 254);
+          await permitAfterReset(ctx);
           reset = {busy: false, error: ""};
         } catch (e) { reset = {busy: false, error: e.message}; }
         pairing();
+        await readArrived(ctx, mine);
       })();
     },
   },

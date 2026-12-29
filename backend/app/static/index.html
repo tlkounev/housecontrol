@@ -1473,18 +1473,21 @@ $("m_dispSel").onchange=e=>acCmd({display:e.target.value==="1"});
 $("m_rem").onchange=async e=>{const m=curModule();if(!m||!m.topic)return;const v=+e.target.value;e.target.blur();try{await api(`/api/acs/${encodeURIComponent(m.topic)}/settings`,"PUT",{remote_hours:v});const a=ov.acs.find(x=>x.id===m.topic);if(a)a.remote_hours=v;msg("Uloženo")}catch(err){msg("Chyba: "+err.message,6000);renderModuleDlg()}};
 $("m_preset").onchange=e=>acCmd({preset:e.target.value});
 $("m_info").addEventListener("click",e=>{const f=e.target.closest("button[data-fw]");if(f){$("mDlg").close();fwUpdate(f.dataset.fw)}});
-let zg=null,zTimer=null,zSince=0,zPid=null;
+let zg=null,zTimer=null,zSince=0,zPid=null,zEnd=0,zTick=0;
 const zUrl=()=>"/api/pairing/"+encodeURIComponent(zPid),zName=()=>(ov.plugins.find(p=>p.id===zPid)||{}).name||"Plugin";
 async function zLoad(){try{zg=await api(zUrl());zRender()}catch(e){$("zState").innerHTML=`<span class="err">${esc(e.message)}</span>`}}
-function zRender(){if(!zg)return;const left=zg.left;
+// the page counts the seconds itself, the server is asked every other second
+function zState(){if(!zg)return;const end=Date.now()+zg.left*1000;if(zg!==zState.of){zState.of=zg;if(!zg.left||Math.abs(end-zEnd)>1500)zEnd=zg.left?end:0}
+ const left=Math.max(0,Math.round((zEnd-Date.now())/1000));
  $("zState").innerHTML=!zg.connected?`<span class="err">${esc(zName())} neodpovídá.</span>`:zg.busy?`<b>${esc(zg.busy)}</b>`:zg.error?`<span class="err">${esc(zg.error)}</span>`:left>0?`<b>Hledám nová zařízení…</b> zbývá ${left} s`:"Hledání je vypnuté.";
- $("zStart").style.display=left>0||zg.busy?"none":"";$("zStop").style.display=left>0&&!zg.busy?"":"none";
+ $("zStart").style.display=left>0||zg.busy?"none":"";$("zStop").style.display=left>0&&!zg.busy?"":"none"}
+function zRender(){if(!zg)return;zState();
  $("zSerBox").style.display=zg.serial?"":"none";$("zSerHint").textContent=zg.serial;$("zSerGo").disabled=!!zg.busy;
  const evs=(zg.events||[]).filter(e=>e.ts*1000>=zSince&&e.uid);const devs={};
  for(const e of evs.slice().reverse()){const d=devs[e.uid]||(devs[e.uid]={uid:e.uid});d.name=e.name||d.name;if(e.model)Object.assign(d,{model:e.model,vendor:e.vendor,description:e.description});
   if(e.type==="device_joined"&&!d.status)d.status="joined";if(e.type==="device_interview")d.status=e.status}
  const list=Object.values(devs);
- $("zFound").innerHTML=list.length?list.map(d=>{const ok=d.status==="successful",st=ok?'<span class="ok">připojeno</span>':d.status==="failed"?'<span class="err">párování selhalo – zkus to znovu</span>':'<span class="warn">připojuje se…</span>';
+ $("zFound").innerHTML=list.length?list.map(d=>{const ok=d.status==="successful",st=ok?'<span class="ok">připojeno</span>':d.status==="failed"&&!zg.busy?'<span class="err">párování selhalo – zkus to znovu</span>':'<span class="warn">připojuje se…</span>';
   return `<div class="card" style="margin-bottom:8px"><div><b>${esc(d.name)}</b> · ${st}</div><div class="hint">${esc([d.vendor,d.model,d.description].filter(Boolean).join(" · "))}</div>
    ${ok?`<div class="row" style="margin-top:8px"><input type="text" value="${esc(d.name)}" data-newname="${esc(d.name)}" style="flex:1"><button class="b sm p" data-zren="${esc(d.name)}">Pojmenovat</button></div>`:""}</div>`}).join(""):'<div class="hint">Zatím se nic nepřipojilo.</div>'}
 $("zFound").addEventListener("click",async e=>{const b=e.target.closest("button[data-zren]");if(!b)return;const old=b.dataset.zren,inp=$("zFound").querySelector(`input[data-newname="${CSS.escape(old)}"]`),n=inp.value.trim();
@@ -1492,12 +1495,12 @@ $("zFound").addEventListener("click",async e=>{const b=e.target.closest("button[
 async function zPermit(t){try{zg=await api(zUrl(),"POST",{time:t});zRender()}catch(e){msg("Chyba: "+e.message,7000)}}
 // a sensor is added by a plugin that can pair; when there is none, a plugin is chosen first
 $("zAdd").onclick=()=>{const l=ov.plugins.filter(p=>p.pairing);if(l.length===1)return openPair(l[0].id);$("devAdd").click()};
-async function openPair(pid){zPid=pid;zSince=Date.now()-2000;$("zDlg").showModal();await zPermit(254);clearInterval(zTimer);zTimer=setInterval(()=>{if(!$("zDlg").contains(document.activeElement)||document.activeElement.tagName!=="INPUT"||document.activeElement.id==="zSer")zLoad()},2000)}
+async function openPair(pid){zPid=pid;zSince=Date.now()-2000;$("zDlg").showModal();await zPermit(254);clearInterval(zTimer);zTimer=setInterval(()=>{if(++zTick%2)return zState();if(!$("zDlg").contains(document.activeElement)||document.activeElement.tagName!=="INPUT"||document.activeElement.id==="zSer")zLoad();else zState()},1000)}
 $("zSerBox").addEventListener("submit",async e=>{e.preventDefault();const l=$("zSer").value.split(/[\s,;]+/).filter(Boolean);if(!l.length)return;
- try{zg=await api(zUrl()+"/serial","POST",{serials:l});$("zSer").value="";$("zSer").blur();zRender()}catch(err){msg("Chyba: "+err.message,7000)}});
+ try{zg=await api(zUrl()+"/serial","POST",{serials:l});$("zSer").blur();zRender()}catch(err){msg("Chyba: "+err.message,7000)}});
 $("zStart").onclick=()=>zPermit(254);$("zStop").onclick=()=>zPermit(0);
 $("zClose").onclick=()=>$("zDlg").close();
-$("zDlg").addEventListener("close",()=>{clearInterval(zTimer);if(zg&&zg.left>0)zPermit(0);load()});
+$("zDlg").addEventListener("close",()=>{clearInterval(zTimer);$("zSer").value="";if(zg&&zg.left>0)zPermit(0);load()});
 // ---------- discovery ----------
 let disc=null;
 function guessSubnet(){const m=location.hostname.match(/^(\d+)\.(\d+)\.(\d+)\.\d+$/);return m?`${m[1]}.${m[2]}.${m[3]}.0/24`:""}

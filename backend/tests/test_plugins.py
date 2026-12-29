@@ -392,9 +392,32 @@ def test_zigbee_plugin(tmp_path):
         assert view()["busy"]
         with pytest.raises(PluginError, match="probíhá"):
             await pl.call("zigbee2mqtt", "pairing.serial", None, ["3A745C"])
+        # a light comes and cannot be read, the adapter is still on the other channels
+        def light(status):
+            return mq.say("z/bridge/event", {"type": "device_interview", "data": {
+                    "friendly_name": "0x7", "ieee_address": "0x7", "status": status}})
+        light("started")
+        light("failed")
+        # "done" comes before the adapter is back, so opening is refused at first
+        permit, read = "z/bridge/request/permit_join", "z/bridge/request/device/interview"
+        def of(topic):
+            return [x for t, x in mq.sent if t == topic]
+        mq.hold |= {permit, read}
+        before = len(of(permit))
         mq.say("z/bridge/response/action", {"status": "ok", "data": {}, "transaction": sent["transaction"]})
+        await until(lambda: len(of(permit)) == before + 1)
+        mq.say("z/bridge/response/permit_join", {"status": "error", "error": "[INTERPAN MODE] Cannot execute non-InterPAN commands.",
+                                                 "transaction": of(permit)[-1]["transaction"]})
+        mq.hold.discard(permit)
         await until(lambda: not view()["busy"])
-        assert view()["left"] > 240 and not view()["error"]
+        assert view()["left"] > 240 and not view()["error"] and len(of(permit)) == before + 2
+        await until(lambda: of(read))
+        assert of(read)[0]["id"] == "0x7"  # read again, once it can be
+        light("started")
+        light("successful")
+        mq.say("z/bridge/response/device/interview", {"status": "ok", "data": {"id": "0x7"}, "transaction": of(read)[0]["transaction"]})
+        await asyncio.sleep(3.5)
+        assert len(of(read)) == 1
         await pl.call("zigbee2mqtt", "pairing.serial", None, ["3A745C"])
         await until(lambda: len([1 for t, _ in mq.sent if t == req]) == 2)
         sent = [x for t, x in mq.sent if t == req][1]
@@ -429,10 +452,10 @@ def test_zigbee_light(tmp_path):
 
     async def main():
         # the version without lights came with the backend: the new one is taken over without asking for approval
-        old = (FOLDER / "zigbee2mqtt.js").read_text(encoding="utf-8").replace('"version": "1.5.2"', '"version": "1.0.0"').replace('"light", ', "", 1)
+        old = (FOLDER / "zigbee2mqtt.js").read_text(encoding="utf-8").replace('"version": "1.5.3"', '"version": "1.0.0"').replace('"light", ', "", 1)
         await pl.install(old, "catalog")
         await pl.prepare("zigbee2mqtt")
-        assert pl.manifest("zigbee2mqtt")["version"] == "1.5.2" and "light" in pl.manifest("zigbee2mqtt")["kinds"]
+        assert pl.manifest("zigbee2mqtt")["version"] == "1.5.3" and "light" in pl.manifest("zigbee2mqtt")["kinds"]
         pl.set_settings("zigbee2mqtt", {"topic": "z"})
         task = asyncio.create_task(pl.loop())
         await until(lambda: "z/#" in mq.subscribed and (w := pl.workers.get("zigbee2mqtt")) and w.running)
