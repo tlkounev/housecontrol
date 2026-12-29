@@ -55,7 +55,7 @@ def test_nothing_is_missing(lang):
 
 def test_pages():
     src = (i18n.STATIC / "index.html").read_text(encoding="utf-8")
-    assert page("index.html", "cs")[0].decode() == src
+    assert re.sub(r"skins\.css\?v=\w+", "skins.css", page("index.html", "cs")[0].decode()) == src
     t = PAGES["index.html"]["texts"]
     assert i18n._build(src, t, {}) == src
     assert i18n._build(src, t, {x[3]: x[3] for x in t if "\\" not in x[3] and "\n" not in x[3] and x[3] != "Zařízení (jedno)"}) == src

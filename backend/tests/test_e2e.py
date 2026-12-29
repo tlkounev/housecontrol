@@ -6,6 +6,7 @@ import base64
 import io
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -426,7 +427,9 @@ def test_ui_settings(env):
     assert httpx.put(base + "/api/ui", json={"skin": "glass"}).json()["skin"] == "glass"
     assert httpx.get(base + "/api/overview").json()["ui"]["skin"] == "glass"
     assert httpx.put(base + "/api/ui", json={"skin": ""}).json()["skin"] == ""
-    assert httpx.get(base + "/skins.css").status_code == 200
+    looks = set(re.findall(r'"(skins\.css[^"]*)"', httpx.get(base + "/").text))
+    assert len(looks) == 1 and re.fullmatch(r"skins\.css\?v=[0-9a-f]{12}", *looks)  # changes with the file
+    assert httpx.get(base + "/" + looks.pop()).status_code == 200
     assert httpx.put(base + "/api/ui", json={"temp_unit": "F"}).json()["temp_unit"] == "F"
     httpx.put(base + "/api/ui", json={"temp_unit": "C", "tile_looks": {}})
     assert httpx.put(base + "/api/ui", json={"hidden_tiles": ["plans", "settings"]}).json()["hidden_tiles"] == ["plans"]

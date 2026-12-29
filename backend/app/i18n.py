@@ -105,6 +105,9 @@ def page(file: str, lang: str) -> tuple[bytes, str]:
         src = _build(src, json.loads((HERE / "pages.json").read_text(encoding="utf-8"))[file]["texts"], t["ui"])
         direction = ' dir="rtl"' if lang in RTL else ""
         src = src.replace('<html lang="cs">', f'<html lang="{lang}"{direction}>', 1).replace('LOCALE="cs-CZ"', f'LOCALE="{t["locale"]}"', 1)
+    # a new address with every change, or a cache on the way (a browser, a CDN) would keep the old looks with the new page
+    looks = hashlib.md5((STATIC / "skins.css").read_bytes()).hexdigest()[:12]
+    src = src.replace('"skins.css"', f'"skins.css?v={looks}"')
     raw = src.encode()
     return raw, '"' + hashlib.md5(raw).hexdigest() + '"'
 

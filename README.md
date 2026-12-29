@@ -21,7 +21,7 @@ Zigbee sensors -- SLZB-06Mg26U --TCP 6638--> Zigbee2MQTT --> Mosquitto <-- backe
 | Part | Status | Location |
 |---|---|---|
 | Firmware for SMLIGHT SLWF-01pro v2.1 (ESP8266) | 0.1.x | [`firmware/`](firmware/) |
-| Backend: rooms, Follow Me, schedules, web UI, REST API | 0.1.x | [`backend/`](backend/) |
+| Backend: rooms, Follow Me, schedules, web UI, REST API | 1.0.x | [`backend/`](backend/) |
 | Docker stack: Mosquitto + Zigbee2MQTT + backend | ready | [`deploy/`](deploy/) |
 | Android app | 0.1.x | [`android/`](android/) |
 | Push relay: wakes phones for notifications, run once by the author of the app | ready | [`relay/`](relay/) |
@@ -135,7 +135,7 @@ Mosquitto and Zigbee2MQTT are pinned to their major version (`eclipse-mosquitto:
 
 ## Backend
 
-Web UI and REST API on port 8000. Image: `ghcr.io/tlkounev/housecontrol-backend` (tags `latest`, `0.1.x`).
+Web UI and REST API on port 8000. Image: `ghcr.io/tlkounev/housecontrol-backend` (tags `latest`, `1.0.x`).
 
 - **Home screen** is just tiles, in an order you choose: one tile per room, an outdoor temperature tile, and tiles that open Plans and Settings.
   - **Room tile:** room temperature, humidity in small print, and – coloured by mode when the AC is running – the mode and target temperature. Tapping it opens a control window with power, a large vertical slider for the desired temperature (16–30 °C), mode icons, a fan-speed slider, louver icons (fixed / swing up-down / left-right / both – the unit reports only which swing is on, not the vane angle, so the selected icon is animated rather than drawn at an angle) and the temperature the AC is currently set to, with what it is doing right now (heating / idle …): from the unit's reported power in W when it supports the power query (firmware 0.1.8+; units without it report 0), otherwise from the backend's thermostat phase or the unit's own temperatures. Back (browser or Android gesture) closes the window. Per room you choose whether the room temperature comes from the Zigbee sensor or from the AC's own indoor sensor (rooms without a sensor always use the AC).
@@ -231,7 +231,7 @@ If the public address is behind Cloudflare Access, add a second Access applicati
 
 ## Versioning and builds
 
-Everything is versioned `0.1.x`. GitHub Actions tests the backend and builds its multi-arch image on every push to `main` (`latest` + version from `backend/VERSION`). The firmware is built on every push too; a new version number in `firmware/VERSION` creates a release with `slwf01pro-<version>.bin` and updates `firmware/manifest.json`, which the modules use to find new versions. The Android app works the same way with `android/VERSION`, the `app-v<version>` release and `android/manifest.json`; the backend announces itself through `backend/manifest.json`. To use your own fork as the update source, set the manifest URL in the module's settings.
+New versions are numbered `1.0.x` (older ones `0.1.x`). GitHub Actions tests the backend and builds its multi-arch image on every push to `main` (`latest` + version from `backend/VERSION`). The firmware is built on every push too; a new version number in `firmware/VERSION` creates a release with `slwf01pro-<version>.bin` and updates `firmware/manifest.json`, which the modules use to find new versions. The Android app works the same way with `android/VERSION`, the `app-v<version>` release and `android/manifest.json`; the backend announces itself through `backend/manifest.json`. To use your own fork as the update source, set the manifest URL in the module's settings.
 
 ## Third-party code
 
