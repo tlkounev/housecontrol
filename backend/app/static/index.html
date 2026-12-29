@@ -848,7 +848,7 @@ function lightDraw(l,on){const D=$("l_dial"),[lo,hi]=lTr(l),br=lVal.brightness,k
 function renderLight(){const l=lightOf(lCur);if(!l){$("lDlg").close();return}const on=!!(l.online&&l.on);
  headName("l_name",l);$("l_pw").classList.toggle("on",on);lightDial(l);
  $("l_each").innerHTML=l.lights&&l.lights.length>1?`<div class="lbl">Jednotlivá světla</div>`+l.lights.map(x=>lightOf(x.id)).filter(Boolean).map(x=>`<div class="ck"><input type="checkbox" data-one="${esc(x.id)}" ${x.online&&x.on?"checked":""}><span>${esc(x.name)} <span class="hint">· ${esc(lightText(x))}</span></span></div>`).join(""):"";
- if(!(lHold>Date.now()))lVal={brightness:l.brightness??100,temp:l.temp??l.temp_min};lightDraw(l,on);
+ if(!lDrag&&!(lHold>Date.now()))lVal={brightness:l.brightness??100,temp:l.temp??l.temp_min};lightDraw(l,on);
  // without a plan only a light that is on has something to wait for
  renderHold({edges:l.edges||[],plan:isLt(lCur)&&l.plan&&(on||l.plan.has_plan)?l.plan:null},"l")}
 function lightSet(k,v){const l=lightOf(lCur);if(!l||k==="temp"&&!l.on)return;const [lo,hi]=lTr(l);v=k==="temp"?Math.max(lo,Math.min(hi,Math.round(v/50)*50)):Math.max(1,Math.min(100,Math.round(v)));lHold=Date.now()+1500;if(lVal[k]===v&&l.on)return;lVal[k]=v;lightSend(lCur,{[k]:v})}
@@ -857,8 +857,10 @@ function lightSet(k,v){const l=lightOf(lCur);if(!l||k==="temp"&&!l.on)return;con
   if(l.can.temp){a=a<90?360:a<180?180:a;return lightSet("brightness",(a-180-DG)/(180-2*DG)*100)}
   a=(a+180)%360;const p=(a-DG)/(360-2*DG)*100;if(Math.abs(p-lVal.brightness)>60&&lDrag==="go")return;lDrag="go";lightSet("brightness",p)};  // not from the end over the gap to the beginning
  D.addEventListener("pointerdown",e=>{const h=e.target.closest(".hit");if(!h||e.button)return;e.preventDefault();lDrag=h.dataset.d;D.setPointerCapture(e.pointerId);at(e)});
+ // touch-action does not work on a part of a drawing: without this the browser takes the finger for scrolling and ends the drag
+ D.addEventListener("touchstart",e=>{if(e.target.closest(".hit"))e.preventDefault()},{passive:false});
  D.addEventListener("pointermove",e=>{if(lDrag&&D.hasPointerCapture(e.pointerId))at(e)});
- for(const n of ["pointerup","pointercancel"])D.addEventListener(n,()=>{lDrag=null});
+ for(const n of ["pointerup","pointercancel"])D.addEventListener(n,()=>{if(lDrag)lHold=Date.now()+1500;lDrag=null});
  D.addEventListener("keydown",e=>{const h=e.target.closest(".dv"),d={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1}[e.key];if(!h||!d)return;e.preventDefault();const k=h.dataset.d;lightSet(k,lVal[k]+d*(k==="temp"?100:5))})}
 $("l_pw").onclick=()=>lightToggle(lCur);
 $("l_each").addEventListener("change",e=>{if(e.target.dataset.one)lightSend(e.target.dataset.one,{on:e.target.checked})});
