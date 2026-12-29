@@ -58,7 +58,7 @@ def test_pages():
     assert page("index.html", "cs")[0].decode() == src
     t = PAGES["index.html"]["texts"]
     assert i18n._build(src, t, {}) == src
-    assert i18n._build(src, t, {x[3]: x[3] for x in t if "\\" not in x[3] and "\n" not in x[3]}) == src
+    assert i18n._build(src, t, {x[3]: x[3] for x in t if "\\" not in x[3] and "\n" not in x[3] and x[3] != "Zařízení (jedno)"}) == src
     en = page("index.html", "en")[0].decode()
     assert '<html lang="en">' in en and 'LOCALE="en-GB"' in en and 'title="Close"' not in src and ">Sign out<" in en
     s = "a`před ${ago(x?`há ${1}`:\"b\")} dál`"
@@ -85,11 +85,13 @@ def test_messages():
         x = said({"rooms": [{"name": "Klimatizace", "plan": {"next": "zítra 06:00"}}], "error": "Nepřihlášeno",
                   "groups": [{"id": "light", "name": "Světla"}], "props": {"on": {"name": "Stav", "states": ["zapnuto", "vypnuto"]}},
                   "rules": [{"subject": "x", "text": "Klimatizace"}], "vacuums": [{"name": "Stav", "text": "Uklízí", "mops": [{"name": "Málo"}]}],
-                  "cars": [{"open": ["okna"], "name": "Auto"}]})
+                  "cars": [{"open": ["okna"], "name": "Auto"}], "devices": [{"name": "Stav"}],
+                  "plugins": [{"name": "Klimatizace SLWF-01pro", "manifest": {"name": "Klimatizace SLWF-01pro"}}]})
         assert x == {"rooms": [{"name": "Klimatizace", "plan": {"next": "tomorrow 06:00"}}], "error": "Not signed in",
                      "groups": [{"id": "light", "name": "Lights"}], "props": {"on": {"name": "State", "states": ["on", "off"]}},
                      "rules": [{"subject": "x", "text": "Klimatizace"}], "vacuums": [{"name": "Stav", "text": "Cleaning", "mops": [{"name": "Low"}]}],
-                     "cars": [{"open": ["windows"], "name": "Auto"}]}
+                     "cars": [{"open": ["windows"], "name": "Auto"}], "devices": [{"name": "Stav"}],
+                     "plugins": [{"name": "Air conditioner SLWF-01pro", "manifest": {"name": "Air conditioner SLWF-01pro"}}]}
     finally:
         i18n.LANG.set("cs")
 

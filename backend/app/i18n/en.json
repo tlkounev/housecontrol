@@ -164,6 +164,7 @@
   "Předpověď": "Forecast",
   "Vyber jeden zdroj, nebo víc – pak se zobrazí jejich průměr.": "Choose one source, or more – then their average is shown.",
   "Vybrat vše": "Select all",
+  "Zařízení (jedno)": "Device",
   "Světlo": "Light",
   "Nastavení zařízení": "Device settings",
   "Bateriová čidla převezmou změnu, až se probudí (třeba při další změně teploty).": "Battery sensors take the change over when they wake up (for example at the next change of temperature).",
@@ -358,8 +359,6 @@
   "Offline": "Offline",
   "Vypnuto": "Off",
   "Nastaveno ovladačem klimatizace": "Set by the remote of the air conditioner",
-  "ovladač{0}": "remote{0}",
-  "do": "until",
   "zítra": "tomorrow",
   "Spustit": "Start",
   "Pozastavit": "Pause",
@@ -482,7 +481,6 @@
   "zapnuto": "on",
   "Plán pozastaven": "Schedule paused",
   "Natrvalo": "Permanently",
-  "Do dalšího úseku ·": "Until the next segment ·",
   "přeskočí {0}": "skips {0}",
   "úsek plánu": "segment",
   "úseky plánu": "segments",
@@ -637,7 +635,6 @@
   "Úsek platí od svého začátku do začátku dalšího. Když během úseku něco ručně změníš, platí to do dalšího úseku.": "A segment applies from its beginning to the beginning of the next one. When you change something by hand during a segment, it lasts until the next segment.",
   "Na začátku úseku se světla rozsvítí, na konci zhasnou. Ruční změna platí do dalšího začátku nebo konce.": "At the beginning of a segment the lights turn on, at the end they turn off. A manual change lasts until the next beginning or end.",
   "Poslední spuštění": "Last runs",
-  "před": "ago",
   "přesně": "exactly",
   "Začátek": "Beginning",
   "Konec": "End",
@@ -884,7 +881,15 @@
   "Adresa serveru se vyplní sama, stačí se přihlásit.": "The address of the server is filled in by itself, just sign in.",
   "Otevřít v aplikaci": "Open in the app",
   "Pokračovat v prohlížeči bez aplikace": "Continue in the browser without the app",
-  "Aplikace je jen pro telefony s Androidem. Otevři tento odkaz v něm, nebo pokračuj v prohlížeči. Jméno a heslo ti dá ten, kdo tě pozval.": "The app is only for phones with Android. Open this link on one, or continue in the browser. You get the user name and the password from the person who invited you."
+  "Aplikace je jen pro telefony s Androidem. Otevři tento odkaz v něm, nebo pokračuj v prohlížeči. Jméno a heslo ti dá ten, kdo tě pozval.": "The app is only for phones with Android. Open this link on one, or continue in the browser. You get the user name and the password from the person who invited you.",
+  "ovladač do {0}": "remote until {0}",
+  "Do {0}": "Until {0}",
+  "{0} před": "{0} before",
+  "{0} po": "{0} after",
+  "{0} pod {1}": "{0} below {1}",
+  "{0} nad {1}": "{0} above {1}",
+  "ovladač": "remote",
+  "Do dalšího úseku · {0}": "Until the next segment · {0}"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "The user name has to have 1–40 characters",
@@ -1200,12 +1205,12 @@
   "slabá baterie": "low battery",
   "úklid {0}": "cleaning {0}",
   "Neznámý zdroj předpovědi": "Unknown source of the forecast",
-  "{0} dny": "{0} days",
+  "{0} den": "{0} day",
   "dny": "days",
   "Zapnuto": "On",
-  "{0} dní": "{0} days",
-  "{0} den": "{0} day",
   "Vypnuto": "Off",
-  "den": "day"
+  "{0} dní": "{0} days",
+  "den": "day",
+  "{0} dny": "{0} days"
  }
 }

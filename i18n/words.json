@@ -39,6 +39,7 @@
   "Do",
   "Do doku",
   "Do stran",
+  "Do {0}",
   "Doba",
   "Dojezd",
   "Eco",
@@ -63,6 +64,7 @@
   "Instaluji…",
   "Jas",
   "Jasno",
+  "Jazyk",
   "Jede",
   "Jednotky teploty",
   "Kamera",
@@ -227,12 +229,14 @@
   "za {0} h",
   "zapnuto",
   "{0} h {1} min",
+  "{0} nad {1}",
+  "{0} po",
+  "{0} pod {1}",
   "{0}Televize",
   "{0}okruh {1} m",
   "– aktualizace: {0}",
   "— bez klimatizace —",
-  "✓ Obnoveno",
-  "Jazyk"
+  "✓ Obnoveno"
  ],
  "not": [
   "#colSeg button",

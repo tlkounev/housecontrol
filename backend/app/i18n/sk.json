@@ -164,6 +164,7 @@
   "Předpověď": "Predpoveď",
   "Vyber jeden zdroj, nebo víc – pak se zobrazí jejich průměr.": "Vyber jeden zdroj, alebo viac – potom sa zobrazí ich priemer.",
   "Vybrat vše": "Vybrať všetko",
+  "Zařízení (jedno)": "Zariadenie",
   "Světlo": "Svetlo",
   "Nastavení zařízení": "Nastavenia zariadenia",
   "Bateriová čidla převezmou změnu, až se probudí (třeba při další změně teploty).": "Batériové čidlá prevezmú zmenu, až sa prebudia (napríklad pri ďalšej zmene teploty).",
@@ -358,8 +359,6 @@
   "Offline": "Offline",
   "Vypnuto": "Vypnuté",
   "Nastaveno ovladačem klimatizace": "Nastavené ovládačom klimatizácie",
-  "ovladač{0}": "ovládač{0}",
-  "do": "do",
   "zítra": "zajtra",
   "Spustit": "Spustiť",
   "Pozastavit": "Pozastaviť",
@@ -482,7 +481,6 @@
   "zapnuto": "zapnuté",
   "Plán pozastaven": "Plán pozastavený",
   "Natrvalo": "Natrvalo",
-  "Do dalšího úseku ·": "Do ďalšieho úseku ·",
   "přeskočí {0}": "preskočí {0}",
   "úsek plánu": "úsek plánu",
   "úseky plánu": "úseky plánu",
@@ -637,7 +635,6 @@
   "Úsek platí od svého začátku do začátku dalšího. Když během úseku něco ručně změníš, platí to do dalšího úseku.": "Úsek platí od svojho začiatku do začiatku ďalšieho. Keď počas úseku niečo ručne zmeníš, platí to do ďalšieho úseku.",
   "Na začátku úseku se světla rozsvítí, na konci zhasnou. Ruční změna platí do dalšího začátku nebo konce.": "Na začiatku úseku sa svetlá rozsvietia, na konci zhasnú. Ručná zmena platí do ďalšieho začiatku alebo konca.",
   "Poslední spuštění": "Posledné spustenia",
-  "před": "pred",
   "přesně": "presne",
   "Začátek": "Začiatok",
   "Konec": "Koniec",
@@ -884,7 +881,15 @@
   "Adresa serveru se vyplní sama, stačí se přihlásit.": "Adresa servera sa vyplní sama, stačí sa prihlásiť.",
   "Otevřít v aplikaci": "Otvoriť v aplikácii",
   "Pokračovat v prohlížeči bez aplikace": "Pokračovať v prehliadači bez aplikácie",
-  "Aplikace je jen pro telefony s Androidem. Otevři tento odkaz v něm, nebo pokračuj v prohlížeči. Jméno a heslo ti dá ten, kdo tě pozval.": "Aplikácia je len pre telefóny s Androidom. Otvor tento odkaz v ňom, alebo pokračuj v prehliadači. Meno a heslo ti dá ten, kto ťa pozval."
+  "Aplikace je jen pro telefony s Androidem. Otevři tento odkaz v něm, nebo pokračuj v prohlížeči. Jméno a heslo ti dá ten, kdo tě pozval.": "Aplikácia je len pre telefóny s Androidom. Otvor tento odkaz v ňom, alebo pokračuj v prehliadači. Meno a heslo ti dá ten, kto ťa pozval.",
+  "ovladač do {0}": "ovládač do {0}",
+  "Do {0}": "Do {0}",
+  "{0} před": "{0} pred",
+  "{0} po": "{0} po",
+  "{0} pod {1}": "{0} pod {1}",
+  "{0} nad {1}": "{0} nad {1}",
+  "ovladač": "ovládač",
+  "Do dalšího úseku · {0}": "Do ďalšieho úseku · {0}"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Používateľské meno musí mať 1–40 znakov",
@@ -1200,12 +1205,12 @@
   "slabá baterie": "slabá batéria",
   "úklid {0}": "upratovanie {0}",
   "Neznámý zdroj předpovědi": "Neznámy zdroj predpovede",
-  "{0} dny": "{0} dni",
+  "{0} den": "{0} deň",
   "dny": "dni",
   "Zapnuto": "Zapnuté",
-  "{0} dní": "{0} dní",
-  "{0} den": "{0} deň",
   "Vypnuto": "Vypnuté",
-  "den": "deň"
+  "{0} dní": "{0} dní",
+  "den": "deň",
+  "{0} dny": "{0} dni"
  }
 }

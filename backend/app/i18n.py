@@ -36,7 +36,8 @@ HOLE = re.compile(r"\{(\d+)\}")
 
 MESSAGE_KEYS = {"error", "message", "label", "hint", "setup", "busy", "serial", "result", "description", "unit", "states", "missing",
                 "login", "next", "reason", "open"}  # "open": what is open on a car
-NAMED = {"groups", "props", "suctions", "mops"}  # their items have a "name" from the program, everywhere else a name is typed by people
+# their items have a "name" from the program, everywhere else a name is typed by people
+NAMED = {"groups", "props", "suctions", "mops", "plugins", "manifest"}
 
 
 def languages() -> list[list[str]]:
@@ -169,7 +170,8 @@ def said(x: Any, inside: str = "") -> Any:
     if isinstance(x, dict):
         # "text" is a message too, except in notifications: there it is written by the user or already translated
         own = "subject" in x or "title" in x
-        return {k: tr(v) if isinstance(v, str) and (k in MESSAGE_KEYS or k == "text" and not own or k == "name" and inside in NAMED)
+        named = inside in NAMED or "file" in x  # an item of the catalogue of plugins
+        return {k: tr(v) if isinstance(v, str) and (k in MESSAGE_KEYS or k == "text" and not own or k == "name" and named)
                 else [tr(y) if isinstance(y, str) else said(y, k) for y in v] if isinstance(v, list) and k in MESSAGE_KEYS
                 else said(v, inside if k not in NAMED and isinstance(v, dict) and inside in NAMED else k) for k, v in x.items()}
     return [said(y, inside) for y in x] if isinstance(x, list) else x

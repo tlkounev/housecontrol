@@ -4,7 +4,7 @@ Self-hosted control of Midea air conditioners and home sensors — no cloud, no 
 
 **[⬇ Firmware (latest release)](https://github.com/tlkounev/housecontrol/releases?q=fw-v&expanded=true)** · **[⬇ Android app (latest release)](https://github.com/tlkounev/housecontrol/releases?q=app-v&expanded=true)** · [all releases](https://github.com/tlkounev/housecontrol/releases) · **[How to make a plugin](plugins/README.md)**
 
-The web UI, the app and the module's web page are in Czech; the documentation names their parts in English.
+The web UI and the app are in 20 languages: Arabic, Bengali, Chinese, Czech, English, French, German, Hindi, Indonesian, Italian, Japanese, Korean, Polish, Portuguese, Russian, Slovak, Spanish, Turkish, Ukrainian and Vietnamese. The language is chosen with the flag in Settings or on the sign-in page. The module's web page is in Czech; the documentation names the parts in English.
 
 ## Overview
 

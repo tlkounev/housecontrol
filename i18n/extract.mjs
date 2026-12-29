@@ -45,14 +45,17 @@ function runs(chars) {
   return out;
 }
 
-function message(run, kind) {
+function message(run, kind, src = "") {
   let a = 0, b = run.length;
   const blank = x => !x.hole && /\s/.test(x.c);
   while (a < b && blank(run[a])) a++;
   while (b > a && blank(run[b - 1])) b--;
   const r = run.slice(a, b), holes = [];
   if (!r.length) return null;
+  const before = src.slice(Math.max(0, r[0].s - 40), r[0].s);
   const k = r.map(x => x.hole ? `{${holes.push([x.s, x.e]) - 1}}` : x.c).join("");
+  // the same Czech word for one and for more: in the heading of a table it is one
+  if (k === "Zařízení" && /<(th|h2 class="sp" id="s_title")>$/.test(before)) return {s: r[0].s, e: r.at(-1).e, k: "Zařízení (jedno)", kind};
   return isText(k) ? {s: r[0].s, e: r.at(-1).e, k, kind, ...(holes.length && {holes})} : null;
 }
 
@@ -77,11 +80,11 @@ function script(src, base) {
       if (typeof n.value !== "string") return;
       const p = up.at(-2);
       if (p && p.type === "Property" && p.key === n && p.value !== n) return;
-      for (const r of runs(decoded(src, n.start + 1, n.end - 1))) at(message(r, src[n.start]));
+      for (const r of runs(decoded(src, n.start + 1, n.end - 1))) at(message(r, src[n.start], src));
     },
     TemplateLiteral(n) {
       const chars = n.quasis.flatMap((q, i) => [...decoded(src, q.start, q.end), ...(i < n.expressions.length ? [{hole: 1, c: "", s: q.end, e: n.quasis[i + 1].start}] : [])]);
-      for (const r of runs(chars)) at(message(r, "`"));
+      for (const r of runs(chars)) at(message(r, "`", src));
     },
   });
   return found;
@@ -92,7 +95,7 @@ function page(file) {
   const plain = (s, e) => Array.from({length: e - s}, (_, i) => ({c: src[s + i], s: s + i, e: s + i + 1}));
   (function walk(n) {
     const loc = n.sourceCodeLocation;
-    if (n.nodeName === "#text" && loc) { const m = message(plain(loc.startOffset, loc.endOffset), "html"); if (m) found.push(m); }
+    if (n.nodeName === "#text" && loc) { const m = message(plain(loc.startOffset, loc.endOffset), "html", src); if (m) found.push(m); }
     if (loc && n.attrs) for (const a of n.attrs) if (ATTRS.has(a.name)) {
       const l = loc.attrs[a.name], m = message(plain(l.startOffset + a.name.length + 2, l.endOffset - 1), "html");
       if (m) found.push(m);
@@ -112,7 +115,7 @@ function page(file) {
 function plugin(file) {
   const src = readFileSync(new URL(file, PLUGINS), "utf8"), end = src.indexOf("*/") + 2, found = new Set();
   const m = JSON.parse(src.slice(src.indexOf("{"), end - 2)), ok = new Set(pluginTexts), no = new Set(pluginNot);
-  for (const k of ["description", "setup", "login"]) if (m[k]) found.add(m[k]);
+  for (const k of ["name", "description", "setup", "login"]) if (m[k]) found.add(m[k]);
   for (const f of ["settings", "device", "signin"].flatMap(k => m[k] || [])) for (const k of ["label", "hint"]) if (f[k] && LETTER.test(f[k])) found.add(f[k]);
   const add = k => {
     k = k.trim();
