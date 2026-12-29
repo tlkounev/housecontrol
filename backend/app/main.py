@@ -555,7 +555,7 @@ async def overview(request: Request) -> dict[str, Any]:
         "devices": [{k: d.get(k) for k in ("id", "kind", "name", "plugin", "light")}
                     | {"uid": d["config"].get("uid")} for d in plugins.devices],
         "lights": [sink.light(d) for d in plugins.devices if is_light(d)],
-        "light_tiles": [sink.light_tile(t) for t in store.data.get("light_tiles", [])],
+        "light_tiles": [light_tile_view(t) for t in store.data.get("light_tiles", [])],
         "sun": light_plan.sun_today(),
         "far_radius": presence.data.get("far_radius"), "far_unknown": presence.far_unknown(),
         "tvs": [sink.tv_view(d) for d in plugins.devices if d["kind"] == "tv"],
@@ -1372,6 +1372,10 @@ def light_tile(tid: str) -> dict[str, Any]:
     return t
 
 
+def light_tile_view(t: dict[str, Any]) -> dict[str, Any]:
+    return {**sink.light_tile(t), **light_plan.view(t)}
+
+
 def light_tile_body(body: dict[str, Any]) -> dict[str, Any]:
     name, ids = str(body.get("name") or "").strip(), body.get("lights")
     if not 1 <= len(name) <= 40:
@@ -1411,7 +1415,7 @@ async def light_tile_add(body: dict[str, Any]) -> dict[str, Any]:
     store.data.setdefault("light_tiles", []).append(t)
     take_remotes(t)
     store.save()
-    return sink.light_tile(t)
+    return light_tile_view(t)
 
 
 @app.put("/api/light-tiles/{tid}", dependencies=[Depends(admin)])
@@ -1421,7 +1425,7 @@ async def light_tile_edit(tid: str, body: dict[str, Any]) -> dict[str, Any]:
     take_remotes(t)
     motion.edited(tid, (t.get("motion") or {}).get("minutes", 0))
     store.save()
-    return sink.light_tile(t)
+    return light_tile_view(t)
 
 
 @app.delete("/api/light-tiles/{tid}", dependencies=[Depends(admin)])
@@ -1442,7 +1446,22 @@ async def light_tile_schedule(tid: str, body: dict[str, Any]) -> dict[str, Any]:
         raise HTTPException(400, str(e)) from None
     store.save()
     await light_plan.tick()
-    return sink.light_tile(t)
+    return light_tile_view(t)
+
+
+@app.post("/api/light-tiles/{tid}/hold", dependencies=[Depends(auth)])
+async def light_tile_hold(tid: str, body: dict[str, Any]) -> dict[str, Any]:
+    """How long the setting made by hand lasts, as in a room: "next", minutes (1–1440), "forever" or "resume"."""
+    t = light_tile(tid)
+    h = body.get("hold")
+    if h == "resume":
+        await light_plan.resume(t)
+    elif h in ("next", "forever") or isinstance(h, (int, float)) and not isinstance(h, bool) and 1 <= h <= 1440:
+        lights_by_hand(t["lights"])
+        light_plan.hold(t, None if isinstance(h, str) else round(h), h == "forever")
+    else:
+        raise HTTPException(400, "hold: next | forever | resume | minuty 1–1440")
+    return light_tile_view(t)
 
 
 @app.post("/api/light-tiles/{tid}/control", dependencies=[Depends(auth)])
@@ -1476,7 +1495,7 @@ async def light_tile_control(tid: str, body: dict[str, Any]) -> dict[str, Any]:
             raise r
     if failed:
         raise HTTPException(400, "; ".join(failed))
-    return sink.light_tile(t)
+    return light_tile_view(t)
 
 
 # --- UI settings (tile order, outdoor temperature sources) ------------------------------

@@ -78,9 +78,15 @@ dialog{overscroll-behavior:contain}html:has(dialog[open]){overflow:hidden}
 /* lights */
 .tile .lbulb{margin:auto 0;width:52%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;border-radius:50%;color:var(--mut)}.lbulb svg{width:84%;height:84%}
 .tile.on .lbulb{color:var(--mc)}.tile.on.m-light .chip{color:#1c1917}html.mouse .lbulb:hover{background:color-mix(in srgb,var(--fg) 8%,transparent)}
-.lrow{margin-top:16px}.lrow .lh{display:flex;justify-content:space-between;margin-bottom:2px}.lrow .lh b{font-weight:600}
-#l_temp::-webkit-slider-runnable-track{background:linear-gradient(90deg,#ffb45e,#fff3df 55%,#cfe3ff)}#l_temp::-moz-range-track{background:linear-gradient(90deg,#ffb45e,#fff3df 55%,#cfe3ff)}
-input.thick:disabled{opacity:.45}
+.tile.m-light .lbulb.w,.dial.on .mid.w{color:var(--lc)}@media(prefers-color-scheme:light){.tile.m-light .lbulb.w,.dial.on .mid.w{color:color-mix(in srgb,var(--lc) 55%,#6b5a3a)}}.tiles .tile.m-light .thum,.tiles [data-light] .thum{display:inline-flex}
+/* a dial = a slider around a big icon: lights (brightness, white), the battery of a vacuum cleaner */
+.dial{position:relative;width:min(290px,100%);aspect-ratio:1;margin:18px auto 14px}.dial svg.ring{display:block;width:100%;overflow:visible}.dial .hit{stroke:transparent;stroke-width:52;fill:none;pointer-events:stroke;touch-action:none;cursor:pointer}
+.dial .mid{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;color:var(--mut)}.dial .mid svg{width:42%;height:42%}.dial.on .mid{color:var(--mc)}.dial .dv{position:absolute;inset:0;pointer-events:none;border-radius:50%}.dial .dv.lh{inset:0 50% 0 0;border-radius:145px 0 0 145px}.dial .dv.rh{inset:0 0 0 50%;border-radius:0 145px 145px 0}
+.dial .knob{fill:#fff;stroke:rgba(0,0,0,.35);stroke-width:1}#v_act .acb{width:72px;height:62px;flex:0 1 72px;min-width:0}#v_act small{text-align:center;line-height:1.1;overflow-wrap:anywhere;max-width:66px}.dial.sm{width:min(250px,100%)}
+html:not([lang=de]) .lc{text-transform:lowercase}
+.cst{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px}.cst div{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;padding:12px 2px 10px;border-radius:14px;border:1px solid var(--line);color:var(--mut)}.cst svg{width:32px;height:32px}.cst small{font-size:12px;line-height:1.2;text-align:center;color:var(--mut);max-width:100%;overflow-wrap:anywhere}.cst small{display:block}.cst small::first-letter{text-transform:uppercase}.cst .ok{color:var(--on)}.cst .bad{color:var(--err);border-color:var(--err);background:color-mix(in srgb,var(--err) 12%,var(--card))}.cst .bad small{color:var(--err)}
+.fbig{display:flex;align-items:center;gap:8px;justify-content:flex-end}.fbig svg{width:26px;height:26px}.cbar{height:12px;border-radius:6px;background:var(--line);margin-top:14px;overflow:hidden}.cbar i{display:block;height:100%;border-radius:6px;background:var(--mc)}
+#car_map{height:190px;border-radius:10px;margin-top:16px;isolation:isolate;z-index:0;background:var(--bg)}.cpin{color:#0ea5e9}.cpin svg{display:block;width:44px;height:54px}
 /* Google TV: no touch, the focused control must be seen from the sofa */
 html.tv{scroll-padding:80px 0}html.tv:has(body[data-view=home]){scroll-padding:24px 0}html.tv #home,html.tv #areaBar{padding-left:24px;padding-right:24px}html.tv :focus{outline:3px solid var(--fg);outline-offset:2px}html.tv .tiles .tile:focus{transform:scale(1.04);z-index:5;outline-width:4px}
 html.tv .tiles:not([data-cols]){--cols:5}
@@ -196,11 +202,6 @@ input[type=range]{width:100%;accent-color:var(--mc,var(--acc));height:28px}
 .modes button{width:52px;height:52px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--fg);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
 .modes button svg{width:26px;height:26px}.modes button.sel{background:var(--mc);border-color:var(--mc);color:#fff}
 .fanrow{display:flex;align-items:center;gap:12px;margin-top:10px}.fanrow svg{width:22px;height:22px;flex:none;color:var(--mut)}
-input.thick{-webkit-appearance:none;appearance:none;height:36px;background:transparent}
-input.thick::-webkit-slider-runnable-track{height:12px;border-radius:6px;background:var(--line)}
-input.thick::-webkit-slider-thumb{-webkit-appearance:none;width:30px;height:30px;border-radius:50%;background:var(--mc,var(--acc));margin-top:-9px;border:3px solid var(--card);box-shadow:0 1px 3px rgba(0,0,0,.3)}
-input.thick::-moz-range-track{height:12px;border-radius:6px;background:var(--line)}
-input.thick::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:var(--mc,var(--acc));border:3px solid var(--card)}
 .fanlbl{min-width:68px;text-align:end;font-size:14px;color:var(--mut)}
 .acset{text-align:center;color:var(--mut);font-size:13px;margin-top:14px}
 .hhead{text-align:center;margin-top:6px}.hhead .hint{font-size:14px}.hbig{font-size:26px;font-weight:600;line-height:1.15}
@@ -341,17 +342,22 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
 </dialog>
 <dialog id="vDlg" class="m-vac">
  <div class="row"><h2 class="sp" id="v_name"></h2><button class="b sm" onclick="$('vDlg').close()" aria-label="Zavřít">✕</button></div>
- <div class="row" style="margin-top:12px"><div class="big sp" id="v_state"></div><b id="v_bat"></b></div>
+ <div class="row" style="margin-top:10px"><div><div class="big" id="v_bat"></div><div class="hint" id="v_state"></div></div><span class="sp"></span><button class="pw" id="v_pw" aria-label="Zapnout/vypnout"></button></div>
  <div class="err" id="v_err" style="margin-top:6px"></div>
- <div class="vact" id="v_act"></div>
- <div id="v_sucBox" style="margin-top:16px"><div class="lbl">Sání</div><div class="vsuc" id="v_suc"></div></div>
- <div id="v_mopBox" style="margin-top:16px"><div class="lbl">Mopování</div><div class="vsuc" id="v_mop"></div></div>
+ <div class="dial sm" id="v_dial"></div>
+ <div class="acrow" id="v_act" style="justify-content:center"></div>
+ <div class="pop" id="v_pop"></div>
+ <div class="row hint" id="v_next" style="justify-content:center;margin-top:16px;gap:8px"></div>
 </dialog>
 <dialog id="cDlg" class="m-car">
  <div class="row"><h2 class="sp" id="car_name"></h2><button class="b sm" onclick="$('cDlg').close()" aria-label="Zavřít">✕</button></div>
  <div class="err" id="car_err"></div>
- <table id="car_rows" style="margin-top:10px"></table>
- <div class="hint" id="car_time" style="margin-top:10px"></div>
+ <div class="row" id="car_top" style="margin-top:10px"></div>
+ <div id="car_bar"></div>
+ <div class="cst" id="car_st"></div>
+ <div id="car_map" style="display:none"></div>
+ <div id="car_addr" style="margin-top:8px"></div>
+ <div class="row" style="margin-top:8px"><span class="hint sp" id="car_time"></span><span class="hint" id="car_km"></span></div>
 </dialog>
 <dialog id="tDlg" class="m-tv">
  <div class="row"><h2 class="sp" id="t_name"></h2><button class="b sm" onclick="$('tDlg').close()" aria-label="Zavřít">✕</button></div>
@@ -367,9 +373,11 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
 </dialog>
 <dialog id="lDlg" class="m-light">
  <div class="row"><h2 class="sp" id="l_name"></h2><button class="b sm" onclick="$('lDlg').close()" aria-label="Zavřít">✕</button></div>
- <div class="row" style="margin-top:12px"><div class="big sp" id="l_state"></div><button class="pw" id="l_pw" aria-label="Rozsvítit/zhasnout"></button></div>
- <div class="lrow" id="l_brBox"><div class="lh"><span>Jas</span><b id="l_brV"></b></div><input type="range" class="thick" id="l_br" min="1" max="100" step="1" aria-label="Jas"></div>
- <div class="lrow" id="l_tempBox"><div class="lh"><span>Teplota světla</span><b id="l_tempV"></b></div><input type="range" class="thick" id="l_temp" step="50" aria-label="Teplota světla"></div>
+ <div class="row" style="margin-top:10px"><div><div class="big" id="l_big"></div><div class="hint" id="l_sub"></div></div><span class="sp"></span><button class="pw" id="l_pw" aria-label="Rozsvítit/zhasnout"></button></div>
+ <div class="dial" id="l_dial"></div>
+ <div id="l_hold" style="display:none"><div class="hhead"><div class="hint" id="l_holdUntil"></div><div class="hbig" id="l_holdL"></div></div>
+  <div class="holdw"><div class="hticks" id="l_hticks"></div><input type="range" class="tdr" id="l_holdR" min="0" max="60" step="1" aria-label="Jak dlouho platí ruční nastavení"></div>
+  <div style="text-align:center"><button class="b sm" id="l_resume" style="margin-top:4px">Obnovit časový plán</button></div></div>
  <div id="l_each" style="margin-top:16px"></div>
 </dialog>
 <dialog id="dlg"><form method="dialog" id="roomForm">
@@ -729,25 +737,52 @@ let vCur=null,vBusy=false;const vacOf=id=>(ov.vacuums||[]).find(v=>v.id===id),va
 function vacTile(v,k){const d=vacDown(v),on=!d&&["cleaning","returning"].includes(v.state),bad=!d&&(v.error||v.state==="error");
  return `<button class="tile${on?" on m-vac":""}" data-vac="${esc(v.id)}" data-key="${esc(k)}">${tileHead(v)}<span class="vico">${VICO}</span><div class="tbot"><span class="thum">${!d&&v.battery!=null?v.battery+" %":""}</span><span class="chip${d&&v.online!=null||bad?" offline":""}">${esc(d||(bad?"Porucha":VTXT[v.state]))}</span></div></button>`}
 function openVac(id){vCur=id;renderVac();$("vDlg").showModal()}
-function renderVac(){const v=vacOf(vCur);if(!v){$("vDlg").close();return}const d=vacDown(v);
- headName("v_name",v);$("v_state").textContent=d||v.text;$("v_bat").textContent=!d&&v.battery!=null?`Baterie ${v.battery} %`:"";$("v_err").textContent=d?"":v.error||"";
- $("v_act").innerHTML=VACT.map(([a,n,i,st])=>`<button data-va="${a}" class="${!d&&st.includes(v.state)?"sel":""}" ${d||vBusy?"disabled":""}>${AI(i)}${n}</button>`).join("");
- $("v_sucBox").style.display=!d&&v.suctions.length?"":"none";$("v_mopBox").style.display=!d&&v.mops.length?"":"none";$("v_mop").innerHTML=v.mops.map(x=>`<button class="b sm ${x.value===v.mop?"sel":""}" data-vm="${esc(x.value)}" ${vBusy?"disabled":""}>${esc(x.name)}</button>`).join("");$("v_suc").innerHTML=v.suctions.map(x=>`<button class="b sm ${x.value===v.suction?"sel":""}" data-vs="${esc(x.value)}" ${vBusy?"disabled":""}>${esc(x.name)}</button>`).join("")}
+const CALICO='<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',FANICO='<circle cx="12" cy="12" r="1.6"/><path d="M12 10.4c-1-3.4.2-6.4 2.6-6.4 2.3 0 2.6 3.6-1.2 6.9M13.6 12.3c3.4.8 5.5 3.3 4.3 5.4-1.2 2-4.4.4-5.6-4.3M10.5 12.8c-2.4 2.6-5.6 3-6.8 1-1.1-2 1.8-4.2 5.8-2.9"/>',DROPICO='<path d="M12 3.5c3.5 4 6 7 6 10a6 6 0 0 1-12 0c0-3 2.5-6 6-10z"/>';
+// the nearest planned cleaning in the next seven days
+function vacNext(v){let b=null;const now=new Date();for(const e of v.schedule||[]){if(!e.enabled)continue;for(let d=0;d<8;d++){const t=new Date(now);t.setDate(now.getDate()+d);t.setHours(+e.time.slice(0,2),+e.time.slice(3,5),0,0);if(t>now&&e.days.includes((t.getDay()+6)%7)){if(!b||t<b.t)b={t,d};break}}}
+ return b?b.d===0?`Další úklid dnes ${hm(b.t)}`:b.d===1?`Další úklid zítra ${hm(b.t)}`:`Další úklid ${DAYS[(b.t.getDay()+6)%7]} ${hm(b.t)}`:""}
+let vPop=null;
+function renderVac(){const v=vacOf(vCur);if(!v){$("vDlg").close();return}const d=vacDown(v),on=!d&&v.state==="cleaning",dis=d||vBusy?"disabled":"",b=d?null:v.battery;
+ headName("v_name",v);$("v_bat").textContent=b!=null?b+" %":"–";$("v_state").innerHTML=(b!=null?`<span class="lc">Baterie</span> · `:"")+`<span class="lc">${esc(d||v.text||VTXT[v.state])}</span>`;$("v_err").textContent=d?"":v.error||"";
+ $("v_pw").classList.toggle("on",on);$("v_pw").disabled=!!dis;
+ $("v_dial").classList.toggle("on",on);$("v_dial").innerHTML=`<svg class="ring" viewBox="0 0 300 300" fill="none" stroke-width="20" aria-hidden="true"><circle cx="150" cy="150" r="122" stroke="var(--line)"/>${b?`<path d="${dArc(0,Math.min(359.9,b*3.6))}" stroke="var(--mc)" stroke-linecap="round"/>`:""}</svg><div class="mid">${VICO}</div>`;
+ const A=([a,n,i,st])=>`<button class="acb${!d&&st.includes(v.state)?" sel":""}" data-va="${a}" ${dis} title="${n}">${AI(i)}<small>${n}</small></button>`,P=(k,list,cur,i,n)=>!d&&list.length?`<button class="acb" data-vp="${k}" ${dis} title="${n}">${AI(i)}<small>${esc((list.find(x=>x.value===cur)||{}).name||"–")}</small></button>`:"";
+ $("v_act").innerHTML=VACT.slice(1).map(A).join("")+P("suction",v.suctions,v.suction,FANICO,"Sání")+P("mop",v.mops,v.mop,DROPICO,"Mopování");
+ const list=vPop==="suction"?v.suctions:vPop==="mop"?v.mops:[],p=$("v_pop"),open=!d&&!!list.length;p.classList.toggle("open",open);p.innerHTML=open?`<div class="lbl" style="width:100%">${vPop==="mop"?"Mopování":"Sání"}</div>`+list.map(x=>`<button class="${x.value===v[vPop]?"sel":""}" data-vv="${esc(x.value)}" ${dis}>${esc(x.name)}</button>`).join(""):"";
+ const n=vacNext(v);$("v_next").style.display=n?"":"none";$("v_next").innerHTML=n?AI(CALICO)+`<span>${esc(n)}</span>`:""}
 async function vacSend(cmd){const id=vCur;vBusy=true;renderVac();try{const r=await api(`/api/vacuums/${encodeURIComponent(id)}/control`,"POST",cmd);ov.vacuums=ov.vacuums.map(x=>x.id===id?r:x);renderTiles();setTimeout(load,5000)}
  catch(e){msg("Chyba: "+e.message,6000)}finally{vBusy=false;if($("vDlg").open)renderVac()}}
-$("vDlg").addEventListener("click",e=>{const a=e.target.closest("[data-va]"),u=e.target.closest("[data-vs]"),m=e.target.closest("[data-vm]");if(a)vacSend({action:a.dataset.va});else if(u)vacSend({suction:u.dataset.vs});else if(m)vacSend({mop:m.dataset.vm})});
+$("vDlg").addEventListener("click",e=>{const a=e.target.closest("[data-va]"),p=e.target.closest("[data-vp]"),x=e.target.closest("[data-vv]");if(a)vacSend({action:a.dataset.va});else if(p){vPop=vPop===p.dataset.vp?null:p.dataset.vp;renderVac()}else if(x){const k=vPop;vPop=null;vacSend({[k]:x.dataset.vv})}});
+$("vDlg").addEventListener("close",()=>{vPop=null});
+$("v_pw").onclick=()=>{const v=vacOf(vCur);if(v)vacSend({action:v.state==="cleaning"?"dock":"start"})};
 // ---------- cars ----------
-let cCur=null;const carOf=id=>(ov.cars||[]).find(c=>c.id===id),carOpen=c=>c.open&&c.open.length?"Otevřeno: "+c.open.join(", "):"Zavřené";
+let cCur=null;const carOf=id=>(ov.cars||[]).find(c=>c.id===id);
 const carText=c=>c.online===false?"Nedostupné":c.online==null?"Zjišťuji stav":c.moving?"Jede":c.closed===false?"Otevřené":c.locked==null?"":c.locked?"Zamčené":"Odemčené";
 function carTile(c,k){const x=carText(c),bad=c.online===false||c.online&&!c.moving&&(c.closed===false||c.locked===false),n=c.fuel??c.battery;
  return `<button class="tile${c.online&&c.moving?" on m-car":""}" data-car="${esc(c.id)}" data-key="${esc(k)}">${tileHead(c)}<span class="vico">${AI(AICONS.car[1]).replace("aico","")}</span><div class="tbot"><span class="thum">${n!=null?n+" %":""}</span>${x?`<span class="chip${bad?" offline":""}">${esc(x)}</span>`:""}</div></button>`}
 function openCar(id){cCur=id;renderCar();$("cDlg").showModal()}
+const CICO={lock:'<rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3M12 15v2"/>',unlock:'<rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8 11V7.500a4 4 0 0 1 7.700-1.500M12 15v2"/>',door:'<path d="M5 20V11l5-7h9v16z"/><path d="M8 11h11M14.500 14.500h2"/>',win:'<path d="M3 19V13L9.500 5H21v14z"/><path d="M6 13h15M15 5v8M16.500 16h2"/>',winO:'<path d="M3 19V13L9.500 5H21v14z"/><path d="M6 13h15M13.500 7.500V11M11.800 9.400l1.700 1.700 1.700-1.700"/>',lamp:'<path d="M14 6c5 0 8 2.500 8 6s-3 6-8 6c-1.500-1.500-2-3.700-2-6s.5-4.500 2-6zM8 8L3 7M7.500 12h-5M8 16l-5 1"/>',
+ fuel:'<path d="M4 20V6a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v14M3 20h12M6.500 7.500h5V11h-5z"/><path d="M14 11h1.500a1.500 1.500 0 0 1 1.500 1.500V16a1.500 1.500 0 0 0 3 0V9l-3-3"/>',bat:'<rect x="3" y="7.500" width="16" height="9" rx="2"/><path d="M21.500 10.500v3M11.500 9.500L9.500 12h3l-2 2.500"/>'};
+let cmap=null,cmark=null,cpos="";
+async function carMap(p){const B=$("car_map");B.style.display=p?"":"none";if(!p){cpos="";return}const k=p.lat+","+p.lon;if(cpos===k)return;cpos=k;
+ try{await loadLeaflet()}catch(e){cpos="";B.style.display="none";return}if(cpos!==k||!$("cDlg").open)return;
+ if(!cmap){cmap=L.map("car_map",{attributionControl:true});L.tileLayer(OSM,OSMO).addTo(cmap);
+  cmark=L.marker([p.lat,p.lon],{keyboard:false,icon:L.divIcon({className:"cpin",iconSize:[44,54],iconAnchor:[22,52],html:`<svg viewBox="0 0 44 54"><path d="M22 52C9 35 3 28 3 21a19 19 0 0 1 38 0c0 7-6 14-19 31z" fill="currentColor" stroke="#fff" stroke-width="2.500"/><g transform="translate(10.500 9.500) scale(.96)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${AICONS.car[1]}</g></svg>`})}).addTo(cmap)}
+ cmark.setLatLng([p.lat,p.lon]);cmap.invalidateSize();cmap.setView([p.lat,p.lon],16)}
+$("cDlg").addEventListener("close",()=>{cpos=""});
 function renderCar(){const c=carOf(cCur);if(!c){$("cDlg").close();return}headName("car_name",c);$("car_err").textContent=c.error||"";
- const km=v=>v.toLocaleString(LOCALE)+" km",p=c.position,rows=[["Stav",c.moving?"Jede":c.moving===false?"Stojí":null],["Zámek",c.locked==null?null:c.locked?"Zamčené":"Odemčené"],["Dveře a okna",c.open?carOpen(c):null],["Světla",c.lights==null?null:c.lights?"Svítí":"Nesvítí"],
-  ["Palivo",c.fuel!=null?c.fuel+" %":null],["Baterie",c.battery!=null?c.battery+" %":null],["Dojezd",c.range!=null?km(c.range):null],["Najeto",c.mileage!=null?km(c.mileage):null]].filter(r=>r[1]!=null).map(r=>r.map(esc));
- if(p)rows.push(["Místo",`<a href="https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lon}#map=17/${p.lat}/${p.lon}" target="_blank" rel="noopener noreferrer" style="color:var(--acc)">${esc(p.address||p.lat.toFixed(5)+", "+p.lon.toFixed(5))}</a>`]);
- $("car_rows").innerHTML=rows.map(([a,b])=>`<tr><td class="hint">${a}</td><td style="text-align:end">${b}</td></tr>`).join("");
- $("car_time").textContent=c.time?`Údaje z auta před ${ago(Math.max(0,Date.now()/1000-c.time))}`:rows.length?"":c.online===false?"":"Zatím žádná data."}
+ const km=v=>v.toLocaleString(LOCALE)+" km",p=c.position,w=c.windows||[],names=win=>(c.open||[]).filter((x,i)=>w.includes(i)===win).join(", "),dr=names(false),wn=names(true);
+ // a petrol car reports the same number as its fuel and its battery; two are shown only when they differ
+ const lv=[];if(c.fuel!=null)lv.push([CICO.fuel,"Palivo",c.fuel]);if(c.battery!=null&&c.battery!==c.fuel)lv.push([CICO.bat,"Baterie",c.battery]);
+ const any=c.range!=null||lv.length||c.locked!=null||c.open||c.lights!=null;
+ $("car_top").innerHTML=any?`<div><div class="big">${c.range!=null?km(c.range):"–"}</div><div class="hint"><span class="lc">Dojezd</span></div></div><span class="sp"></span><div>${lv.map(([i,n,v])=>`<div class="fbig" title="${n}">${AI(i)}<span class="big">${v} %</span></div>`).join("")}</div>`:"";
+ $("car_bar").innerHTML=lv.map(([,,v])=>`<div class="cbar"><i style="width:${v}%"></i></div>`).join("");
+ const S=(ok,i,t,tip)=>`<div class="${ok==null?"":ok?"ok":"bad"}" title="${esc(tip||"")}">${AI(i)}<small>${esc(t)}</small></div>`;
+ $("car_st").style.display=any?"":"none";
+ $("car_st").innerHTML=S(c.locked,c.locked===false?CICO.unlock:CICO.lock,c.locked==null?"Zámek":c.locked?"Zamčené":"Odemčené")+S(c.open?!dr:null,CICO.door,dr||"Dveře",c.open?dr?"Otevřené":"Zavřené":"")+S(c.open?!wn:null,wn?CICO.winO:CICO.win,wn||"Okna",c.open?wn?"Otevřené":"Zavřené":"")+S(c.lights==null?null:!c.lights,CICO.lamp,"Světla",c.lights==null?"":c.lights?"Svítí":"Nesvítí");
+ carMap(p);$("car_addr").innerHTML=p?`<a href="https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lon}#map=17/${p.lat}/${p.lon}" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:none">${esc(p.address||p.lat.toFixed(5)+", "+p.lon.toFixed(5))}</a>`:"";
+ $("car_km").innerHTML=c.mileage!=null?`<span>Najeto</span> ${km(c.mileage)}`:"";
+ $("car_time").textContent=c.time?`Údaje z auta před ${ago(Math.max(0,Date.now()/1000-c.time))}`:any?"":c.online===false?"":"Zatím žádná data."}
 // ---------- televisions ----------
 const TVICO='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.500" y="5" width="19" height="12.500" rx="2"/><path d="M8.500 20.500h7"/></svg>';
 let tCur=null,tQ=[],tRun=false;const tvOf=id=>(ov.tvs||[]).find(t=>t.id===id),tvText=t=>t.online===false?"Nedostupná":t.online==null?"Zjišťuji stav":t.on?"Zapnuto":"Vypnuto";
@@ -779,7 +814,11 @@ let lCur=null,lBusy=false,lNext=null,lHold=0;const lLocal={};  // id -> {v, unti
 // a tile with joined lights has the same values as one light, so both are controlled by the same code
 const isLt=id=>id.startsWith("lt_"),lightOf=id=>{const l=((isLt(id)?ov.light_tiles:ov.lights)||[]).find(x=>x.id===id),o=lLocal[id];return l&&o&&o.until>Date.now()?{...l,...o.v}:l};
 const lightText=l=>!l.online?"Nedostupné":l.on==null?"Neznámý stav":!l.on?"Zhasnuto":l.can.brightness&&l.brightness!=null?l.brightness+" %":"Svítí";
-function lightTile(l,k){const on=l.online&&l.on;return `<button class="tile${on?" on m-light":""}" data-light="${esc(l.id)}" data-key="${esc(k)}">${tileHead(l)}<span class="lbulb" title="${on?"Zhasnout":"Rozsvítit"}">${on?BULB.replace('class="g"','fill="currentColor" fill-opacity=".35"'):BULB}</span><div class="tbot"><span></span><span class="chip${l.online?"":" offline"}">${esc(lightText(l))}</span></div></button>`}
+// colour of white light on the screen: warm 2200 K – neutral 4300 K – cold 6500 K
+const mixC=(a,b,t)=>"#"+[1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)*(1-t)+parseInt(b.slice(i,i+2),16)*t).toString(16).padStart(2,"0")).join("");
+const kCol=k=>{const t=Math.max(0,Math.min(1,(k-2200)/4300));return t<.5?mixC("#ffa647","#fff1d6",t*2):mixC("#fff1d6","#bcd8ff",t*2-1)};
+const lWhite=l=>l.online&&l.on&&l.can.temp&&l.temp!=null?kCol(l.temp):null,SUNICO='<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.400 1.400M5.600 18.400L7 17M17 7l1.400-1.400"/>',bulbOf=on=>on?BULB.replace('class="g"','fill="currentColor" fill-opacity=".45"'):BULB;
+function lightTile(l,k){const on=l.online&&l.on,c=lWhite(l);return `<button class="tile${on?" on m-light":""}" data-light="${esc(l.id)}" data-key="${esc(k)}">${tileHead(l)}<span class="lbulb${c?" w":""}"${c?` style="--lc:${c}"`:""} title="${on?"Zhasnout":"Rozsvítit"}">${bulbOf(on)}</span><div class="tbot"><span class="thum">${on&&l.can.brightness&&l.brightness!=null?AI(SUNICO)+l.brightness+" %":""}</span>${l.online?"<span></span>":`<span class="chip offline">Nedostupné</span>`}</div></button>`}
 async function lightSend(id,cmd){lLocal[id]={v:{...((lLocal[id]||{}).until>Date.now()?lLocal[id].v:{}),...cmd,...(cmd.brightness?{on:true}:{})},until:Date.now()+12000};renderTiles();if($("lDlg").open)renderLight();
  // one command at a time: while a slider moves, only the last value waits for its turn
  if(lBusy){lNext=lNext&&lNext[0]===id?[id,{...lNext[1],...cmd}]:[id,cmd];return}
@@ -790,13 +829,37 @@ async function lightSend(id,cmd){lLocal[id]={v:{...((lLocal[id]||{}).until>Date.
  renderTiles();if($("lDlg").open)renderLight()}
 const lightToggle=id=>{const l=lightOf(id);if(l)lightSend(id,{on:!(l.online&&l.on)})};
 function openLight(id){lCur=id;lHold=0;renderLight();$("lDlg").showModal()}
-function renderLight(){const l=lightOf(lCur);if(!l){$("lDlg").close();return}
- headName("l_name",l);$("l_state").textContent=lightText(l);$("l_pw").classList.toggle("on",!!(l.online&&l.on));
- $("l_brBox").style.display=l.can.brightness?"":"none";$("l_tempBox").style.display=l.can.temp?"":"none";$("l_temp").disabled=!l.on;
+// the dial: angles in degrees clockwise from the top; brightness goes up the left half (or all around), white up the right one
+const DG=9,dPt=a=>{const t=a*Math.PI/180;return [(150+122*Math.sin(t)).toFixed(2),(150-122*Math.cos(t)).toFixed(2)]},dArc=(a,b)=>`M${dPt(a)}A122 122 0 ${Math.abs(b-a)>180?1:0} ${b>a?1:0} ${dPt(b)}`;
+const lSpan=l=>l.can.temp?180-2*DG:360-2*DG,lTr=l=>[Math.ceil(l.temp_min/50)*50,Math.floor(l.temp_max/50)*50];let lSig="",lDrag=null,lVal={};
+function lightDial(l){const D=$("l_dial"),two=l.can.temp,sig=[l.id,l.can.brightness,two,l.temp_min,l.temp_max].join();if(sig===lSig&&D.firstChild)return;lSig=sig;const s0=180+DG,s1=s0+lSpan(l),[lo,hi]=lTr(l),N=60,k=i=>kCol(lo+(hi-lo)*i/N),a=i=>180-DG-(180-2*DG)*i/N;
+ D.innerHTML=`<svg class="ring" viewBox="0 0 300 300" fill="none" stroke-width="26" aria-hidden="true"><defs><radialGradient id="l_gl"><stop offset="0" stop-color="currentColor"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></radialGradient></defs><circle id="l_glow" cx="150" cy="150" r="102" fill="url(#l_gl)" stroke="none"/>`
+  +(l.can.brightness?`<path d="${dArc(s0,s1)}" stroke="var(--line)" stroke-linecap="round"/><path id="l_arc" stroke="var(--mc)" stroke-linecap="round"/>`:"")
+  +(two?`<g id="l_wh">${[0,N].map(i=>`<circle cx="${dPt(a(i))[0]}" cy="${dPt(a(i))[1]}" r="13" fill="${k(i)}" stroke="none"/>`).join("")}${[...Array(N)].map((_,i)=>`<path d="${dArc(a(i),Math.max(DG,a(i+1.15)))}" stroke="${k(i)}"/>`).join("")}</g>`:"")
+  +(l.can.brightness?`<circle id="l_k1" class="knob" r="17"/><path class="hit" data-d="brightness" d="${dArc(s0,s1)}"/>`:"")+(two?`<circle id="l_k2" class="knob" r="17"/><path class="hit" data-d="temp" d="${dArc(180-DG,DG)}"/>`:"")
+  +`</svg><div class="mid" id="l_mid"></div>`+(l.can.brightness?`<div class="dv${two?" lh":""}" data-d="brightness" tabindex="0" role="slider" aria-label="Jas" aria-valuemin="1" aria-valuemax="100"></div>`:"")+(two?`<div class="dv rh" data-d="temp" tabindex="0" role="slider" aria-label="Teplota světla" aria-valuemin="${lo}" aria-valuemax="${hi}"></div>`:"")}
+function lightDraw(l,on){const D=$("l_dial"),[lo,hi]=lTr(l),br=lVal.brightness,k=Math.max(lo,Math.min(hi,lVal.temp)),put=(id,a)=>{const e=$(id);if(e){e.style.display=on?"":"none";[["cx",0],["cy",1]].forEach(([n,i])=>e.setAttribute(n,dPt(a)[i]))}};
+ const e=180+DG+lSpan(l)*br/100,c=on&&l.can.temp?kCol(k):null,M=$("l_mid");D.classList.toggle("on",on);M.classList.toggle("w",!!c);M.style.setProperty("--lc",c||"");if(M.dataset.on!==String(on)){M.dataset.on=on;M.innerHTML=bulbOf(on)}
+ const A=$("l_arc");if(A){A.style.display=on?"":"none";A.setAttribute("d",dArc(180+DG,e))}if($("l_wh"))$("l_wh").setAttribute("opacity",on?1:.3);put("l_k1",e);put("l_k2",180-DG-(180-2*DG)*(k-lo)/(hi-lo||1));
+ $("l_gl").style.color=c||"var(--mc)";$("l_glow").style.cssText=`opacity:${on?.15+.35*(l.can.brightness?br:80)/100:0}`;
+ D.querySelectorAll(".dv").forEach(x=>x.setAttribute("aria-valuenow",x.dataset.d==="temp"?k:br));
+ $("l_big").textContent=!l.can.brightness?"":on?br+" %":"–";$("l_big").style.display=l.can.brightness?"":"none";
+ $("l_sub").textContent=!l.online?"Nedostupné":on&&l.can.temp?`teplota ${k.toLocaleString(LOCALE)} K`:""}
+function renderLight(){const l=lightOf(lCur);if(!l){$("lDlg").close();return}const on=!!(l.online&&l.on);
+ headName("l_name",l);$("l_pw").classList.toggle("on",on);lightDial(l);
  $("l_each").innerHTML=l.lights&&l.lights.length>1?`<div class="lbl">Jednotlivá světla</div>`+l.lights.map(x=>lightOf(x.id)).filter(Boolean).map(x=>`<div class="ck"><input type="checkbox" data-one="${esc(x.id)}" ${x.online&&x.on?"checked":""}><span>${esc(x.name)} <span class="hint">· ${esc(lightText(x))}</span></span></div>`).join(""):"";
- if(lHold>Date.now())return;
- $("l_br").value=l.brightness??100;$("l_temp").min=Math.ceil(l.temp_min/50)*50;$("l_temp").max=Math.floor(l.temp_max/50)*50;$("l_temp").value=l.temp??l.temp_min;lightLabels()}
-function lightLabels(){$("l_brV").textContent=$("l_br").value+" %";$("l_tempV").textContent=(+$("l_temp").value).toLocaleString(LOCALE)+" K"}
+ if(!(lHold>Date.now()))lVal={brightness:l.brightness??100,temp:l.temp??l.temp_min};lightDraw(l,on);
+ // without a plan only a light that is on has something to wait for
+ renderHold({edges:l.edges||[],plan:isLt(lCur)&&l.plan&&(on||l.plan.has_plan)?l.plan:null},"l")}
+function lightSet(k,v){const l=lightOf(lCur);if(!l||k==="temp"&&!l.on)return;const [lo,hi]=lTr(l);v=k==="temp"?Math.max(lo,Math.min(hi,Math.round(v/50)*50)):Math.max(1,Math.min(100,Math.round(v)));lHold=Date.now()+1500;if(lVal[k]===v&&l.on)return;lVal[k]=v;lightSend(lCur,{[k]:v})}
+{const D=$("l_dial"),at=e=>{const l=lightOf(lCur),r=D.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2;if(!l)return;let a=Math.atan2(x,-y)*180/Math.PI;if(a<0)a+=360;  // 0 = top, clockwise
+  const [lo,hi]=lTr(l);if(lDrag==="temp"){a=a>270?0:a>180?180:a;return lightSet("temp",lo+(hi-lo)*(180-DG-a)/(180-2*DG))}
+  if(l.can.temp){a=a<90?360:a<180?180:a;return lightSet("brightness",(a-180-DG)/(180-2*DG)*100)}
+  a=(a+180)%360;const p=(a-DG)/(360-2*DG)*100;if(Math.abs(p-lVal.brightness)>60&&lDrag==="go")return;lDrag="go";lightSet("brightness",p)};  // not from the end over the gap to the beginning
+ D.addEventListener("pointerdown",e=>{const h=e.target.closest(".hit");if(!h||e.button)return;e.preventDefault();lDrag=h.dataset.d;D.setPointerCapture(e.pointerId);at(e)});
+ D.addEventListener("pointermove",e=>{if(lDrag&&D.hasPointerCapture(e.pointerId))at(e)});
+ for(const n of ["pointerup","pointercancel"])D.addEventListener(n,()=>{lDrag=null});
+ D.addEventListener("keydown",e=>{const h=e.target.closest(".dv"),d={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1}[e.key];if(!h||!d)return;e.preventDefault();const k=h.dataset.d;lightSet(k,lVal[k]+d*(k==="temp"?100:5))})}
 $("l_pw").onclick=()=>lightToggle(lCur);
 $("l_each").addEventListener("change",e=>{if(e.target.dataset.one)lightSend(e.target.dataset.one,{on:e.target.checked})});
 // administration: which lights are under which tile
@@ -811,7 +874,6 @@ function editLightTile(t){const rs=(ov.devices||[]).filter(d=>d.kind==="remote")
 $("navTable").onclick=e=>{const b=e.target.closest("[data-nl]");if(b)editNavLook(b.dataset.nl)};
 $("ltAdd").onclick=()=>editLightTile(null);
 $("ltTable").addEventListener("click",e=>{const b=e.target.closest("button[data-lt]"),t=b&&ov.light_tiles.find(x=>x.id===b.dataset.lt);if(t)editLightTile(t)});
-for(const [id,k] of [["l_br","brightness"],["l_temp","temp"]]){$(id).addEventListener("input",()=>{lHold=Date.now()+1500;lightLabels();lightSend(lCur,{[k]:+$(id).value})})}
 // ---------- room history chart ----------
 const MCOL={heat:"#9ca3af",cool:"#06b6d4",dry:"#14b8a6",fan_only:"#64748b",auto:"#8b5cf6"};
 let hist={room:null,hours:24,end:null,data:null,v:null};
@@ -1094,7 +1156,7 @@ function segTxt(a){if(!a)return "";if(isOffA(a))return "vypnuto";return [a.mode?
 // scale: 15 min steps up to 6 h, then 30 min up to 24 h, the last position = permanently
 const HMIN=[...Array(24)].map((_,i)=>(i+1)*15).concat([...Array(36)].map((_,i)=>390+i*30)),HMAX=HMIN.length;let holdSliding=false,holdTimer=null;
 const hIdx=m=>{let b=0;for(let i=0;i<HMIN.length;i++)if(Math.abs(HMIN[i]-m)<Math.abs(HMIN[b]-m))b=i;return b};
-function planStarts(r){const out=[],now=new Date();for(let d=0;d<2;d++){const day=new Date(now);day.setDate(now.getDate()+d);const wd=(day.getDay()+6)%7;
+function planStarts(r){const out=[],now=new Date();if(r.edges)return r.edges.map(x=>({m:x/60-now/60000,t:new Date(x*1000)})).filter(x=>x.m>1&&x.m<=1440);for(let d=0;d<2;d++){const day=new Date(now);day.setDate(now.getDate()+d);const wd=(day.getDay()+6)%7;
  for(const e of r.schedule||[]){if(e.enabled===false||!(e.days||[]).includes(wd))continue;const t=new Date(day);t.setHours(+e.time.slice(0,2),+e.time.slice(3,5),0,0);
   const m=(t-now)/60000;if(m>1&&m<=1440)out.push({m,t})}}return out.sort((a,b)=>a.m-b.m)}
 const hm=d=>d.toLocaleTimeString(LOCALE,{hour:"2-digit",minute:"2-digit"});
@@ -1102,21 +1164,28 @@ function dur(sec){sec=Math.max(0,Math.round(sec));const h=Math.floor(sec/3600),m
 // slider value -> {kind:"next"|"min"|"forever", minutes, until}
 function holdOf(i,r){const ps=planStarts(r);if(i>=HMAX)return{kind:"forever"};const m=HMIN[i];
  if(ps.length&&r.plan&&r.plan.has_plan&&Math.abs(i-hIdx(ps[0].m))<=1)return{kind:"next",until:ps[0].t};return{kind:"min",minutes:m,until:new Date(Date.now()+m*60000)}}
-function setHoldUI(i,r,live){const R=$("c_holdR");R.value=i;R.style.setProperty("--p",(i/HMAX*100)+"%");const p=r.plan||{},h=p.hold,v=holdOf(i,r);
- let until,big;if(v.kind==="forever"){until=p.has_plan?"Plán pozastaven":"";big="Natrvalo"}
+function setHoldUI(i,r,live,w="c"){const R=$(w+"_holdR");R.value=i;R.style.setProperty("--p",(i/HMAX*100)+"%");const p=r.plan||{},h=p.hold,v=holdOf(i,r);
+ let until,big;if(!live&&!h&&v.kind==="forever"&&p.has_plan&&(r.edges||[]).length){const u=new Date(r.edges[0]*1000);until=`Do dalšího úseku · ${hm(u)}`;big=dur((u-Date.now())/1000)}
+ else if(v.kind==="forever"){until=p.has_plan?"Plán pozastaven":"";big="Natrvalo"}
  else{const u=(!live&&h&&h.until)?new Date(h.until*1000):v.until;until=v.kind==="next"?`Do dalšího úseku · ${hm(u)}`:`Do ${hm(u)}`;big=dur((u-Date.now())/1000)}
  const skip=v.kind==="min"&&p.has_plan&&planStarts(r).filter(x=>x.m<v.minutes).length;
- $("c_holdUntil").innerHTML=esc(until)+(skip?` · <span class="warn">přeskočí ${skip===1?"úsek plánu":skip+" úseky plánu"}</span>`:"");$("c_holdL").textContent=big}
-function renderHold(r){const p=r.plan;$("c_hold").style.display=p?"":"none";clearTimeout(holdTimer);if(!p||holdSliding)return;
- const ps=p.has_plan?planStarts(r):[];$("c_hticks").innerHTML=ps.map(x=>`<i style="left:${hIdx(x.m)/HMAX*100}%"></i>`).join("")+`<i style="left:100%"></i>`;
+ $(w+"_holdUntil").innerHTML=esc(until)+(skip?` · <span class="warn">přeskočí ${skip===1?"úsek plánu":skip+" úseky plánu"}</span>`:"");$(w+"_holdL").textContent=big}
+function renderHold(r,w="c"){const p=r.plan;$(w+"_hold").style.display=p?"":"none";clearTimeout(holdTimer);if(!p||holdSliding)return;
+ const ps=p.has_plan?planStarts(r):[];$(w+"_hticks").innerHTML=ps.map(x=>`<i style="left:${hIdx(x.m)/HMAX*100}%"></i>`).join("")+`<i style="left:100%"></i>`;
  const h=p.hold;let i;if(h&&h.forever)i=HMAX;else if(h&&h.until)i=hIdx((h.until*1000-Date.now())/60000);else i=p.has_plan&&ps.length?hIdx(ps[0].m):HMAX;
- setHoldUI(i,r,false);$("c_resume").style.display=h||p.remote?"":"none";$("c_resume").textContent=p.has_plan?"Obnovit časový plán":p.remote?"Vypnout hned":"Obnovit časový plán";
- if($("ctl").open)holdTimer=setTimeout(()=>{const rr=ov.rooms.find(x=>x.id===ctlRoom);if(rr&&$("ctl").open)renderHold(rr)},1000)}
+ setHoldUI(i,r,false,w);$(w+"_resume").style.display=h&&(w==="c"||p.has_plan)||p.remote?"":"none";$(w+"_resume").textContent=p.has_plan?"Obnovit časový plán":p.remote?"Vypnout hned":"Obnovit časový plán";
+ const dlg=$(w==="c"?"ctl":"lDlg");if(dlg.open)holdTimer=setTimeout(()=>{if(!dlg.open)return;if(w==="l")return renderLight();const rr=ov.rooms.find(x=>x.id===ctlRoom);if(rr)renderHold(rr)},1000)}
 $("c_holdR").addEventListener("input",e=>{holdSliding=true;const r=ov.rooms.find(x=>x.id===ctlRoom);if(r)setHoldUI(+e.target.value,r,true)});
 $("c_holdR").addEventListener("change",async e=>{holdSliding=false;const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r)return;const v=holdOf(+e.target.value,r);
  const hold=v.kind==="forever"?(r.plan.has_plan?"forever":"next"):v.kind==="next"?"next":v.minutes;
  try{const res=await api(`/api/rooms/${encodeURIComponent(ctlRoom)}/hold`,"POST",{hold});const i=ov.rooms.findIndex(x=>x.id===ctlRoom);if(i>=0)ov.rooms[i]=res.room;renderCtl()}catch(err){msg("Chyba: "+err.message,6000)}});
 $("c_resume").onclick=async()=>{try{const res=await api(`/api/rooms/${encodeURIComponent(ctlRoom)}/hold`,"POST",{hold:"resume"});const i=ov.rooms.findIndex(x=>x.id===ctlRoom);if(i>=0)ov.rooms[i]=res.room;msg("Plán obnoven");renderCtl();setTimeout(load,1500)}catch(err){msg("Chyba: "+err.message,6000)}};
+// the same for a tile with lights
+const lHoldOf=()=>{const l=lightOf(lCur);return l&&l.plan?{edges:l.edges||[],plan:l.plan}:null};
+async function lightHold(hold){const id=lCur;try{const l=await api(`/api/light-tiles/${encodeURIComponent(id)}/hold`,"POST",{hold});ov.light_tiles=ov.light_tiles.map(x=>x.id===id?l:x);ov.lights=ov.lights.map(x=>l.lights.find(y=>y.id===x.id)||x);renderTiles();if($("lDlg").open)renderLight();return true}catch(err){msg("Chyba: "+err.message,6000)}}
+$("l_holdR").addEventListener("input",e=>{holdSliding=true;const r=lHoldOf();if(r)setHoldUI(+e.target.value,r,true,"l")});
+$("l_holdR").addEventListener("change",e=>{holdSliding=false;const r=lHoldOf();if(!r)return;const v=holdOf(+e.target.value,r);lightHold(v.kind==="forever"?(r.plan.has_plan?"forever":"next"):v.kind==="next"?"next":v.minutes)});
+$("l_resume").onclick=async()=>{if(await lightHold("resume")){msg("Plán obnoven");setTimeout(load,1500)}};
 function renderCtl(){const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r){$("ctl").close();return}renderHold(r);
  const a=r.ac&&acState(r.ac),st=a&&a.state||{},rt=roomTemp(r),dlg=$("ctl"),c=r.control||{};
  headName("c_name",r);$("c_room").textContent=fmtT(rt.t);$("c_room").className="big "+tempClass(r,rt.t)[0];
@@ -1562,6 +1631,7 @@ function drawUsers(p){if(!lmap||!window.L)return;if(!lmap.getPane("phones"))lmap
   L.circleMarker([d.loc.lat,d.loc.lon],{pane:"phones",radius:16,stroke:false,fillOpacity:0,bubblingMouseEvents:false}).on("click",e=>{const t=e.target;if(e.originalEvent.pointerType==="mouse")return;clearTimeout(t.hide);setTimeout(()=>t.openTooltip(),80);t.hide=setTimeout(()=>t.closeTooltip(),5000)})
   .bindTooltip(`${esc(d.name)}${d.user?" ("+esc(d.user)+")":""} · před ${ago(d.loc.age)}${d.loc.acc?" · ±"+d.loc.acc+" m":""}`,{direction:"top",offset:[0,-8],className:"utip"})]);
  if(ms.length)usersLayer=L.layerGroup(ms).addTo(lmap)}
+const OSM="https://tile.openstreetmap.org/{z}/{x}/{y}.png",OSMO={maxZoom:19,referrerPolicy:"strict-origin-when-cross-origin",attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'};
 function loadLeaflet(){return window.L?Promise.resolve():new Promise((ok,err)=>{const c=document.createElement("link");c.rel="stylesheet";c.href="vendor/leaflet/leaflet.css";document.head.append(c);
  const sc=document.createElement("script");sc.src="vendor/leaflet/leaflet.js";sc.onload=ok;sc.onerror=err;document.head.append(sc)})}
 // a list instead of a slider: scrolling the page with a finger does not change the radius by mistake
@@ -1582,7 +1652,7 @@ function setPos(lat,lon,zoom){locPos={lat:+(+lat).toFixed(5),lon:+(+lon).toFixed
 async function initMap(){if(lmap){setTimeout(()=>lmap.invalidateSize(),50);return}
  try{await loadLeaflet()}catch(e){$("loc_map").innerHTML='<div class="hint" style="padding:20px">Mapu se nepodařilo načíst.</div>';return}
  lmap=L.map("loc_map",{attributionControl:true}).setView([49.8,15.5],7);
- L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,referrerPolicy:"strict-origin-when-cross-origin",attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(lmap);
+ L.tileLayer(OSM,OSMO).addTo(lmap);
  lmap.on("click",e=>{if(locEdit())setPos(e.latlng.lat,e.latlng.lng)});
  if(locPos){setPos(locPos.lat,locPos.lon);fitCircle()}setTimeout(()=>{lmap.invalidateSize();if(locPos)fitCircle()},100)}
 async function loadLoc(){locAdminUI();try{const l=await api("/api/location");
@@ -1931,7 +2001,7 @@ if(/HousecontrolApp\/\S+ TV/.test(navigator.userAgent)){document.documentElement
  const go=e=>{e.focus({preventScroll:true});e.scrollIntoView({block:"nearest"})};
  // the page redraws itself every few seconds: the focus returns to the same place
  function keep(){if(focused())return;const l=last.get(spot()),it=items();if(!it.length)return;
-  if(!l){const first=scope()===document.body?it.find(e=>e.classList.contains("tile"))||it[0]:it.find(e=>e.id==="c_vs")||it.find(e=>e.tagName==="INPUT")||it.find(e=>!e.closest("dialog>.row:first-child"))||it[0];return go(first)}
+  if(!l){const first=scope()===document.body?it.find(e=>e.classList.contains("tile"))||it[0]:it.find(e=>e.getAttribute("role")==="slider")||it.find(e=>e.tagName==="INPUT")||it.find(e=>!e.closest("dialog>.row:first-child"))||it[0];return go(first)}
   let b=null,m=1e9;for(const e of it){const p=abs(e),d=(l.key&&e.dataset.key===l.key?-1e6:0)+Math.hypot(p.x-l.x,p.y-l.y);if(d<m){m=d;b=e}}b.focus({preventScroll:true})}
  document.addEventListener("focusin",e=>{if(focused())last.set(spot(),{...abs(e.target),key:e.target.dataset.key})});
  let kt=0;new MutationObserver(l=>{for(const m of l)if(m.attributeName==="open"&&m.target.tagName==="DIALOG"&&m.target.open){last.delete(m.target.id);document.activeElement.blur()}  // not on the closing cross
@@ -1948,9 +2018,9 @@ if(/HousecontrolApp\/\S+ TV/.test(navigator.userAgent)){document.documentElement
  window.addEventListener("keydown",e=>{const a=document.activeElement,k=e.key,t=a&&a.type;
   if(k==="Enter"){if(t==="checkbox"||t==="radio"){e.preventDefault();a.click()}else if(a&&a.tagName==="SELECT"&&a.showPicker){e.preventDefault();try{a.showPicker()}catch(err){}}return}
   if(!/^Arrow/.test(k))return;const v=k==="ArrowUp"||k==="ArrowDown";
-  if(a&&a.id==="c_vs"?v:!v&&a&&(t==="range"||/^(text|search|password|email|number|time)$/.test(t||"")||a.tagName==="TEXTAREA"))return;  // the control itself uses these arrows
+  const sl=a&&a.getAttribute("role")==="slider"&&t!=="range";if(sl?v:!v&&a&&(t==="range"||/^(text|search|password|email|number|time)$/.test(t||"")||a.tagName==="TEXTAREA"))return;  // the control itself uses these arrows
   e.preventDefault();e.stopPropagation();
-  if(a&&a.id==="c_vs"){const it=items(),n=it[it.indexOf(a)+(k==="ArrowRight"?1:-1)];return n&&go(n)}  // up and down set the temperature, the sides leave the slider
+  if(sl){const it=items(),n=it[it.indexOf(a)+(k==="ArrowRight"?1:-1)];return n&&go(n)}  // up and down set the temperature, the sides leave the slider
   move(k)},true);
  // Back on the remote; false = nothing to close, the app ends
  window.tvBack=()=>{const d=[...document.querySelectorAll("dialog[open]")].pop();if(d){if(d.id==="login")return false;d.close();return true}

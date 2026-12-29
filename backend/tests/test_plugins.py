@@ -1042,7 +1042,7 @@ def test_myskoda_plugin(tmp_path, monkeypatch):
         assert d["kind"] == "car" and d["name"] == "Octavia" and "klic" not in json.dumps(pl.public())
         await pl._ask_car(d)
         v = pl.sink.car_view(d, admin=True)
-        assert v["online"] and v["locked"] is False and v["open"] == ["okna"] and v["closed"] is False and v["lights"] is False
+        assert v["online"] and v["locked"] is False and v["open"] == ["okna"] and v["windows"] == [0] and v["closed"] is False and v["lights"] is False
         assert (v["fuel"], v["battery"], v["range"], v["mileage"], v["moving"]) == (62, None, 540, 45210, False)
         assert v["time"] == pytest.approx(1798482600.123) and v["key_days"] > 10000
         assert v["position"] == {"lat": 50.1, "lon": 14.4, "address": "Ulice 1, Praha"} and pl.sink.car_view(d)["position"] is None

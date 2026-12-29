@@ -414,6 +414,8 @@ class PluginDevices:
                 "show": d.get("show", "text"), "online": v.get("online"), "error": v.get("error"),
                 **{k: v.get(k) for k in ("locked", "lights", "moving", "open", "fuel", "battery", "range", "mileage", "time")},
                 "closed": None if v.get("open") is None else not v["open"],
+                # before the names are translated: which of them are windows
+                "windows": None if v.get("open") is None else [i for i, x in enumerate(v["open"]) if "okn" in x.lower()],
                 "key_days": max(0, int((exp - time.time()) // 86400)) if exp else None,
                 "position": v.get("position") if admin else None}
 

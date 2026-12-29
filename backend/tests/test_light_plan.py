@@ -175,3 +175,45 @@ def test_validate():
                          (seg(sun("sunset"), sun("sunset", 30)), False), ("x", True)):
         with pytest.raises(ValueError):
             validate([bad], TILE, located)
+
+
+def hold(w, minutes, when, day=28):
+    w.tile["hold"] = {"until": datetime(2026, 12, day, int(when[:2]), int(when[3:]), tzinfo=TZ).timestamp() + minutes * 60,
+                      "minutes": minutes, "set": 0}
+
+
+def test_hold(w):
+    w.set(seg(at("17:00"), at("22:00")))
+    assert w.go("17:00") == ON
+    hold(w, 60, "18:00")
+    assert w.go("18:30") == []
+    assert w.go("19:00") == ON and "hold" not in w.tile  # back to the plan
+    hold(w, 180, "20:00")
+    assert w.go("22:00") == []  # the end of the segment is skipped
+    assert w.go("23:00") == OFF
+    w.tile["hold"] = {"forever": True}
+    assert w.go("18:00", 29) == []
+    w.again()
+    asyncio.run(w.plan.resume(w.tile))
+    assert "hold" not in w.tile
+
+
+def test_hold_without_plan(w):
+    hold(w, 30, "18:00")
+    assert w.go("18:29") == []
+    assert w.go("18:30") == OFF and "hold" not in w.tile
+    assert w.go("18:31") == []
+    w.plan.hold(w.tile, None, forever=True)
+    assert "hold" not in w.tile  # nothing to stop
+    view = w.light_tile
+    w.light_tile = lambda t: {**view(t), "online": True, "on": False}
+    hold(w, 30, "19:00")
+    assert w.go("19:10") == [] and "hold" not in w.tile  # turned off by hand meanwhile
+
+
+def test_edges(w):
+    w.set(seg(at("22:00"), at("06:00"), days=[0]))  # 28 December 2026 is a Monday
+    now = datetime(2026, 12, 28, 23, 0, tzinfo=TZ)
+    assert [datetime.fromtimestamp(x, TZ).strftime("%d %H:%M") for x in w.plan.edges(w.tile, now)] == ["29 06:00"]
+    assert [datetime.fromtimestamp(x, TZ).strftime("%d %H:%M") for x in w.plan.edges(w.tile, now + timedelta(days=1))] == ["04 22:00"]
+    assert w.plan.edges({"schedule": []}, now) == []

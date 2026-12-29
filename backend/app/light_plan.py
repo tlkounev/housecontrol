@@ -3,8 +3,11 @@ brightness: 1–100 or None, temp: K or None}], from / to = {"at": "time", "time
 {"at": "sunrise" | "sunset", "offset": minutes}.
 
 Only the beginning and the end of a segment do something, so a manual change (the app, a remote, a wall switch) holds until
-the next one. "home": the lights go off also when everybody leaves and on when somebody comes back. "away": they stay on
-until the end when somebody comes meanwhile, nobody should be left in the dark."""
+the next one. The app can also say how long it holds: tile["hold"] = {"until": s, "minutes": n, "set": s} or {"forever": True}.
+Meanwhile the plan does nothing; then the lights are as the plan wants them now, or off when the tile has no plan.
+
+"home": the lights go off also when everybody leaves and on when somebody comes back. "away": they stay on until the end when
+somebody comes meanwhile, nobody should be left in the dark."""
 from __future__ import annotations
 
 import asyncio
@@ -28,6 +31,7 @@ OFF_RETRY = 1800    # s, later a light with the power back is not turned off: so
 HORIZON = -0.833
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 MAX_OFFSET = 180
+SETTLE = 30         # s after setting the time, a light may still report the old state
 
 
 def sun_event(day: date, tz: Any, lat: float, lon: float, rising: bool) -> datetime | None:
@@ -148,6 +152,59 @@ class LightPlan:
                     best, begun = (key, e), start
         return best
 
+    def edges(self, t: dict[str, Any], now: datetime | None = None) -> list[float]:
+        """When the plan does something in the next 24 hours, or at least the nearest time within a week."""
+        now = now or self.scheduler.now()
+        found = set()
+        for ahead in range(-1, 9):
+            day = (now + timedelta(days=ahead)).date()
+            for e in t.get("schedule") or []:
+                if e["enabled"] and day.weekday() in e["days"]:
+                    a, b = self._moment(day, e["from"], now.tzinfo), \
+                        self._moment(day + timedelta(days=next_day(e["from"], e["to"])), e["to"], now.tzinfo)
+                    if a and b and a.timestamp() < b.timestamp():
+                        found |= {x.timestamp() for x in (a, b) if x.timestamp() > now.timestamp()}
+        out = sorted(found)
+        return [x for x in out if x <= now.timestamp() + 86400] or out[:1]
+
+    # --- how long a manual change holds -----------------------------------------------------
+    @staticmethod
+    def planned(t: dict[str, Any]) -> bool:
+        return any(e["enabled"] for e in t.get("schedule") or [])
+
+    def view(self, t: dict[str, Any]) -> dict[str, Any]:
+        h = t.get("hold") or {}
+        return {"edges": self.edges(t), "plan": {"has_plan": self.planned(t), "hold": {
+            "forever": True} if h.get("forever") else {"until": h["until"], "minutes": h["minutes"]} if h else None}}
+
+    def hold(self, t: dict[str, Any], minutes: int | None, forever: bool = False) -> None:
+        """None = until the next beginning or end in the plan, as without the setting."""
+        t.pop("hold", None)
+        if forever and self.planned(t):
+            t["hold"] = {"forever": True}
+        elif minutes:
+            now = self.scheduler.now().timestamp()
+            t["hold"] = {"until": now + minutes * 60, "minutes": minutes, "set": now}
+        self.store.save()
+
+    async def resume(self, t: dict[str, Any]) -> None:
+        if t.get("hold"):
+            t["hold"] = {"until": 0, "minutes": 0, "set": 0}
+            await self.tick()
+
+    def _held(self, t: dict[str, Any], ts: float) -> bool | None:
+        """None = the time is over: the plan applies again"""
+        h = t["hold"]
+        if self.planned(t):
+            return True if h.get("forever") or h["until"] > ts else None
+        if h.get("forever"):  # the plan was deleted meanwhile
+            return False
+        if h["until"] <= ts:
+            return None
+        # turned off by hand: the time is not for the next turning on
+        v = self.sink.light_tile(t)
+        return not (v.get("online") and v.get("on") is False and ts - h["set"] > SETTLE)
+
     # --- switching --------------------------------------------------------------------------
     def manual(self, ids: list[str]) -> None:
         """A command from the app or a remote: what the plan has not managed to send is not sent any more."""
@@ -164,16 +221,22 @@ class LightPlan:
                 del state[gone]
                 changed = True
             for t in tiles:
-                was = state.get(t["id"])
-                if not was and not t.get("schedule"):
+                was, over = state.get(t["id"]), False
+                if t.get("hold"):
+                    held = self._held(t, now.timestamp())
+                    if held:
+                        continue
+                    del t["hold"]
+                    changed, over = True, held is None
+                if not over and not was and not t.get("schedule"):
                     continue
                 seg = self.active(t.get("schedule") or [], now, was)
-                if (seg[0] if seg else None) == was:
+                if not over and (seg[0] if seg else None) == was:
                     continue
                 if seg:
                     state[t["id"]] = seg[0]
                 else:
-                    del state[t["id"]]
+                    state.pop(t["id"], None)
                 changed = True
                 self._ask(t, seg[1] if seg else None, now)
             if changed:
