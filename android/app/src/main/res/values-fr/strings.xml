@@ -48,4 +48,12 @@
     <string name="ch_normal">Notifications</string>
     <string name="ch_quiet">Notifications pendant le silence nocturne</string>
     <string name="old_shortcut">Supprime ce raccourci – l’état est maintenant affiché par l’icône de l’application</string>
+    <string name="w_device">Bouton</string>
+    <string name="w_tiles">Tuiles</string>
+    <string name="w_tv">Télécommande TV</string>
+    <string name="w_car">Voiture</string>
+    <string name="w_carmap">Voiture avec carte</string>
+    <string name="w_weather">Météo</string>
+    <string name="w_signin">Connectez-vous dans l’application</string>
+    <string name="w_offline">Le serveur est injoignable</string>
 </resources>

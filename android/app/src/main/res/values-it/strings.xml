@@ -48,4 +48,12 @@
     <string name="ch_normal">Notifiche</string>
     <string name="ch_quiet">Notifiche nel silenzio notturno</string>
     <string name="old_shortcut">Rimuovi questa scorciatoia – lo stato ora lo mostra l’icona dell’app</string>
+    <string name="w_device">Pulsante</string>
+    <string name="w_tiles">Riquadri</string>
+    <string name="w_tv">Telecomando TV</string>
+    <string name="w_car">Auto</string>
+    <string name="w_carmap">Auto con mappa</string>
+    <string name="w_weather">Meteo</string>
+    <string name="w_signin">Accedi nell’app</string>
+    <string name="w_offline">Il server non è raggiungibile</string>
 </resources>

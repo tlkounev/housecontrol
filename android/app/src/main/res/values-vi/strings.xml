@@ -48,4 +48,12 @@
     <string name="ch_normal">Thông báo</string>
     <string name="ch_quiet">Thông báo trong giờ yên tĩnh</string>
     <string name="old_shortcut">Hãy xóa lối tắt này – trạng thái giờ do biểu tượng ứng dụng hiển thị</string>
+    <string name="w_device">Nút</string>
+    <string name="w_tiles">Các ô</string>
+    <string name="w_tv">Điều khiển TV</string>
+    <string name="w_car">Ô tô</string>
+    <string name="w_carmap">Ô tô kèm bản đồ</string>
+    <string name="w_weather">Thời tiết</string>
+    <string name="w_signin">Đăng nhập trong ứng dụng</string>
+    <string name="w_offline">Không kết nối được máy chủ</string>
 </resources>

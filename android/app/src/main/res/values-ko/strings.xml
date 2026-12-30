@@ -48,4 +48,12 @@
     <string name="ch_normal">알림</string>
     <string name="ch_quiet">방해 금지 시간의 알림</string>
     <string name="old_shortcut">이 바로가기를 제거하세요. 상태는 이제 앱 아이콘이 보여 줍니다</string>
+    <string name="w_device">버튼</string>
+    <string name="w_tiles">타일</string>
+    <string name="w_tv">TV 리모컨</string>
+    <string name="w_car">자동차</string>
+    <string name="w_carmap">지도가 있는 자동차</string>
+    <string name="w_weather">날씨</string>
+    <string name="w_signin">앱에서 로그인하세요</string>
+    <string name="w_offline">서버에 연결할 수 없습니다</string>
 </resources>

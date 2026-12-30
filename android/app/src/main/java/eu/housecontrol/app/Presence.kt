@@ -447,6 +447,7 @@ class BootReceiver : BroadcastReceiver() {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             Presence.register(ctx)
             Notify.start(ctx)
+            Widgets.start(ctx)
         }
     }
 }

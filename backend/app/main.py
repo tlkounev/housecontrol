@@ -52,6 +52,7 @@ from .presence import Presence
 from .light_plan import LightPlan
 from .light_plan import validate as validate_lights
 from .vacuum_plan import VacuumPlan, clear_done
+from .widgets import Widgets
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("housecontrol")
@@ -258,7 +259,8 @@ async def lifespan(_: FastAPI):
     tasks = [asyncio.create_task(t) for t in (
         mqtt.run(), followme.loop(), scheduler.loop(), discovery.loop(cfg.discovery_interval),
         selfupdate.loop(cfg.update_check_interval), history.loop(), control.loop(), weather.loop(), housekeeping(),
-        mqtt_accounts.loop(), plugins.loop(), plugins.poll(), motion.loop(), vacuum_plan.loop(), light_plan.loop(), notify.loop())]
+        mqtt_accounts.loop(), plugins.loop(), plugins.poll(), motion.loop(), vacuum_plan.loop(), light_plan.loop(), notify.loop(),
+        widgets.loop())]
     log.info("housecontrol backend %s, MQTT %s:%s, data %s", cfg.version, cfg.mqtt_host, cfg.mqtt_port, cfg.data_dir)
     yield
     for t in tasks:
@@ -574,6 +576,46 @@ async def overview(request: Request) -> dict[str, Any]:
         "place": (weather.location or {}).get("place") or None,
         "presence": {"enabled": presence.data["enabled"], "away": presence.away, "away_temp": presence.data["away_temp"]},
     }
+
+
+# --- widgets of the Android app -----------------------------------------------------------
+def widget_state(user: str, is_admin: bool) -> dict[str, Any]:
+    return {"ui": user_ui(user), "rooms": [room_view(r) for r in store.rooms], "acs": [a.to_dict() for a in registry.acs.values()],
+            "sensors": [x.to_dict() for x in registry.sensors.values()],
+            "light_tiles": [sink.light_tile(t) for t in store.data.get("light_tiles", [])],
+            "tvs": [sink.tv_view(d) for d in plugins.devices if d["kind"] == "tv"],
+            "vacuums": [sink.vacuum_view(d) for d in plugins.devices if d["kind"] == "vacuum"],
+            "cars": [sink.car_view(d, is_admin) for d in plugins.devices if d["kind"] == "car"],
+            "weather": weather.public(), "place": (weather.location or {}).get("place") or None}
+
+
+def widget_role(user: str) -> str | None:
+    return "admin" if not authm.enabled or user == "api" else authm.role(user) if user in authm.users else None
+
+
+widgets = Widgets(store, widget_state, {"room": lambda i, c: room_control(i, c), "light": lambda i, c: light_tile_control(i, c),
+                                        "vacuum": lambda i, c: vacuum_control(i, c), "tv": lambda i, c: tv_control(i, c)},
+                  notify.knock, widget_role)
+
+
+@app.get("/api/widgets/choices", dependencies=[Depends(auth)])
+async def widget_choices(request: Request, type: str) -> dict[str, Any]:
+    return widgets.choices(request.state.user, request.state.role == "admin", type)
+
+
+@app.post("/api/widgets", dependencies=[Depends(auth)])
+async def widget_draw(request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """{widgets: [see Widgets.spec()], do: a tap to carry out first, icons: the set of weather icons, phone: its own random name, push: its
+    address in Firebase, all: these are all the widgets it has}"""
+    user, is_admin = request.state.user, request.state.role == "admin"
+    try:
+        if body.get("do") is not None:
+            await widgets.act(user, is_admin, body["do"])
+        return widgets.paint(user, is_admin, body)
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from None
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
 
 
 @app.get("/api/acs", dependencies=[Depends(auth)])

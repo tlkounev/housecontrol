@@ -333,7 +333,21 @@
   "zapnuto",
   "vypnuto",
   "jas",
-  "zhasnout"
+  "zhasnout",
+  "Jasno",
+  "Skoro jasno",
+  "Polojasno",
+  "Mlha",
+  "Pozastaven",
+  "Vypnuto",
+  "Zhasnuto",
+  "Zapnuto",
+  "Jede",
+  "Venku",
+  "Okna",
+  "Auta",
+  "Dojezd v km",
+  "Palivo nebo baterie v %"
  ],
  "backend_not": [
   "Europe/Prague",

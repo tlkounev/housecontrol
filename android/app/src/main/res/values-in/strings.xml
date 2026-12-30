@@ -48,4 +48,12 @@
     <string name="ch_normal">Notifikasi</string>
     <string name="ch_quiet">Notifikasi pada waktu tenang</string>
     <string name="old_shortcut">Hapus pintasan ini – status kini ditampilkan oleh ikon aplikasi</string>
+    <string name="w_device">Tombol</string>
+    <string name="w_tiles">Ubin</string>
+    <string name="w_tv">Remote TV</string>
+    <string name="w_car">Mobil</string>
+    <string name="w_carmap">Mobil dengan peta</string>
+    <string name="w_weather">Cuaca</string>
+    <string name="w_signin">Masuk di aplikasi</string>
+    <string name="w_offline">Server tidak dapat dijangkau</string>
 </resources>

@@ -48,4 +48,12 @@
     <string name="ch_normal">Сповіщення</string>
     <string name="ch_quiet">Сповіщення під час нічної тиші</string>
     <string name="old_shortcut">Вилучи цей ярлик – стан тепер показує значок застосунку</string>
+    <string name="w_device">Кнопка</string>
+    <string name="w_tiles">Плитки</string>
+    <string name="w_tv">Пульт ТВ</string>
+    <string name="w_car">Авто</string>
+    <string name="w_carmap">Авто з картою</string>
+    <string name="w_weather">Погода</string>
+    <string name="w_signin">Увійдіть у застосунку</string>
+    <string name="w_offline">Сервер недоступний</string>
 </resources>

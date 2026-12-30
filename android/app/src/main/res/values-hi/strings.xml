@@ -48,4 +48,12 @@
     <string name="ch_normal">सूचनाएँ</string>
     <string name="ch_quiet">शांति के समय की सूचनाएँ</string>
     <string name="old_shortcut">यह शॉर्टकट हटा दें – स्थिति अब ऐप का आइकन दिखाता है</string>
+    <string name="w_device">बटन</string>
+    <string name="w_tiles">टाइलें</string>
+    <string name="w_tv">टीवी रिमोट</string>
+    <string name="w_car">कार</string>
+    <string name="w_carmap">मानचित्र के साथ कार</string>
+    <string name="w_weather">मौसम</string>
+    <string name="w_signin">ऐप में साइन इन करें</string>
+    <string name="w_offline">सर्वर उपलब्ध नहीं है</string>
 </resources>

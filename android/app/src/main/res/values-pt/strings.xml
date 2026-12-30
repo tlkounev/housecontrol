@@ -48,4 +48,12 @@
     <string name="ch_normal">Notificações</string>
     <string name="ch_quiet">Notificações no silêncio noturno</string>
     <string name="old_shortcut">Remove este atalho – o estado é agora mostrado pelo ícone da aplicação</string>
+    <string name="w_device">Botão</string>
+    <string name="w_tiles">Blocos</string>
+    <string name="w_tv">Comando da TV</string>
+    <string name="w_car">Carro</string>
+    <string name="w_carmap">Carro com mapa</string>
+    <string name="w_weather">Tempo</string>
+    <string name="w_signin">Inicie sessão na aplicação</string>
+    <string name="w_offline">O servidor não está disponível</string>
 </resources>

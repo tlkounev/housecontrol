@@ -145,6 +145,89 @@
             android:name=".NotifyJob"
             android:exported="true"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+        <!-- widgets on the home screen, see Widgets -->
+        <receiver
+            android:name=".DeviceWidget"
+            android:exported="true"
+            android:label="@string/w_device">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_device" />
+        </receiver>
+        <receiver
+            android:name=".TilesWidget"
+            android:exported="true"
+            android:label="@string/w_tiles">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_tiles" />
+        </receiver>
+        <receiver
+            android:name=".TvWidget"
+            android:exported="true"
+            android:label="@string/w_tv">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_tv" />
+        </receiver>
+        <receiver
+            android:name=".CarWidget"
+            android:exported="true"
+            android:label="@string/w_car">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_car" />
+        </receiver>
+        <receiver
+            android:name=".CarMapWidget"
+            android:exported="true"
+            android:label="@string/w_carmap">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_carmap" />
+        </receiver>
+        <receiver
+            android:name=".WeatherWidget"
+            android:exported="true"
+            android:label="@string/w_weather">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_weather" />
+        </receiver>
+        <receiver
+            android:name=".WidgetTap"
+            android:exported="false" />
+        <service
+            android:name=".WidgetJob"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <activity
+            android:name=".WidgetConfig"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
         <!-- result of the app's own self-update (PackageInstaller); not reachable for other apps -->
         <receiver
             android:name=".InstallReceiver"

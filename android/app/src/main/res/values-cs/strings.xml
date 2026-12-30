@@ -48,4 +48,12 @@
     <string name="ch_normal">Notifikace</string>
     <string name="ch_quiet">Notifikace v nočním klidu</string>
     <string name="old_shortcut">Odeber tohoto zástupce – stav teď ukazuje ikona aplikace</string>
+    <string name="w_device">Tlačítko</string>
+    <string name="w_tiles">Dlaždice</string>
+    <string name="w_tv">Ovladač TV</string>
+    <string name="w_car">Auto</string>
+    <string name="w_carmap">Auto s mapou</string>
+    <string name="w_weather">Počasí</string>
+    <string name="w_signin">Přihlas se v aplikaci</string>
+    <string name="w_offline">Server je nedostupný</string>
 </resources>

@@ -48,4 +48,12 @@
     <string name="ch_normal">Powiadomienia</string>
     <string name="ch_quiet">Powiadomienia podczas ciszy nocnej</string>
     <string name="old_shortcut">Usuń ten skrót – stan pokazuje teraz ikona aplikacji</string>
+    <string name="w_device">Przycisk</string>
+    <string name="w_tiles">Kafelki</string>
+    <string name="w_tv">Pilot TV</string>
+    <string name="w_car">Samochód</string>
+    <string name="w_carmap">Samochód z mapą</string>
+    <string name="w_weather">Pogoda</string>
+    <string name="w_signin">Zaloguj się w aplikacji</string>
+    <string name="w_offline">Serwer jest niedostępny</string>
 </resources>

@@ -48,4 +48,12 @@
     <string name="ch_normal">الإشعارات</string>
     <string name="ch_quiet">إشعارات ساعات الهدوء</string>
     <string name="old_shortcut">أزل هذا الاختصار – أيقونة التطبيق تعرض الحالة الآن</string>
+    <string name="w_device">زر</string>
+    <string name="w_tiles">المربعات</string>
+    <string name="w_tv">جهاز تحكم التلفاز</string>
+    <string name="w_car">السيارة</string>
+    <string name="w_carmap">السيارة مع الخريطة</string>
+    <string name="w_weather">الطقس</string>
+    <string name="w_signin">سجّل الدخول في التطبيق</string>
+    <string name="w_offline">تعذّر الوصول إلى الخادم</string>
 </resources>

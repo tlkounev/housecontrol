@@ -15,6 +15,10 @@ object Lang {
         if (Notify.configured(ctx)) Notify.channels(ctx)  // their names are shown in the system settings
     }
 
+    /** For the backend: the chosen one, or the one of the phone. */
+    fun code(ctx: Context): String = ctx.getSharedPreferences(WebActivity.PREFS, Context.MODE_PRIVATE).getString(KEY, "").orEmpty()
+        .ifEmpty { ctx.resources.configuration.locales[0].toLanguageTag() }
+
     fun text(ctx: Context, id: Int, vararg args: Any): String {
         val code = ctx.getSharedPreferences(WebActivity.PREFS, Context.MODE_PRIVATE).getString(KEY, "") ?: ""
         if (code.isEmpty()) return ctx.getString(id, *args)

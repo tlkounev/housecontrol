@@ -48,4 +48,12 @@
     <string name="ch_normal">Benachrichtigungen</string>
     <string name="ch_quiet">Benachrichtigungen während der Nachtruhe</string>
     <string name="old_shortcut">Entferne diese Verknüpfung – den Zustand zeigt jetzt das App-Symbol</string>
+    <string name="w_device">Taste</string>
+    <string name="w_tiles">Kacheln</string>
+    <string name="w_tv">TV-Fernbedienung</string>
+    <string name="w_car">Auto</string>
+    <string name="w_carmap">Auto mit Karte</string>
+    <string name="w_weather">Wetter</string>
+    <string name="w_signin">In der App anmelden</string>
+    <string name="w_offline">Der Server ist nicht erreichbar</string>
 </resources>

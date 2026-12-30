@@ -62,6 +62,8 @@ open class WebActivity : Activity() {
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var serverDlg: AlertDialog? = null  // address form or invitation on screen
     private var netCallback: ConnectivityManager.NetworkCallback? = null
+    private var pageReady = false                // it has loaded
+    private var openKey: String? = null          // a tile to open then
     @Volatile private var pageTrusted = false  // the main frame shows the backend (not e.g. the Cloudflare Access login)
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -128,6 +130,7 @@ open class WebActivity : Activity() {
             }
 
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                pageReady = false
                 pageTrusted = ownOrigin(url)
             }
 
@@ -137,10 +140,13 @@ open class WebActivity : Activity() {
 
             override fun onPageFinished(view: WebView, url: String?) {
                 pageTrusted = ownOrigin(url)
+                pageReady = true
+                openTile()
                 CookieManager.getInstance().flush()
             }
         }
 
+        if (savedInstanceState == null) wantsOpen(intent)
         if (savedInstanceState != null) {
             active = savedInstanceState.getString("active", "")
             web.restoreState(savedInstanceState)
@@ -153,12 +159,28 @@ open class WebActivity : Activity() {
         updater.checkIfDue(manual = false)
         Presence.register(this)  // keeps the alert alive and reports the current state
         Notify.start(this)
+        if (!tv && !car) Widgets.start(this)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         updater.handleIntent(intent)
-        handleInvite(intent)
+        if (!handleInvite(intent) && wantsOpen(intent)) openTile()
+    }
+
+    /** A tap on a widget: the window of its tile opens as soon as the page is there. */
+    private fun wantsOpen(from: Intent?): Boolean {
+        val key = from?.getStringExtra(EXTRA_OPEN) ?: return false
+        if ((from.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0 || !Regex("[a-z]{2,10}(:[\\w.:-]{1,80})?").matches(key)) return false
+        openKey = key
+        return true
+    }
+
+    private fun openTile() {
+        val key = openKey ?: return
+        if (!pageTrusted || !pageReady) return
+        openKey = null
+        web.evaluateJavascript("window.hcOpen&&hcOpen('$key')", null)
     }
 
     override fun onResume() {
@@ -179,6 +201,8 @@ open class WebActivity : Activity() {
         AppIcon.shown--
         val app = applicationContext
         thread { AppIcon.refresh(app) }  // the icon changes only while the app is not on screen
+        CookieManager.getInstance().flush()
+        if (!tv && !car) Widgets.later(app)
     }
 
     override fun onPause() {
@@ -695,6 +719,7 @@ open class WebActivity : Activity() {
     companion object {
         private val COLOR = Regex("#[0-9a-fA-F]{6}")
         private val UI_PREFS = setOf("hcCols", "hcWIcons", "hcFcSrc")
+        const val EXTRA_OPEN = "open"       // key of a tile, from a widget
         const val PREFS = "housecontrol"
         const val KEY_SERVER = "server"      // public address (kept from 0.1.x installs)
         const val KEY_LOCAL = "serverLocal"  // home-network address

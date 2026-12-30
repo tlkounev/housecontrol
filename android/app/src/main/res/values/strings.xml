@@ -49,4 +49,12 @@
     <string name="ch_normal">Notifications</string>
     <string name="ch_quiet">Notifications in quiet hours</string>
     <string name="old_shortcut">Remove this shortcut – the state is now shown by the icon of the app</string>
+    <string name="w_device">Button</string>
+    <string name="w_tiles">Tiles</string>
+    <string name="w_tv">TV remote</string>
+    <string name="w_car">Car</string>
+    <string name="w_carmap">Car with a map</string>
+    <string name="w_weather">Weather</string>
+    <string name="w_signin">Sign in to the app</string>
+    <string name="w_offline">The server cannot be reached</string>
 </resources>

@@ -36,6 +36,8 @@ test("wakes phones, signs in once, says nothing about the content", async () => 
   assert.equal(s.logins, 1);
   assert.deepEqual(s.sent[0].data, {n: "1"});
   assert.equal(s.sent[0].android.priority, "high");
+  await s.push({tokens: [T(1)], calm: true});  // only a widget is to be painted again
+  assert.equal(s.sent.at(-1).android.priority, "normal");
   s.t += 3600e3;
   await s.push({tokens: [T(1)]});
   assert.equal(s.logins, 2);

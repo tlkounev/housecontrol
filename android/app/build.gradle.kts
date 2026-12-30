@@ -5,7 +5,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// Version from android/VERSION (0.1.x); versionCode = major*10000 + minor*100 + patch
+// Version from android/VERSION (1.0.x); versionCode = major*10000 + minor*100 + patch
 val appVersion = rootProject.file("VERSION").readText().trim()
 val v = appVersion.split(".").map { it.toInt() }
 val keystore: String? = System.getenv("ANDROID_KEYSTORE_FILE")

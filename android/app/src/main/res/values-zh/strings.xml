@@ -48,4 +48,12 @@
     <string name="ch_normal">通知</string>
     <string name="ch_quiet">免打扰时段的通知</string>
     <string name="old_shortcut">请移除此快捷方式——状态现在由应用图标显示</string>
+    <string name="w_device">按钮</string>
+    <string name="w_tiles">磁贴</string>
+    <string name="w_tv">电视遥控器</string>
+    <string name="w_car">汽车</string>
+    <string name="w_carmap">带地图的汽车</string>
+    <string name="w_weather">天气</string>
+    <string name="w_signin">请在应用中登录</string>
+    <string name="w_offline">无法连接服务器</string>
 </resources>

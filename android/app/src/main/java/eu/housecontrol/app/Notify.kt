@@ -179,10 +179,12 @@ object Notify {
 class PushService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {  // off the main thread
         if (!Notify.pull(applicationContext)) Notify.retry(applicationContext)
+        Widgets.woken(applicationContext)
     }
 
     override fun onNewToken(token: String) {
         Notify.newAddress(applicationContext, token)
+        Widgets.newAddress(applicationContext, token)
     }
 }
 

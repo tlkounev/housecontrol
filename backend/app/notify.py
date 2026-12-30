@@ -299,13 +299,24 @@ class Notify:
                         break
                     await asyncio.sleep(wait or 3)
 
-    async def _relay(self, tokens: list[str]) -> bool:
+    async def knock(self, tokens: list[str]) -> set[str] | None:
+        """Wakes phones because of their widgets; returns the addresses that do not exist any more."""
+        gone: set[str] = set()
+        if self.relay:
+            for i in range(0, len(tokens), 20):
+                await self._relay(tokens[i:i + 20], gone)
+        return gone
+
+    async def _relay(self, tokens: list[str], lost: set[str] | None = None) -> bool:
+        """lost: it is only for widgets, so without a hurry; gets the addresses that are gone"""
         why = None
         try:
             async with httpx.AsyncClient(timeout=15) as c:
-                r = await c.post(self.relay + "/v1/push", json={"tokens": tokens})
+                r = await c.post(self.relay + "/v1/push", json={"tokens": tokens, **({"calm": True} if lost is not None else {})})
             if r.status_code == 200:
                 gone = set(r.json().get("gone") or [])
+                if lost is not None:
+                    lost |= gone
                 for d in self.data["devices"].values():
                     if d["push"] in gone:  # the app was removed or got a new address, which it sends itself
                         d["push"] = None

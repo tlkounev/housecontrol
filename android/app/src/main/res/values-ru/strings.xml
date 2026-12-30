@@ -48,4 +48,12 @@
     <string name="ch_normal">Уведомления</string>
     <string name="ch_quiet">Уведомления во время ночной тишины</string>
     <string name="old_shortcut">Удали этот ярлык – состояние теперь показывает значок приложения</string>
+    <string name="w_device">Кнопка</string>
+    <string name="w_tiles">Плитки</string>
+    <string name="w_tv">Пульт ТВ</string>
+    <string name="w_car">Автомобиль</string>
+    <string name="w_carmap">Автомобиль с картой</string>
+    <string name="w_weather">Погода</string>
+    <string name="w_signin">Войдите в приложении</string>
+    <string name="w_offline">Сервер недоступен</string>
 </resources>
