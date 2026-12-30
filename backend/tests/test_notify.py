@@ -227,3 +227,43 @@ def test_waking(tmp_path, monkeypatch):
         assert h.n.data["devices"][a]["push"] and h.n.data["devices"][b]["push"] is None and h.n.relay_ok
     asyncio.run(main())
     assert time.time() == h.t
+
+
+def test_alarms_doors_and_air(house):
+    s = house.s
+    s["sensors"] = [{"name": "chodba", "age": 5, "values": {"smoke": False, "carbon_monoxide": False}},
+                    {"name": "okno", "age": 5, "values": {"contact": True}}, {"name": "ložnice", "age": 5, "values": {"co2": 700}}]
+    s["doors"] = [{"kind": "gate", "id": "g", "name": "Brána", "state": "closed", "online": True, "who": None},
+                  {"kind": "lock", "id": "k", "name": "Branka", "locked": True, "online": True, "who": None}]
+    house.n.register("telefon", "eva")  # never opened the settings of notifications: alarms come to her as well
+    house.set(opening=True, air=True, alarm=True, quiet={"from": "00:00", "to": "23:59"})
+    house.tick()
+    assert not house.got() and house.n.settings("eva")["ready"]["alarm"] and not house.n.settings("eva")["ready"]["air"]
+    s["sensors"][0]["values"]["smoke"] = True
+    s["sensors"][1]["values"]["contact"] = False
+    s["doors"][0].update(state="opening", who="eva")
+    s["doors"][1]["locked"] = False
+    s["sensors"][2]["values"]["co2"] = 1500
+    house.tick()
+    loud = {m["title"]: not m["quiet"] for m in house.n.messages["ondra"]}
+    assert loud == {"chodba": True, "okno": False, "Brána": False, "Branka": False}  # an alarm sounds also at night
+    assert house.got("eva") == [("chodba", "KOUŘ!")]
+    assert ("Brána", "Otevřeno – eva") in house.got()
+    house.tick(mod.AIR_HOLD)
+    assert house.got() == [("ložnice", "Vyvětrej (CO₂ 1500 ppm)")]
+    house.tick(mod.OPEN)
+    assert house.got() == [("Brána", "Je pořád otevřená")]
+    s["sensors"][2]["values"]["co2"] = 950  # not enough to say it again
+    house.tick()
+    s["sensors"][2]["values"]["co2"] = 1100
+    house.tick()
+    house.tick(mod.AIR_HOLD)
+    assert not house.got()
+    s["sensors"][0]["values"].update(smoke=False, carbon_monoxide=True)
+    house.tick()
+    assert house.got("eva") == [("chodba", "Kouř už není"), ("chodba", "OXID UHELNATÝ! Vyvětrej a odejdi ven")]
+    house.got()
+    house.set(alarm=False)
+    s["sensors"][0]["values"]["carbon_monoxide"] = False
+    house.tick()
+    assert not house.got()

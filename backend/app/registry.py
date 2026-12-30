@@ -6,6 +6,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+from .sensing import MEASURES
+
 
 @dataclass
 class AirConditioner:
@@ -37,6 +39,7 @@ class Sensor:
     data: dict[str, Any] = field(default_factory=dict)
     last_seen: float = 0.0
     motion: bool = False          # reports motion as the value "occupancy"
+    measures: list[str] = field(default_factory=list)   # which of sensing.MEASURES it has, known before it reports them
     features: list[dict[str, Any]] = field(default_factory=list)   # values that can be set on the device
     options: list[dict[str, Any]] = field(default_factory=list)    # adjustments made by the bridge (calibration, precision …)
     option_values: dict[str, Any] = field(default_factory=dict)
@@ -50,7 +53,7 @@ class Sensor:
         return time.time() - self.last_seen if self.last_seen else None
 
     def to_dict(self) -> dict[str, Any]:
-        keys = ("temperature", "humidity", "battery", "voltage", "linkquality", "pressure", "occupancy")
+        keys = ("temperature", "humidity", "battery", "voltage", "linkquality", "pressure", "occupancy", *MEASURES)
         return {
             "name": self.name,
             "plugin": self.plugin,
@@ -59,6 +62,7 @@ class Sensor:
             "vendor": self.vendor,
             "description": self.description,
             "motion": self.motion,
+            "measures": [k for k in MEASURES if k in self.measures or k in self.data],
             "values": {k: self.data[k] for k in keys if k in self.data},
             "age": round(self.age()) if self.last_seen else None,
             "features": [{**f, "value": self.data.get(f["property"])} for f in self.features],
@@ -85,7 +89,7 @@ class Registry:
             s = self.sensor(name)
             s.ieee, s.model, s.vendor, s.description = d.get("ieee"), d.get("model"), d.get("vendor"), d.get("description")
             s.data, s.last_seen = d.get("data") or {}, d.get("last_seen") or 0.0
-            s.plugin = d.get("plugin")
+            s.plugin, s.measures = d.get("plugin"), d.get("measures") or []
 
     def mark_sensors(self) -> None:
         """Sensor values changed: written by flush_sensors() at most once a minute (SD card wear)."""
@@ -108,7 +112,7 @@ class Registry:
         if not self.sensor_path:
             return
         data = {n: {"plugin": s.plugin, "ieee": s.ieee, "model": s.model, "vendor": s.vendor, "description": s.description,
-                    "data": s.data, "last_seen": s.last_seen} for n, s in self.sensors.items()}
+                    "measures": s.measures, "data": s.data, "last_seen": s.last_seen} for n, s in self.sensors.items()}
         try:
             self.sensor_path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.sensor_path.with_suffix(".tmp")

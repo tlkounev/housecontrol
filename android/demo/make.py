@@ -1,0 +1,192 @@
+"""Makes the demo inside the Android app: the real web UI with an invented house, without any backend.
+
+    python3 android/demo/make.py        (needs the packages of backend/requirements.txt)
+
+The house is built in the real backend, which then answers the questions of the web UI in every language; demo.js plays the backend
+in the app from these answers. So the demo always matches the current UI. Output: android/app/src/main/assets/demo (not in git)."""
+# ruff: noqa: E501
+import json
+import os
+import shutil
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE.parent / "app/src/main/assets/demo"
+T = 1767182400  # 2025-12-31 12:00 UTC: every time in the answers is around this one, demo.js moves them to now
+sys.path.insert(0, str(ROOT / "backend"))
+os.environ.update(DATA_DIR=tempfile.mkdtemp(), MQTT_HOST="127.0.0.1", MQTT_PORT="1", TZ="UTC", PUSH_RELAY="off",
+                  HOST_STATUS_DIR="/nonexistent", DOCKER_SOCKET="/nonexistent", PLUGIN_CATALOG_URL="http://127.0.0.1:1/c.json",
+                  BACKEND_MANIFEST_URL="http://127.0.0.1:1/", FIRMWARE_MANIFEST_URL="http://127.0.0.1:1/", OPEN_METEO_URL="http://127.0.0.1:1/", MET_URL="http://127.0.0.1:1/",
+                  PHOTON_URL="http://127.0.0.1:1")
+real_time = time.time
+time.time = lambda: T + real_time() % 1
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app import i18n, main  # noqa: E402
+
+NAMES = json.loads((HERE / "names.json").read_text(encoding="utf-8"))
+ALL_DAYS = list(range(7))
+
+
+def seg(i, a, b, action, days=ALL_DAYS):
+    return {"id": str(i), "enabled": True, "days": days, "time": a, "end": b, "action": action}
+
+
+def light_seg(i, a, b, brightness, temp=None):
+    return {"id": str(i), "enabled": True, "days": ALL_DAYS, "from": {"at": "time", "time": a}, "to": {"at": "time", "time": b},
+            "when": "always", "brightness": brightness, "temp": temp}
+
+
+def build(lang: str) -> None:
+    """The invented house with names in the language."""
+    n = lambda key: NAMES[lang].get(key) or (i18n.TABLES[lang]["ui"][key] if lang != i18n.SOURCE else key)  # noqa: E731
+    d, reg, sink, ev = main.store.data, main.registry, main.sink, main.events
+    dev = lambda i, kind, name, **x: {"id": i, "plugin": "demo", "kind": kind, "name": name, "config": {}, "info": {}, **x}  # noqa: E731
+    heat = {"power": True, "mode": "heat"}
+    d["rooms"] = [
+        {"id": "living", "name": n("Obývák"), "icon": "sofa", "show": "both", "ac": "ac-living", "sensor": n("Obývák"), "target": 22.0,
+         "regulation": "offset", "temp_source": "sensor", "followme": True,
+         "schedule": [seg(1, "06:00", "22:00", {**heat, "target": 22.0}), seg(2, "22:00", "24:00", {**heat, "target": 19.5})]},
+        {"id": "bedroom", "name": n("Ložnice"), "icon": "beddouble", "show": "both", "ac": "ac-bedroom", "sensor": n("Ložnice"), "target": 19.5,
+         "regulation": "offset", "temp_source": "sensor", "followme": True, "schedule": []},
+        {"id": "child", "name": n("Dětský pokoj"), "icon": "child", "show": "both", "ac": None, "sensor": n("Dětský pokoj"), "target": 21.0,
+         "heater": {"device": "plug", "enabled": True}, "regulation": "offset", "temp_source": "sensor", "schedule": []},
+        {"id": "bath", "name": n("Koupelna"), "icon": "bath", "show": "both", "ac": None, "sensor": n("Koupelna"), "target": 23.0, "schedule": []},
+    ]
+    main.scheduler.last_runs.clear()
+    for r in d["rooms"]:
+        r["plan_applied"] = "x"
+    reg.acs.clear()
+    for i, name, power, target, indoor in (("ac-living", n("Obývák"), True, 22, 23), ("ac-bedroom", n("Ložnice"), False, 20, 20)):
+        a = reg.ac(i)
+        a.plugin, a.online, a.last_seen = "demo", True, T
+        a.state = {"name": name, "power": power, "mode": "heat" if power else "off", "target": target, "indoor": indoor, "outdoor": 3.5,
+                   "fan": "auto", "swing": "off", "preset": "none", "fw": "1.0.0", "power_w": 620 if power else 0}
+    reg.sensors.clear()
+    window = lambda room: f"{n('Okno')} – {room}"  # noqa: E731
+    for name, values in (
+        (n("Obývák"), {"temperature": 21.6, "humidity": 46, "battery": 91}), (n("Ložnice"), {"temperature": 19.4, "humidity": 52, "battery": 84}),
+        (n("Dětský pokoj"), {"temperature": 20.8, "humidity": 48, "battery": 77}), (n("Koupelna"), {"temperature": 22.9, "humidity": 63, "battery": 69}),
+        (n("Dveře"), {"contact": True, "battery": 88}), (window(n("Kuchyň")), {"contact": False, "battery": 93}),
+        (window(n("Obývák")), {"contact": True, "battery": 90}), (window(n("Ložnice")), {"contact": True, "battery": 14}),
+        (f"{n('Kouř')} – {n('Chodba')}", {"smoke": False, "carbon_monoxide": False, "battery": 96}),
+        (f"{n('Kouř')} – {n('Garáž')}", {"smoke": False, "carbon_monoxide": False, "co": 2, "battery": 92}),
+        (f"{n('Vzduch')} – {n('Obývák')}", {"co2": 640, "pm25": 6, "temperature": 21.7, "humidity": 45}),
+        (f"{n('Vzduch')} – {n('Ložnice')}", {"co2": 1240, "temperature": 19.6, "humidity": 51}),
+        (f"{n('Vzduch')} – {n('Garáž')}", {"no2": 21, "co": 3}),
+    ):
+        s = reg.sensor(name)
+        s.plugin, s.data, s.last_seen, s.ieee = "demo", values, T - 20, name
+        s.measures = [k for k in main.sensing.MEASURES if k in values]
+    white = {"brightness": True, "temp": [2200, 6500]}
+    schedule = [{"id": "1", "enabled": True, "days": [0, 1, 2, 3, 4], "time": "09:30", "when": "always", "end": None, "suction": None, "mop": None}]
+    where = {"tile": True, "allowed": []}
+    d["devices"] = [
+        dev("l1", "light", n("Lustr"), info=white), dev("l2", "light", n("Stolní lampa"), info=white), dev("l3", "light", n("Kuchyň"), info=white),
+        dev("l4", "light", n("Ložnice"), info={"brightness": True}), dev("l5", "light", n("Venkovní světlo")), dev("plug", "plug", n("Dětský pokoj")),
+        dev("vac", "vacuum", n("Vysavač"), config={"host": "demo"}, schedule=schedule), dev("tv", "tv", n("Televize"), config={"host": "demo"}),
+        dev("car", "car", n("Auto")), dev("gate", "gate", n("Brána"), info={"stop": True}, icon="gate", **where),
+        dev("garage", "gate", n("Garáž"), info={"stop": True, "garage": True}, **where), dev("lock", "lock", n("Zámek"), **where),
+    ]
+    tile = lambda i, name, lights, **x: {"id": i, "name": name, "lights": lights, "remotes": [], **x}  # noqa: E731
+    d["light_tiles"] = [
+        tile("lt_1", n("Obývák"), ["l1", "l2"], schedule=[light_seg(1, "17:00", "22:30", 70, 2700)]), tile("lt_2", n("Kuchyň"), ["l3"]),
+        tile("lt_3", n("Ložnice"), ["l4"]), tile("lt_4", n("Zahrada"), ["l5"], icon="tree", show="both")]
+    sink.lights.clear()
+    for i, on, b, t in (("l1", True, 70, 2700), ("l2", True, 70, 2700), ("l3", False, 80, 4000), ("l4", False, 40, None), ("l5", False, None, None)):
+        sink.lights[i] = {"on": on, "brightness": b, "temp": t, "online": True}
+    names = lambda *k: list(k)  # noqa: E731
+    d["sensor_tiles"] = [
+        {"id": "s1", "name": n("Dveře"), "kind": "contact", "sensors": names(n("Dveře"))},
+        {"id": "s2", "name": n("Okna"), "kind": "contact", "icon": "window", "sensors": names(*(window(n(r)) for r in ("Kuchyň", "Obývák", "Ložnice")))},
+        {"id": "s3", "name": n("Kouř"), "kind": "smoke", "sensors": names(*(f"{n('Kouř')} – {n(r)}" for r in ("Chodba", "Garáž")))},
+        *({"id": f"s{4 + i}", "name": n(r), "kind": "air", "sensors": [f"{n('Vzduch')} – {n(r)}"]} for i, r in enumerate(("Obývák", "Ložnice", "Garáž")))]
+    sink.vacuum("vac", {"state": "docked", "battery": 86, "suction": "2",
+                        "suctions": [{"value": str(i), "name": x} for i, x in enumerate(("Quiet", "Balanced", "Turbo", "Max"), 1)]})
+    sink.tv("tv", {"on": False})
+    sink.car("car", {"locked": True, "lights": False, "moving": False, "open": [], "fuel": 62, "battery": None, "range": 540, "mileage": 45210,
+                     "time": (T - 720) * 1000, "position": {"lat": 50.0865, "lon": 14.4114, "address": ""}})
+    sink.gates.update(gate={"state": "closed", "at": T, "position": 0}, garage={"state": "closed", "at": T, "position": 0})
+    sink.locks.update(lock={"locked": True, "door": False, "battery": 76})
+    ev.last.clear()
+    ev.db.execute("DELETE FROM events")
+
+    def happened(key, *changes):
+        for ago, value, who in changes:
+            ev.db.execute("INSERT INTO events VALUES (?,?,?,?)", (key, T - ago, value, who))
+            ev.last[key] = (value, T - ago)
+    happened("gate:gate", (30000, "open", "Anna"), (29900, "closed", None), (5400, "open", None), (5300, "closed", None))
+    happened("gate:garage", (29950, "open", "Anna"), (29700, "closed", "Anna"))
+    happened("lock:lock", (30100, "unlocked", "Anna"), (30000, "locked", "Anna"), (5200, "unlocked", "Tom"), (5100, "locked", "Tom"))
+    for name, *c in ((n("Dveře"), (30080, "0", None), (30050, "1", None), (5190, "0", None), (5160, "1", None)),
+                     (window(n("Kuchyň")), (80000, "1", None), (720, "0", None)), (window(n("Obývák")), (31000, "0", None), (29000, "1", None)),
+                     (window(n("Ložnice")), (32000, "0", None), (31500, "1", None))):
+        happened(f"sensor:{name}:contact", *c)
+    ev.db.commit()
+    d["location"] = {"lat": 50.0865, "lon": 14.4114, "place": n("Venku")}
+    main.weather.current = {"temp": 3.4, "hum": 78, "code": 2, "day": 1, "ts": T}
+    areas = [("home", n("Dům"), "home"), ("safe", n("Bezpečí"), "lock"), ("air", n("Vzduch"), "fan"), ("out", n("Venku"), "tree")]
+    order = {"home": ["room:living", "room:bedroom", "room:child", "room:bath", "light:lt_1", "light:lt_2", "light:lt_3", "tv:tv", "vacuum:vac",
+                      "plans", "notify", "settings"],
+             "safe": ["sensors:s3", "lock:lock", "sensors:s1", "sensors:s2"], "air": ["sensors:s4", "sensors:s5", "sensors:s6", "outdoor"],
+             "out": ["gate:gate", "gate:garage", "car:car", "light:lt_4"]}
+    d["layouts"] = {"demo": {"tile_order": [k for a in order.values() for k in a], "hidden_tiles": [],
+                             "areas": [{"id": i, "name": name[:20], "icon": icon} for i, name, icon in areas],
+                             "tile_area": {k: a for a, ks in order.items() for k in ks}}}
+    d["langs"], d["skins"] = {"demo": lang}, {}
+
+
+ASK = ["overview", "auth/status", "users", "notify", "presence", "location", "updates", "backend", "plugins", "plugins/catalog", "discovery",
+       "mqtt-accounts", "firmware", "weather/forecast", *(f"sensor-tiles/s{i}/log" for i in range(1, 7)),
+       *(f"doors/{i}/{x}" for i in ("gate", "garage", "lock") for x in ("log", "allowed"))]
+
+
+def answers(client: TestClient, lang: str) -> dict:
+    out = {}
+    for path in ASK:
+        r = client.get("/api/" + path, headers={"Accept-Language": lang, "Cookie": client.headers["Cookie"] + f"; hc_lang={lang}"})
+        assert r.status_code == 200, (path, r.status_code, r.text)
+        out[path] = r.json()
+    # nothing about the machine this runs on
+    out |= {"lan": {}, "public": {"url": None, "suggested": None}, "logs": {"uptime": 86400, "lines": []}, "tvs/tv/inputs": []}
+    out["overview"] |= {"ui_build": None, "mqtt": True, "plugins": []}
+    for x in (out["updates"]["backend"], out["backend"]):
+        x |= {"available": False, "error": None}
+    return out
+
+
+def main_() -> None:
+    shutil.rmtree(OUT, ignore_errors=True)
+    OUT.mkdir(parents=True)
+    main.authm.add_user("demo", "demo-demo-demo", "admin")
+    main.authm.add_user("Anna", "demo-demo-demo", "user")
+    main.authm.add_user("Tom", "demo-demo-demo", "user")
+    main.weather.fc_cache.clear()
+    client = TestClient(main.app)
+    token = main.authm.create_session("demo", True, "")[0]
+    client.headers["Cookie"] = f"{main.SESSION_COOKIE}={token}"
+    for lang in i18n.ORDER:
+        build(lang)
+        got = {"t": T, "text": NAMES[lang], "answers": answers(client, lang)}
+        html = i18n.page("index.html", lang)[0].decode()
+        data = json.dumps(got, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+        # before anything of the page itself
+        html = html.replace("<head>", f'<head><script src="demo.js"></script><script>hcDemo({data})</script>', 1)
+        (OUT / f"{lang}.html").write_text(html, encoding="utf-8")
+    shutil.copy(HERE / "demo.js", OUT / "demo.js")
+    static = i18n.STATIC
+    for f in ("skins.css", "icon-192.png"):
+        shutil.copy(static / f, OUT / f)
+    for f in ("flags", "vendor"):
+        shutil.copytree(static / f, OUT / f)
+    size = sum(f.stat().st_size for f in OUT.rglob("*") if f.is_file())
+    print(f"{len(i18n.ORDER)} languages, {size / 1e6:.1f} MB (unpacked) in {OUT}")
+
+
+if __name__ == "__main__":
+    main_()

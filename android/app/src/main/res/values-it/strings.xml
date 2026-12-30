@@ -56,4 +56,5 @@
     <string name="w_weather">Meteo</string>
     <string name="w_signin">Accedi nell’app</string>
     <string name="w_offline">Il server non è raggiungibile</string>
+    <string name="demo">Prova la demo</string>
 </resources>

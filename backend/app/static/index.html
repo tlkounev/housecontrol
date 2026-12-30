@@ -74,7 +74,7 @@ dialog{overscroll-behavior:contain}html:has(dialog[open]){overflow:hidden}
 .sched td{padding:5px 4px}.sched input[type=time]{width:96px}.sched select{width:auto}.sched input[type=number]{width:70px}
 .wide{overflow-x:auto}
 /* colours of the modes */
-.m-heat{--mc:#f97316}.m-cool{--mc:#3b82f6}.m-dry{--mc:#14b8a6}.m-fan_only{--mc:#64748b}.m-auto{--mc:#8b5cf6}.m-light{--mc:#f5b301}.m-vac{--mc:#10a37f}.m-tv{--mc:#6366f1}.m-car{--mc:#0ea5e9}
+.m-heat{--mc:#f97316}.m-cool{--mc:#3b82f6}.m-dry{--mc:#14b8a6}.m-fan_only{--mc:#64748b}.m-auto{--mc:#8b5cf6}.m-light{--mc:#f5b301}.m-vac{--mc:#10a37f}.m-tv{--mc:#6366f1}.m-car{--mc:#0ea5e9}.m-open,.m-warn{--mc:#f59e0b}.m-bad,.m-alarm{--mc:#e5383b}.m-move{--mc:#3b82f6}.m-good{--mc:#16a34a}.m-idle{--mc:var(--mut)}.m-ask{--mc:#f97316}
 /* lights */
 .tile .lbulb{margin:auto 0;width:52%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;border-radius:50%;color:var(--mut)}.lbulb svg{width:84%;height:84%}
 .tile.on .lbulb{color:var(--mc)}.tile.on.m-light .chip{color:#1c1917}html.mouse .lbulb:hover{background:color-mix(in srgb,var(--fg) 8%,transparent)}
@@ -86,6 +86,13 @@ dialog{overscroll-behavior:contain}html:has(dialog[open]){overflow:hidden}
 html:not([lang=de]) .lc{text-transform:lowercase}
 .cst{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px}.cst div{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;padding:12px 2px 10px;border-radius:14px;border:1px solid var(--line);color:var(--mut)}.cst svg{width:32px;height:32px}.cst small{font-size:12px;line-height:1.2;text-align:center;color:var(--mut);max-width:100%;overflow-wrap:anywhere}.cst small{display:block}.cst small::first-letter{text-transform:uppercase}.cst .ok{color:var(--on)}.cst .bad{color:var(--err);border-color:var(--err);background:color-mix(in srgb,var(--err) 12%,var(--card))}.cst .bad small{color:var(--err)}
 .fbig{display:flex;align-items:center;gap:8px;justify-content:flex-end}.fbig svg{width:26px;height:26px}.cbar{height:12px;border-radius:6px;background:var(--line);margin-top:14px;overflow:hidden}.cbar i{display:block;height:100%;border-radius:6px;background:var(--mc)}
+/* sensors, gates and locks */
+.tiles .tile.on.m-alarm{background:#e5383b;border-color:#e5383b;color:#fff}.tiles .tile.on.m-alarm :is(.vico,.thum){color:#fff}.tiles .tile.on.m-alarm .chip{background:#fff;color:#b91c1c}@media(prefers-reduced-motion:no-preference){.tiles .tile.on.m-alarm{animation:alarm 1.1s ease-in-out infinite alternate}}@keyframes alarm{to{background:#b3171b}}
+.tile .ppm{margin:auto 0;text-align:center;line-height:1.05}.ppm b{display:block;font-size:30cqw;font-weight:700;letter-spacing:-.02em}.ppm small{font-size:10cqw;color:var(--mut)}.tile.on:is(.m-open,.m-warn) .chip{color:#1c1917}.tiles .chip.fine{background:color-mix(in srgb,#16a34a 22%,var(--card));color:var(--on)}
+.sl{display:flex;align-items:center;gap:14px;padding:12px 2px}.sl+.sl{border-top:1px solid var(--line)}.sl svg{width:30px;height:30px;color:var(--mut);flex:none}.sl b{display:block;overflow-wrap:anywhere}.sl .hint{display:block}.sl .chip{margin:0;font-size:13px;padding:5px 11px}.sl.o svg{color:var(--mc)}.sl.o .chip,dialog .chip.xchip{background:var(--mc);color:#fff}:is(.m-open,.m-warn) .sl.o .chip,dialog.m-warn .chip.xchip{color:#1c1917}.chip.xchip{margin:0;font-size:14px;padding:6px 14px}
+.scale{position:relative;display:flex;gap:4px;margin:20px 0 6px}.scale i{height:10px;border-radius:5px;flex:1}.scale u{position:absolute;top:-5px;width:20px;height:20px;margin-inline-start:-10px;border-radius:50%;background:var(--fg);border:4px solid var(--card);box-shadow:0 1px 4px rgba(0,0,0,.4);box-sizing:border-box}.sc{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--mut)}
+.bigico{display:flex;justify-content:center;margin:20px 0 8px}.bigico svg{width:120px;height:120px;color:var(--mc)}.xmid{text-align:center}.xbt{display:flex;gap:10px;margin-top:20px}.xbt button{flex:1;border:0;border-radius:16px;padding:16px 8px;font:inherit;font-size:17px;font-weight:600;background:var(--line);color:var(--fg);cursor:pointer}.xbt button.p{background:var(--mc);color:#fff}
+.xlog{margin-top:18px;max-height:34vh;overflow:auto}.xlog div{display:flex;gap:12px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}.xlog span:first-child{color:var(--mut);min-width:84px}.xal{margin-top:14px;border-radius:16px;padding:20px 16px;background:#e5383b;color:#fff;text-align:center}.xal svg{width:92px;height:92px}.xal b{display:block;font-size:24px;margin-top:4px}.cst.air{grid-template-columns:repeat(auto-fit,minmax(84px,1fr))}.cst.air b{color:var(--fg);font-size:17px}.cst.air [data-air]{cursor:pointer}
 #car_map{height:190px;border-radius:10px;margin-top:16px;isolation:isolate;z-index:0;background:var(--bg)}.cpin{color:#0ea5e9}.cpin svg{display:block;width:44px;height:54px}
 /* Google TV: no touch, the focused control must be seen from the sofa */
 html.tv{scroll-padding:80px 0}html.tv:has(body[data-view=home]){scroll-padding:24px 0}html.tv #home,html.tv #areaBar{padding-left:24px;padding-right:24px}html.tv :focus{outline:3px solid var(--fg);outline-offset:2px}html.tv .tiles .tile:focus{transform:scale(1.04);z-index:5;outline-width:4px}
@@ -238,7 +245,7 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
 .skp{display:grid;grid-template-columns:1fr 1fr;gap:4px;width:76px;height:84px;padding:7px;border-radius:12px;align-content:start;background:var(--b)}.skp i{height:28px;border-radius:var(--q);background:var(--k)}.skp i:first-child{background:var(--h)}.skp i:last-child{grid-column:span 2;height:9px;border-radius:9px;margin-top:3px}.skp.glass i{box-shadow:inset 1px 1px 1px rgba(255,255,255,.7)}.skp{overflow:hidden}.skp.mat i{height:19px}.skp.mat i:first-child{grid-column:span 2}.skp.mat i:nth-child(4){display:none}.skp.mat i:nth-child(n+2):not(:last-child){height:24px}.skp.oneui i:nth-child(n+3):not(:last-child){height:16px}
 </style>
 <script>/* the look is set before the first drawing, the choice of the user then comes with /api/overview */
-{let k="";try{k=localStorage.getItem("hcSkin")||""}catch(e){}const h=document.documentElement;if(/HousecontrolApp\/\S+ (TV|CAR)/.test(navigator.userAgent))h.classList.add("lite");if(/^[a-z]{2,10}$/.test(k)){h.dataset.skin=k;document.write('<link rel="stylesheet" id="skinCss" href="skins.css">')}}</script></head><body>
+{let k="glass";try{k=localStorage.getItem("hcSkin")??k}catch(e){}const h=document.documentElement;if(/HousecontrolApp\/\S+ (TV|CAR)/.test(navigator.userAgent))h.classList.add("lite");if(/^[a-z]{2,10}$/.test(k)){h.dataset.skin=k;document.write('<link rel="stylesheet" id="skinCss" href="skins.css">')}}</script></head><body>
 <div class="banner" id="updBanner"><div class="card" id="updBe" style="display:none"><span class="sp" id="updText"></span><button class="b p sm" id="updGo">Aktualizovat</button></div>
  <div class="card" id="updApp" style="display:none"><span class="sp" id="updAppText"></span><button class="b p sm" id="updAppGo">Aktualizovat</button></div>
  <div class="card" id="updFw" style="display:none"><span class="sp" id="updFwText"></span><button class="b sm" id="updFwGo">Zobrazit</button></div></div>
@@ -278,6 +285,8 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
   <div class="row" style="margin-top:8px"><button class="b sm" id="beCheck">Zkontrolovat GitHub</button><button class="b sm p" id="beUpdate" style="display:none">Aktualizovat</button></div></div>
  <div class="card adm sec"><details class="xsum" id="roomsBox"><summary id="roomsSum">Místnosti</summary><div class="wide"><table id="roomTable"></table></div></details><button class="b sm p secb" id="addRoom">+ Přidat místnost</button></div>
  <div class="card adm sec" id="ltCard"><details class="xsum"><summary id="ltSum">Světla</summary><div class="wide"><table id="ltTable"></table></div><div class="hint" id="ltFree" style="margin-top:8px"></div></details><button class="b sm p secb" id="ltAdd">+ Přidat dlaždici</button></div>
+ <div class="card adm sec" id="stCard"><details class="xsum"><summary id="stSum">Senzory</summary><div class="wide"><table id="stTable"></table></div><div class="hint" id="stFree" style="margin-top:8px"></div></details><button class="b sm p secb" id="stAdd">+ Přidat dlaždici</button></div>
+ <div class="card adm sec" id="drCard"><details class="xsum"><summary id="drSum">Brány a zámky</summary><div class="wide"><table id="drTable"></table></div></details></div>
  <div class="card adm sec"><details class="xsum"><summary>Dlaždice Plány, Notifikace a Nastavení</summary><div class="wide"><table id="navTable"></table></div></details></div>
  <div class="card adm sec" id="modCard"><details class="xsum" id="modBox"><summary id="modSum">Moduly</summary>
   <div class="hint" id="d_info"></div><button class="b sm p" id="d_all" style="display:none;margin:6px 0">Nastavit broker všem</button>
@@ -364,6 +373,10 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
  <div id="car_map" style="display:none"></div>
  <div id="car_addr" style="margin-top:8px"></div>
  <div class="row" style="margin-top:8px"><span class="hint sp" id="car_time"></span><span class="hint" id="car_km"></span></div>
+</dialog>
+<dialog id="xDlg">
+ <div class="row"><h2 class="sp" id="x_name"></h2><button class="b sm" onclick="$('xDlg').close()" aria-label="Zavřít">✕</button></div>
+ <div id="x_body"></div><div class="xlog" id="x_log"></div>
 </dialog>
 <dialog id="tDlg" class="m-tv">
  <div class="row"><h2 class="sp" id="t_name"></h2><button class="b sm" onclick="$('tDlg').close()" aria-label="Zavřít">✕</button></div>
@@ -483,6 +496,7 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
  <div class="ck" id="lg_remBox"><input type="checkbox" id="lg_rem" checked><span>Zůstat přihlášen 30 dní</span></div>
  <div class="err" id="lg_err" style="min-height:18px"></div>
  <button class="b p" id="lg_go" style="width:100%;margin-top:6px">Přihlásit</button>
+ <button class="b" type="button" id="lg_demo" style="width:100%;margin-top:8px;display:none">Vyzkoušet demo</button>
  <button class="b" type="button" id="lg_restore" style="width:100%;margin-top:8px;display:none">Obnovit ze zálohy</button>
 </form></dialog>
 <dialog id="langDlg"><div id="lang_l"></div></dialog>
@@ -580,7 +594,7 @@ function newUi(){if(!ov.ui_build)return false;if(!uiBuild)uiBuild=ov.ui_build;
  location.reload();return true}
 async function load(){try{ov=await api("/api/overview");$("errBar").style.display="none";if(newUi())return;if((ov.ui.skin||"")!==SKIN)setSkin(ov.ui.skin||"");if(ov.ui.lang&&ov.ui.lang!==document.documentElement.lang&&(authSt||{}).langs&&authSt.langs.some(l=>l[0]===ov.ui.lang)&&view==="home"){location.reload();return}render()}catch(e){if(e.message!=="Nepřihlášeno"){$("errText").textContent="Backend je nedostupný: "+e.message;$("errBar").style.display="block"}}}
 function render(){if(!ov)return;renderUpdExtra();renderNavLook();
- if(view==="home")renderTiles();if(view==="settings"||view==="admin"){renderSettings();renderStatus();renderOrder();renderUnit()}if(view==="plans")renderPlans();if($("ctl").open)renderCtl();if($("lDlg").open)renderLight();if($("vDlg").open)renderVac();if($("tDlg").open)renderTv();if($("cDlg").open)renderCar();if($("outDlg").open)renderOutVal();if($("sDlg").open)renderSensorDlg();if($("mDlg").open)renderModuleDlg()}
+ if(view==="home")renderTiles();if(view==="settings"||view==="admin"){renderSettings();renderStatus();renderOrder();renderUnit()}if(view==="plans")renderPlans();if($("ctl").open)renderCtl();if($("lDlg").open)renderLight();if($("vDlg").open)renderVac();if($("tDlg").open)renderTv();if($("cDlg").open)renderCar();if($("xDlg").open)renderX();if($("outDlg").open)renderOutVal();if($("sDlg").open)renderSensorDlg();if($("mDlg").open)renderModuleDlg()}
 function renderUnit(){document.querySelectorAll("#unitSeg button").forEach(b=>b.classList.toggle("sel",b.dataset.unit===(isF()?"F":"C")));document.querySelectorAll(".unitl").forEach(e=>e.textContent=UNIT())}
 $("unitSeg").onclick=async e=>{const b=e.target.closest("button[data-unit]");if(!b)return;try{ov.ui=await api("/api/ui","PUT",{temp_unit:b.dataset.unit});render();renderUnit();if(pres)renderPres()}catch(err){msg("Chyba: "+err.message,6000)}};
 function renderStatus(){$("sysStatus").innerHTML=`<div><span class="dot ${ov.mqtt?"ok":"bad"}"></span>MQTT ${ov.mqtt?"připojeno":"nepřipojeno"}</div>${ov.plugins.filter(p=>p.listens||p.error).map(p=>{const s=p.status||{};return `<div><span class="dot ${s.ok?"ok":"bad"}"></span>${esc(p.name)} ${esc(p.error||(s.ok?"ok":s.text||"zatím bez dat"))}</div>`}).join("")}`}
@@ -662,6 +676,7 @@ const areaLabel=a=>a.name||(AICONS[a.icon]||["Plocha"])[0],areaIcon=a=>AICONS[a.
 function renderAreaBar(){const a=areas(),c=curArea();$("areaBar").classList.toggle("on",a.length>1);
  const B=$("areaBar"),h=a.length>1?a.map(x=>`<button role="tab" data-area="${esc(x.id)}" class="${x.id===c?"sel":""}" aria-selected="${x.id===c}" aria-label="${esc(areaLabel(x))}" title="${esc(areaLabel(x))}">${areaIcon(x)}${x.name?`<span>${esc(x.name)}</span>`:""}</button>`).join("")+"<em></em>":"";if(h!==B._h){const old=B.querySelector("em"),sel=B._sel===c;B.innerHTML=B._h=h;if(old&&a.length>1)B.lastChild.replaceWith(old);if(!sel)B._sel=c}areaMark();$("big_home").textContent=a.length>1?(a.find(x=>x.id===c)||{}).name||"":""}
 // looks with a sliding mark of the current area
+$("areaBar").addEventListener("scroll",e=>e.target.style.setProperty("--sx",e.target.scrollLeft+"px"),{passive:true});  // the rim of the glass stays
 function areaMark(){const B=$("areaBar"),b=B.querySelector(".sel"),m=B.querySelector("em");if(SKIN&&b&&m){m.style.left=b.offsetLeft+"px";m.style.width=b.offsetWidth+"px"}}
 function showArea(id){const a=areas(),f=a.findIndex(x=>x.id===curArea()),t=a.findIndex(x=>x.id===id);if(t<0||t===f)return;aCur=id;const g=$("tiles");
  renderTiles();g.classList.remove("fromL","fromR");void g.offsetWidth;g.classList.add(t>f?"fromR":"fromL");if(SKIN)skinEnter();window.scrollTo(0,0);const B=$("areaBar"),b=B.querySelector(".sel");  // only the bar: scrollIntoView would also move the page by the tiles still sliding in
@@ -689,12 +704,12 @@ function editArea(a){let icon=a?a.icon:"";pShow(a?"Upravit plochu":"Nová plocha
   if(await saveUi({areas:l.length>1?l:[]})){$("pDlg").close();msg("Smazáno")}}}
 $("areaAdd").onclick=()=>editArea(null);
 $("areaList").addEventListener("click",e=>{const b=e.target.closest("[data-aed]"),a=b&&areas().find(x=>x.id===b.dataset.aed);if(a)editArea(a)});
-function tileOrder(){const def=[...ov.rooms.map(r=>"room:"+r.id),...(ov.light_tiles||[]).map(l=>"light:"+l.id),...(ov.vacuums||[]).map(v=>"vacuum:"+v.id),...(ov.tvs||[]).map(t=>"tv:"+t.id),...(ov.cars||[]).map(c=>"car:"+c.id),"outdoor","plans","notify","settings"],valid=new Set(def);
+function tileOrder(){const def=[...ov.rooms.map(r=>"room:"+r.id),...(ov.light_tiles||[]).map(l=>"light:"+l.id),...(ov.vacuums||[]).map(v=>"vacuum:"+v.id),...(ov.tvs||[]).map(t=>"tv:"+t.id),...(ov.cars||[]).map(c=>"car:"+c.id),...(ov.sensor_tiles||[]).map(t=>"sensors:"+t.id),...(ov.doors||[]).filter(d=>d.tile).map(d=>d.kind+":"+d.id),"outdoor","plans","notify","settings"],valid=new Set(def);
  const out=((ov.ui&&ov.ui.tile_order)||[]).filter(x=>valid.has(x));
  for(const k of def){if(out.includes(k))continue;const t=k.split(":")[0]+":";
-  if(t==="room:"||t==="light:"||t==="vacuum:"||t==="tv:"||t==="car:"){let p=-1;out.forEach((x,i)=>{if(x.startsWith("room:")||t!=="room:"&&x.startsWith("light:")||x.startsWith(t))p=i});out.splice(p+1,0,k)}else if(k==="notify"&&out.includes("settings"))out.splice(out.indexOf("settings"),0,k);else out.push(k)}
+  if(["room:","light:","vacuum:","tv:","car:","sensors:","gate:","lock:"].includes(t)){let p=-1;out.forEach((x,i)=>{if(x.startsWith("room:")||t!=="room:"&&x.startsWith("light:")||x.startsWith(t))p=i});out.splice(p+1,0,k)}else if(k==="notify"&&out.includes("settings"))out.splice(out.indexOf("settings"),0,k);else out.push(k)}
  return out}
-function tileName(k){if(k==="outdoor")return "Venkovní teplota";if(k==="plans")return "Plány";if(k==="notify")return "Notifikace";if(k==="settings")return "Nastavení";const r=ov.rooms.find(x=>"room:"+x.id===k)||(ov.light_tiles||[]).find(x=>"light:"+x.id===k)||(ov.vacuums||[]).find(x=>"vacuum:"+x.id===k)||(ov.tvs||[]).find(x=>"tv:"+x.id===k)||(ov.cars||[]).find(x=>"car:"+x.id===k);return r?r.name:k}
+function tileName(k){if(k==="outdoor")return "Venkovní teplota";if(k==="plans")return "Plány";if(k==="notify")return "Notifikace";if(k==="settings")return "Nastavení";const r=ov.rooms.find(x=>"room:"+x.id===k)||(ov.light_tiles||[]).find(x=>"light:"+x.id===k)||(ov.vacuums||[]).find(x=>"vacuum:"+x.id===k)||(ov.tvs||[]).find(x=>"tv:"+x.id===k)||(ov.cars||[]).find(x=>"car:"+x.id===k)||(ov.sensor_tiles||[]).find(x=>"sensors:"+x.id===k)||(ov.doors||[]).find(x=>x.kind+":"+x.id===k);return r?r.name:k}
 function outdoorSources(){const list=[];
  for(const a of ov.acs){const v=a.state&&a.state.outdoor;list.push({key:"ac:"+a.id,name:a.name,kind:"venkovní jednotka klimatizace · jen teplota",t:a.online&&typeof v==="number"?v:null,h:null})}
  for(const s of ov.sensors)if(s.values.temperature!=null||(ov.ui.outdoor_sources||[]).includes("sensor:"+s.name))list.push({key:"sensor:"+s.name,name:s.name,kind:s.values.humidity!=null?"čidlo · teplota a vlhkost":"čidlo · teplota",t:s.values.temperature??null,h:s.values.humidity??null});
@@ -731,6 +746,8 @@ function renderTiles(){const g=$("tiles");if(sortActive&&!sortActive.el.isConnec
   if(k.startsWith("vacuum:")){const v=vacOf(k.slice(7));return v?vacTile(v,k):""}
   if(k.startsWith("tv:")){const t=tvOf(k.slice(3));return t?tvTile(t,k):""}
   if(k.startsWith("car:")){const c=carOf(k.slice(4));return c?carTile(c,k):""}
+  if(k.startsWith("sensors:")){const t=stOf(k.slice(8));return t?sensorsTile(t,k):""}
+  if(/^(gate|lock):/.test(k)){const d=doorOf(k.slice(5));return d?doorTile(d,k):""}
   const r=ov.rooms.find(x=>"room:"+x.id===k);if(!r)return "";
   const a=r.ac&&acState(r.ac),st=a&&a.state||{},rt=roomTemp(r),tc=tempClass(r,rt.t);
   const acOn=a&&a.online&&st.power,ht=heaterOn(r),on=acOn||!!(r.heater&&r.heater.enabled),cls="tile"+(on?" on m-"+(acOn?st.mode:"heat"):"");
@@ -745,7 +762,7 @@ function patchTiles(g,list){const old=new Map([...g.children].map(e=>[e.dataset.
   e._h=h;e.style.setProperty("--i",i);e.classList.toggle("fst",!i++&&!!(e.dataset.room||e.dataset.k==="outdoor"));if(e===at)at=at.nextSibling;else g.insertBefore(e,at)}
  for(const e of old.values())e.remove()}
 $("tiles").addEventListener("click",e=>{const t=e.target.closest(".tile");if(!t||Date.now()<sortNoClick)return;skinFrom={e:t,t:Date.now()};if(t.dataset.room)return openCtl(t.dataset.room);
- if(t.dataset.vac)return openVac(t.dataset.vac);if(t.dataset.tv)return openTv(t.dataset.tv);if(t.dataset.car)return openCar(t.dataset.car);
+ if(t.dataset.vac)return openVac(t.dataset.vac);if(t.dataset.tv)return openTv(t.dataset.tv);if(t.dataset.car)return openCar(t.dataset.car);if(t.dataset.x)return openX(t.dataset.x);
  if(t.dataset.light)return e.target.closest(".lbulb")?lightToggle(t.dataset.light):openLight(t.dataset.light);
  const k=t.dataset.k;if(k==="outdoor")openOut();else if(k){fromHome=true;location.hash=k}});
 // ---------- vacuum cleaners ----------
@@ -758,7 +775,7 @@ function vacTile(v,k){const d=vacDown(v),on=!d&&["cleaning","returning"].include
 // a tap on a widget of the Android app: the window of its tile
 window.hcOpen=k=>{let n=0;const at=k.indexOf(":"),t=at<0?k:k.slice(0,at),i=k.slice(at+1);const go=()=>{if(!ov||$("login").open){if(n++<60)setTimeout(go,250);return}
  const open=document.querySelectorAll("dialog[open]");open.forEach(d=>d.close());const home=view!=="home";if(home)location.hash="";
- setTimeout(()=>{const f={room:[openCtl,ov.rooms],light:[openLight,ov.light_tiles],vacuum:[openVac,ov.vacuums],tv:[openTv,ov.tvs],car:[openCar,ov.cars]}[t];if(k==="outdoor")openOut();else if(f&&(f[1]||[]).some(x=>x.id===i))f[0](i)},open.length||home?400:0)};go()};
+ setTimeout(()=>{const f={room:[openCtl,ov.rooms],light:[openLight,ov.light_tiles],vacuum:[openVac,ov.vacuums],tv:[openTv,ov.tvs],car:[openCar,ov.cars],sensors:[i=>openX("sensors:"+i),ov.sensor_tiles],gate:[i=>openX("gate:"+i),ov.doors],lock:[i=>openX("lock:"+i),ov.doors]}[t];if(k==="outdoor")openOut();else if(f&&(f[1]||[]).some(x=>x.id===i))f[0](i)},open.length||home?400:0)};go()};
 function openVac(id){vCur=id;renderVac();$("vDlg").showModal()}
 const CALICO='<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',FANICO='<circle cx="12" cy="12" r="1.6"/><path d="M12 10.4c-1-3.4.2-6.4 2.6-6.4 2.3 0 2.6 3.6-1.2 6.9M13.6 12.3c3.4.8 5.5 3.3 4.3 5.4-1.2 2-4.4.4-5.6-4.3M10.5 12.8c-2.4 2.6-5.6 3-6.8 1-1.1-2 1.8-4.2 5.8-2.9"/>',DROPICO='<path d="M12 3.5c3.5 4 6 7 6 10a6 6 0 0 1-12 0c0-3 2.5-6 6-10z"/>';
 // the nearest planned cleaning in the next seven days
@@ -806,6 +823,91 @@ function renderCar(){const c=carOf(cCur);if(!c){$("cDlg").close();return}headNam
  carMap(p);$("car_addr").innerHTML=p?`<a href="https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lon}#map=17/${p.lat}/${p.lon}" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:none">${esc(p.address||p.lat.toFixed(5)+", "+p.lon.toFixed(5))}</a>`:"";
  $("car_km").innerHTML=c.mileage!=null?`<span>Najeto</span> ${km(c.mileage)}`:"";
  $("car_time").textContent=c.time?`Údaje z auta před ${ago(Math.max(0,Date.now()/1000-c.time))}`:any?"":c.online===false?"":"Zatím žádná data."}
+// ---------- sensors: opened doors and windows, smoke and CO, air; gates and locks ----------
+const XI={door:AICONS.door[1],doorO:'<path d="M11 20H2"/><path d="M11 4.560v16.160a1 1 0 0 0 1.240.970L19 20V5.560a2 2 0 0 0-1.510-1.940l-4-1A2 2 0 0 0 11 4.560z"/><path d="M11 4H8a2 2 0 0 0-2 2v14"/><path d="M14 12h.01"/><path d="M22 20h-3"/>',window:AICONS.window[1],windowO:'<rect x="4" y="3" width="16" height="18" rx="1.500"/><path d="M4 3l7.500 3.500v14L4 21M11.500 13.500L4 12"/>',
+ smoke:'<path d="M4 8.500h16l-1.300 3.700a2 2 0 0 1-1.900 1.300H7.200a2 2 0 0 1-1.900-1.300z"/><path d="M3 5h18v3.500H3z"/><path d="M8 17c-1 1.200 1 2.200 0 3.500M12 17c-1 1.200 1 2.200 0 3.500M16 17c-1 1.200 1 2.200 0 3.500"/>',air:'<path d="M3 8.500h10.500a2.700 2.700 0 1 0-2.600-3.500"/><path d="M3 12.500h15.500a2.700 2.700 0 1 1-2.600 3.500"/><path d="M3 16.500h8a2.300 2.300 0 1 1-2.200 3"/>',
+ garage:'<path d="M3 21V9l9-5.500L21 9v12"/><path d="M6.500 21v-9.500h11V21M6.500 14.700h11M6.500 17.900h11"/>'};
+const AIRK=["co2","no2","co","pm25","voc"],AIRN={co2:["CO₂","ppm"],no2:["NO₂","µg/m³"],co:["CO","ppm"],pm25:["PM2.5","µg/m³"],voc:["VOC",""]},AIRL={co2:[1000,2000],no2:[25,200],co:[9,30]};  // the limits are in backend/app/sensing.py
+const LVC=["good","warn","bad"],airNum=v=>(Math.abs(v)<10?Math.round(v*10)/10:Math.round(v)).toLocaleString(LOCALE),airTxt=(k,v)=>`${AIRN[k][0]} ${airNum(v)}${AIRN[k][1]?" "+AIRN[k][1]:""}`;
+const airWord=l=>l===0?"Dobrý":l===1?"Vyvětrej":"Špatný";
+const stOf=id=>(ov.sensor_tiles||[]).find(t=>t.id===id),doorOf=id=>(ov.doors||[]).find(d=>d.id===id),dLocal={};
+const contactIco=(t,open)=>AI(t.icon==="window"?open?XI.windowO:XI.window:!t.icon||t.icon==="door"||!AICONS[t.icon]?open?XI.doorO:XI.door:AICONS[t.icon][1]).replace("aico","");
+const openTxt=n=>n<5?`${n} otevřené`:`${n} otevřených`;
+const xTile=(k,cls,head,mid,thum,chip,bad)=>`<button class="tile${cls?" on m-"+cls:""}" data-x="${esc(k)}" data-key="${esc(k)}">${tileHead(head)}${mid}<div class="tbot"><span class="thum">${thum}</span>${chip?`<span class="chip${bad||""}">${chip}</span>`:""}</div></button>`;
+function sensorsTile(t,k){const off='<span class="vico">'+AI(XI[t.kind==="contact"?"door":t.kind]).replace("aico","")+"</span>";
+ if(!t.online)return xTile(k,"",t,t.kind==="contact"?`<span class="vico">${contactIco(t,false)}</span>`:off,"","Nedostupné"," offline");
+ if(t.kind==="contact"){const n=t.open;return xTile(k,n?"open":"",t,`<span class="vico">${contactIco(t,n)}</span>`,"",n?t.sensors.length>1?openTxt(n):"Otevřené":"Zavřené")}
+ if(t.kind==="smoke"){const a=t.alarm;return xTile(k,a.length?"alarm":"",t,off,"",a.includes("smoke")?"KOUŘ":a.length?"CO!":"V pořádku")}
+ const m=t.main,l=m.level;return xTile(k,l>0?LVC[l]:"",t,`<span class="ppm"><b>${airNum(m.value)}</b><small>${AIRN[m.key].slice().reverse().join(" ")}</small></span>`,"",l==null?"":airWord(l),l===0?" fine":"")}
+// what was just asked for is shown until the gate reports it
+const doorNow=d=>{const l=dLocal[d.id];return l&&l.until>Date.now()?{...d,...l.v}:d};
+const gateTxt=s=>({open:"Otevřená",closed:"Zavřená",opening:"Otevírá se",closing:"Zavírá se",stopped:"Zastavená"})[s]||"Zjišťuji stav";
+const doorIco=d=>AI(AICONS[d.icon]?AICONS[d.icon][1]:d.kind==="lock"?d.locked===false?CICO.unlock:CICO.lock:d.garage?XI.garage:AICONS.gate[1]).replace("aico","");
+function doorLook(d){if(d.online===false)return ["","Nedostupné"," offline"];if(d.kind==="lock")return d.locked==null?["","Zjišťuji stav"]:d.locked?["","Zamčené"]:["open","Odemčené"];
+ return [{open:"bad",stopped:"bad",opening:"move",closing:"move"}[d.state]||"",gateTxt(d.state)]}
+function doorTile(d0,k){const d=doorNow(d0),[c,t,bad]=doorLook(d),op=d.kind==="gate"&&d.state==="open"&&d.since;return xTile(k,c,d,`<span class="vico">${doorIco(d)}</span>`,op?ago(Math.max(0,Date.now()/1000-d.since)):"",t,bad)}
+let xKey=null,xAsk=0,xLog=null,xSig="",xBusy=false,xAir=null,xSen=null;
+const xWhen=ts=>{const d=new Date(ts*1000),n=new Date(),y=new Date(n-864e5),t=hm(d);return d.toDateString()===n.toDateString()?t:d.toDateString()===y.toDateString()?`včera ${t}`:`${dm(d)} ${t}`};
+const xUrl=()=>xKey.startsWith("sensors:")?`/api/sensor-tiles/${encodeURIComponent(xKey.slice(8))}`:`/api/doors/${encodeURIComponent(xKey.slice(5))}`;
+function openX(k){xKey=k;xAsk=0;xLog=null;xSig="";xAir=xSen=null;renderX();$("xDlg").showModal()}
+async function loadX(){const k=xKey;try{const r=await api(xUrl()+"/log");if(k===xKey){xLog=r;renderX()}}catch(e){}}
+function renderX(){const s=xKey.startsWith("sensors:"),x=s?stOf(xKey.slice(8)):doorOf(xKey.slice(5));if(!x){$("xDlg").close();return}headName("x_name",x);
+ const sig=JSON.stringify(s?x.kind==="air"?Math.floor(Date.now()/3e5):x.sensors.map(q=>[q.open,q.alarm]):[x.state,x.locked]);if(sig!==xSig){xSig=sig;loadX()}
+ const [cls,html]=s?({contact:xContact,smoke:xSmoke,air:xAirV})[x.kind](x):xDoor(doorNow(x));$("xDlg").className="m-"+cls;if($("x_body")._h!==html)$("x_body").innerHTML=$("x_body")._h=html;
+ const ev=(xLog&&xLog.events||[]).slice(0,30),l=ev.map(e=>`<div><span>${xWhen(e.ts)}</span><span>${s?`${x.sensors.length>1?esc(e.sensor)+" – ":""}${e.what==="contact"?e.on?"zavřeno":"otevřeno":e.what==="smoke"?e.on?"kouř":"bez kouře":e.on?"oxid uhelnatý":"bez oxidu uhelnatého"}`:({open:"Otevřeno",closed:"Zavřeno",locked:"Zamčeno",unlocked:"Odemčeno"}[e.value]||"")+(e.who&&e.who!=="local"?" – "+esc(e.who):"")}</span></div>`).join("");
+ $("x_log").style.display=l?"":"none";if($("x_log")._h!==l)$("x_log").innerHTML=$("x_log")._h=l}
+const xBat=q=>q.battery!=null?`baterie ${Math.round(q.battery)} %`:q.low?"slabá baterie":"";
+const xRow=(o,i,q,hint,chip,off)=>`<div class="sl${o?" o":""}">${i}<span class="sp"><b>${esc(q.name)}</b><span class="hint">${[hint,xBat(q)].filter(Boolean).join(" · ")}</span></span><span class="chip${off?" offline":""}">${chip}</span></div>`;
+const xContact=t=>[t.open?"open":"idle",t.sensors.map(q=>xRow(q.online&&q.open,contactIco(t,q.open),q,q.open==null?"zatím žádná data":q.since?`od ${xWhen(q.since)}`:"",!q.online?"Nedostupné":q.open?"Otevřené":"Zavřené",!q.online)).join("")];
+function xSmoke(t){const bad=t.sensors.filter(q=>q.alarm.length);return ["alarm",bad.map(q=>`<div class="xal">${AI(XI.smoke)}<b>${q.alarm.includes("smoke")?"Kouř!":"Oxid uhelnatý!"}</b><span>${esc(q.name)}${q.since?` · od ${xWhen(q.since)}`:""}</span></div>`).join("")
+ +t.sensors.map(q=>xRow(q.alarm.length,AI(XI.smoke),q,q.co!=null?airTxt("co",q.co):"",!q.online?"Nedostupné":q.alarm.includes("smoke")?"Kouř":q.alarm.length?"Oxid uhelnatý":"V pořádku",!q.online)).join("")]}
+function xAirV(t){const q=t.sensors.find(x=>x.name===xSen)||t.sensors.slice().sort((a,b)=>Math.max(-1,...Object.values(b.levels))-Math.max(-1,...Object.values(a.levels)))[0],ks=AIRK.filter(k=>q.values[k]!=null);
+ const pick=t.sensors.length>1?`<div class="chips" style="margin-top:12px">${t.sensors.map(x=>`<button type="button" data-xs="${esc(x.name)}" class="${x===q?"sel":""}">${esc(x.name)}</button>`).join("")}</div>`:"";
+ if(!ks.length)return ["idle",pick+'<div class="hint" style="margin:18px 0">Senzor teď nic neposílá.</div>'];
+ const k=ks.includes(xAir)?xAir:ks.slice().sort((a,b)=>(q.levels[b]??-1)-(q.levels[a]??-1))[0],v=q.values[k],l=q.levels[k],L=AIRL[k],[n,u]=AIRN[k];
+ let h=pick+`<div class="row" style="margin-top:10px"><div><div class="big">${airNum(v)}${u?" "+u:""}</div><div class="hint">${n}</div></div><span class="sp"></span>${l!=null?`<span class="chip xchip">${airWord(l)}</span>`:""}</div>`;
+ if(L){const at=v<=L[0]?v/L[0]:v<=L[1]?1+(v-L[0])/(L[1]-L[0]):2+Math.min(1,(v-L[1])/L[1]),z=L.map(x=>x.toLocaleString(LOCALE));
+  h+=`<div class="scale"><i style="background:#16a34a"></i><i style="background:#f59e0b"></i><i style="background:#e5383b"></i><u style="inset-inline-start:${Math.max(2,Math.min(98,at/3*100)).toFixed(1)}%"></u></div><div class="sc"><span>${`do ${z[0]} dobrý`}</span><span>${`do ${z[1]} vyvětrej`}</span><span>${`nad ${z[1]} špatný`}</span></div>`}
+ h+=airChart(((xLog&&xLog.air||{})[q.name]||{})[k]||[],L);
+ const cell=(i,b,s,a)=>`<div ${a||""}>${AI(i)}<b>${b}</b><small>${s}</small></div>`,rest=ks.filter(x=>x!==k).map(x=>cell(XI.air,airNum(q.values[x]),AIRN[x].join(" "),`data-air="${x}"`));
+ if(q.temperature!=null)rest.push(cell(AICONS.thermo[1],fmtD(q.temperature),"Teplota"));if(q.humidity!=null)rest.push(cell(AICONS.water[1],Math.round(q.humidity)+" %","Vlhkost"));
+ return [l==null?"idle":LVC[l],h+(rest.length?`<div class="cst air">${rest.join("")}</div>`:"")]}
+function airChart(p,L){const v=p.filter(x=>x.v!=null);if(v.length<3)return '<div class="hint" style="margin:18px 0">Graf se teprve plní.</div>';const t1=Date.now()/1000,t0=t1-86400,hi=Math.max(...v.map(x=>x.v),L&&Math.max(...v.map(x=>x.v))>L[0]*.6?L[0]*1.1:0)*1.05,lo=Math.min(...v.map(x=>x.v))*.9;
+ const X=t=>4+(t-t0)/86400*336,Y=y=>128-(y-lo)/(hi-lo||1)*116;let d="",up=false;for(const x of p){if(x.v==null){up=false;continue}d+=(up?"L":"M")+X(x.ts).toFixed(1)+" "+Y(x.v).toFixed(1);up=true}
+ const lines=(L||[]).filter(y=>y<hi&&y>lo).map(y=>`<path d="M4 ${Y(y).toFixed(1)}H340" stroke="currentColor" stroke-opacity=".3" stroke-dasharray="4 4"/><text x="4" y="${(Y(y)-5).toFixed(1)}">${y.toLocaleString(LOCALE)}</text>`).join("");
+ const ticks=[];const st=new Date(t0*1000);st.setMinutes(0,0,0);for(let q=st.getTime()/1000;q<t1;q+=3600)if(new Date(q*1000).getHours()%6===0&&q>t0+2400&&q<t1-2400)ticks.push(`<text x="${X(q).toFixed(1)}" y="148" text-anchor="middle">${hm(new Date(q*1000))}</text>`);
+ return `<svg viewBox="0 0 344 152" dir="ltr" style="width:100%;margin-top:16px;color:var(--mut)" font-size="11" fill="currentColor" aria-hidden="true">${lines}<path d="${d}" fill="none" stroke="var(--mc)" stroke-width="2.600" stroke-linejoin="round" stroke-linecap="round"/>${ticks.join("")}</svg>`}
+function xDoor(d){const [c,t]=doorLook(d),lock=d.kind==="lock",off=d.online===false||xBusy?"disabled":"",B=(a,n,p)=>`<button type="button" data-xa="${a}" class="${p?"p":""}" ${off}>${n}</button>`,ask=xAsk>Date.now();
+ const sub=[d.since&&(lock?d.locked!=null:["open","closed"].includes(d.state))?`od ${xWhen(d.since)}`:"",lock&&d.door!=null?d.door?"dveře otevřené":"dveře zavřené":"",d.position>0&&d.position<100?`otevřeno na ${d.position} %`:"",d.battery!=null?`baterie ${d.battery} %`:""].filter(Boolean).join(" · ");
+ let b="";if(!d.may)b='<div class="hint" style="margin-top:18px;text-align:center">Ovládání ti musí povolit administrátor.</div>';
+ else if(ask)b=`<div class="xbt m-ask">${B("no","Ne")}${lock?B("unlock","Ano, odemknout",1):B("open","Ano, otevřít",1)}</div>`;
+ else if(lock)b=`<div class="xbt">${d.locked!==false?B("ask","Odemknout"):""}${d.locked!==true?B("lock","Zamknout"):""}</div>`;
+ else b=`<div class="xbt">${!["open","opening"].includes(d.state)?B("ask","Otevřít"):""}${d.stop&&["opening","closing"].includes(d.state)?B("stop","Zastavit"):""}${!["closed","closing"].includes(d.state)?B("close","Zavřít"):""}</div>`;
+ return [c||(lock&&d.locked?"good":"idle"),`<div class="bigico">${doorIco(d)}</div><div class="xmid"><div class="big">${t}</div><div class="hint">${sub}</div></div>${b}`]}
+$("x_body").addEventListener("click",async e=>{const a=e.target.closest("[data-xa]"),s=e.target.closest("[data-xs]"),r=e.target.closest("[data-air]");if(s){xSen=s.dataset.xs;return renderX()}if(r){xAir=r.dataset.air;return renderX()}if(!a||xBusy)return;
+ const w=a.dataset.xa,id=xKey.slice(5);if(w==="ask"){xAsk=Date.now()+15000;setTimeout(()=>{if($("xDlg").open)renderX()},15100);return renderX()}xAsk=0;if(w==="no")return renderX();
+ // opening and unlocking come here only after the question
+ xBusy=true;const v={open:{state:"opening"},close:{state:"closing"}}[w];if(v)dLocal[id]={v,until:Date.now()+4000};renderX();
+ try{const d=await api(`/api/doors/${encodeURIComponent(id)}/control`,"POST",{action:w});ov.doors=ov.doors.map(x=>x.id===id?d:x);delete dLocal[id];setTimeout(load,3000)}catch(err){delete dLocal[id];msg("Chyba: "+err.message,6000)}
+ xBusy=false;if($("xDlg").open)renderX();if(view==="home")renderTiles()});
+// administration: tiles with sensors, who may open a gate
+const STK={contact:"Otevření dveří a oken",smoke:"Kouř a oxid uhelnatý",air:"Kvalita vzduchu"},STM={contact:["contact"],smoke:["smoke","carbon_monoxide","co"],air:AIRK};
+const stFit=(s,k)=>(s.measures||[]).some(m=>STM[k].includes(m));
+function renderSensorTiles(){const ts=ov.sensor_tiles||[],ss=ov.sensors.filter(s=>Object.keys(STM).some(k=>stFit(s,k))),ds=ov.doors||[];$("stCard").style.display=ts.length||ss.length?"":"none";$("stSum").textContent=`Senzory (${ts.length})`;
+ $("stTable").innerHTML=ts.length?"<tr><th>Dlaždice</th><th>Senzory</th><th></th></tr>"+ts.map(t=>`<tr><td><b>${esc(t.name)}</b><div class="hint">${STK[t.kind]}</div></td><td>${esc(t.sensors.map(s=>s.name).join(", "))}</td><td style="text-align:end"><button class="b sm" data-st="${esc(t.id)}">Upravit</button></td></tr>`).join(""):'<tr><td class="hint">Zatím žádná dlaždice se senzory.</td></tr>';
+ const free=ss.filter(s=>!ts.some(t=>t.sensors.some(x=>x.name===s.name)));$("stFree").textContent=free.length?"Bez dlaždice: "+free.map(s=>s.name).join(", "):"";
+ $("drCard").style.display=ds.length?"":"none";$("drSum").textContent=`Brány a zámky (${ds.length})`;$("drTable").innerHTML=ds.map(d=>`<tr><td><b>${esc(d.name)}</b><div class="hint">${esc(d.model)}</div></td><td>${doorLook(d)[1]}<div class="hint">${d.tile?"":"bez dlaždice"}</div></td><td style="text-align:end"><button class="b sm" data-dr="${esc(d.id)}">Upravit</button></td></tr>`).join("")}
+function editSensorTile(t){const ks=Object.keys(STK).filter(k=>t?k===t.kind:ov.sensors.some(s=>stFit(s,k)));let kind=ks[0];
+ pShow(t?t.name:"Nová dlaždice se senzory",`${t?"":`<label>Co hlídá</label><select id="st_kind">${ks.map(k=>`<option value="${k}">${STK[k]}</option>`).join("")}</select>`}<label>Název</label><input type="text" id="st_name" maxlength="40" value="${esc(t?t.name:"")}"><div id="st_look" class="look"></div><div class="lbl" style="margin-top:14px">Senzory</div><div id="st_list"></div><div class="row" style="margin-top:14px"><button class="b p" type="button" id="st_save">Uložit</button>${t?'<button class="b d" type="button" id="st_del">Smazat dlaždici</button>':""}</div>`);
+ const look=lookPick($("st_look"),t),list=()=>{const has=t?t.sensors.map(s=>s.name):[],all=[...new Set([...ov.sensors.filter(s=>stFit(s,kind)).map(s=>s.name),...has])];$("st_list").innerHTML=all.map(n=>`<div class="ck"><input type="checkbox" data-sts="${esc(n)}" ${has.includes(n)?"checked":""}><span>${esc(n)}</span></div>`).join("")};list();
+ if(!t)$("st_kind").onchange=e=>{kind=e.target.value;list()};const url="/api/sensor-tiles"+(t?"/"+encodeURIComponent(t.id):"");
+ $("st_save").onclick=async()=>{const sensors=[...$("st_list").querySelectorAll(":checked")].map(i=>i.dataset.sts);try{await api(url,t?"PUT":"POST",{name:$("st_name").value,kind,...look(),sensors});$("pDlg").close();msg("Uloženo");load()}catch(e){msg("Chyba: "+e.message,6000)}};
+ if(t)$("st_del").onclick=async()=>{if(!confirm(`Smazat dlaždici ${t.name}? Senzory zůstanou připojené.`))return;try{await api(url,"DELETE");$("pDlg").close();msg("Smazáno");load()}catch(e){msg("Chyba: "+e.message,6000)}}}
+async function editDoor(d){let us;try{us=(await api(`/api/doors/${encodeURIComponent(d.id)}/allowed`)).users}catch(e){return msg("Chyba: "+e.message,6000)}
+ pShow(d.name,`<label>Název</label><input type="text" id="dr_name" maxlength="40" value="${esc(d.name)}"><div id="dr_look" class="look"></div><div class="ck" style="margin-top:12px"><input type="checkbox" id="dr_tile" ${d.tile?"checked":""}><label for="dr_tile" style="margin:0">Zobrazit dlaždici</label></div>${us.length?`<div class="lbl" style="margin-top:14px">Kdo smí ovládat</div>${us.map(u=>`<div class="ck"><input type="checkbox" data-dru="${esc(u.name)}" ${u.admin?"checked disabled":u.allowed?"checked":""}><span>${esc(u.name)}${u.admin?' <span class="hint">administrátor</span>':""}</span></div>`).join("")}<div class="hint">Ostatní uvidí jen stav.</div>`:""}<div class="row" style="margin-top:14px"><button class="b p" type="button" id="dr_save">Uložit</button></div>`);const look=lookPick($("dr_look"),d);
+ $("dr_save").onclick=async()=>{const allowed=[...$("p_body").querySelectorAll("[data-dru]:checked:not(:disabled)")].map(i=>i.dataset.dru);try{await api(`/api/doors/${encodeURIComponent(d.id)}`,"PUT",{name:$("dr_name").value,tile:$("dr_tile").checked,allowed,...look()});$("pDlg").close();msg("Uloženo");load()}catch(e){msg("Chyba: "+e.message,6000)}}}
+$("stAdd").onclick=()=>editSensorTile(null);$("stTable").addEventListener("click",e=>{const b=e.target.closest("[data-st]"),t=b&&stOf(b.dataset.st);if(t)editSensorTile(t)});
+$("drTable").addEventListener("click",e=>{const b=e.target.closest("[data-dr]"),d=b&&doorOf(b.dataset.dr);if(d)editDoor(d)});
 // ---------- televisions ----------
 const TVICO='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.500" y="5" width="19" height="12.500" rx="2"/><path d="M8.500 20.500h7"/></svg>';
 let tCur=null,tQ=[],tRun=false;const tvOf=id=>(ov.tvs||[]).find(t=>t.id===id),tvText=t=>t.online===false?"Nedostupná":t.online==null?"Zjišťuji stav":t.on?"Zapnuto":"Vypnuto";
@@ -1324,7 +1426,7 @@ function renderSettings(){
  // an ordinary user controls rooms, plans and his radius; devices, network and accounts are set by an administrator
  document.querySelectorAll(".adm").forEach(e=>e.style.display=isAdmin()?"":"none");
  $("roomsSum").textContent=`Místnosti (${ov.rooms.length})`;
- renderLightTiles();
+ renderLightTiles();renderSensorTiles();
  $("roomTable").innerHTML=ov.rooms.length?'<tr><th>Místnost</th><th>Klimatizace</th><th>Čidlo</th><th>Řízení</th><th></th></tr>'+ov.rooms.map(r=>{const a=r.ac&&ov.acs.find(x=>x.id===r.ac);
   return `<tr><td>${esc(r.name)}</td><td>${r.ac?esc(a?a.name:r.ac):"–"}</td><td>${esc(r.sensor||"–")}</td><td>${[r.ac?{offset:"podle čidla",ir:"Follow Me (IR)",ac:"čidlo klimatizace"}[r.regulation||"ac"]:"",r.heater?"zásuvka "+esc(r.heater_name||""):""].filter(Boolean).join(", ")||"–"}</td><td><button class="b sm" data-edit="${r.id}">Upravit</button></td></tr>`}).join(""):'<tr><td class="hint">Zatím žádná místnost.</td></tr>';
  renderModules();renderSensors()}
@@ -1390,7 +1492,7 @@ async function fwUpdate(ip){const m=moduleRows().find(x=>x.ip===ip);if(!m||!conf
 function renderSensors(){const su=ov.sensors.filter(s=>s.values&&s.values.update&&s.values.update.state==="available").length;
  $("senSum").textContent=`Zigbee zařízení (${ov.sensors.length})${su?` – aktualizace: ${su}`:""}`;autoOpen("senBox",su>0);
  $("sensorTable").innerHTML=ov.sensors.length?'<tr><th>Zařízení</th><th>Hodnoty</th><th></th></tr>'+ov.sensors.map(s=>{const v=s.values;
-  const vals=[v.temperature!=null?`<b>${fmtT(v.temperature)}</b>`:"",v.humidity!=null?Math.round(v.humidity)+" %":"",s.motion&&v.occupancy!=null?(v.occupancy?"<b>pohyb</b>":"klid"):"",v.battery!=null?"baterie "+Math.round(v.battery)+" %":""].filter(Boolean).join(" · "),li=lightBy(s);
+  const vals=[v.temperature!=null?`<b>${fmtT(v.temperature)}</b>`:"",v.humidity!=null?Math.round(v.humidity)+" %":"",s.motion&&v.occupancy!=null?(v.occupancy?"<b>pohyb</b>":"klid"):"",v.contact!=null?(v.contact?"zavřeno":"<b>otevřeno</b>"):"",v.smoke!=null?(v.smoke?"<b>kouř</b>":"bez kouře"):"",v.carbon_monoxide?"<b>oxid uhelnatý</b>":"",...AIRK.filter(k=>v[k]!=null).map(k=>airTxt(k,v[k])),v.battery!=null?"baterie "+Math.round(v.battery)+" %":""].filter(Boolean).join(" · "),li=lightBy(s);
   return `<tr><td><button class="lnk" data-sopen="${esc(s.name)}">${esc(s.name)}</button><div class="hint">${esc([s.vendor,s.model].filter(Boolean).join(" "))}</div></td><td>${vals||(li?esc(lightText(li)):"–")}<div class="hint">${s.age!=null?`před ${ago(s.age)}`:"zatím žádná data"}</div></td><td style="text-align:end"><button class="b sm d ico" data-rm="${esc(s.name)}" title="Odebrat zařízení" aria-label="Odebrat zařízení"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button></td></tr>`}).join("")
   :'<tr><td class="hint">Žádné zařízení. Přidej ho tlačítkem + Přidat.</td></tr>'}
 async function removeSensor(n){if(!confirm(`Odebrat zařízení ${n}? Místnosti, které ho používají, zůstanou bez něj.`))return;
@@ -1710,7 +1812,7 @@ $("loc_save").onclick=async()=>{try{if(locPos&&locEdit())await api("/api/locatio
  if(locR.dirty){await api("/api/presence","PUT",{my_radius:locR.v});locR.dirty=false}msg("Uloženo");loadLoc();loadPres();setTimeout(load,1500)}catch(e){msg("Chyba: "+e.message,6000)}};
 // ---------- devices and plugins ----------
 let plug={plugins:[],devices:[]},cat=[];
-const KINDN={plug:"zásuvky",light:"světla",sensor:"čidla",ac:"klimatizace",vacuum:"vysavače",tv:"televize",remote:"ovladače"},plugOf=id=>plug.plugins.find(p=>p.id===id),plugName=id=>{const p=plugOf(id);return p&&p.manifest?p.manifest.name:id};
+const KINDN={plug:"zásuvky",light:"světla",sensor:"čidla",ac:"klimatizace",vacuum:"vysavače",tv:"televize",remote:"ovladače",car:"auta",gate:"brány a vrata",lock:"zámky"},plugOf=id=>plug.plugins.find(p=>p.id===id),plugName=id=>{const p=plugOf(id);return p&&p.manifest?p.manifest.name:id};
 async function loadPlugins(){if(!isAdmin())return;try{plug=await api("/api/plugins");renderPlugins()}catch(e){return}
  if(plug.plugins.length)try{cat=await api("/api/plugins/catalog");renderPlugins()}catch(e){}}
 function renderPlugins(){$("devSum").textContent=`Zařízení (${plug.devices.length})`;$("plugSum").textContent=`Pluginy (${plug.plugins.length})`;
@@ -1868,7 +1970,7 @@ function editNt(r){const o=r?{...r}:{enabled:true,subject:(nt.subjects[0]||{}).i
  pShow(r?"Upravit notifikaci":"Nová notifikace",'<form id="ne_f"></form>');const F=$("ne_f");
  const draw=()=>{const s=nt.subjects.find(x=>x.id===o.subject),ps=s?Object.keys(s.props):[];if(!ps.includes(o.prop)&&s){o.prop=ps[0];delete o.op}const p=nt.props[o.prop],st=p&&p.states;
   if(st&&o.op!=="is"){o.op="is";o.value=true}if(p&&!st&&!["below","above"].includes(o.op)){o.op="below";o.value=s&&s.props[o.prop]!=null?s.props[o.prop]:0}
-  const kinds={room:"Místnosti",light:"Světla",tv:"Televize",vacuum:"Vysavače",car:"Auta",sensor:"Čidla"},by={};for(const x of nt.subjects)(by[kinds[x.kind]||"Dům"]??=[]).push(x);
+  const kinds={room:"Místnosti",light:"Světla",tv:"Televize",vacuum:"Vysavače",car:"Auta",sensor:"Čidla",gate:"Brány a zámky",lock:"Brány a zámky"},by={};for(const x of nt.subjects)(by[kinds[x.kind]||"Dům"]??=[]).push(x);
   F.innerHTML=`<label>Zařízení nebo místnost</label><select id="ne_s">${s?"":'<option value="">–</option>'}${Object.entries(by).map(([g,l])=>`<optgroup label="${g}">${sel(l.map(x=>[x.id,x.name]),o.subject)}</optgroup>`).join("")}</select>
   ${p?`<label>Co hlídat</label><select id="ne_p">${sel(ps.length?ps.map(k=>[k,nt.props[k].name]):[[o.prop,p.name]],o.prop)}</select><label>Upozornit, když</label>${st?`<select id="ne_v">${sel([[true,st[0]],[false,st[1]]],o.value)}</select>`:`<div class="row" style="flex-wrap:nowrap"><select id="ne_o">${sel([["below","klesne pod"],["above","stoupne nad"]],o.op)}</select><input type="number" id="ne_n" step="any" required inputmode="decimal" value="${ntNum(o.prop,o.value)}" style="width:110px"><span>${esc(ntUnit(o.prop,o.value))}</span></div>`}`:""}
   <label>A trvá to</label><select id="ne_for">${sel([[0,"hned"],[1,"1 minutu"],[5,"5 minut"],[10,"10 minut"],[15,"15 minut"],[30,"30 minut"],[60,"1 hodinu"],[120,"2 hodiny"],[240,"4 hodiny"]].concat([0,1,5,10,15,30,60,120,240].includes(o.for)?[]:[[o.for,o.for+" min"]]),o.for)}</select>
@@ -1973,17 +2075,18 @@ function openRestore(first){pShow("Obnovit ze zálohy",`<form id="bk_f"><label>S
    if(!up)throw new Error("Backend se po obnově zatím nerozběhl");
    o.innerHTML=`<span class="ok">✓ Obnoveno</span>${r.plugins.length?'<div class="hint" style="margin-top:6px">Mosquitto a Zigbee2MQTT se teď samy restartují a převezmou si svoje účty a data. Trvá to asi minutu.</div>':""}`;b.textContent="Pokračovat";b.disabled=false;b.type="button";b.onclick=()=>location.reload()}
   catch(err){o.innerHTML=`<span class="err">✗ ${esc(err.message)}</span>`;b.disabled=false}}}
+if(window.HCApp&&HCApp.demo){$("lg_demo").style.display="";$("lg_demo").onclick=()=>HCApp.demo()}
 $("bk_load").onclick=()=>openRestore(false);$("lg_restore").onclick=()=>openRestore(true);
 // ---------- looks ----------
 // skins.css has the rules of all of them; the choice belongs to the user, this browser remembers it only for the first drawing
 var SKIN=document.documentElement.dataset.skin||"",skinFrom=null,skinTimer=0;
 const LITE=document.documentElement.classList.contains("lite"),CALM=matchMedia("(prefers-reduced-motion:reduce)"),DARK=matchMedia("(prefers-color-scheme:dark)");
-const SKINS={"":["Výchozí","#1b2538","#f97316","#2c3646","7px"],glass:["Liquid Glass","linear-gradient(160deg,#5b8fd6,#8a5aa8 60%,#d0607a)","rgba(255,170,110,.75)","rgba(255,255,255,.3)","9px"],oneui:["One UI","#000","#26262b","#26262b","10px"],mat:["Material Expressive","#2a221b","#d9480f","#4a3d32","10px"],aura:["Aurora","#050608","radial-gradient(at 35% 35%,#f97316,#e0218a 60%,#15181d)","#171a20","8px"]};
+const SKINS={glass:["Liquid Glass","linear-gradient(160deg,#5b8fd6,#8a5aa8 60%,#d0607a)","rgba(255,170,110,.75)","rgba(255,255,255,.3)","9px"],"":["Jednoduchý","#1b2538","#f97316","#2c3646","7px"],oneui:["One UI","#000","#26262b","#26262b","10px"],mat:["Material Expressive","#2a221b","#d9480f","#4a3d32","10px"],aura:["Aurora","#050608","radial-gradient(at 35% 35%,#f97316,#e0218a 60%,#15181d)","#171a20","8px"]};
 // colours behind the bars of the system in the Android app: above, below
 const SKBAR={"":[["#f4f5f7"],["#111418"]],glass:[["#a9c4e4","#e39c92"],["#1a2658","#722c50"]],oneui:[["#f1f1f5"],["#000000"]],mat:[["#fbf4ee","#f1e6dc"],["#17120e","#2a221b"]],aura:[["#f7f8f9"],["#050608"]]};
 function skinBars(){const c=(SKBAR[SKIN]||SKBAR[""])[DARK.matches?1:0],A=window.HCApp;try{if(A&&A.setBars)A.setBars(c[0],c[1]||c[0])}catch(e){}document.querySelector("meta[name=theme-color]").content=SKIN?c[0]:"#1b2538"}
 DARK.addEventListener("change",()=>{skinBars();skinLens()});
-function setSkin(k){if(!(k in SKINS))k="";SKIN=k;try{k?localStorage.setItem("hcSkin",k):localStorage.removeItem("hcSkin")}catch(e){}
+function setSkin(k){if(!(k in SKINS))k="";SKIN=k;try{localStorage.setItem("hcSkin",k)}catch(e){}
  const h=document.documentElement,done=()=>{if(SKIN!==k)return;if(k)h.dataset.skin=k;else delete h.dataset.skin;renderSkins();skinBars();areaMark();skinLens();if(k&&view==="home")skinEnter()};
  if(k&&!$("skinCss")){const l=document.createElement("link");l.rel="stylesheet";l.id="skinCss";l.href="skins.css";l.onload=done;document.head.append(l)}else done()}
 function renderSkins(){$("skinBox").innerHTML=Object.entries(SKINS).map(([k,[n,b,h,c,q]])=>`<button type="button" class="${k===SKIN?"sel":""}" data-skin-pick="${k}" aria-pressed="${k===SKIN}"><span class="skp ${k}" style="--b:${b};--h:${h};--k:${c};--q:${q}">${"<i></i>".repeat(5)}</span>${n}</button>`).join("")}

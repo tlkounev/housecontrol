@@ -56,4 +56,5 @@
     <string name="w_weather">मौसम</string>
     <string name="w_signin">ऐप में साइन इन करें</string>
     <string name="w_offline">सर्वर उपलब्ध नहीं है</string>
+    <string name="demo">डेमो आज़माएँ</string>
 </resources>

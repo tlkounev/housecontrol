@@ -239,7 +239,18 @@
   "{0}okruh {1} m",
   "– aktualizace: {0}",
   "— bez klimatizace —",
-  "✓ Obnoveno"
+  "✓ Obnoveno",
+  "Senzory",
+  "· baterie {0} %",
+  "· od {0}",
+  "baterie {0} %",
+  "Ano, odemknout",
+  "Odemknout",
+  "Zamknout",
+  "Zastavit",
+  "Kvalita vzduchu",
+  "Senzory ({0})",
+  "od {0}"
  ],
  "not": [
   "#colSeg button",
@@ -306,7 +317,14 @@
   "translate({0}px,{1}px) scale({2},{3})",
   "url(#lens) saturate(1.5)",
   "{0}: firmware {1}",
-  "☂ {0} mm"
+  "☂ {0} mm",
+  "CO₂",
+  "NO₂",
+  "CO",
+  "PM2.5",
+  "VOC",
+  "CO!",
+  "checked disabled"
  ],
  "backend": [
   "Klimatizace nenalezena",
@@ -347,7 +365,13 @@
   "Okna",
   "Auta",
   "Dojezd v km",
-  "Palivo nebo baterie v %"
+  "Palivo nebo baterie v %",
+  "Odemknout?",
+  "Ne",
+  "Ano",
+  "Odemknout",
+  "Zamknout",
+  "Senzory"
  ],
  "backend_not": [
   "Europe/Prague",

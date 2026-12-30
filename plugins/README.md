@@ -23,7 +23,9 @@ The interface of Housecontrol is available in more languages; this guide names i
 | `plug` | switches a heater by the room temperature | HTTP(S) in the home network, the vendor's cloud over HTTPS, or MQTT |
 | `light` | on/off, brightness and white temperature on its own tile | MQTT |
 | `remote` | a wall switch or dimmer that controls the lights of a tile | MQTT |
-| `sensor` | measures a room | MQTT |
+| `sensor` | measures a room; watches opened doors and windows, smoke, CO or the air on its own tile | MQTT |
+| `gate` | a gate or a garage door on its own tile | MQTT |
+| `lock` | a door lock on its own tile | MQTT |
 | `ac` | an air conditioner | MQTT |
 | `vacuum` | a robotic vacuum cleaner on its own tile | HTTP(S) or TCP in the home network, the vendor's cloud over HTTPS |
 | `tv` | a television on its own tile with a remote | HTTP(S) or TCP in the home network |
@@ -213,6 +215,14 @@ the broker sends it the retained ones again. `{key}` in a topic is a setting of 
   values, value_on, value_off, unit, description}` the administrator can set; the backend then calls `sensor.set(ctx, name,
   property, value)` or `sensor.option(…)`. Also `sensor.rename(ctx, from, to)` and `sensor.remove(ctx, name, force)`.
 - a motion sensor has `motion: true` in `hc.sensors.replace` and reports `occupancy`: `true`/`false` in `hc.sensors.update`
+- sensors for tiles have `measures`, a list of what they report, in `hc.sensors.replace`: `contact` (`true` = closed), `smoke`,
+  `carbon_monoxide` (`true` = alarm), `co2`, `co` (ppm), `no2`, `pm25` (µg/m³), `voc`; the values come in `hc.sensors.update`
+- `hc.gates.replace([{uid, name, model, garage, stop}])` – gates; `garage`: `true` for a garage door, `stop`: `true` when it can be stopped on its way.
+  `hc.gates.update(uid, {state, position, battery, online})`: state `open`, `closed`, `opening`, `closing` or `stopped`, position 0 (closed) – 100.
+  The backend calls `gate.set(ctx, action)` with `open`, `close` or `stop`
+- `hc.locks.replace([{uid, name, model}])`, `hc.locks.update(uid, {locked, door, battery, online})` (`door`: `true` = open) and
+  `lock.set(ctx, action)` with `lock` or `unlock`; throw an error when the lock does not answer
+- a gate or a lock gets a tile only when the administrator wants it, and he says who may control it
 - `hc.plugs.replace([{uid, name, model}])` – plugs the plugin finds by itself; `plug.set` gets `ctx.device.uid`
 - `hc.plugs.update(uid, {on, online})` – the state of such a plug, also when somebody switched it by hand; the administrator can say
   that it controls a light and it then behaves like one

@@ -36,7 +36,7 @@ from .store import Store, new_id
 log = logging.getLogger("plugins")
 
 API = 1
-KINDS = {"plug", "light", "sensor", "ac", "vacuum", "remote", "tv", "car"}
+KINDS = {"plug", "light", "sensor", "ac", "vacuum", "remote", "tv", "car", "gate", "lock"}
 TV_KEYS = {"power", "guide", "settings", "up", "down", "left", "right", "ok", "back", "home", "vol_up", "vol_down", "mute", "ch_up",
            "ch_down", "enter"}
 MAX_SOURCE = 256 * 1024
@@ -809,6 +809,10 @@ class Plugins:
                 self.sink.lights.setdefault(d["id"], {}).update(on=cmd["on"], online=True)
             return
         await self.call(d["plugin"], "light.set", self._full(d), cmd)
+
+    async def set_door(self, d: dict[str, Any], action: str) -> None:
+        """action: open | close | stop of a gate, lock | unlock of a lock; the new state comes from the plugin."""
+        await self.call(d["plugin"], f"{d['kind']}.set", self._full(d), action)
 
     async def move_light(self, d: dict[str, Any], direction: int) -> None:
         """Brightness changes smoothly up (1) or down (-1) until it is stopped (0)."""

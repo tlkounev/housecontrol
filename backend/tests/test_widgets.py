@@ -49,7 +49,13 @@ class House:
                   "tvs": [{"id": "t", "name": "TV", "icon": "", "show": "text", "online": True, "on": True}],
                   "cars": [{"id": "o", "name": "Octavia", "icon": "", "show": "text", "online": True, "moving": False, "closed": True, "locked": True,
                             "fuel": 62, "battery": 62, "range": 540, "open": [], "windows": [], "lights": False, "time": 1.7e9,
-                            "position": {"lat": 50.0, "lon": 14.4, "address": "Sokolovská 12"}}]}
+                            "position": {"lat": 50.0, "lon": 14.4, "address": "Sokolovská 12"}}],
+                  "sensor_tiles": [{"id": "s1", "name": "Okna", "kind": "contact", "icon": "window", "show": "text", "online": True, "open": 1, "sensors": [1, 2]},
+                                   {"id": "s2", "name": "Kouř", "kind": "smoke", "icon": "", "show": "text", "online": True, "alarm": ["smoke"], "sensors": [1]},
+                                   {"id": "s3", "name": "Ložnice", "kind": "air", "icon": "", "show": "text", "online": True, "sensors": [1],
+                                    "main": {"key": "co2", "value": 1240, "level": 1}}],
+                  "doors": [{"id": "g", "kind": "gate", "name": "Brána", "icon": "gate", "show": "text", "online": True, "state": "closed", "may": True},
+                            {"id": "z", "kind": "lock", "name": "Branka", "icon": "", "show": "text", "online": True, "locked": True, "may": False}]}
         self.sent, self.woken, self.store = [], [], Store()
 
         async def do(kind, i, cmd):
@@ -61,7 +67,7 @@ class House:
 
         def state(user, admin):
             return self.s if admin else {**self.s, "cars": [{**c, "position": None} for c in self.s["cars"]]}
-        self.w = Widgets(self.store, state, {k: lambda i, c, k=k: do(k, i, c) for k in ("room", "light", "vacuum", "tv")}, wake,
+        self.w = Widgets(self.store, state, {k: lambda i, c, k=k: do(k, i, c) for k in ("room", "light", "vacuum", "tv", "gate", "lock")}, wake,
                          {"ondra": "admin", "eva": "user"}.get)
 
     def paint(self, kind, items, size=(150, 200), user="ondra", **k):
@@ -85,7 +91,7 @@ def test_icons():
 def test_everything_fits_in_every_size(skin, night):
     h = House()
     h.s["ui"]["skin"] = skin
-    every = ["room:r0", "room:r1", "light:lt_1", "light:lt_2", "vacuum:v", "tv:t", "car:o", "outdoor"]
+    every = ["room:r0", "room:r1", "light:lt_1", "light:lt_2", "vacuum:v", "tv:t", "car:o", "sensors:s1", "sensors:s2", "sensors:s3", "gate:g", "lock:z", "outdoor"]
     for kind in TYPES:
         for items in ([k] for k in every) if kind != "tiles" else (every, every[:2], every[:1]):
             for size in ((57, 102), (127, 51), (40, 40), (130, 102), (203, 102), (276, 102), (130, 220), (203, 220), (349, 220), (349, 455), (697, 250)):
@@ -126,7 +132,8 @@ def test_only_the_administrator_sees_where_the_car_is():
 
 def test_choices():
     h = House()
-    assert [x["id"] for x in h.w.choices("eva", False, "device")["items"]] == ["room:r0", "room:r1", "light:lt_1", "light:lt_2", "vacuum:v", "tv:t"]
+    assert [x["id"] for x in h.w.choices("eva", False, "device")["items"]] == ["room:r0", "room:r1", "light:lt_1", "light:lt_2", "vacuum:v", "tv:t",
+                                                                       "gate:g", "lock:z", "sensors:s1", "sensors:s2", "sensors:s3"]
     assert h.w.choices("eva", False, "tiles")["multi"] and h.w.choices("eva", False, "tiles")["items"][-1]["id"] == "outdoor"
     assert [x[0] for x in h.w.choices("eva", False, "car")["show"]] == ["range", "percent"]
 
@@ -212,3 +219,46 @@ def test_bad_requests():
     with pytest.raises(ValueError):
         h.w.paint("eva", False, {"widgets": 5})
     assert asyncio.iscoroutinefunction(h.w.loop)
+
+
+@run
+async def test_gate_asks_first(monkeypatch):
+    h, now = House(), [1000.0]
+    monkeypatch.setattr("app.widgets.time.time", lambda: now[0])
+
+    async def act(k, a, user="eva"):
+        await h.w.act(user, False, {"k": k, "a": a})
+    shown = lambda user="eva": " ".join(texts(h.paint("device", ["gate:g"], user=user)["ops"]))  # noqa: E731
+    assert "Zavřená" in shown() and "Otevřít" in shown() and "?" not in shown()
+    await act("gate:g", "ask")
+    assert "Otevřít?" in shown() and "Ano" in shown() and "?" not in shown("ondra") and not h.sent  # asked on the phone of one person
+    await act("gate:g", "no")
+    assert "?" not in shown()
+    await act("gate:g", "yes")  # nobody asked: only a question
+    assert "Otevřít?" in shown() and not h.sent
+    now[0] += 20
+    await act("gate:g", "yes")  # too late
+    assert not h.sent
+    body = {"widgets": [{"type": "tiles", "items": ["gate:g"], "sizes": [[60, 100]], "night": [False]}]}
+    assert h.w.paint("eva", False, body)["again"] > 10 and h.w.paint("ondra", True, body)["again"] == 0
+    await act("gate:g", "yes")
+    assert h.sent == [("gate", "g", ("open", "eva", False))]
+    h.s["doors"][0]["state"] = "opening"
+    assert "Otevírá se" in shown() and h.w.paint("eva", False, body)["again"] == 10
+    await act("gate:g", "shut")
+    assert h.sent[-1] == ("gate", "g", ("close", "eva", False))
+    with pytest.raises(ValueError):
+        await act("lock:z", "ask")  # she may not
+    assert not [t for t in h.paint("device", ["lock:z"])["taps"] if "do" in t[4]]
+
+
+def test_sensors():
+    h = House()
+    assert "1 otevřené" in texts(h.paint("device", ["sensors:s1"])["ops"]) and "KOUŘ!" in texts(h.paint("device", ["sensors:s2"])["ops"])
+    assert ["1\u202f240", "ppm CO₂", "Vyvětrej"] == texts(h.paint("device", ["sensors:s3"])["ops"])[1:]
+    h.w.load("eva", False)
+    before = h.w.marks(["sensors:s3"])
+    h.s["sensor_tiles"][2]["main"]["value"] = 1250
+    h.w.load("eva", False)
+    after = h.w.marks(["sensors:s3"])
+    assert before[0] == after[0] and before[1] != after[1]  # in no hurry

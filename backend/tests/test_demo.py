@@ -1,0 +1,35 @@
+"""The demo in the Android app: android/demo/make.py makes it from the real backend, so a change here can break it."""
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+from app import i18n
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_demo_is_made(tmp_path):
+    r = subprocess.run([sys.executable, ROOT / "android/demo/make.py", tmp_path / "demo"], capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stderr[-3000:]
+    out = tmp_path / "demo"
+    assert {p.stem for p in out.glob("*.html")} == set(i18n.ORDER) and (out / "demo.js").exists() and (out / "vendor").is_dir()
+    for lang in ("cs", "de", "ar"):
+        html = (out / f"{lang}.html").read_text(encoding="utf-8")
+        data = json.loads(re.search(r"<script>hcDemo\((.*?)\)</script>", html)[1].replace("<\\/", "</"))
+        over, text = data["answers"]["overview"], data["text"]
+        assert [r["name"] for r in over["rooms"]][0] == text["Obývák"] and over["ui"]["skin"] == "glass" and len(over["ui"]["areas"]) == 4
+        tiles = {k.split(":")[0] for k in over["ui"]["tile_order"]}
+        assert tiles == {"room", "light", "tv", "vacuum", "car", "sensors", "gate", "lock", "outdoor", "plans", "notify", "settings"}
+        assert {d["state"] for d in over["doors"] if d["kind"] == "gate"} == {"closed"} and {t["kind"] for t in over["sensor_tiles"]} == {"contact", "smoke", "air"}
+        have = {f"{k}:{x['id']}" for k, xs in (("room", over["rooms"]), ("light", over["light_tiles"]), ("tv", over["tvs"]), ("car", over["cars"]),
+                                              ("vacuum", over["vacuums"]), ("sensors", over["sensor_tiles"])) for x in xs}
+        have |= {f"{d['kind']}:{d['id']}" for d in over["doors"]}
+        assert {k for k in over["ui"]["tile_order"] if ":" in k} == have  # nothing without a place
+        assert str(tmp_path) not in html and "/tmp/" not in json.dumps(data) and data["answers"]["lan"] == {}
+
+
+def test_names_are_complete():
+    names = json.loads((ROOT / "android/demo/names.json").read_text(encoding="utf-8"))
+    assert set(names) == set(i18n.ORDER) and len({frozenset(v) for v in names.values()}) == 1 and all(all(v.values()) for v in names.values())

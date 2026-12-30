@@ -74,6 +74,8 @@
     sensors: Object.freeze({replace: list => tell("sensors.replace", list), update: (name, values) => tell("sensors.update", {name, values})}),
     plugs: Object.freeze({replace: list => tell("plugs.replace", list), update: (uid, values) => tell("plugs.update", {uid, values})}),
     lights: Object.freeze({replace: list => tell("lights.replace", list), update: (uid, values) => tell("lights.update", {uid, values})}),
+    gates: Object.freeze({replace: list => tell("gates.replace", list), update: (uid, values) => tell("gates.update", {uid, values})}),
+    locks: Object.freeze({replace: list => tell("locks.replace", list), update: (uid, values) => tell("locks.update", {uid, values})}),
     remotes: Object.freeze({replace: list => tell("remotes.replace", list), press: (uid, button) => tell("remotes.press", {uid, button})}),
     pairing: Object.freeze({status: o => tell("pairing.status", o), event: o => tell("pairing.event", o)}),
     status: (ok, text) => tell("status", {ok: !!ok, text: String(text || "")}),

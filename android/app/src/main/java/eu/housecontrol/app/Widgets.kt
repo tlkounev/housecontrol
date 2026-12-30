@@ -202,6 +202,14 @@ object Widgets {
         }
         if (!draw) return true
         p.edit().putBoolean("known", list.isNotEmpty()).apply()
+        val again = r.optInt("again")
+        if (again > 0) try {  // a question "Open?" ends, a gate arrives
+            ctx.getSystemService(JobScheduler::class.java)?.schedule(
+                JobInfo.Builder(JOB_ONCE, ComponentName(ctx, WidgetJob::class.java)).setMinimumLatency(again * 1000L)
+                    .setOverrideDeadline(again * 1000L + 5000L).build()
+            )
+        } catch (_: Exception) {
+        }
         val paint = WidgetPaint(ctx, r.optString("font")) { file(ctx, it) }
         val got = r.getJSONArray("widgets")
         for (i in 0 until got.length()) {

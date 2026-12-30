@@ -1,0 +1,222 @@
+// The backend of the demo: answers the web UI from an invented house (see make.py) and lets it live. Everything is only in this
+// page; it survives a reload (another language), not the end of the demo.
+(() => {
+  const KEY = "hcDemo", APP = window.HCApp, now = () => Date.now() / 1000;
+  // the app offers its functions only to a real backend; the demo needs just the colour of the bars and the way out
+  window.HCApp = {version: () => "", server: () => "", pref: () => "", setPref: () => {}, checkUpdate: () => {},
+    setBars: (a, b) => { try { APP && APP.setBars(a, b); } catch (e) {} }};
+  delete window.HCApp.checkUpdate;
+  let S, X, alarm = null;  // S: answers by path, X: texts
+  const copy = x => JSON.parse(JSON.stringify(x));
+  const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify({S, alarm, lang: document.documentElement.lang})); } catch (e) {} };
+  const shift = (x, T, d) => Array.isArray(x) ? x.map(y => shift(y, T, d)) : x && typeof x === "object" ?
+    Object.fromEntries(Object.entries(x).map(([k, v]) => [k, shift(v, T, d)])) : typeof x === "number" && Math.abs(x - T) < 4e6 ? x + d : x;
+  const O = () => S.overview, by = (l, id) => l.find(x => x.id === id);
+  const minutes = t => +t.slice(0, 2) * 60 + +t.slice(3, 5), day = d => (d.getDay() + 6) % 7;
+
+  // --- plans ---
+  function starts(list, from, to) {  // the nearest beginnings and ends in the next day
+    const out = [], n = new Date();
+    for (let i = 0; i < 2; i++) for (const e of list || []) for (const t of [from(e), to(e)]) {
+      const d = new Date(n); d.setDate(n.getDate() + i); d.setHours(0, minutes(t), 0, 0);
+      if (e.enabled !== false && e.days.includes((day(n) + i) % 7) && d > n && d - n < 864e5) out.push(d / 1000);
+    }
+    return [...new Set(out)].sort();
+  }
+  function plan(r) {
+    const n = new Date(), m = n.getHours() * 60 + n.getMinutes(), h = r._hold && (r._hold.forever || r._hold.until > now()) ? r._hold : null;
+    const seg = (r.schedule || []).find(e => e.enabled !== false && e.days.includes(day(n)) && minutes(e.time) <= m && m < minutes(e.end));
+    const next = starts(r.schedule, e => e.time, e => e.time)[0];
+    r.plan = {has_plan: !!(r.schedule || []).length, remote: null, segment: seg ? {time: seg.time, end: seg.end, action: seg.action} : null,
+      next: next ? new Date(next * 1000).toTimeString().slice(0, 5) : null, hold: h};
+  }
+  function lightPlan(t) {
+    const at = x => x.time || "06:00", h = t._hold && (t._hold.forever || t._hold.until > now()) ? t._hold : null;
+    t.edges = starts(t.schedule, e => at(e.from), e => at(e.to));
+    t.plan = {has_plan: !!(t.schedule || []).length, hold: h};
+  }
+  const hold = (x, h) => { x._hold = h === "forever" ? {forever: true} : typeof h === "number" ? {until: now() + h * 60, minutes: h} : null; };
+
+  // --- what goes on by itself, computed when the page asks ---
+  let last = now();
+  function live() {
+    const o = O(), dt = Math.min(600, now() - last), sen = n => o.sensors.find(s => s.name === n);
+    last = now();
+    for (const r of o.rooms) {
+      const a = by(o.acs, r.ac), s = sen(r.sensor), on = a ? a.state.power : r.heater && r.heater.enabled;
+      if (a) {
+        const goal = r.target + (a.state.mode === "cool" ? -2 : 1);
+        Object.assign(a.state, {target: on ? goal : a.state.target, power_w: on ? 620 : 0});
+        r.ac_state = copy(a);
+      }
+      const v = s.values, to = on ? r.target : Math.min(r.target, 18.5);  // about 1 °C in 5 minutes
+      v.temperature = Math.round((v.temperature + Math.sign(to - v.temperature) * Math.min(Math.abs(to - v.temperature), dt / 300)) * 100) / 100;
+      r.sensor_state = copy(s);
+      if (r.heater) r.control.heater = {on: on && v.temperature < r.target, enabled: on};
+      plan(r);
+    }
+    for (const t of o.light_tiles) lightPlan(t);
+    for (const v of o.vacuums) {
+      if (v.state === "cleaning") v.battery = Math.max(12, v._b - Math.floor((now() - v._at) / 45));
+      if (v.state === "returning" && now() - v._at > 12) Object.assign(v, {state: "docked"});
+    }
+    for (const d of o.doors) if (d._end && now() > d._end) { const to = d.state === "opening" ? "open" : "closed"; Object.assign(d, {state: to, position: to === "open" ? 100 : 0, since: Math.round(now()), _end: 0}); if (to === "closed") log("doors/" + d.id, {value: "closed", who: d._who}); }
+      else if (d._end) d.position = Math.round(100 * (d.state === "opening" ? 1 - (d._end - now()) / 12 : (d._end - now()) / 12));
+    if (alarm && now() - alarm > 120) ring(false);
+    for (const c of o.cars) c.time = Math.max(c.time, now() - 900);
+  }
+  const log = (path, e) => S[path + "/log"].events.unshift({ts: Math.round(now()), ...e});
+  function ring(on) {
+    const t = O().sensor_tiles.find(x => x.kind === "smoke"), s = t.sensors[0], k = O().sensors.find(x => x.name === s.name);
+    if (!!alarm === on) return;
+    alarm = on ? now() : null;
+    s.alarm = on ? ["smoke"] : []; s.since = Math.round(now()); t.alarm = s.alarm; k.values.smoke = on;
+    log("sensor-tiles/" + t.id, {sensor: s.name, what: "smoke", on});
+  }
+
+  // --- charts ---
+  const wave = (ts, slow, seed) => Math.sin(ts / slow + seed) * .6 + Math.sin(ts / slow * 2.7 + seed * 3) * .4;
+  function range(q) { const end = Math.min(now(), +q.get("end") || now()), hours = +q.get("hours") || 24; return [Math.round(end - hours * 3600), Math.round(end), hours]; }
+  function roomHistory(id, q) {
+    const r = by(O().rooms, id), [start, end, hours] = range(q), step = Math.max(60, hours * 3600 / 480), points = [], runs = [], heats = r.ac || r.heater;
+    for (let ts = start; ts <= end; ts += step) {
+      const on = heats && wave(ts, 5200, id.length) > -.2, t = r.sensor_state.values.temperature;
+      points.push({ts: Math.round(ts), temp: Math.round((t + wave(ts, 9000, id.length) * .8 * Math.min(1, (end - ts) / 5400)) * 100) / 100, hum: Math.round(r.sensor_state.values.humidity + wave(ts, 15000, 2) * 4),
+        target: heats ? r.target : null, ac_target: r.ac && on ? r.target + 1 : null, power: !!on, mode: on ? "heat" : null, idle: heats && !on});
+      const l = runs[runs.length - 1];
+      if (on) l && l.end >= ts - step * 1.5 ? l.end = Math.round(ts) : runs.push({start: Math.round(ts), end: Math.round(ts), mode: "heat"});
+    }
+    return {start, end, first: start - 864e3, bucket: step, points, runs, on_seconds: {heat: runs.reduce((s, x) => s + x.end - x.start, 0)}};
+  }
+  const outside = ts => { const d = new Date(ts * 1000); return Math.round((3 + 3.4 * Math.sin((d.getHours() + d.getMinutes() / 60 - 9) / 24 * 6.283) + wave(ts, 90000, 1) * 2.5) * 10) / 10; };
+  function outdoorHistory(q) {
+    const [start, end, hours] = range(q), step = Math.max(300, hours * 12), points = [];
+    for (let ts = start; ts <= end; ts += step) points.push({ts: Math.round(ts), temp: outside(ts)});
+    return {start, end, series: [{key: "weather", points}, {key: "ac:ac-living", points: points.map(p => ({ts: p.ts, temp: p.temp + .6}))}]};
+  }
+  function forecast(q) {
+    const hourly = [], t0 = Math.floor(now() / 3600) * 3600;
+    for (let i = 0; i < 24 * 10; i++) {
+      const ts = t0 + i * 3600, h = new Date(ts * 1000).getHours(), w = wave(ts, 70000, 4), code = w > .45 ? 61 : w > .15 ? 3 : w > -.3 ? 2 : 0;
+      hourly.push({ts, temp: outside(ts), code, day: +(h > 7 && h < 17), rain: code === 61 ? .6 : 0, pp: Math.max(0, Math.round((w + .4) * 60)), hum: Math.round(76 + w * 14), h: 1});
+    }
+    return {...S["weather/forecast"], location: true, source: q.get("source") || "ecmwf", hourly, error: null, age: 60};
+  }
+  function air(id) {
+    const t = by(O().sensor_tiles, id), out = {};
+    for (const s of t.sensors) {
+      out[s.name] = {};
+      for (const [k, v] of Object.entries(s.values)) {
+        const l = out[s.name][k] = [];
+        for (let i = 143; i >= 0; i--) { const ts = Math.round(now() - i * 600); l.push({ts, v: Math.round(v * (1 + wave(ts, 11000, k.length + id.length) * .32 * Math.min(1, i / 9)) * 10) / 10}); }
+      }
+    }
+    return {air: out};
+  }
+
+  // --- commands ---
+  function joined(t) {  // a tile with lights from its lights, as PluginDevices.light_tile()
+    t.lights = t.lights.map(l => by(O().lights, l.id));
+    const lit = t.lights.filter(l => l.on), of = lit.length ? lit : t.lights, avg = k => { const v = of.filter(l => l.can[k] && l[k] != null).map(l => l[k]); return v.length ? Math.round(v.reduce((a, b) => a + b) / v.length) : null; };
+    Object.assign(t, {on: !!lit.length, brightness: avg("brightness"), temp: avg("temp")});
+    lightPlan(t);
+    return t;
+  }
+  function light(l, c) { if ("on" in c) l.on = c.on; if (c.brightness) { l.brightness = c.brightness; l.on = true; } if (c.temp) l.temp = c.temp; }
+  const lights = t => { for (const x of O().light_tiles) joined(x); return t; };
+  const AC = ["power", "mode", "fan", "swing", "preset"];
+  const FIXED = {rooms: "rooms", "light-tiles": "light_tiles", vacuums: "vacuums"};
+  const who = "demo";
+  // [method, path, answer(body, id)]
+  const DO = [
+    ["PUT", /^ui$/, b => { if (b.lang) S.overview.ui.lang = b.lang; return Object.assign(O().ui, b); }],
+    ["POST", /^rooms\/([^/]+)\/control$/, (b, id) => {
+      const r = by(O().rooms, id), a = by(O().acs, r.ac);
+      if (a) for (const k of AC) if (b[k] != null) a.state[k] = b[k];
+      if (a && b.mode && b.power == null) a.state.power = true;
+      if (a && a.state.power && a.state.mode === "off") a.state.mode = "heat";
+      if (b.target != null) r.target = b.target;
+      const h = b.heater ?? (a ? null : b.power);
+      if (r.heater && h != null) r.heater.enabled = h;
+      live();
+      return {ok: true, room: r};
+    }],
+    ["POST", /^acs\/([^/]+)\/control$/, (b, id) => { const a = by(O().acs, id); for (const k of [...AC, "target"]) if (b[k] != null) a.state[k] = b[k]; return {ok: true}; }],
+    ["POST", /^rooms\/([^/]+)\/hold$/, (b, id) => { const r = by(O().rooms, id); hold(r, b.hold); plan(r); return {ok: true, room: r}; }],
+    ["PUT", /^rooms\/([^/]+)\/schedule$/, (b, id) => { const r = by(O().rooms, id); r.schedule = b; plan(r); return r; }],
+    ["POST", /^light-tiles\/([^/]+)\/control$/, (b, id) => {
+      const t = by(O().light_tiles, id), lit = t.lights.filter(l => l.on);
+      for (const l of t.lights) if ("on" in b || !lit.length || l.on) light(by(O().lights, l.id), b);
+      return lights(t);
+    }],
+    ["POST", /^lights\/([^/]+)\/control$/, (b, id) => { const l = by(O().lights, id); light(l, b); return lights(l); }],
+    ["POST", /^light-tiles\/([^/]+)\/hold$/, (b, id) => { const t = by(O().light_tiles, id); hold(t, b.hold); return joined(t); }],
+    ["PUT", /^(light-tiles|vacuums)\/([^/]+)\/schedule$/, (b, kind, id) => { const x = by(O()[FIXED[kind]], id); x.schedule = b.schedule; if (kind !== "vacuums") lightPlan(x); return x; }],
+    ["POST", /^vacuums\/([^/]+)\/control$/, (b, id) => {
+      const v = by(O().vacuums, id);
+      if (b.action) Object.assign(v, {state: {start: "cleaning", pause: "paused", dock: "returning"}[b.action], _at: now(), _b: v.battery}); else Object.assign(v, b);
+      return v;
+    }],
+    ["POST", /^tvs\/([^/]+)\/control$/, (b, id) => { const t = by(O().tvs, id); if (b.key === "power") t.on = !t.on; return {ok: true}; }],
+    ["POST", /^doors\/([^/]+)\/control$/, (b, id) => {
+      const d = by(O().doors, id), a = b.action;
+      if (d.kind === "lock") { d.locked = a === "lock"; d.since = Math.round(now()); log("doors/" + id, {value: d.locked ? "locked" : "unlocked", who}); }
+      else if (a === "stop") Object.assign(d, {state: "stopped", _end: 0});
+      else { const part = (d.position || 0) / 100; if (a === "open" && d.state === "closed") log("doors/" + id, {value: "open", who}); Object.assign(d, {state: a === "open" ? "opening" : "closing", _end: now() + 12 * (a === "open" ? 1 - part : part), _who: who}); }
+      return d;
+    }],
+    ["PUT", /^doors\/([^/]+)$/, (b, id) => { const d = by(O().doors, id); for (const u of S[`doors/${id}/allowed`].users) u.allowed = b.allowed.includes(u.name); return Object.assign(d, {name: b.name, icon: b.icon, show: b.show, tile: b.tile}); }],
+    ["PUT", /^sensor-tiles\/([^/]+)$/, (b, id) => Object.assign(by(O().sensor_tiles, id), {name: b.name, icon: b.icon, show: b.show})],
+    ["PUT", /^notify$/, b => Object.assign(S.notify, b)],
+    ["GET", /^overview$/, () => O()],
+    ["GET", /^rooms\/([^/]+)\/history$/, (b, id, q) => roomHistory(id, q)],
+    ["GET", /^outdoor\/history$/, (b, q) => outdoorHistory(q)],
+    ["GET", /^weather\/forecast$/, (b, q) => forecast(q)],
+    ["GET", /^sensor-tiles\/(s[456])\/log$/, (b, id) => air(id)],
+  ];
+  function answer(method, url, body) {
+    const path = decodeURIComponent(url.pathname.slice(5));
+    live();
+    for (const [m, rx, f] of DO) {
+      const g = m === method && path.match(rx);
+      if (g) { const r = f(body, ...g.slice(1), url.searchParams); if (method !== "GET") save(); return [200, r]; }
+    }
+    if (method === "GET" && S[path]) return [200, S[path]];
+    return [method === "GET" ? 404 : 403, {error: X.no}];
+  }
+  const real = window.fetch;
+  window.fetch = async (path, o = {}) => {
+    const url = new URL(path, location.href);
+    if (!url.pathname.startsWith("/api/")) return real(path, o);
+    await new Promise(r => setTimeout(r, o.method && o.method !== "GET" ? 250 : 40));
+    let body = {};
+    try { body = JSON.parse(o.body); } catch (e) {}
+    const [status, r] = answer(o.method || "GET", url, body);
+    return new Response(JSON.stringify(r), {status, headers: {"Content-Type": "application/json"}});
+  };
+
+  window.hcDemo = ({t, text, answers}) => {
+    X = text;
+    let old = null;
+    try { old = JSON.parse(sessionStorage.getItem(KEY)); } catch (e) {}
+    S = shift(answers, t, Math.round(now()) - t);
+    if (old && old.lang === document.documentElement.lang) { S = old.S; alarm = old.alarm; }
+    else if (old) Object.assign(S.overview.ui, {skin: old.S.overview.ui.skin, temp_unit: old.S.overview.ui.temp_unit});  // names are in the other language
+    addEventListener("DOMContentLoaded", bar);
+  };
+  function bar() {
+    const b = document.createElement("div"), st = document.createElement("style");
+    st.textContent = "#demoBar{display:flex;align-items:center;gap:8px;padding:8px 14px;font-size:14px}#demoBar b{flex:1}#demoBar button{border:0;border-radius:999px;padding:8px 13px;font:inherit;font-weight:600;background:color-mix(in srgb,var(--fg) 12%,transparent);color:var(--fg);cursor:pointer}#appCard,#lg_restore,[data-logout]{display:none!important}";
+    b.id = "demoBar";
+    const name = document.createElement("b"), al = document.createElement("button"), end = document.createElement("button");
+    name.textContent = X.Demo; end.textContent = X.end;
+    const draw = () => { al.textContent = alarm ? X.calm : X.alarm; };
+    draw();
+    setInterval(draw, 1000);
+    al.onclick = () => { ring(!alarm); save(); draw(); load(); if (alarm) hcOpen("sensors:s3"); };
+    end.onclick = () => { try { sessionStorage.removeItem(KEY); localStorage.clear(); } catch (e) {} if (APP && APP.demoEnd) APP.demoEnd(); else location.reload(); };
+    b.append(name, al, end);
+    document.head.append(st);
+    document.body.prepend(b);
+  }
+})();

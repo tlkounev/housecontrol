@@ -58,7 +58,7 @@ JS = """extra=>{
    else{const cx=g("cx"),cy=g("cy"),rx=g("r",g("rx")),ry=g("r",g("ry"));d=`M${cx-rx} ${cy}a${rx} ${ry} 0 1 1 ${2*rx} 0a${rx} ${ry} 0 1 1 ${-2*rx} 0z`}
    const fill=e.getAttribute("fill");out.push([norm(d),e.classList.contains("g")?.45:fill&&fill!=="none"?1:0])}
   return {w:+(svg.getAttribute("stroke-width")||1.8),p:out}}
- const o={};for(const [k,v] of Object.entries(AICONS))o["a:"+k]=icon(v[1]);for(const [k,v] of Object.entries(MICON))o["m:"+k]=icon(v);for(const [k,v] of Object.entries(CICO))o["c:"+k]=icon(v);
+ const o={};for(const [k,v] of Object.entries(AICONS))o["a:"+k]=icon(v[1]);for(const [k,v] of Object.entries(MICON))o["m:"+k]=icon(v);for(const [k,v] of Object.entries(CICO))o["c:"+k]=icon(v);for(const [k,v] of Object.entries(XI))o["x:"+k]=icon(v);
  Object.assign(o,{bulb:icon(BULB),vacuum:icon(VICO),tv:icon(TVICO),drop:icon(DROPICO),sun:icon(SUNICO)});
  for(const [k,d] of Object.entries(extra))o[k]={...icon(`<path d="${d}"/>`),w:2};return o}"""
 

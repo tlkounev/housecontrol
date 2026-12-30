@@ -56,4 +56,5 @@
     <string name="w_weather">天气</string>
     <string name="w_signin">请在应用中登录</string>
     <string name="w_offline">无法连接服务器</string>
+    <string name="demo">试用演示</string>
 </resources>

@@ -421,7 +421,7 @@ def test_ui_settings(env):
     base = env["base"]
     ov = httpx.get(base + "/api/overview").json()
     assert ov["ui"] == {"tile_order": [], "outdoor_sources": None, "hidden_tiles": [], "temp_unit": "C", "tile_looks": {}, "areas": [], "tile_area": {},
-                        "lang": None, "skin": ""}
+                        "lang": None, "skin": "glass"}  # until a user chooses
     assert httpx.put(base + "/api/ui", json={"temp_unit": "K"}).status_code == 400
     assert httpx.put(base + "/api/ui", json={"skin": "neon"}).status_code == 400
     assert httpx.put(base + "/api/ui", json={"skin": "glass"}).json()["skin"] == "glass"
@@ -594,6 +594,78 @@ def test_languages(env):
     n = httpx.get(base + "/api/notify", headers={"Cookie": "hc_lang=sk"}).json()
     assert {g["name"] for g in n["groups"]} >= {"Svetlá"} and n["props"]["on"]["states"] == ["zapnuté", "vypnuté"]
     httpx.put(base + "/api/ui", json={"lang": "cs"})
+
+
+def test_sensor_tiles_gates_and_locks(env):
+    base, dev, devices = env["base"], env["dev"], env["z2m_devices"]
+    flag = lambda p: {"type": "binary", "property": p, "access": 1, "value_on": True, "value_off": False}  # noqa: E731
+    new = lambda n, uid, *e: {"type": "EndDevice", "friendly_name": n, "ieee_address": uid,  # noqa: E731
+                              "definition": {"model": "M", "vendor": "V", "exposes": list(e), "options": []}}
+    mine = [new("okno", "0xa1", flag("contact")), new("kour", "0xa2", flag("smoke"), {"type": "numeric", "property": "co_ppm", "access": 1}),
+            new("vzduch", "0xa3", {"type": "numeric", "property": "co2", "access": 1}, {"type": "numeric", "property": "no2", "access": 1, "unit": "ppb"}),
+            new("brana", "0xa4", {"type": "cover", "features": [{"type": "enum", "property": "state", "values": ["OPEN", "CLOSE", "STOP"], "access": 7},
+                                                               {"type": "numeric", "property": "position", "access": 7}]}),
+            new("dvere", "0xa5", {"type": "lock", "features": [{"type": "binary", "property": "state", "value_on": "LOCK", "value_off": "UNLOCK", "access": 7}]})]
+    devices += mine
+    say = lambda n, v: dev.publish("zigbee2mqtt/" + n, json.dumps(v))  # noqa: E731
+    over = lambda: httpx.get(base + "/api/overview").json()  # noqa: E731
+    try:
+        dev.subscribe("zigbee2mqtt/+/set")
+        dev.publish("zigbee2mqtt/bridge/devices", json.dumps(devices), retain=True)
+        wait_for(lambda: {"okno", "kour", "vzduch"} <= {s["name"] for s in over()["sensors"]})
+        assert next(s for s in over()["sensors"] if s["name"] == "kour")["measures"] == ["smoke", "co"]  # before it says anything
+        for bad in ({"kind": "contact", "sensors": ["kour"]}, {"kind": "contact", "sensors": []}, {"kind": "x", "sensors": ["okno"]},
+                    {"kind": "contact", "sensors": ["okno"], "name": ""}):
+            assert httpx.post(base + "/api/sensor-tiles", json={"name": "Okna", **bad}).status_code == 400
+        tiles = {k: httpx.post(base + "/api/sensor-tiles", json={"name": k, "kind": k, "sensors": [n]}).json()["id"]
+                 for k, n in (("contact", "okno"), ("smoke", "kour"), ("air", "vzduch"))}
+        tile = lambda k: next(t for t in over()["sensor_tiles"] if t["id"] == tiles[k])  # noqa: E731
+        assert tile("contact")["online"] is False and tile("contact")["sensors"][0]["open"] is None
+        say("okno", {"contact": True, "battery": 14})
+        say("kour", {"smoke": False, "co_ppm": 0})
+        say("vzduch", {"co2": 640, "no2": 100})
+        wait_for(lambda: tile("air")["main"])
+        assert tile("contact")["open"] == 0 and tile("smoke")["alarm"] == [] and tile("smoke")["online"]
+        assert tile("air")["main"] == {"key": "no2", "value": 188.0, "level": 1}  # µg/m³
+        say("okno", {"contact": False})
+        say("kour", {"smoke": True, "co_ppm": 120})
+        wait_for(lambda: tile("contact")["open"] == 1 and tile("smoke")["alarm"] == ["smoke", "co"])
+        log = httpx.get(f"{base}/api/sensor-tiles/{tiles['contact']}/log").json()["events"]
+        assert [(e["sensor"], e["on"]) for e in log] == [("okno", False), ("okno", True)]
+        assert httpx.get(f"{base}/api/sensor-tiles/{tiles['air']}/log?hours=24").json() == {"air": {"vzduch": {}}}  # sampled once in 5 minutes
+        # gates and locks have a tile only when the administrator wants it
+        gate, lock = (next(d for d in over()["doors"] if d["kind"] == k) for k in ("gate", "lock"))
+        assert gate["tile"] is False and gate["state"] is None and gate["stop"] and lock["locked"] is None
+        assert httpx.put(f"{base}/api/doors/{gate['id']}", json={"name": "Brána", "tile": True, "allowed": ["nikdo"]}).status_code == 400
+        assert httpx.put(f"{base}/api/doors/{gate['id']}", json={"name": "Brána", "tile": True, "allowed": [], "icon": "gate"}).json()["name"] == "Brána"
+        say("brana", {"state": "CLOSE", "position": 0})
+        say("dvere", {"state": "LOCK", "battery": 76})
+        door = lambda d: next(x for x in over()["doors"] if x["id"] == d["id"])  # noqa: E731
+        wait_for(lambda: door(gate)["state"] == "closed" and door(lock)["locked"] is True)
+        assert httpx.post(f"{base}/api/doors/{gate['id']}/control", json={"action": "unlock"}).status_code == 400
+        assert httpx.post(f"{base}/api/doors/{gate['id']}/control", json={"action": "open"}).json()["state"] == "opening"
+        wait_for(lambda: ("zigbee2mqtt/brana/set", '{"state":"OPEN"}') in env["received"])
+        say("brana", {"state": "OPEN", "position": 40})
+        time.sleep(0.4)
+        assert door(gate)["state"] == "opening" and door(gate)["position"] == 40
+        say("brana", {"state": "OPEN", "position": 100})
+        wait_for(lambda: door(gate)["state"] == "open")
+        log = httpx.get(f"{base}/api/doors/{gate['id']}/log").json()["events"]
+        assert [e["value"] for e in log] == ["open", "closed"] and log[0]["who"] and log[1]["who"] is None
+        threading.Timer(0.5, lambda: say("dvere", {"state": "UNLOCK"})).start()
+        assert httpx.post(f"{base}/api/doors/{lock['id']}/control", json={"action": "unlock"}, timeout=30).json()["locked"] is False
+        # renamed and removed sensors
+        assert httpx.post(base + "/api/sensors/okno/rename", json={"name": "okno kuchyň"}).status_code == 200
+        wait_for(lambda: tile("contact")["sensors"][0]["name"] == "okno kuchyň")
+        assert len(httpx.get(f"{base}/api/sensor-tiles/{tiles['contact']}/log").json()["events"]) == 2
+        httpx.post(base + "/api/sensors/okno kuchyň/remove", json={})
+        assert tiles["contact"] not in {t["id"] for t in over()["sensor_tiles"]}
+        for k in ("smoke", "air"):
+            assert httpx.delete(f"{base}/api/sensor-tiles/{tiles[k]}").status_code == 200
+    finally:
+        devices[:] = [d for d in devices if d not in mine]
+        dev.publish("zigbee2mqtt/bridge/devices", json.dumps(devices), retain=True)
+        wait_for(lambda: not {"kour", "vzduch"} & {s["name"] for s in over()["sensors"]})
 
 
 def test_module_settings_proxy(env):

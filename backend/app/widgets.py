@@ -59,6 +59,19 @@ VACUUM = {
     "idle": "Připraven",
     "error": "Porucha",
 }
+LISTS = {
+    "room": "rooms",
+    "light": "light_tiles",
+    "vacuum": "vacuums",
+    "tv": "tvs",
+    "car": "cars",
+    "sensors": "sensor_tiles",
+    "gate": "doors",
+    "lock": "doors",
+}
+GATE = {"open": "Otevřená", "closed": "Zavřená", "opening": "Otevírá se", "closing": "Zavírá se", "stopped": "Zastavená"}
+AIR = {"co2": ("CO₂", "ppm"), "no2": ("NO₂", "µg/m³"), "co": ("CO", "ppm"), "pm25": ("PM2.5", "µg/m³"), "voc": ("VOC", "")}
+ASK = 12  # seconds a question "Open?" waits for its answer
 LOCAL = 12  # seconds a value just sent is shown before the device confirms it
 QUICK, SLOW = 120, 900  # a phone is woken at most this often: something was switched; a temperature moved
 PIN = "M22 52C9 35 3 28 3 21C3 10.507 11.507 2 22 2C32.493 2 41 10.507 41 21C41 28 35 35 22 52Z"
@@ -97,6 +110,11 @@ KIND = {
     "tv": "#6366f1",
     "car": "#0ea5e9",
     "bad": "#e5484d",
+    "open": "#f59e0b",
+    "warn": "#f59e0b",
+    "ask": "#f97316",
+    "move": "#3b82f6",
+    "alarm": "#e5383b",
 }
 KIND_MAT = {"heat": "#d9480f", "cool": "#1f6fe0", "dry": "#0f857a", "vac": "#0b7d62", "car": "#0878b0"}
 SECOND = {"heat": "#e0218a", "cool": "#19c2c2", "light": "#ff7a3d", "vac": "#2f8fff", "tv": "#c04bff", "car": "#22d3a6"}  # aura
@@ -293,13 +311,16 @@ class Widgets:
         self.sent: dict[str, tuple[dict[str, Any], float]] = {}  # key of a tile -> what was just asked for, until when it is believed
         self.seen: dict[str, dict[str, Any]] = {}  # phone -> what it has painted and when it was woken
         self.s: dict[str, Any] = {}
+        self.user = ""
+        self.asks: dict[tuple[str, str], float] = {}  # (user, tile) -> until when an answer is waited for
 
     # --- data -------------------------------------------------------------------------------
     def load(self, user: str, admin: bool) -> dict[str, Any]:
         s = self.state(user, admin)
         now = time.time()
         self.sent = {k: v for k, v in self.sent.items() if v[1] > now}
-        self.s = s
+        self.asks = {k: v for k, v in self.asks.items() if v > now}
+        self.s, self.user = s, user
         return s
 
     def _patched(self, k: str, v: dict[str, Any]) -> dict[str, Any]:
@@ -311,13 +332,7 @@ class Widgets:
         if kind == "outdoor":
             return {"k": k, "kind": kind, **self.outdoor()}
         got = next(
-            (
-                x
-                for x in self.s.get(
-                    {"room": "rooms", "light": "light_tiles", "vacuum": "vacuums", "tv": "tvs", "car": "cars"}.get(kind, ""), []
-                )
-                if x["id"] == i
-            ),
+            (x for x in self.s.get(LISTS.get(kind, ""), []) if x["id"] == i),
             None,
         )
         if got is None:
@@ -460,6 +475,67 @@ class Widgets:
             **{x: v.get(x) for x in ("range", "locked", "lights", "open", "windows", "position", "time", "online")},
         }
 
+    def _sensors(self, t: dict[str, Any], k: str) -> dict[str, Any]:
+        kind, icon = t["kind"], t.get("icon") or ""
+        off = {"on": None, "can": False, "bad": not t["online"], "state": tr("Nedostupné")}
+        if kind == "contact":
+            n, own = t["open"], icon if "a:" + icon in ICONS else "door"
+            pic = ("x:" + own + ("O" if n else "")) if own in ("door", "window") else "a:" + own
+            if not t["online"]:
+                return {**off, "icon": pic}
+            text = (
+                tr("Zavřené")
+                if not n
+                else tr("Otevřené")
+                if len(t["sensors"]) == 1
+                else tr(f"{n} otevřené" if n < 5 else f"{n} otevřených")
+            )
+            return {"on": "open" if n else None, "can": False, "icon": pic, "state": text}
+        if not t["online"]:
+            return {**off, "icon": "x:" + kind}
+        if kind == "smoke":
+            a = t["alarm"]
+            text = tr("KOUŘ!") if "smoke" in a else tr("Oxid uhelnatý") if a else tr("V pořádku")
+            return {"on": "alarm" if a else None, "can": False, "icon": "x:smoke", "state": text}
+        m = t["main"]
+        name, unit = AIR[m["key"]]
+        value = f"{round(m['value']):,}".replace(",", "\u202f") if abs(m["value"]) >= 10 else self.num(m["value"])
+        word = {0: tr("Dobrý"), 1: tr("Vyvětrej"), 2: tr("Špatný")}.get(m["level"], "")
+        return {
+            "on": {1: "warn", 2: "bad"}.get(m["level"]),
+            "can": False,
+            "icon": "x:air",
+            "state": f"{value} {unit}".strip(),
+            "air": (value, " ".join(z for z in (unit, name) if z), word),
+            "mark": word,
+        }
+
+    def _gate(self, d: dict[str, Any], k: str) -> dict[str, Any]:
+        d = self._patched(k, d)
+        gate, up, ask = d["kind"] == "gate", d.get("online") is not False, (self.user, k) in self.asks
+        icon = d.get("icon") or ""
+        shut = d.get("state") == "closed" if gate else d.get("locked")
+        if gate:
+            state, pic = tr(GATE.get(d.get("state") or "", "Zjišťuji stav")), "x:garage" if d.get("garage") else "a:gate"
+            on = {"open": "bad", "stopped": "bad", "opening": "move", "closing": "move"}.get(d.get("state") or "")
+        else:
+            state = tr("Zjišťuji stav") if shut is None else tr("Zamčené") if shut else tr("Odemčené")
+            pic, on = "c:lock" if shut is not False else "c:unlock", "open" if shut is False else None
+        if ask:
+            state, on = tr("Otevřít?") if gate else tr("Odemknout?"), "ask"
+        return {
+            "on": on if up else None,
+            "can": up and bool(d.get("may")),
+            "bad": not up,
+            "ask": ask,
+            "shut": shut is not False if not gate else d.get("state") not in ("open", "opening"),
+            "moves": gate and d.get("state") in ("opening", "closing"),
+            "icon": "a:" + icon if "a:" + icon in ICONS else pic,
+            "state": state if up else tr("Nedostupné"),
+        }
+
+    _lock = _gate
+
     def outdoor(self) -> dict[str, Any]:
         """The same as the tile with the outdoor temperature: the average of the chosen sources."""
         s, ui, w = self.s, self.s["ui"], self.s.get("weather") or {}
@@ -558,6 +634,8 @@ class Widgets:
 
     @staticmethod
     def _toggle(v: dict[str, Any]) -> dict[str, Any] | None:
+        if v["kind"] in ("gate", "lock") and v.get("can"):
+            return {"do": {"k": v["k"], "a": "yes" if v["ask"] else "ask" if v["shut"] else "shut"}}
         return {"do": {"k": v["k"], "a": "toggle"}} if v.get("can") else None
 
     def _tcolor(self, b: Box, v: dict[str, Any]) -> str:
@@ -666,6 +744,24 @@ class Widgets:
             else:
                 b.stepper(x + m, y + h - m - bottom, fw, bottom, "", v["k"])
             return None
+        if v.get("air"):
+            value, unit, word = v["air"]
+            p.text(x + m, mid - 8, fw, min(58, h * 0.22, w * 0.27), value, b.fg, 700, "c")
+            p.text(x + m, mid + min(58, h * 0.22, w * 0.27) * 0.62, fw, 13, unit, b.mut, 500, "c")
+            p.text(x + m, y + h - m - bottom / 2, fw, 17, word, b.fg, 600, "c")
+            return None
+        if kind in ("gate", "lock") and v["can"]:
+            size = min(84, h * 0.25, w * 0.4)
+            p.icon(v["icon"], cx, mid - 13, size, b.accent)
+            p.text(x + m, mid + size / 2 + 1, fw, 17, v["state"], b.fg, 600, "c")
+            hw, by, do = (fw - 8) / 2, y + h - m - bottom, lambda a: {"do": {"k": v["k"], "a": a}}
+            if v["ask"]:
+                b.pill(x + m, by, hw, bottom, do("no"), tr("Ne"))
+                b.pill(x + m + hw + 8, by, hw, bottom, do("yes"), tr("Ano"), sel=True)
+            else:
+                opens, closes = (tr("Otevřít"), tr("Zavřít")) if kind == "gate" else (tr("Odemknout"), tr("Zamknout"))
+                b.pill(x + m, by, fw, bottom, do("ask" if v["shut"] else "shut"), opens if v["shut"] else closes)
+            return None
         run = kind == "vacuum" and v["can"]
         size = min(84, h * (0.25 if run else 0.32), w * 0.4)
         p.icon(v["icon"], cx, mid - (13 if run else 6), size, b.accent if kind != "light" else b.fg, lit)
@@ -754,14 +850,20 @@ class Widgets:
             b.circle(cx, mid, size, "bulb", bool(v["on"]), self._toggle(v), bool(v["on"]))
             p.text(x + m, foot, w - 2 * m, 13, v["state"], b.fg if v["on"] else b.mut, 600, "c")
             return None
-        p.icon(v["icon"], cx, mid, size, b.accent if v["kind"] != "car" else b.fg)
+        if v.get("air"):
+            p.text(x + 8, mid - 6, w - 16, min(48, u * 0.29), v["air"][0], b.fg, 700, "c")
+            p.text(x + 8, mid + min(48, u * 0.29) * 0.62, w - 16, 11.5, v["air"][1], b.mut, 500, "c")
+            v = {**v, "state": v["air"][2]}
+        else:
+            p.icon(v["icon"], cx, mid, size, b.accent if v["kind"] != "car" else b.fg)
         more = f"{v['part']} %" if v.get("part") is not None else f"{v['battery']} %" if v.get("battery") is not None else ""
+        on_bad = v.get("on") in ("bad", "alarm")
         both = more and w - 2 * m - 42 >= 20 + 7.6 * len(v["state"])
         if both:
             p.text(x + m, foot, 44, 12, more, b.mut)
         if v["state"]:
             cw = min(w - 2 * m - (42 if both else 0), 20 + 7.6 * len(v["state"]))
-            bad = v.get("bad")
+            bad = v.get("bad") or on_bad
             p.rect(x + w - m - cw, foot - 13, cw, 26, 13, KIND["bad"] if bad else b.soft)
             p.text(x + w - m - cw + 6, foot, cw - 12, 12.5, v["state"], "#ffffff" if bad else b.fg, 700, "c")
         return None
@@ -1051,7 +1153,11 @@ class Widgets:
         phone = body.get("phone")
         if isinstance(phone, str) and ID_RE.fullmatch(phone) and body.get("all") is True:
             self.remember(phone, user, body.get("push"), specs)
-        return {"font": FONTS.get(s["ui"].get("skin") or "", ""), "widgets": out}
+        again = 0  # seconds after which the app asks again by itself: a question ends, a gate arrives
+        for v in (self.item(k) for x in specs for k in x["items"]):
+            if v and (v.get("ask") or v.get("moves")):
+                again = max(again, ASK + 1 if v.get("ask") else 10)
+        return {"font": FONTS.get(s["ui"].get("skin") or "", ""), "widgets": out, "again": again}
 
     def choices(self, user: str, admin: bool, kind: str) -> dict[str, Any]:
         """What a widget of this type can show, for the screen the app opens when it is added."""
@@ -1061,12 +1167,14 @@ class Widgets:
         vacuums = [("vacuum:" + x["id"], x["name"], tr("Vysavače")) for x in s["vacuums"]]
         tvs = [("tv:" + x["id"], x["name"], tr("Televize")) for x in s["tvs"]]
         cars = [("car:" + x["id"], x["name"], tr("Auta")) for x in s["cars"] if kind != "carmap" or x.get("position")]
+        safe = [("sensors:" + x["id"], x["name"], tr("Senzory")) for x in s["sensor_tiles"]]
+        doors = [(f"{x['kind']}:{x['id']}", x["name"], tr("Brány a zámky")) for x in s["doors"]]
         got = {
-            "device": rooms + lights + vacuums + tvs,
+            "device": rooms + lights + vacuums + tvs + doors + safe,
             "tv": tvs,
             "car": cars,
             "carmap": cars,
-            "tiles": rooms + lights + vacuums + tvs + cars + [("outdoor", tr("Venkovní teplota"), tr("Dům"))],
+            "tiles": rooms + lights + vacuums + tvs + cars + doors + safe + [("outdoor", tr("Venkovní teplota"), tr("Dům"))],
         }.get(kind, [])
         none = (
             tr("Mapu auta vidí jen administrátor a jen u auta, které posílá svou polohu.")
@@ -1113,6 +1221,16 @@ class Widgets:
         elif kind == "tv" and (a == "toggle" or a == "key" and val in TV_WIDGET_KEYS):
             cmd = {"key": "power" if a == "toggle" else val}
             shown = {"on": not v["on"], "online": True} if cmd["key"] == "power" else {}
+        elif kind in ("gate", "lock") and v["can"] and a in ("ask", "no", "yes", "shut"):
+            waits = self.asks.pop((user, k), None)
+            if a == "ask" or a == "yes" and waits is None:  # an answer that came too late is only a new question
+                self.asks[user, k] = time.time() + ASK
+                return
+            if a == "no":
+                return
+            action = ("open" if a == "yes" else "close") if kind == "gate" else "unlock" if a == "yes" else "lock"
+            await self.do[kind](i, (action, user, admin))
+            return
         if cmd is None:
             raise ValueError("Neznámý widget")
         if shown:  # taps come faster than the device answers, the next one starts from this
@@ -1160,7 +1278,7 @@ class Widgets:
             quick.append(
                 [
                     v.get("on"),
-                    v.get("state") if v["kind"] != "outdoor" else "",
+                    v["mark"] if "mark" in v else v.get("state") if v["kind"] != "outdoor" else "",
                     v.get("target"),
                     v.get("locked"),
                     v.get("open"),
@@ -1172,6 +1290,7 @@ class Widgets:
                 [
                     round(v["t"] * 2) if v.get("t") is not None else None,
                     v.get("code"),
+                    v["state"] if "mark" in v else None,
                     part,
                     v.get("range"),
                     [round(v["position"][q], 4) for q in ("lat", "lon")] if v.get("position") else None,

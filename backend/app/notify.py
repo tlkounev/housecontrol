@@ -23,6 +23,7 @@ from typing import Any
 import httpx
 
 from . import i18n
+from .sensing import AIR_AGE, LIMITS, alarms
 from .store import Store, new_id
 
 log = logging.getLogger("notify")
@@ -34,6 +35,9 @@ MAX_DEVICES = 20
 OFFLINE = 600        # s without the device before it is worth a message
 LOW, LOW_OK = 15, 25  # % of a battery: worth a message, fine again
 UNLOCKED = 900       # s, a car left unlocked
+LASTING = {"online", "battery", "key_days", "smoke", "co_alarm", *LIMITS}  # not said at once when they change
+OPEN = 900           # s, a gate left open
+AIR_HOLD = 600       # s of worse air before it is worth a message
 KEY_DAYS = 14        # access to a car's data ends soon
 HOME, OUTDOOR = "Domácnost", "Venku (podle počasí)"
 POINT = {"en", "zh", "ja", "ko", "hi", "bn", "ar"}  # languages with a decimal point
@@ -48,11 +52,14 @@ PROPS: dict[str, tuple[str, Any]] = {
     "online": ("Dostupnost", ("dostupné", "nedostupné")), "anyone": ("Někdo doma", ("ano", "ne")),
     "locked": ("Zámek", ("zamčeno", "odemčeno")), "closed": ("Dveře a okna", ("zavřeno", "otevřeno")),
     "lights": ("Světla", ("svítí", "nesvítí")), "fuel": ("Palivo", "%"), "range": ("Dojezd", "km"), "mileage": ("Najeto", "km"),
+    "smoke": ("Kouř", ("kouř", "bez kouře")), "co_alarm": ("Oxid uhelnatý", ("poplach", "v pořádku")),
+    "co2": ("CO₂", "ppm"), "no2": ("NO₂", "µg/m³"), "co": ("CO", "ppm"),
     "key_days": ("Klíč k datům platí ještě", "dní"),
 }
 GROUPS = {
     "climate": "Klimatizace a topení", "light": "Světla", "tv": "Televize", "vacuum": "Vysavač", "presence": "Odchod a návrat",
-    "car": "Auto", "offline": "Nedostupné zařízení", "battery": "Slabá baterie",
+    "car": "Auto", "alarm": "Kouř a oxid uhelnatý", "opening": "Dveře, okna, brány a zámky", "air": "Špatný vzduch",
+    "offline": "Nedostupné zařízení", "battery": "Slabá baterie",
 }
 
 
@@ -98,8 +105,22 @@ def facts(s: dict[str, Any]) -> list[dict[str, Any]]:
         keys = ("locked", "closed", "lights", "fuel", "battery", "range", "mileage", "key_days", "online")
         add("car", x["id"], x["name"], {k: x.get(k) for k in keys if x.get(k) is not None or k == "online"}, moving=x.get("moving"))
     for x in s["sensors"]:
-        if "battery" in x["values"]:
-            add("sensor", x["name"], x["name"], {"battery": _num(x["values"]["battery"])})
+        vals = x["values"]
+        p = {"battery": _num(vals["battery"])} if "battery" in vals else {}
+        if isinstance(vals.get("contact"), bool):
+            p["closed"] = vals["contact"]
+        for k, prop in (("smoke", "smoke"), ("co", "co_alarm")):
+            if ("smoke" if k == "smoke" else "carbon_monoxide") in vals or k == "co" and "co" in vals:
+                p[prop] = k in alarms(vals)
+        fresh = x.get("age") is not None and x["age"] < AIR_AGE
+        p |= {k: _num(vals[k]) if fresh else None for k in LIMITS if k in vals}
+        if p:
+            add("sensor", x["name"], x["name"], p)
+    for x in s.get("doors", []):
+        st = x.get("state")
+        add(x["kind"], x["id"], x["name"],
+            {**({"closed": None if st is None else st == "closed"} if x["kind"] == "gate" else {"locked": x.get("locked")}),
+             "online": x.get("online"), **({"battery": x["battery"]} if x.get("battery") is not None else {})}, who=x.get("who"))
     out.append({"id": "home", "kind": "home", "name": HOME, "props": {"anyone": s["anyone"]}})
     if s.get("outdoor") is not None:
         add("outdoor", "temp", OUTDOOR, {"temp": _num(s["outdoor"])})
@@ -180,7 +201,9 @@ class Notify:
         return self.box.data.setdefault("said", {})
 
     def settings(self, user: str | None) -> dict[str, Any]:
-        return self.data["users"].get(user or "") or {"ready": dict.fromkeys(GROUPS, False), "rules": [], "quiet": None}
+        """Alarms are on until the user turns them off."""
+        own = self.data["users"].get(user or "") or {"rules": [], "quiet": None}
+        return {**own, "ready": {k: own.get("ready", {}).get(k, k == "alarm") for k in GROUPS}}
 
     def set_settings(self, user: str | None, body: dict[str, Any]) -> None:
         new = validate(body)
@@ -337,10 +360,11 @@ class Notify:
         subjects = {f["id"]: f for f in facts(s)}
         events = self._events(subjects, ts)
         changed = False
-        for user, conf in list(self.data["users"].items()):
+        for user in {*self.data["users"], *(d["user"] for d in self.data["devices"].values())}:
+            conf = self.settings(user)
             for group, title, text in events:
                 if conf["ready"].get(group):
-                    self.send(user, self._tr(user, title) if title in (HOME, OUTDOOR) else title, self._tr(user, text))
+                    self.send(user, self._tr(user, title) if title in (HOME, OUTDOOR) else title, self._tr(user, text), group == "alarm")
             for r in conf["rules"]:
                 changed |= self._rule(user, r, subjects, s["anyone"], ts)
         if changed:
@@ -356,12 +380,14 @@ class Notify:
                     continue
                 old = self.last.get(key)
                 self.last[key] = v
-                if prop in ("online", "battery", "key_days") or (kind, prop) == ("car", "locked") or old is None or old == v:
+                if prop in LASTING or (kind, prop) == ("car", "locked") or old is None or old == v:
                     continue  # the first ones are handled below; a value learned after a start is not a change
                 if prop in ("ac", "heater"):
                     out.append(("climate", name, f"{PROPS[prop][0]}: {show(prop, v)}"))
                 elif prop == "on" and kind in ("light", "tv"):
                     out.append((kind, name, show(prop, v).capitalize()))
+                elif (prop == "closed" and kind in ("sensor", "gate")) or (kind, prop) == ("lock", "locked"):
+                    out.append(("opening", name, show(prop, v).capitalize() + (f" – {f['who']}" if f.get("who") else "")))
                 elif prop == "cleaning":
                     out.append(("vacuum", name, "Začal uklízet" if v else "Přestal uklízet"))
                 elif (kind, prop) == ("vacuum", "error") and v:
@@ -371,6 +397,17 @@ class Notify:
             p = f["props"]
             out += self._lasting("offline", f, p.get("online") is False, p.get("online") is True, OFFLINE, ts,
                                  "Je nedostupné", "Je zase dostupné")
+            for prop, text, again in (("smoke", "KOUŘ!", "Kouř už není"),
+                                      ("co_alarm", "OXID UHELNATÝ! Vyvětrej a odejdi ven", "Oxid uhelnatý už není")):
+                if prop in p:
+                    out += self._lasting("alarm", f, p[prop] is True, p[prop] is False, 0, ts, text, again, prop)
+            for prop in LIMITS:
+                v = p.get(prop)
+                if v is not None:  # fine again only well under the limit, so that it does not repeat around it
+                    out += self._lasting("air", f, v > LIMITS[prop][0], v < LIMITS[prop][0] * .8, AIR_HOLD, ts,
+                                         f"Vyvětrej ({PROPS[prop][0]} {show(prop, v)})", None, prop)
+            if kind == "gate":
+                out += self._lasting("opening", f, p.get("closed") is False, p.get("closed") is True, OPEN, ts, "Je pořád otevřená", None)
             b = p.get("battery")
             if b is not None and kind != "car":
                 out += self._lasting("battery", f, b <= LOW, b >= LOW_OK, 0, ts, f"Slabá baterie ({show('battery', b)})", None)

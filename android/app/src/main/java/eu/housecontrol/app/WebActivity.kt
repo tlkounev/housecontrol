@@ -31,6 +31,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
@@ -64,6 +65,8 @@ open class WebActivity : Activity() {
     private var netCallback: ConnectivityManager.NetworkCallback? = null
     private var pageReady = false                // it has loaded
     private var openKey: String? = null          // a tile to open then
+    @Volatile private var demo = false           // the invented house from the assets is shown, see android/demo
+    private var demoFresh = false                // it has just been started: nothing to go back to
     @Volatile private var pageTrusted = false  // the main frame shows the backend (not e.g. the Cloudflare Access login)
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -108,6 +111,9 @@ open class WebActivity : Activity() {
         // a file from the backend (its backup) goes to Downloads
         web.setDownloadListener { url, agent, disposition, mime, _ -> download(url, agent, disposition, mime) }
         web.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                if (request.url.host == DEMO_HOST) demoFile(request.url) else null
+
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url
                 if (allowed(url)) return false
@@ -141,6 +147,10 @@ open class WebActivity : Activity() {
             override fun onPageFinished(view: WebView, url: String?) {
                 pageTrusted = ownOrigin(url)
                 pageReady = true
+                if (demo && demoFresh) {
+                    demoFresh = false
+                    web.clearHistory()
+                }
                 openTile()
                 CookieManager.getInstance().flush()
             }
@@ -149,6 +159,7 @@ open class WebActivity : Activity() {
         if (savedInstanceState == null) wantsOpen(intent)
         if (savedInstanceState != null) {
             active = savedInstanceState.getString("active", "")
+            demo = active == DEMO
             web.restoreState(savedInstanceState)
         } else if (!handleInvite(intent)) {
             pickAndLoad(force = true)
@@ -223,11 +234,12 @@ open class WebActivity : Activity() {
             // Back on the remote closes a window or returns to the tiles; on the tiles (or a page that is not ours) it leaves the app
             web.evaluateJavascript("!!(window.tvBack&&tvBack())") { handled ->
                 if (handled == "true") return@evaluateJavascript
-                if (!pageTrusted && web.canGoBack()) web.goBack() else finish()
+                if (demo) endDemo() else if (!pageTrusted && web.canGoBack()) web.goBack() else finish()
             }
             return
         }
         if (errorBox.visibility != View.VISIBLE && web.canGoBack()) web.goBack()
+        else if (demo) endDemo()
         else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
@@ -251,6 +263,8 @@ open class WebActivity : Activity() {
     }
 
     private fun pickAndLoad(force: Boolean) {
+        if (demo && !force) return
+        demo = false
         val local = localUrl()
         val pub = publicUrl()
         if (local.isEmpty() && pub.isEmpty()) {
@@ -271,6 +285,47 @@ open class WebActivity : Activity() {
                 }
             }
         }
+    }
+
+    // --- demo -----------------------------------------------------------------------------
+    // The web UI with an invented house, made by android/demo/make.py into the assets. It has its own origin, which does not exist
+    // on the internet, so it never meets the login or the settings of a real backend.
+    private val hasDemo by lazy { try { assets.list("demo")?.contains("demo.js") == true } catch (_: Exception) { false } }
+
+    private fun startDemo() {
+        if (!hasDemo) return
+        serverDlg?.dismiss()
+        demo = true
+        demoFresh = true
+        active = DEMO
+        errorBox.visibility = View.GONE
+        if (tv) web.requestFocus()
+        web.loadUrl(DEMO)
+    }
+
+    private fun endDemo() {
+        CookieManager.getInstance().setCookie(DEMO, "hc_lang=; Max-Age=0; Path=/")
+        active = ""
+        web.loadUrl("about:blank")
+        prefs.getString(barsKey(), null)?.split(",")?.let { if (it.size == 2) paintBars(it[0], it[1]) }
+        pickAndLoad(force = true)
+    }
+
+    /** Off the main thread. */
+    private fun demoFile(url: Uri): WebResourceResponse {
+        val path = url.path.orEmpty().trimStart('/')
+        fun open(name: String) = try { assets.open("demo/$name") } catch (_: Exception) { null }
+        val data = if (path.isNotEmpty()) (if (".." in path) null else open(path)) else {
+            val chosen = CookieManager.getInstance().getCookie(DEMO)?.split(";")?.map { it.trim() }?.firstOrNull { it.startsWith("hc_lang=") }
+            listOf(chosen?.removePrefix("hc_lang=").orEmpty(), Lang.code(this).take(2).let { if (it == "in") "id" else it }, "en")
+                .filter { Regex("[a-z]{2}").matches(it) }.firstNotNullOfOrNull { open("$it.html") }
+        }
+        val type = when (path.substringAfterLast('.', "html")) {
+            "html" -> "text/html"; "js" -> "text/javascript"; "css" -> "text/css"; "svg" -> "image/svg+xml"; "png" -> "image/png"
+            else -> "application/octet-stream"
+        }
+        return WebResourceResponse(type, "utf-8", if (data != null) 200 else 404, if (data != null) "OK" else "Not Found",
+            mapOf("Cache-Control" to "no-store"), data ?: java.io.ByteArrayInputStream(ByteArray(0)))
     }
 
     /** Re-check which address to use when the phone switches networks (home Wi-Fi <-> mobile data). */
@@ -310,6 +365,7 @@ open class WebActivity : Activity() {
     private fun allowed(url: Uri): Boolean {
         if (url.scheme != "https" && url.scheme != "http") return false
         val host = url.host ?: return false
+        if (demo) return host == DEMO_HOST
         val own = setOf(Uri.parse(localUrl()).host, Uri.parse(publicUrl()).host)
         return host in own || host.endsWith(".cloudflareaccess.com")
     }
@@ -378,6 +434,7 @@ open class WebActivity : Activity() {
             .setPositiveButton(t(R.string.save), null)
             .setCancelable(!first)
         if (!first) dlg.setNegativeButton(t(R.string.cancel), null)
+        if (hasDemo) dlg.setNeutralButton(t(R.string.demo)) { _, _ -> startDemo() }
         val d = dlg.create()
         d.setOnShowListener {
             d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -615,10 +672,21 @@ open class WebActivity : Activity() {
          *  null = the page is not trusted (yet), "" = not set. */
         @JavascriptInterface
         fun setBars(top: String, bottom: String) {
-            if (ok() && COLOR.matches(top) && COLOR.matches(bottom)) runOnUiThread {
-                prefs.edit().putString(barsKey(), "$top,$bottom").apply()
+            if ((ok() || demo) && COLOR.matches(top) && COLOR.matches(bottom)) runOnUiThread {
+                if (!demo) prefs.edit().putString(barsKey(), "$top,$bottom").apply()
                 paintBars(top, bottom)
             }
+        }
+
+        /** From the sign-in page of a backend. */
+        @JavascriptInterface
+        fun demo() {
+            if (ok()) runOnUiThread { startDemo() }
+        }
+
+        @JavascriptInterface
+        fun demoEnd() {
+            if (demo) runOnUiThread { if (demo) endDemo() }
         }
 
         @JavascriptInterface
@@ -719,6 +787,8 @@ open class WebActivity : Activity() {
     companion object {
         private val COLOR = Regex("#[0-9a-fA-F]{6}")
         private val UI_PREFS = setOf("hcCols", "hcWIcons", "hcFcSrc")
+        private const val DEMO_HOST = "demo.housecontrol.invalid"
+        private const val DEMO = "https://$DEMO_HOST/"
         const val EXTRA_OPEN = "open"       // key of a tile, from a widget
         const val PREFS = "housecontrol"
         const val KEY_SERVER = "server"      // public address (kept from 0.1.x installs)

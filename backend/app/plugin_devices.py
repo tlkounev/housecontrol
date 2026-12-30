@@ -14,6 +14,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from .registry import Registry
+from .sensing import MEASURES
 from .store import Store
 
 log = logging.getLogger("plugins")
@@ -22,6 +23,8 @@ MAX_AC_STATE = 16 * 1024
 WHITE = (1000, 10000)       # K, what is accepted from a plugin
 WHITE_DEFAULT = (2200, 6500)  # K, for a light the administrator says can change its white, but the plugin does not know the range
 BUTTONS = {"power", "on", "off", "up", "down", "up_hold", "down_hold", "release", "white"}  # of a remote
+GATE_STATES = {"open", "closed", "opening", "closing", "stopped"}
+MOVING = 90                 # s, a gate that does not say it has arrived is not moving any more
 VACUUM_STATES = {"docked", "cleaning", "paused", "returning", "idle", "error"}
 LOST_AFTER = 2              # unanswered questions in a row, then a vacuum cleaner is shown as unavailable
 AC_ID_RE = re.compile(r"[A-Za-z0-9_.-]{1,64}(/[A-Za-z0-9_.-]{1,64})?")
@@ -85,6 +88,10 @@ class PluginDevices:
         self.vacuums: dict[str, dict[str, Any]] = {}  # device id -> the last state; not stored, the backend asks for it
         self.tvs: dict[str, dict[str, Any]] = {}  # device id -> the same for televisions
         self.cars: dict[str, dict[str, Any]] = {}  # device id -> the same for cars
+        self.gates: dict[str, dict[str, Any]] = {}  # device id -> {state, position, battery, online}; not stored
+        self.locks: dict[str, dict[str, Any]] = {}  # device id -> {locked, door, battery, online}
+        self.asked: dict[str, tuple[str, str | None, float]] = {}  # device id -> (action, who, when): to know who opened a gate
+        self.on_change: Callable[[str, str, str | None], None] | None = None  # (key of sensing.Events, value, who)
         self.on_ac: Callable[[str], Awaitable[None]] | None = None
         self.on_sensor: Callable[[str], Awaitable[None]] | None = None
         self.on_sensor_renamed: Callable[[str, str], Awaitable[None]] | None = None
@@ -130,6 +137,10 @@ class PluginDevices:
             self._light(pid, device_id(pid, f"light:{arg.get('uid')}"), arg.get("values"))
         elif op == "plugs.update" and isinstance(arg, dict):
             self._light(pid, device_id(pid, str(arg.get("uid"))), arg.get("values"))
+        elif op in ("gates.replace", "locks.replace"):
+            self._doors(pid, op[:4], arg)
+        elif op in ("gates.update", "locks.update") and isinstance(arg, dict):
+            self._door(pid, op[:4], device_id(pid, f"{op[:4]}:{arg.get('uid')}"), arg.get("values"))
         elif op == "remotes.replace":
             self._found(pid, "remote", arg, lambda d: {})
         elif op == "remotes.press" and isinstance(arg, dict):
@@ -203,6 +214,7 @@ class PluginDevices:
             names.add(name)
             s.plugin, s.ieee = pid, uid
             s.motion = d.get("motion") is True
+            s.measures = [k for k in MEASURES if k in d["measures"]] if isinstance(d.get("measures"), list) else []
             s.model, s.vendor, s.description = _str(d.get("model")), _str(d.get("vendor")), _str(d.get("description"), 300)
             s.features, s.options, s.option_values = _fields(d.get("features")), _fields(d.get("options")), _values(d.get("option_values"))
         for name in [n for n, s in self.reg.sensors.items() if s.plugin == pid and n not in names]:
@@ -224,6 +236,9 @@ class PluginDevices:
         s.data.update(values)
         s.last_seen = time.time()
         self.reg.mark_sensors()
+        for k in ("contact", "smoke", "carbon_monoxide"):
+            if isinstance(values.get(k), bool) and self.on_change:
+                self.on_change(f"sensor:{name}:{k}", "1" if values[k] else "0", None)
         if "temperature" in values:
             self._event(self.on_sensor, name)
         if s.motion and isinstance(values.get("occupancy"), bool) and self.on_motion:
@@ -313,6 +328,60 @@ class PluginDevices:
                 "can": {k: any(x["can"][k] for x in lights) for k in ("brightness", "temp")},
                 "temp_min": min((x["temp_min"] for x in white), default=WHITE_DEFAULT[0]),
                 "temp_max": max((x["temp_max"] for x in white), default=WHITE_DEFAULT[1])}
+
+    # --- gates and locks -------------------------------------------------------------------------
+    def _doors(self, pid: str, kind: str, raw: Any) -> None:
+        self._found(pid, kind, raw, lambda d: {"garage": d.get("garage") is True, "stop": d.get("stop") is True} if kind == "gate" else {})
+        known = {d["id"] for d in self.store.data["devices"]}
+        for states in (self.gates, self.locks):
+            for did in [k for k in states if k not in known]:
+                del states[did]
+
+    def _door(self, pid: str, kind: str, did: str, values: Any) -> None:
+        """What a gate or a lock reports. "opening" and "closing" are also set by ourselves when it is told to go."""
+        if not isinstance(values, dict) or not any(d["id"] == did and d["plugin"] == pid for d in self.store.data.get("devices", [])):
+            return
+        st = (self.gates if kind == "gate" else self.locks).setdefault(did, {})
+        if isinstance(values.get("online"), bool):
+            st["online"] = values["online"]
+        if values.get("battery") is not None:
+            st["battery"] = _int(values["battery"], 0, 100)
+        if kind == "gate":
+            if values.get("position") is not None:
+                st["position"] = _int(values["position"], 0, 100)
+            if values.get("state") in GATE_STATES:
+                self.gate_state(did, values["state"])
+        else:
+            if isinstance(values.get("door"), bool):
+                st["door"] = values["door"]
+            if isinstance(values.get("locked"), bool):
+                st["locked"] = values["locked"]
+                now = ("locked", "lock") if values["locked"] else ("unlocked", "unlock")
+                self._happened(did, f"lock:{did}", *now)
+
+    def gate_state(self, did: str, state: str) -> None:
+        st = self.gates.setdefault(did, {})
+        st.update(state=state, at=time.time())
+        self._happened(did, f"gate:{did}", "closed" if state == "closed" else "open", "close" if state in ("closed", "closing") else "open")
+
+    def _happened(self, did: str, key: str, value: str, action: str) -> None:
+        what, who, when = self.asked.get(did, ("", None, 0.0))
+        if self.on_change:
+            self.on_change(key, value, who if what == action and time.time() - when < 2 * MOVING else None)
+
+    def door_view(self, d: dict[str, Any], user: str | None, is_admin: bool) -> dict[str, Any]:
+        info, gate = d.get("info") or {}, d["kind"] == "gate"
+        st = (self.gates if gate else self.locks).get(d["id"], {})
+        out = {"id": d["id"], "name": d.get("label") or d["name"], "model": info.get("model") or "", "icon": d.get("icon", ""),
+               "show": d.get("show", "text"), "tile": d.get("tile") is True, "online": st.get("online", True), "battery": st.get("battery"),
+               "may": is_admin or user in d.get("allowed", [])}
+        if not gate:
+            return {**out, "locked": st.get("locked"), "door": st.get("door")}
+        state = st.get("state")
+        if state in ("opening", "closing") and time.time() - st.get("at", 0) > MOVING:
+            state = "stopped"
+        return {**out, "state": state, "position": st.get("position"),
+                **{k: info.get(k) is True for k in ("garage", "stop")}}
 
     # --- vacuum cleaners -------------------------------------------------------------------------
     @staticmethod

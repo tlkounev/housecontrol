@@ -40,6 +40,7 @@ from .registry import Registry
 from .remote import MAX_HOURS, off_hours
 from .selfupdate import SelfUpdate
 from .screens import Screens
+from . import sensing
 from .store import Store, new_id
 from .geo import photon_item
 from .ghfetch import fetch_json
@@ -105,6 +106,7 @@ lan_address = LanAddress(store, lambda: home_nets())
 public_address = invite_mod.PublicAddress(store)
 history = History(cfg.data_dir / "history.db", registry, store, cfg.sensor_max_age, weather)
 sink = PluginDevices(store, registry)
+events = sensing.Events(cfg.data_dir / "events.db")
 plugins = Plugins(store, cfg.data_dir, cfg.plugin_catalog_url, sink, mqtt)
 mqtt.on_plugin = plugins.on_message
 i18n.plugins = plugins.descriptions
@@ -125,6 +127,25 @@ plugins.on_command = control.remote.sent
 history.heater_state = lambda rid: control.heater.get(rid, {}).get("on")
 
 
+def house_event(key: str, value: str, who: str | None) -> None:
+    """A door was opened, smoke detected, a gate or a lock moved …"""
+    if events.put(key, value, who) and key.startswith("sensor:") and not key.endswith(":contact") and value == "1":
+        asyncio.get_running_loop().call_soon(notify.tick)  # an alarm does not wait
+
+
+sink.on_change = house_event
+
+
+def sensor_tile_view(t: dict[str, Any]) -> dict[str, Any]:
+    return sensing.tile_view(t, registry.sensors, events)
+
+
+def doors(user: str | None, is_admin: bool, every: bool = False) -> list[dict[str, Any]]:
+    """Gates and locks; "every" also those without a tile."""
+    return [{**sink.door_view(d, user, is_admin), "kind": d["kind"], "since": events.since(f"{d['kind']}:{d['id']}")}
+            for d in plugins.devices if d["kind"] in ("gate", "lock") and (every or d.get("tile") is True)]
+
+
 def notify_state() -> dict[str, Any]:
     """What notifications can watch, see notify.facts()"""
     return {
@@ -134,6 +155,8 @@ def notify_state() -> dict[str, Any]:
         "vacuums": [sink.vacuum_view(d) for d in plugins.devices if d["kind"] == "vacuum"],
         "cars": [sink.car_view(d) for d in plugins.devices if d["kind"] == "car"],
         "sensors": [s.to_dict() for s in sorted(registry.sensors.values(), key=lambda s: s.name)],
+        "doors": [{**x, "who": next((e["who"] for e in events.of([f"{x['kind']}:{x['id']}"], 1)), None)}
+                  for x in doors(None, False)],
         "sensor_max_age": cfg.sensor_max_age, "outdoor": (weather.public() or {}).get("temp"),
         "anyone": presence.anyone(time.time()), "temp_unit": ui_settings()["temp_unit"],
     }
@@ -172,7 +195,8 @@ def ui_settings() -> dict[str, Any]:
 LAYOUT: dict[str, Any] = {"tile_order": [], "hidden_tiles": [], "areas": [], "tile_area": {}}
 AREA_ID_RE = re.compile(r"[a-z0-9]{1,16}")
 ICON_RE = re.compile(r"[a-z]{0,20}")
-SKINS = ("", "glass", "oneui", "mat", "aura")  # looks of the web UI, see static/skins.css; "" = the default one
+SKINS = ("", "glass", "oneui", "mat", "aura")  # looks of the web UI, see static/skins.css; "" = Simple, without that file
+SKIN = "glass"  # until a user chooses
 
 
 def user_layout(user: str) -> dict[str, Any]:
@@ -185,7 +209,7 @@ def user_layout(user: str) -> dict[str, Any]:
 
 def user_ui(user: str) -> dict[str, Any]:
     return {**ui_settings(), **user_layout(user), "lang": store.data.get("langs", {}).get(user),
-            "skin": store.data.get("skins", {}).get(user, "")}
+            "skin": store.data.get("skins", {}).get(user, SKIN)}
 
 
 def tile_keys(v: Any, error: str) -> list[str]:
@@ -230,6 +254,11 @@ async def sensor_renamed(old: str, new: str) -> None:
         if room.get("sensor") == old:
             room["sensor"] = new
             changed = True
+    for t in store.data.get("sensor_tiles", []):
+        if old in t["sensors"]:
+            t["sensors"] = [new if x == old else x for x in t["sensors"]]
+            changed = True
+    events.renamed(old, new)
     changed = motion.renamed(old, new) or changed
     if changed:
         store.save()
@@ -276,6 +305,7 @@ async def housekeeping() -> None:
         await asyncio.sleep(60)
         try:
             registry.flush_sensors()
+            events.sample(registry.sensors)
             n += 1
             if n % 60 == 0:
                 gone = registry.prune_acs({r.get("ac") for r in store.rooms if r.get("ac")})
@@ -561,6 +591,8 @@ async def overview(request: Request) -> dict[str, Any]:
                     | {"uid": d["config"].get("uid")} for d in plugins.devices],
         "lights": [sink.light(d) for d in plugins.devices if is_light(d)],
         "light_tiles": [light_tile_view(t) for t in store.data.get("light_tiles", [])],
+        "sensor_tiles": [sensor_tile_view(t) for t in store.data.get("sensor_tiles", [])],
+        "doors": doors(request.state.user, request.state.role == "admin", request.state.role == "admin"),
         "sun": light_plan.sun_today(),
         "far_radius": presence.data.get("far_radius"), "far_unknown": presence.far_unknown(),
         "tvs": [sink.tv_view(d) for d in plugins.devices if d["kind"] == "tv"],
@@ -586,6 +618,7 @@ def widget_state(user: str, is_admin: bool) -> dict[str, Any]:
             "tvs": [sink.tv_view(d) for d in plugins.devices if d["kind"] == "tv"],
             "vacuums": [sink.vacuum_view(d) for d in plugins.devices if d["kind"] == "vacuum"],
             "cars": [sink.car_view(d, is_admin) for d in plugins.devices if d["kind"] == "car"],
+            "sensor_tiles": [sensor_tile_view(t) for t in store.data.get("sensor_tiles", [])], "doors": doors(user, is_admin),
             "weather": weather.public(), "place": (weather.location or {}).get("place") or None}
 
 
@@ -594,7 +627,9 @@ def widget_role(user: str) -> str | None:
 
 
 widgets = Widgets(store, widget_state, {"room": lambda i, c: room_control(i, c), "light": lambda i, c: light_tile_control(i, c),
-                                        "vacuum": lambda i, c: vacuum_control(i, c), "tv": lambda i, c: tv_control(i, c)},
+                                        "vacuum": lambda i, c: vacuum_control(i, c), "tv": lambda i, c: tv_control(i, c),
+                                        "gate": lambda i, c: door_go(*c, i),
+                                        "lock": lambda i, c: door_go(*c, i)},
                   notify.knock, widget_role)
 
 
@@ -1543,6 +1578,131 @@ async def light_tile_control(tid: str, body: dict[str, Any]) -> dict[str, Any]:
     return light_tile_view(t)
 
 
+# --- tiles with sensors: opened doors and windows, smoke and CO, air ---------------------
+def sensor_tile(tid: str) -> dict[str, Any]:
+    t = next((t for t in store.data.get("sensor_tiles", []) if t["id"] == tid), None)
+    if not t:
+        raise HTTPException(404, "Dlaždice nenalezena")
+    return t
+
+
+def sensor_tile_body(body: dict[str, Any], old: dict[str, Any] | None = None) -> dict[str, Any]:
+    name, names, kind = str(body.get("name") or "").strip(), body.get("sensors"), old["kind"] if old else body.get("kind")
+    if not 1 <= len(name) <= 40:
+        raise HTTPException(400, "Název musí mít 1–40 znaků")
+    if kind not in sensing.TILE_KINDS:
+        raise HTTPException(400, "Neznámý druh dlaždice")
+    if not isinstance(names, list) or not 1 <= len(names) <= 50 or not all(isinstance(n, str) for n in names):
+        raise HTTPException(400, "Vyber aspoň jeden senzor")
+    for n in names:
+        s = registry.sensors.get(n)
+        if (not s or not set(sensing.TILE_KINDS[kind]) & {*s.measures, *s.data}) and n not in (old or {}).get("sensors", []):
+            raise HTTPException(400, "Vyber aspoň jeden senzor")
+    return {"name": name, "kind": kind, "sensors": list(dict.fromkeys(names)), **tile_look(body)}
+
+
+@app.post("/api/sensor-tiles", dependencies=[Depends(admin)])
+async def sensor_tile_add(body: dict[str, Any]) -> dict[str, Any]:
+    t = {"id": "st_" + secrets.token_hex(4), **sensor_tile_body(body)}
+    store.data.setdefault("sensor_tiles", []).append(t)
+    store.save()
+    return sensor_tile_view(t)
+
+
+@app.put("/api/sensor-tiles/{tid}", dependencies=[Depends(admin)])
+async def sensor_tile_edit(tid: str, body: dict[str, Any]) -> dict[str, Any]:
+    t = sensor_tile(tid)
+    t.update(sensor_tile_body(body, t))
+    store.save()
+    return sensor_tile_view(t)
+
+
+@app.delete("/api/sensor-tiles/{tid}", dependencies=[Depends(admin)])
+async def sensor_tile_delete(tid: str) -> dict[str, Any]:
+    store.data["sensor_tiles"].remove(sensor_tile(tid))
+    store.save()
+    return {"ok": True}
+
+
+@app.get("/api/sensor-tiles/{tid}/log", dependencies=[Depends(auth)])
+async def sensor_tile_log(tid: str, hours: int = 24) -> dict[str, Any]:
+    """What happened (newest first), or the measured air: {sensor: {co2: [{ts, v}], …}}"""
+    t = sensor_tile(tid)
+    if t["kind"] == "air":
+        hours = max(1, min(hours, 24 * 30))
+        return {"air": await asyncio.to_thread(lambda: {n: events.air(n, hours) for n in t["sensors"]})}
+    keys = {f"sensor:{n}:{k}": (n, k) for n in t["sensors"] for k in sensing.TILE_KINDS[t["kind"]]}
+    return {"events": [{"sensor": keys[e["key"]][0], "what": keys[e["key"]][1], "ts": e["ts"], "on": e["value"] == "1"}
+                       for e in events.of(list(keys))]}
+
+
+# --- gates and locks --------------------------------------------------------------------
+def door(did: str) -> dict[str, Any]:
+    d = plugins.device(did)
+    if not d or d["kind"] not in ("gate", "lock"):
+        raise HTTPException(404, "Zařízení nenalezeno")
+    return d
+
+
+def door_view(d: dict[str, Any], request: Request) -> dict[str, Any]:
+    return next(x for x in doors(request.state.user, request.state.role == "admin", True) if x["id"] == d["id"])
+
+
+async def door_go(action: Any, user: str | None, is_admin: bool, did: str) -> None:
+    d = door(did)
+    if not is_admin and (d.get("tile") is not True or user not in d.get("allowed", [])):
+        raise HTTPException(403, "Ovládání ti musí povolit administrátor")
+    if action not in (("open", "close", "stop") if d["kind"] == "gate" else ("lock", "unlock")):
+        raise HTTPException(400, "Neplatný příkaz")
+    before = sink.gates.get(did, {}).get("state")
+    sink.asked[did] = (action, user, time.time())
+    try:
+        await plugins.set_door(d, action)
+    except PluginError as e:
+        sink.asked.pop(did, None)
+        raise plugin_errors(e) from None
+    log.info("%s: %s (%s)", d.get("label") or d["name"], action, user)
+    # until it reports something itself
+    if d["kind"] == "gate" and sink.gates.get(did, {}).get("state") == before:
+        if action == "open" and before != "open" or action == "close" and before != "closed":
+            sink.gate_state(did, "opening" if action == "open" else "closing")
+        elif action == "stop" and before in ("opening", "closing"):
+            sink.gate_state(did, "stopped")
+
+
+@app.post("/api/doors/{did}/control", dependencies=[Depends(auth)])
+async def door_control(did: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+    """{action: open | close | stop} for a gate, {action: lock | unlock} for a lock"""
+    await door_go(body.get("action"), request.state.user, request.state.role == "admin", did)
+    return door_view(door(did), request)
+
+
+@app.get("/api/doors/{did}/log", dependencies=[Depends(auth)])
+async def door_log(did: str) -> dict[str, Any]:
+    return {"events": [{k: e[k] for k in ("ts", "value", "who")} for e in events.of([f"{door(did)['kind']}:{did}"])]}
+
+
+@app.get("/api/doors/{did}/allowed", dependencies=[Depends(admin)])
+async def door_allowed(did: str) -> dict[str, Any]:
+    d = door(did)
+    return {"users": [{"name": u["username"], "admin": u["role"] == "admin", "allowed": u["username"] in d.get("allowed", [])}
+                      for u in authm.public_users()]}
+
+
+@app.put("/api/doors/{did}", dependencies=[Depends(admin)])
+async def door_edit(did: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+    """{name, icon, show, tile, allowed: [users who may control it; administrators always can]}"""
+    d, name, allowed = door(did), str(body.get("name") or "").strip(), body.get("allowed", [])
+    if not 1 <= len(name) <= 40:
+        raise HTTPException(400, "Název musí mít 1–40 znaků")
+    known = isinstance(allowed, list) and all(isinstance(u, str) and u in authm.users for u in allowed)
+    if not isinstance(body.get("tile"), bool) or not known:
+        raise HTTPException(400, "Neplatné nastavení")
+    d.update(label=name, tile=body["tile"], allowed=sorted(set(allowed)), **tile_look(body))
+    store.save()
+    return door_view(d, request)
+
+
 # --- UI settings (tile order, outdoor temperature sources) ------------------------------
 @app.put("/api/ui", dependencies=[Depends(auth)])
 async def ui_put(body: dict[str, Any], request: Request) -> dict[str, Any]:
@@ -1769,6 +1929,9 @@ async def users_delete(name: str, request: Request) -> list[dict[str, Any]]:
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
     presence.remove_user(name)
+    for d in plugins.devices:  # a new account of the same name must not inherit the right to open
+        if d.get("allowed"):
+            d["allowed"] = [x for x in d["allowed"] if x != (user or name)]
     store.data["langs"].pop(user or name, None)
     store.data.get("skins", {}).pop(user or name, None)
     notify.remove_user(user or name)
@@ -1923,6 +2086,11 @@ async def sensor_remove(name: str, body: dict[str, Any] | None = None) -> dict[s
         if room.get("sensor") == name:
             room["sensor"], room["followme"], changed = None, False, True
     changed = motion.removed(name) or changed
+    for t in store.data.get("sensor_tiles", []):
+        if name in t["sensors"]:
+            t["sensors"].remove(name)
+            changed = True
+    store.data["sensor_tiles"] = [t for t in store.data.get("sensor_tiles", []) if t["sensors"]]
     if changed:
         store.save()
     return {"ok": True}

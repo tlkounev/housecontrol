@@ -34,7 +34,7 @@ MAX_FILE = 200 << 20      # an uploaded backup
 MAX_UNPACKED = 500 << 20
 MIN_PASSWORD = 8
 JSON_FILES = ("config.json", "auth.json", "sensors.json", "notifications.json", "stack.json")
-HISTORY = "history.db"
+DATABASES = ("history.db", "events.db")
 PLUGIN_RE = re.compile(r"plugins/[a-z][a-z0-9-]{1,30}\.js")
 PID_RE = re.compile(r"plugins-data/([a-z][a-z0-9-]{1,30})\.zip")
 STACK_RE = re.compile(r"stack/(mosquitto/(mosquitto\.conf|passwd|passwd\.base|acl|hc-mode)|zigbee2mqtt/hc\.env)")
@@ -62,8 +62,9 @@ def create(data_dir: Path, version: str, password: str, extra: dict[str, bytes],
         for f in sorted((data_dir / "plugins").glob("*.js")):
             if PLUGIN_RE.fullmatch(f"plugins/{f.name}"):
                 z.write(f, f"data/plugins/{f.name}")
-        if (data_dir / HISTORY).is_file():
-            z.writestr("data/" + HISTORY, _history(data_dir / HISTORY))
+        for name in DATABASES:
+            if (data_dir / name).is_file():
+                z.writestr("data/" + name, _history(data_dir / name))
         for name, raw in (stack or {}).items():
             z.writestr(name, raw)
         for pid, raw in extra.items():
@@ -132,7 +133,7 @@ def prepare(data_dir: Path, version: str, password: str, blob: bytes) -> dict[st
             plugins, late = [], {}
             for name, info in files.items():
                 rel, pid = name.removeprefix("data/"), PID_RE.fullmatch(name)
-                if name.startswith("data/") and (rel in JSON_FILES or rel == HISTORY or PLUGIN_RE.fullmatch(rel)):
+                if name.startswith("data/") and (rel in JSON_FILES or rel in DATABASES or PLUGIN_RE.fullmatch(rel)):
                     raw = z.read(info)
                     if rel in JSON_FILES:
                         raw = _json(rel, raw)
@@ -154,8 +155,9 @@ def prepare(data_dir: Path, version: str, password: str, blob: bytes) -> dict[st
                 to.chmod(0o600)
             if not (tmp / "data" / "config.json").exists():
                 raise BackupError("V záloze chybí nastavení")
-            if (tmp / "data" / HISTORY).exists():
-                _check_history(tmp / "data" / HISTORY)
+            for name in DATABASES:
+                if (tmp / "data" / name).exists():
+                    _check_history(tmp / "data" / name)
         shutil.rmtree(pend, ignore_errors=True)
         tmp.rename(pend)  # complete only from now on
     except (KeyError, AttributeError, UnicodeDecodeError, json.JSONDecodeError, zipfile.BadZipFile, sqlite3.Error):
@@ -199,7 +201,7 @@ def apply_pending(data_dir: Path) -> bool:
         (pend / "started").touch()
     if not (pend / "cleared").exists():
         # everything the backup replaces goes away, also what it does not have; everybody signs in again
-        for name in (*JSON_FILES, HISTORY, HISTORY + "-wal", HISTORY + "-shm", "plugins", "sessions.json"):
+        for name in (*JSON_FILES, *(d + x for d in DATABASES for x in ("", "-wal", "-shm")), "plugins", "sessions.json"):
             if (data_dir / name).exists():
                 (data_dir / name).rename(before / name)
         (pend / "cleared").touch()
