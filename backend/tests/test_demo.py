@@ -33,3 +33,10 @@ def test_demo_is_made(tmp_path):
 def test_names_are_complete():
     names = json.loads((ROOT / "android/demo/names.json").read_text(encoding="utf-8"))
     assert set(names) == set(i18n.ORDER) and len({frozenset(v) for v in names.values()}) == 1 and all(all(v.values()) for v in names.values())
+
+
+def test_still_weather_icons():
+    """A television shows PNGs in place of the animated pictures, so each of them needs one."""
+    static = Path(__file__).parents[1] / "app" / "static"
+    for f in (static / "vendor" / "meteocons").glob("*/*.svg"):
+        assert (static / "widget" / "wx" / f"{f.parent.name}-{f.stem}.png").exists(), f

@@ -32,7 +32,7 @@
         android:usesCleartextTraffic="true">
         <activity
             android:name=".WebActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|touchscreen|smallestScreenSize"
             android:exported="true"
             android:launchMode="singleTop"
             android:taskAffinity="eu.housecontrol.app.main"

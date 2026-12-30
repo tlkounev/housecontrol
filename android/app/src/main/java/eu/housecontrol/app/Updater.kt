@@ -77,7 +77,7 @@ class Updater(private val act: WebActivity) {
     }
 
     private fun offer(m: JSONObject) {
-        if (act.isFinishing) return
+        if (act.isFinishing || act.isDestroyed) return
         AlertDialog.Builder(act)
             .setTitle(Lang.text(act, R.string.new_version, m.getString("version")))
             .setMessage(Lang.text(act, R.string.new_version_text, currentVersion()))

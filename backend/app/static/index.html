@@ -87,7 +87,7 @@ html:not([lang=de]) .lc{text-transform:lowercase}
 .cst{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px}.cst div{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;padding:12px 2px 10px;border-radius:14px;border:1px solid var(--line);color:var(--mut)}.cst svg{width:32px;height:32px}.cst small{font-size:12px;line-height:1.2;text-align:center;color:var(--mut);max-width:100%;overflow-wrap:anywhere}.cst small{display:block}.cst small::first-letter{text-transform:uppercase}.cst .ok{color:var(--on)}.cst .bad{color:var(--err);border-color:var(--err);background:color-mix(in srgb,var(--err) 12%,var(--card))}.cst .bad small{color:var(--err)}
 .fbig{display:flex;align-items:center;gap:8px;justify-content:flex-end}.fbig svg{width:26px;height:26px}.cbar{height:12px;border-radius:6px;background:var(--line);margin-top:14px;overflow:hidden}.cbar i{display:block;height:100%;border-radius:6px;background:var(--mc)}
 /* sensors, gates and locks */
-.tiles .tile.on.m-alarm{background:#e5383b;border-color:#e5383b;color:#fff}.tiles .tile.on.m-alarm :is(.vico,.thum){color:#fff}.tiles .tile.on.m-alarm .chip{background:#fff;color:#b91c1c}@media(prefers-reduced-motion:no-preference){.tiles .tile.on.m-alarm{animation:alarm 1.1s ease-in-out infinite alternate}}@keyframes alarm{to{background:#b3171b}}
+.tiles .tile.on.m-alarm{background:#e5383b;border-color:#e5383b;color:#fff}.tiles .tile.on.m-alarm :is(.vico,.thum){color:#fff}.tiles .tile.on.m-alarm .chip{background:#fff;color:#b91c1c}@media(prefers-reduced-motion:no-preference){html:not(.lite) .tiles .tile.on.m-alarm{animation:alarm 1.1s ease-in-out infinite alternate}}@keyframes alarm{to{background:#b3171b}}
 .tile .ppm{margin:auto 0;text-align:center;line-height:1.05}.ppm b{display:block;font-size:30cqw;font-weight:700;letter-spacing:-.02em}.ppm small{font-size:10cqw;color:var(--mut)}.tile.on:is(.m-open,.m-warn) .chip{color:#1c1917}.tiles .chip.fine{background:color-mix(in srgb,#16a34a 22%,var(--card));color:var(--on)}
 .sl{display:flex;align-items:center;gap:14px;padding:12px 2px}.sl+.sl{border-top:1px solid var(--line)}.sl svg{width:30px;height:30px;color:var(--mut);flex:none}.sl b{display:block;overflow-wrap:anywhere}.sl .hint{display:block}.sl .chip{margin:0;font-size:13px;padding:5px 11px}.sl.o svg{color:var(--mc)}.sl.o .chip,dialog .chip.xchip{background:var(--mc);color:#fff}:is(.m-open,.m-warn) .sl.o .chip,dialog.m-warn .chip.xchip{color:#1c1917}.chip.xchip{margin:0;font-size:14px;padding:6px 14px}
 .scale{position:relative;display:flex;gap:4px;margin:20px 0 6px}.scale i{height:10px;border-radius:5px;flex:1}.scale u{position:absolute;top:-5px;width:20px;height:20px;margin-inline-start:-10px;border-radius:50%;background:var(--fg);border:4px solid var(--card);box-shadow:0 1px 4px rgba(0,0,0,.4);box-sizing:border-box}.sc{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--mut)}
@@ -95,8 +95,10 @@ html:not([lang=de]) .lc{text-transform:lowercase}
 .xlog{margin-top:18px;max-height:34vh;overflow:auto}.xlog div{display:flex;gap:12px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}.xlog span:first-child{color:var(--mut);min-width:84px}.xal{margin-top:14px;border-radius:16px;padding:20px 16px;background:#e5383b;color:#fff;text-align:center}.xal svg{width:92px;height:92px}.xal b{display:block;font-size:24px;margin-top:4px}.cst.air{grid-template-columns:repeat(auto-fit,minmax(84px,1fr))}.cst.air b{color:var(--fg);font-size:17px}.cst.air [data-air]{cursor:pointer}
 #car_map{height:190px;border-radius:10px;margin-top:16px;isolation:isolate;z-index:0;background:var(--bg)}.cpin{color:#0ea5e9}.cpin svg{display:block;width:44px;height:54px}
 /* Google TV: no touch, the focused control must be seen from the sofa */
-html.tv{scroll-padding:80px 0}html.tv:has(body[data-view=home]){scroll-padding:24px 0}html.tv #home,html.tv #areaBar{padding-left:24px;padding-right:24px}html.tv :focus{outline:3px solid var(--fg);outline-offset:2px}html.tv .tiles .tile:focus{transform:scale(1.04);z-index:5;outline-width:4px}
+html.tv{scroll-padding:80px 0}html.tv:has(body[data-view=home]){scroll-padding:24px 0}html.tv #home,html.tv #areaBar{padding-left:24px;padding-right:24px}html.tv :focus{outline:3px solid var(--fg);outline-offset:2px}html.tv .tiles .tile{transition:transform .16s}html.tv .tiles .tile:focus{outline:0;transform:scale(1.1);z-index:5;filter:brightness(1.2);box-shadow:inset 0 0 0 99em rgba(255,255,255,.13),0 22px 44px rgba(0,0,0,.6)}html.tv .tiles:has(.tile:focus) .tile:not(:focus,.m-alarm){opacity:.55}
 html.tv .tiles:not([data-cols]){--cols:5}
+/* the whole line is marked, its control is often on the other side of the screen */
+html.tv section .row:has(>.sp:first-child):focus-within{background:color-mix(in srgb,var(--fg) 14%,transparent);box-shadow:0 0 0 8px color-mix(in srgb,var(--fg) 14%,transparent);border-radius:4px}
 /* the screen of a car is wide and low */
 html.car .tiles{--cols:4}@media(min-width:1000px){html.car .tiles{--cols:5}}
 /* vacuum cleaners */
@@ -1153,9 +1155,11 @@ function wkey(c,day,set){const d=day===0?"night":"day";
  return c===95?"thunderstorms-"+d:`thunderstorms-${d}-rain`}
 // "simple": outline icons with coloured parts (yellow sun, grey-blue cloud, blue rain…) – vendor/meteocons/simple,
 // made by backend/scripts_simple_icons.py from the single-colour ones; "white": all white
+// on a television and in a car they stand still (PNG): the animated ones would make it repaint the whole screen all the time
+const STILL=document.documentElement.classList.contains("lite"),wfile=(set,k)=>STILL?`widget/wx/${set}-${k}.png`:`vendor/meteocons/${set}/${k}.svg`;
 function wicon(c,day,cls="",set){set=set||wset();const k=wkey(c,day,set),t=esc(c==null?"":wtxt(c));
- if(set==="color"||set==="line"||set==="simple")return `<img class="wi ${cls}" src="vendor/meteocons/${set}/${k}.svg" alt="${t}" title="${t}" draggable="false">`;
- return `<span class="wi wim ${set==="white"?"wiw":""} ${cls}" role="img" aria-label="${t}" title="${t}"><i style="-webkit-mask-image:url(vendor/meteocons/mono/${k}.svg);mask-image:url(vendor/meteocons/mono/${k}.svg)"></i></span>`}
+ if(set==="color"||set==="line"||set==="simple")return `<img class="wi ${cls}" src="${wfile(set,k)}" alt="${t}" title="${t}" draggable="false">`;
+ return `<span class="wi wim ${set==="white"?"wiw":""} ${cls}" role="img" aria-label="${t}" title="${t}"><i style="-webkit-mask-image:url(${wfile("mono",k)});mask-image:url(${wfile("mono",k)})"></i></span>`}
 let fcOpen=false;
 function fcSource(){return lsGet("hcFcSrc")||"ecmwf"}
 let fcSeq=0;
@@ -2167,15 +2171,22 @@ if(/HousecontrolApp\/\S+ TV/.test(navigator.userAgent)){document.documentElement
  document.addEventListener("focusin",e=>{if(focused())last.set(spot(),{...abs(e.target),key:e.target.dataset.key})});
  let kt=0;new MutationObserver(l=>{for(const m of l)if(m.attributeName==="open"&&m.target.tagName==="DIALOG"&&m.target.open){last.delete(m.target.id);document.activeElement.blur()}  // not on the closing cross
   if(!kt)kt=requestAnimationFrame(()=>{kt=0;keep()})}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:["open","class","style"]});
- function move(dir){const a=focused();if(!a)return keep();const r=a.getBoundingClientRect(),v=dir==="ArrowUp"||dir==="ArrowDown",s=dir==="ArrowDown"||dir==="ArrowRight"?1:-1;let b=null,m=1e9;
-  for(const e of items()){if(e===a||a.contains(e))continue;const q=e.getBoundingClientRect(),main=s*(v?q.top+q.height/2-r.top-r.height/2:q.left+q.width/2-r.left-r.width/2),edge=s>0?(v?q.top-r.bottom:q.left-r.right):(v?r.top-q.bottom:r.left-q.right);
+ // lists and forms: up and down keep to the column the user chose with the sides (at first the left one), so a control on the
+ // right does not pull the following lines to the right
+ let col=0,colAt="";
+ function move(dir){const a=focused();if(!a)return keep();if(colAt!==spot()){colAt=spot();col=0}const grid=a.classList.contains("tile"),al=items();const r=a.getBoundingClientRect(),v=dir==="ArrowUp"||dir==="ArrowDown",s=dir==="ArrowDown"||dir==="ArrowRight"?1:-1;let b=null,m=1e9;
+  for(const e of al){if(e===a||a.contains(e))continue;const q=e.getBoundingClientRect(),main=s*(v?q.top+q.height/2-r.top-r.height/2:q.left+q.width/2-r.left-r.width/2),edge=s>0?(v?q.top-r.bottom:q.left-r.right):(v?r.top-q.bottom:r.left-q.right);
    if(main<=1||edge<-Math.min(v?r.height:r.width,v?q.height:q.width)/2)continue;
    const gap=v?Math.max(0,q.left-r.right,r.left-q.right):Math.max(0,q.top-r.bottom,r.top-q.bottom),off=v?Math.abs(q.left+q.width/2-r.left-r.width/2):Math.abs(q.top+q.height/2-r.top-r.height/2);if(!v&&gap>0)continue;
    // up and down go line by line, so nothing is skipped; the bar that stays on top is the last one on the way up
-   const d=Math.max(0,edge)*(v?20:1)+gap+off*.2+(v&&s<0&&scrollY>0&&e.closest(".top")?1e6:0);if(d<m){m=d;b=e}}
+   const d=Math.max(0,edge)*(v?20:1)+(v&&!grid?0:gap+off*.2)+(v&&s<0&&scrollY>0&&e.closest(".top")?1e6:0);if(d<m){m=d;b=e}}
+  if(b&&v&&!b.classList.contains("tile")){const t=b.getBoundingClientRect(),bar=b.closest(".top");let n=1e9;  // the nearest one to the column in the line found
+   for(const e of al){const q=e.getBoundingClientRect();if(e===a||a.contains(e)||e.closest(".top")!==bar||Math.min(q.bottom,t.bottom)-Math.max(q.top,t.top)<Math.min(q.height,t.height)/2||s*(q.top+q.height/2-r.top-r.height/2)<=1)continue;
+    const d=Math.max(0,q.left-col,col-q.right);if(d<n){n=d;b=e}}}
+  else if(b&&!v)col=b.getBoundingClientRect().left;
   const box=scope()===document.body?null:scope();
   const far=b&&v&&(s>0?b.getBoundingClientRect().top-innerHeight:-b.getBoundingClientRect().bottom)>innerHeight*.5,end=v&&!box&&(s>0?scrollY+innerHeight>=document.documentElement.scrollHeight-2:scrollY<=0);
-  if(v&&(!b||far)&&!(b&&end))(box||window).scrollBy({top:s*innerHeight*.4,behavior:"smooth"});else if(b)go(b)}
+  if(v&&(!b||far)&&!(b&&end))(box||window).scrollBy({top:s*innerHeight*.4});else if(b)go(b)}
  window.addEventListener("keydown",e=>{const a=document.activeElement,k=e.key,t=a&&a.type;
   if(k==="Enter"){if(t==="checkbox"||t==="radio"){e.preventDefault();a.click()}else if(a&&a.tagName==="SELECT"&&a.showPicker){e.preventDefault();try{a.showPicker()}catch(err){}}return}
   if(!/^Arrow/.test(k))return;const v=k==="ArrowUp"||k==="ArrowDown";

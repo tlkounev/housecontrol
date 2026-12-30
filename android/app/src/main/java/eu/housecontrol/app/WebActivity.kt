@@ -18,15 +18,18 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.SystemClock
 import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.webkit.CookieManager
 import android.webkit.URLUtil
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -135,6 +138,18 @@ open class WebActivity : Activity() {
                 }
             }
 
+            // Android closed the process that draws the page (it happens when the memory runs out, mostly on a TV). Without this
+            // it would close the whole app with it.
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                android.util.Log.w("WebActivity", "page process gone, crashed: ${detail.didCrash()}")
+                if (view !== web || isDestroyed) return true
+                val now = SystemClock.elapsedRealtime()
+                heldBack = lastGone != 0L && now - lastGone < 20_000  // again so soon: the user decides about the next try
+                lastGone = now
+                recreate()
+                return true
+            }
+
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 pageReady = false
                 pageTrusted = ownOrigin(url)
@@ -160,7 +175,15 @@ open class WebActivity : Activity() {
         if (savedInstanceState != null) {
             active = savedInstanceState.getString("active", "")
             demo = active == DEMO
-            web.restoreState(savedInstanceState)
+            if (heldBack) {
+                demo = false
+                active = ""
+                lastPick = System.currentTimeMillis()
+                showError(t(R.string.connection_error))
+            } else if (web.restoreState(savedInstanceState) == null) {  // nothing was kept, see onRenderProcessGone
+                if (demo) startDemo() else pickAndLoad(force = true)
+            }
+            heldBack = false
         } else if (!handleInvite(intent)) {
             pickAndLoad(force = true)
         }
@@ -275,6 +298,7 @@ open class WebActivity : Activity() {
         thread {
             val chosen = if (local.isNotEmpty() && (pub.isEmpty() || (reachable(local) && ServerAddr.trusted(this, local)))) local else pub
             runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
                 if (force || chosen != active) {
                     active = chosen
                     ServerAddr.carryLogin(this, chosen)
@@ -348,6 +372,10 @@ open class WebActivity : Activity() {
 
     override fun onDestroy() {
         netCallback?.let { cb -> try { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } catch (_: Exception) {} }
+        serverDlg?.dismiss()
+        // a page that is not destroyed stays in the memory and goes on asking the backend
+        (web.parent as? ViewGroup)?.removeView(web)
+        web.destroy()
         super.onDestroy()
     }
 
@@ -785,6 +813,8 @@ open class WebActivity : Activity() {
     }
 
     companion object {
+        private var lastGone = 0L        // when the process of the page ended last, see onRenderProcessGone
+        private var heldBack = false     // it ended twice in a row, the page is not loaded by itself
         private val COLOR = Regex("#[0-9a-fA-F]{6}")
         private val UI_PREFS = setOf("hcCols", "hcWIcons", "hcFcSrc")
         private const val DEMO_HOST = "demo.housecontrol.invalid"

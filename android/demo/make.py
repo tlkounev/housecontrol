@@ -182,7 +182,7 @@ def main_() -> None:
     static = i18n.STATIC
     for f in ("skins.css", "icon-192.png"):
         shutil.copy(static / f, OUT / f)
-    for f in ("flags", "vendor"):
+    for f in ("flags", "vendor", "widget/wx"):  # the last one: still weather icons for a television
         shutil.copytree(static / f, OUT / f)
     size = sum(f.stat().st_size for f in OUT.rglob("*") if f.is_file())
     print(f"{len(i18n.ORDER)} languages, {size / 1e6:.1f} MB (unpacked) in {OUT}")
