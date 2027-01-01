@@ -1251,7 +1251,11 @@
   "Brána nemá dlaždici": "Brama nie ma kafelka",
   "Stisk": "Naciśnięcie",
   "jeden stisk": "jedno naciśnięcie",
-  "dva stisky": "dwa naciśnięcia"
+  "dva stisky": "dwa naciśnięcia",
+  "Co vidí": "Co widzi",
+  "Co vidí {0}": "Co widzi {0}",
+  "Co vypneš, to uživatel neuvidí ani neovládne. Poplach kouře, oxidu uhelnatého a úniku vody dostane vždycky.": "Tego, co wyłączysz, użytkownik nie zobaczy i nie będzie sterował. Alarm dymu, tlenku węgla i wycieku wody dostanie zawsze.",
+  "Scény bez dlaždice": "Sceny bez kafelka"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Nazwa użytkownika musi mieć 1–40 znaków",

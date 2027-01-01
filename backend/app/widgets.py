@@ -391,6 +391,8 @@ class Widgets:
         """One tile in the words of the widgets: what it is, whether it is on, its texts."""
         kind, _, i = k.partition(":")
         if kind == "outdoor":
+            if kind in self.s["ui"].get("denied", []):
+                return None
             return {"k": k, "kind": kind, **self.outdoor()}
         got = next(
             (x for x in self.s.get(LISTS.get(kind, ""), []) if x["id"] == i),
@@ -1339,7 +1341,8 @@ class Widgets:
             "tv": tvs,
             "car": cars,
             "carmap": cars,
-            "tiles": rooms + lights + vacuums + tvs + cars + doors + safe + [("outdoor", tr("Venkovní teplota"), tr("Dům"))],
+            "tiles": rooms + lights + vacuums + tvs + cars + doors + safe
+            + [("outdoor", tr("Venkovní teplota"), tr("Dům"))] * ("outdoor" not in s["ui"].get("denied", [])),
         }.get(kind, [])
         none = (
             tr("Mapu auta vidí jen administrátor a jen u auta, které posílá svou polohu.")

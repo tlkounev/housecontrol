@@ -1251,7 +1251,11 @@
   "Brána nemá dlaždici": "La puerta no tiene mosaico",
   "Stisk": "Pulsación",
   "jeden stisk": "una pulsación",
-  "dva stisky": "dos pulsaciones"
+  "dva stisky": "dos pulsaciones",
+  "Co vidí": "Qué ve",
+  "Co vidí {0}": "Qué ve {0}",
+  "Co vypneš, to uživatel neuvidí ani neovládne. Poplach kouře, oxidu uhelnatého a úniku vody dostane vždycky.": "Lo que desactives, el usuario no lo verá ni lo controlará. Las alarmas de humo, monóxido de carbono y fuga de agua las recibe siempre.",
+  "Scény bez dlaždice": "Escenas sin mosaico"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "El nombre de usuario debe tener 1–40 caracteres",

@@ -1251,7 +1251,11 @@
   "Brána nemá dlaždici": "Ворота не мають плитки",
   "Stisk": "Натискання",
   "jeden stisk": "одне натискання",
-  "dva stisky": "два натискання"
+  "dva stisky": "два натискання",
+  "Co vidí": "Що бачить",
+  "Co vidí {0}": "Що бачить {0}",
+  "Co vypneš, to uživatel neuvidí ani neovládne. Poplach kouře, oxidu uhelnatého a úniku vody dostane vždycky.": "Вимкнене користувач не побачить і не керуватиме ним. Тривогу про дим, чадний газ і витік води отримає завжди.",
+  "Scény bez dlaždice": "Сцени без плитки"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Ім’я користувача має мати 1–40 символів",

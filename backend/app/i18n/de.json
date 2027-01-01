@@ -1251,7 +1251,11 @@
   "Brána nemá dlaždici": "Das Tor hat keine Kachel",
   "Stisk": "Druck",
   "jeden stisk": "einmal drücken",
-  "dva stisky": "zweimal drücken"
+  "dva stisky": "zweimal drücken",
+  "Co vidí": "Was er sieht",
+  "Co vidí {0}": "Was {0} sieht",
+  "Co vypneš, to uživatel neuvidí ani neovládne. Poplach kouře, oxidu uhelnatého a úniku vody dostane vždycky.": "Was du ausschaltest, sieht und steuert der Benutzer nicht. Alarme bei Rauch, Kohlenmonoxid und Wasseraustritt bekommt er immer.",
+  "Scény bez dlaždice": "Szenen ohne Kachel"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Der Benutzername muss 1–40 Zeichen haben",

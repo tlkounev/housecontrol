@@ -1251,7 +1251,11 @@
   "Brána nemá dlaždici": "Brána nemá dlaždicu",
   "Stisk": "Stlačenie",
   "jeden stisk": "jedno stlačenie",
-  "dva stisky": "dve stlačenia"
+  "dva stisky": "dve stlačenia",
+  "Co vidí": "Čo vidí",
+  "Co vidí {0}": "Čo vidí {0}",
+  "Co vypneš, to uživatel neuvidí ani neovládne. Poplach kouře, oxidu uhelnatého a úniku vody dostane vždycky.": "Čo vypneš, to používateľ neuvidí ani neovládne. Poplach dymu, oxidu uhoľnatého a úniku vody dostane vždy.",
+  "Scény bez dlaždice": "Scény bez dlaždice"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Používateľské meno musí mať 1–40 znakov",

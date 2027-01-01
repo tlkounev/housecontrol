@@ -1251,7 +1251,11 @@
   "Brána nemá dlaždici": "গেটের কোনো টাইল নেই",
   "Stisk": "চাপ",
   "jeden stisk": "এক চাপ",
-  "dva stisky": "দুই চাপ"
+  "dva stisky": "দুই চাপ",
+  "Co vidí": "কী দেখে",
+  "Co vidí {0}": "{0} কী দেখে",
+  "Co vypneš, to uživatel neuvidí ani neovládne. Poplach kouře, oxidu uhelnatého a úniku vody dostane vždycky.": "আপনি যা বন্ধ করবেন, ব্যবহারকারী তা দেখবে না, চালাতেও পারবে না। ধোঁয়া, কার্বন মনোক্সাইড ও পানি চুঁইয়ে পড়ার অ্যালার্ম সে সবসময় পাবে।",
+  "Scény bez dlaždice": "টাইল ছাড়া দৃশ্য"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "ব্যবহারকারীর নামে 1–40 অক্ষর থাকতে হবে",

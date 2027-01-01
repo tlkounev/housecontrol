@@ -1251,7 +1251,11 @@
   "Brána nemá dlaždici": "ゲートにタイルがありません",
   "Stisk": "押し方",
   "jeden stisk": "1回押し",
-  "dva stisky": "2回押し"
+  "dva stisky": "2回押し",
+  "Co vidí": "見えるもの",
+  "Co vidí {0}": "{0} に見えるもの",
+  "Co vypneš, to uživatel neuvidí ani neovládne. Poplach kouře, oxidu uhelnatého a úniku vody dostane vždycky.": "オフにしたものは、ユーザーには表示されず操作もできません。煙・一酸化炭素・水漏れの警報は必ず届きます。",
+  "Scény bez dlaždice": "タイルのないシーン"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "ユーザー名は 1～40 文字にしてください",

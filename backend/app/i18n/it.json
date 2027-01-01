@@ -1251,7 +1251,11 @@
   "Brána nemá dlaždici": "Il cancello non ha un riquadro",
   "Stisk": "Pressione",
   "jeden stisk": "una pressione",
-  "dva stisky": "due pressioni"
+  "dva stisky": "due pressioni",
+  "Co vidí": "Cosa vede",
+  "Co vidí {0}": "Cosa vede {0}",
+  "Co vypneš, to uživatel neuvidí ani neovládne. Poplach kouře, oxidu uhelnatého a úniku vody dostane vždycky.": "Ciò che disattivi, l’utente non lo vede e non lo comanda. Gli allarmi di fumo, monossido di carbonio e perdita d’acqua li riceve sempre.",
+  "Scény bez dlaždice": "Scene senza riquadro"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Il nome utente deve avere 1–40 caratteri",

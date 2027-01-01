@@ -234,8 +234,11 @@ def validate(body: dict[str, Any]) -> dict[str, Any]:
 
 class Notify:
     def __init__(self, store: Store, box: Store, state: Callable[[], dict[str, Any]], now: Callable[[], datetime], relay: str = "",
-                 lang: Callable[[str], str | None] = lambda user: None) -> None:
-        """store: settings and phones, box: messages and what has already been said (its own file, written often)"""
+                 lang: Callable[[str], str | None] = lambda user: None,
+                 hides: Callable[[str | None], Callable[[str], bool]] = lambda user: lambda sid: False) -> None:
+        """store: settings and phones, box: messages and what has already been said (its own file, written often),
+        hides: what a user does not see, see access.py"""
+        self.hides = hides
         self.store, self.box, self.state, self.now, self.relay, self.lang = store, box, state, now, relay.rstrip("/"), lang
         self.last: dict[tuple[str, str], Any] = {}        # (subject, prop) -> the last known value
         self.since: dict[str, float] = {}                 # a rule or a group's condition -> since when it holds
@@ -328,7 +331,9 @@ class Notify:
         return {"items": [{k: m[k] for k in ("id", "ts", "title", "text", "quiet")} for m in items], "instant": bool(self.relay)}
 
     def public(self, user: str | None) -> dict[str, Any]:
-        return {**self.settings(user), "groups": [{"id": k, "name": v} for k, v in GROUPS.items()], **known(self.state()),
+        what, hidden = known(self.state()), self.hides(user)
+        what["subjects"] = [f for f in what["subjects"] if not hidden(f["id"])]
+        return {**self.settings(user), "groups": [{"id": k, "name": v} for k, v in GROUPS.items()], **what,
                 "devices": [{"id": k, "name": d["name"], "seen": d["seen"], "push": bool(d["push"])}
                             for k, d in self.data["devices"].items() if d["user"] == (user or "")],
                 "instant": bool(self.relay) and self.relay_ok is not False,
@@ -421,19 +426,20 @@ class Notify:
         events = self._events(subjects, ts)
         changed = False
         for user in {*self.data["users"], *(d["user"] for d in self.data["devices"].values())}:
-            conf = self.settings(user)
-            for group, title, text in events:
-                if conf["ready"].get(group):
+            conf, hidden = self.settings(user), self.hides(user)
+            for group, title, text, sid in events:
+                if conf["ready"].get(group) and (group == "alarm" or not hidden(sid)):  # smoke is for everybody
                     self.send(user, self._tr(user, title) if title in (HOME, OUTDOOR) else title, self._tr(user, text), group == "alarm")
             for r in conf["rules"]:
-                changed |= self._rule(user, r, subjects, s["anyone"], ts)
+                changed |= not hidden(r["subject"]) and self._rule(user, r, subjects, s["anyone"], ts)
         if changed:
             self.box.save()
 
-    def _events(self, subjects: dict[str, dict[str, Any]], ts: float) -> list[tuple[str, str, str]]:
-        out = []
+    def _events(self, subjects: dict[str, dict[str, Any]], ts: float) -> list[tuple[str, str, str, str]]:
+        """(group, name, text, subject)"""
+        out: list[tuple[str, str, str, str]] = []
         for f in subjects.values():
-            kind, name = f["kind"], f["name"]
+            kind, name, sid = f["kind"], f["name"], f["id"]
             for prop, v in f["props"].items():
                 key = (f["id"], prop)
                 if v is None:
@@ -443,17 +449,17 @@ class Notify:
                 if prop in LASTING or (kind, prop) == ("car", "locked") or old is None or old == v:
                     continue  # the first ones are handled below; a value learned after a start is not a change
                 if prop in ("ac", "heater"):
-                    out.append(("climate", name, f"{PROPS[prop][0]}: {show(prop, v)}"))
+                    out.append(("climate", name, f"{PROPS[prop][0]}: {show(prop, v)}", sid))
                 elif prop == "on" and kind in ("light", "tv"):
-                    out.append((kind, name, show(prop, v).capitalize()))
+                    out.append((kind, name, show(prop, v).capitalize(), sid))
                 elif (prop == "closed" and kind in ("sensor", "gate")) or (kind, prop) == ("lock", "locked"):
-                    out.append(("opening", name, show(prop, v).capitalize() + (f" – {f['who']}" if f.get("who") else "")))
+                    out.append(("opening", name, show(prop, v).capitalize() + (f" – {f['who']}" if f.get("who") else ""), sid))
                 elif prop == "cleaning":
-                    out.append(("vacuum", name, "Začal uklízet" if v else "Přestal uklízet"))
+                    out.append(("vacuum", name, "Začal uklízet" if v else "Přestal uklízet", sid))
                 elif (kind, prop) == ("vacuum", "error") and v:
-                    out.append(("vacuum", name, str(f.get("detail") or "Porucha")))
+                    out.append(("vacuum", name, str(f.get("detail") or "Porucha"), sid))
                 elif prop == "anyone":
-                    out.append(("presence", name, "Někdo je doma" if v else "Všichni odešli"))
+                    out.append(("presence", name, "Někdo je doma" if v else "Všichni odešli", sid))
             p = f["props"]
             out += self._lasting("offline", f, p.get("online") is False, p.get("online") is True, OFFLINE, ts,
                                  "Je nedostupné", "Je zase dostupné")
@@ -483,19 +489,19 @@ class Notify:
         return out
 
     def _lasting(self, group: str, f: dict[str, Any], bad: bool, good: bool, hold: int, ts: float, text: str, again: str | None,
-                 what: str = "") -> list[tuple[str, str, str]]:
+                 what: str = "") -> list[tuple[str, str, str, str]]:
         """Said once when it lasts; what has been said survives a restart."""
         key = f"*{group}{what}|{f['id']}"
         if bad:
             if ts - self.since.setdefault(key, ts) >= hold and key not in self.said:
                 self.said[key] = ts
                 self.box.save()
-                return [(group, f["name"], text)]
+                return [(group, f["name"], text, f["id"])]
         else:
             self.since.pop(key, None)
             if good and self.said.pop(key, None) is not None:
                 self.box.save()
-                return [(group, f["name"], again)] if again else []
+                return [(group, f["name"], again, f["id"])] if again else []
         return []
 
     def _rule(self, user: str, r: dict[str, Any], subjects: dict[str, dict[str, Any]], anyone: bool | None, ts: float) -> bool:

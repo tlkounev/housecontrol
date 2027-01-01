@@ -218,7 +218,7 @@ def build(lang: str) -> None:
                    "dark": {"bg": "#c2513f", "bg2": "#2a1650", "card": "#5a2f5e", "fg": "#fff3ea", "acc": "#ff9d5c"}}]
 
 
-ASK = ["overview", "panels", "auth/status", "users", "notify", "rules", "presence", "location", "updates", "backend", "plugins", "plugins/catalog", "discovery",
+ASK = ["overview", "panels", "auth/status", "users", "users/Anna/sees", "users/Tom/sees", "notify", "rules", "presence", "location", "updates", "backend", "plugins", "plugins/catalog", "discovery",
        "mqtt-accounts", "firmware", "weather/forecast", *(f"sensor-tiles/s{i}/log" for i in range(1, 9)),
        *(f"doors/{i}/{x}" for i in ("gate", "garage", "lock") for x in ("log", "allowed"))]
 

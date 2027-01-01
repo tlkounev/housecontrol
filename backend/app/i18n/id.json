@@ -1251,7 +1251,11 @@
   "Brána nemá dlaždici": "Gerbang tidak punya ubin",
   "Stisk": "Tekanan",
   "jeden stisk": "satu tekan",
-  "dva stisky": "dua tekan"
+  "dva stisky": "dua tekan",
+  "Co vidí": "Yang dilihat",
+  "Co vidí {0}": "Yang dilihat {0}",
+  "Co vypneš, to uživatel neuvidí ani neovládne. Poplach kouře, oxidu uhelnatého a úniku vody dostane vždycky.": "Yang Anda matikan tidak akan terlihat dan tidak bisa dikendalikan pengguna. Alarm asap, karbon monoksida, dan kebocoran air selalu diterima.",
+  "Scény bez dlaždice": "Adegan tanpa ubin"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Nama pengguna harus 1–40 karakter",

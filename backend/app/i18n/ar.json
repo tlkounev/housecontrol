@@ -1251,7 +1251,11 @@
   "Brána nemá dlaždici": "ليس للبوابة بلاطة",
   "Stisk": "الضغطة",
   "jeden stisk": "ضغطة واحدة",
-  "dva stisky": "ضغطتان"
+  "dva stisky": "ضغطتان",
+  "Co vidí": "ما يراه",
+  "Co vidí {0}": "ما يراه {0}",
+  "Co vypneš, to uživatel neuvidí ani neovládne. Poplach kouře, oxidu uhelnatého a úniku vody dostane vždycky.": "ما توقفه لن يراه المستخدم ولن يتحكم به. إنذارات الدخان وأول أكسيد الكربون وتسرب الماء تصله دائماً.",
+  "Scény bez dlaždice": "مشاهد بلا بلاطة"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "يجب أن يتكون اسم المستخدم من 1–40 حرفًا",

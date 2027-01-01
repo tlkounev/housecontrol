@@ -26,6 +26,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from .access import NOT_HERE, Access
 from .auth import SESSION_COOKIE, Auth
 from .automation import FollowMe, Scheduler, clean_control, schedule_with_ends
 from .control import REGULATIONS, RoomControl, regulation_of
@@ -123,6 +124,7 @@ history = History(cfg.data_dir / "history.db", registry, store, cfg.sensor_max_a
 sink = PluginDevices(store, registry)
 events = sensing.Events(cfg.data_dir / "events.db")
 plugins = Plugins(store, cfg.data_dir, cfg.plugin_catalog_url, sink, mqtt)
+access = Access(store, lambda: plugins.devices, lambda user: not authm.enabled or authm.role(user) != "user")
 mqtt.on_plugin = plugins.on_message
 i18n.plugins = plugins.descriptions
 motion = Motion(store, sink, plugins, lambda: weather.location)
@@ -136,7 +138,8 @@ scheduler = Scheduler(cfg, store, plugins, apply=control.apply, reg=registry)
 control.scheduler = scheduler
 vacuum_plan = VacuumPlan(store, sink, plugins, presence, scheduler)
 notify = Notify(store, Store(cfg.data_dir / "notifications.json"), lambda: notify_state(), scheduler.now, cfg.push_relay,
-                lambda user: store.data["langs"].get(user or "local") or store.data.get("langs_seen", {}).get(user or "local"))
+                lambda user: store.data["langs"].get(user or "local") or store.data.get("langs_seen", {}).get(user or "local"),
+                access.subject)
 light_plan = LightPlan(store, sink, plugins, presence, scheduler, motion, lambda: weather.location)
 plugins.on_command = control.remote.sent
 scenes = scenes_mod.Scenes(store, scheduler, presence, light_plan, lambda kind, i: scene_target(kind, i),
@@ -298,7 +301,7 @@ def keep_layouts() -> None:
 
 
 def user_ui(user: str) -> dict[str, Any]:
-    return {**ui_settings(), **user_layout(user), "lang": store.data.get("langs", {}).get(user),
+    return {**access.ui(user, {**ui_settings(), **user_layout(user)}), "lang": store.data.get("langs", {}).get(user),
             "skin": known_skin(store.data.get("skins", {}).get(user, SKIN))}
 
 
@@ -488,6 +491,8 @@ def auth(request: Request) -> None:
     user = authm.session_user(tok or request.cookies.get(SESSION_COOKIE))
     if user:
         request.state.user, request.state.role = user, authm.role(user)
+        if access.refuses(user, request.method, getattr(request.scope.get("route"), "path", ""), request.path_params):
+            raise HTTPException(404, NOT_HERE)
         if from_lan(request):
             lan_address.learn(request.headers.get("host"))
         elif request.state.role == "admin" and request.headers.get("cf-connecting-ip"):
@@ -690,7 +695,7 @@ async def overview(request: Request) -> dict[str, Any]:
     token = session_token(request)
     if token and authm.session_user(token) == request.state.user:
         screens.touch(request.state.user, authm.session_key(token), request.headers.get("user-agent", ""))
-    return {
+    return access.view(request.state.user, {
         "ui_build": UI_BUILD,
         "rooms": [room_view(r) for r in store.rooms],
         "acs": [{**a.to_dict(), "remote_hours": off_hours(store.data, a.id)} for a in sorted(registry.acs.values(), key=lambda a: a.id)],
@@ -718,12 +723,13 @@ async def overview(request: Request) -> dict[str, Any]:
         "location_set": weather.location is not None,
         "place": (weather.location or {}).get("place") or None,
         "presence": {"enabled": presence.data["enabled"], "away": presence.away, "away_temp": presence.data["away_temp"]},
-    }
+    })
 
 
 # --- widgets of the Android app -----------------------------------------------------------
 def widget_state(user: str, is_admin: bool) -> dict[str, Any]:
-    return {"ui": user_ui(user), "looks": my_looks(),
+    return access.view(None if is_admin else user, {
+            "ui": {**user_ui(user), **({"denied": []} if is_admin else {})}, "looks": my_looks(),
             "rooms": [room_view(r) for r in store.rooms], "acs": [a.to_dict() for a in registry.acs.values()],
             "sensors": [x.to_dict() for x in registry.sensors.values()],
             "light_tiles": [sink.light_tile(t) for t in store.data.get("light_tiles", [])],
@@ -732,7 +738,7 @@ def widget_state(user: str, is_admin: bool) -> dict[str, Any]:
             "cars": [sink.car_view(d, is_admin) for d in plugins.devices if d["kind"] == "car"],
             "sensor_tiles": [sensor_tile_view(t) for t in store.data.get("sensor_tiles", [])], "doors": doors(user, is_admin),
             "things": thing_views(), "scenes": scenes.views(),
-            "weather": weather.public(), "place": (weather.location or {}).get("place") or None}
+            "weather": weather.public(), "place": (weather.location or {}).get("place") or None})
 
 
 def widget_role(user: str) -> str | None:
@@ -850,8 +856,8 @@ async def widget_draw(request: Request, body: dict[str, Any]) -> dict[str, Any]:
 
 
 @app.get("/api/acs", dependencies=[Depends(auth)])
-async def acs() -> list[dict[str, Any]]:
-    return [a.to_dict() for a in registry.acs.values()]
+async def acs(request: Request) -> list[dict[str, Any]]:
+    return access.view(request.state.user, {"acs": [a.to_dict() for a in registry.acs.values()]})["acs"]
 
 
 @app.put("/api/acs/{ac_id:path}/settings", dependencies=[Depends(admin)])
@@ -882,13 +888,13 @@ async def ac_control(ac_id: str, body: dict[str, Any]) -> dict[str, Any]:
 
 
 @app.get("/api/sensors", dependencies=[Depends(auth)])
-async def sensors() -> list[dict[str, Any]]:
-    return [s.to_dict() for s in registry.sensors.values()]
+async def sensors(request: Request) -> list[dict[str, Any]]:
+    return access.view(request.state.user, {"sensors": [s.to_dict() for s in registry.sensors.values()]})["sensors"]
 
 
 @app.get("/api/rooms", dependencies=[Depends(auth)])
-async def rooms() -> list[dict[str, Any]]:
-    return [room_view(r) for r in store.rooms]
+async def rooms(request: Request) -> list[dict[str, Any]]:
+    return access.view(request.state.user, {"rooms": [room_view(r) for r in store.rooms]})["rooms"]
 
 
 @app.post("/api/rooms", dependencies=[Depends(admin)])
@@ -927,12 +933,13 @@ async def room_schedule(room_id: str, body: list[dict[str, Any]]) -> dict[str, A
 
 
 @app.get("/api/firmware", dependencies=[Depends(auth)])
-async def firmware_info(refresh: bool = False) -> dict[str, Any]:
+async def firmware_info(request: Request, refresh: bool = False) -> dict[str, Any]:
     # refresh=1 when Settings are opened: GitHub is asked at most every 10 min (P6), otherwise the hourly cache
     m = await firmware.get_manifest(force=refresh and time.time() - firmware.fetched > 600)
+    gone = access.gone(access.hidden(request.state.user))
     modules = [
         {"id": a.id, "name": a.state.get("name") or a.id, "fw": a.state.get("fw"), "ip": (a.state.get("wifi") or {}).get("ip")}
-        for a in registry.acs.values() if a.plugin == "slwf01pro"
+        for a in registry.acs.values() if a.plugin == "slwf01pro" and not gone("ac", a.id)
     ]
     return {
         "latest": m.get("version") if m else None,
@@ -1867,6 +1874,7 @@ def tile_renamed(old: str, new: str) -> None:
                 ui[k] = [new if x == old else x for x in ui[k] if x != new]
         if old in (ui.get("tile_area") or {}):
             ui["tile_area"][new] = ui["tile_area"].pop(old)
+    access.renamed(old, new)
     for p in store.data.get("panels", {}).values():
         p["tiles"] = list(dict.fromkeys(new if x == old else x for x in p["tiles"]))
 
@@ -2056,9 +2064,11 @@ async def scene_run(sid: str) -> list[dict[str, str]]:
 
 
 @app.post("/api/scenes/{sid}/run", dependencies=[Depends(auth)])
-async def scene_start(sid: str) -> dict[str, Any]:
+async def scene_start(sid: str, request: Request) -> dict[str, Any]:
     """{failed: [{name, error}]}: the rest of the scene is set"""
-    return {"failed": await scene_run(sid)}
+    hidden = access.hidden(request.state.user)
+    gone = access.gone(hidden)
+    return {"failed": [f for f in await scene_run(sid) if not access.step(f["k"], hidden, gone)]}
 
 
 # --- automations, see rules.py -------------------------------------------------------------
@@ -2295,7 +2305,8 @@ async def ui_put(body: dict[str, Any], request: Request) -> dict[str, Any]:
         common["outdoor_sources"] = src
     ui.update(common)
     if layout:
-        new = {**user_layout(user), **layout}
+        old = user_layout(user)
+        new = {**old, **access.saved(user, old, layout)}
         ids = {a["id"] for a in new["areas"]}
         new["tile_area"] = {k: v for k, v in new["tile_area"].items() if v in ids}  # tiles of a removed area go to the first one
         store.data.setdefault("layouts", {})[user] = new
@@ -2563,6 +2574,7 @@ async def users_delete(name: str, request: Request) -> list[dict[str, Any]]:
             d["allowed"] = [x for x in d["allowed"] if x != (user or name)]
     store.data["langs"].pop(user or name, None)
     store.data.get("skins", {}).pop(user or name, None)
+    access.forget(user or name)
     notify.remove_user(user or name)
     screens.remove_user(user or name)
     if store.data.get("layouts", {}).pop(user, None):
@@ -2584,6 +2596,31 @@ async def users_update(name: str, body: dict[str, Any]) -> list[dict[str, Any]]:
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
     return authm.public_users()
+
+
+def user_sees(name: str) -> dict[str, Any]:
+    user = authm.find(name)
+    if not user:
+        raise HTTPException(404, "Uživatel nenalezen")
+    lay = user_layout(user)
+    return {"hidden": sorted(access.chosen(user)), "areas": lay["areas"], "tile_area": lay["tile_area"], "tile_order": lay["tile_order"]}
+
+
+@app.get("/api/users/{name}/sees", dependencies=[Depends(admin)])
+async def users_sees(name: str) -> dict[str, Any]:
+    """What is hidden from him and the areas of his page."""
+    return user_sees(name)
+
+
+@app.put("/api/users/{name}/sees", dependencies=[Depends(admin)])
+async def users_hide(name: str, body: dict[str, Any]) -> dict[str, Any]:
+    """{hidden: [keys of tiles]}, see access.py"""
+    user_sees(name)
+    try:
+        access.save(authm.find(name) or name, body.get("hidden"))
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    return user_sees(name)
 
 
 # --- pairing and sensors (done by the plugin the sensor comes from) -----------------------

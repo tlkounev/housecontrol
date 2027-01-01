@@ -1251,7 +1251,11 @@
   "Brána nemá dlaždici": "The gate has no tile",
   "Stisk": "Press",
   "jeden stisk": "one press",
-  "dva stisky": "two presses"
+  "dva stisky": "two presses",
+  "Co vidí": "What they see",
+  "Co vidí {0}": "What {0} sees",
+  "Co vypneš, to uživatel neuvidí ani neovládne. Poplach kouře, oxidu uhelnatého a úniku vody dostane vždycky.": "What you turn off, the user neither sees nor controls. Smoke, carbon monoxide and water leak alarms always reach them.",
+  "Scény bez dlaždice": "Scenes without a tile"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "The user name has to have 1–40 characters",

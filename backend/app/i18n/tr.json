@@ -1251,7 +1251,11 @@
   "Brána nemá dlaždici": "Kapının kutucuğu yok",
   "Stisk": "Basış",
   "jeden stisk": "bir basış",
-  "dva stisky": "iki basış"
+  "dva stisky": "iki basış",
+  "Co vidí": "Ne görür",
+  "Co vidí {0}": "{0} ne görür",
+  "Co vypneš, to uživatel neuvidí ani neovládne. Poplach kouře, oxidu uhelnatého a úniku vody dostane vždycky.": "Kapattıklarını kullanıcı görmez ve yönetemez. Duman, karbonmonoksit ve su kaçağı alarmlarını her zaman alır.",
+  "Scény bez dlaždice": "Kutucuğu olmayan sahneler"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Kullanıcı adı 1–40 karakter olmalı",

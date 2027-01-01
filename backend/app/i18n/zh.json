@@ -1251,7 +1251,11 @@
   "Brána nemá dlaždici": "大门没有磁贴",
   "Stisk": "按法",
   "jeden stisk": "按一次",
-  "dva stisky": "按两次"
+  "dva stisky": "按两次",
+  "Co vidí": "可见内容",
+  "Co vidí {0}": "{0} 可见的内容",
+  "Co vypneš, to uživatel neuvidí ani neovládne. Poplach kouře, oxidu uhelnatého a úniku vody dostane vždycky.": "关闭的内容，该用户既看不到也无法控制。烟雾、一氧化碳和漏水警报始终会收到。",
+  "Scény bez dlaždice": "没有磁贴的场景"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "用户名必须为 1–40 个字符",

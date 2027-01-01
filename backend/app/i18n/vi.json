@@ -1251,7 +1251,11 @@
   "Brána nemá dlaždici": "Cổng không có ô",
   "Stisk": "Kiểu nhấn",
   "jeden stisk": "nhấn một lần",
-  "dva stisky": "nhấn hai lần"
+  "dva stisky": "nhấn hai lần",
+  "Co vidí": "Thấy những gì",
+  "Co vidí {0}": "{0} thấy những gì",
+  "Co vypneš, to uživatel neuvidí ani neovládne. Poplach kouře, oxidu uhelnatého a úniku vody dostane vždycky.": "Những gì bạn tắt, người dùng sẽ không thấy và không điều khiển được. Báo động khói, khí CO và rò rỉ nước thì luôn nhận được.",
+  "Scény bez dlaždice": "Cảnh không có ô"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Tên người dùng phải có 1–40 ký tự",

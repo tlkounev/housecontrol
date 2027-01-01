@@ -1251,7 +1251,11 @@
   "Brána nemá dlaždici": "Le portail n’a pas de tuile",
   "Stisk": "Appui",
   "jeden stisk": "un appui",
-  "dva stisky": "deux appuis"
+  "dva stisky": "deux appuis",
+  "Co vidí": "Ce qu’il voit",
+  "Co vidí {0}": "Ce que voit {0}",
+  "Co vypneš, to uživatel neuvidí ani neovládne. Poplach kouře, oxidu uhelnatého a úniku vody dostane vždycky.": "Ce que tu désactives, l’utilisateur ne le voit pas et ne le commande pas. Il reçoit toujours les alarmes de fumée, de monoxyde de carbone et de fuite d’eau.",
+  "Scény bez dlaždice": "Scènes sans tuile"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Le nom d’utilisateur doit avoir 1–40 caractères",

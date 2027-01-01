@@ -1251,7 +1251,11 @@
   "Brána nemá dlaždici": "대문에 타일이 없습니다",
   "Stisk": "누르기",
   "jeden stisk": "한 번 누르기",
-  "dva stisky": "두 번 누르기"
+  "dva stisky": "두 번 누르기",
+  "Co vidí": "볼 수 있는 것",
+  "Co vidí {0}": "{0} 님이 볼 수 있는 것",
+  "Co vypneš, to uživatel neuvidí ani neovládne. Poplach kouře, oxidu uhelnatého a úniku vody dostane vždycky.": "끈 항목은 사용자에게 보이지 않고 제어할 수도 없습니다. 연기, 일산화탄소, 누수 경보는 항상 받습니다.",
+  "Scény bez dlaždice": "타일 없는 장면"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "사용자 이름은 1–40자여야 합니다",

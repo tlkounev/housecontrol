@@ -1251,7 +1251,11 @@
   "Brána nemá dlaždici": "O portão não tem mosaico",
   "Stisk": "Toque",
   "jeden stisk": "um toque",
-  "dva stisky": "dois toques"
+  "dva stisky": "dois toques",
+  "Co vidí": "O que vê",
+  "Co vidí {0}": "O que {0} vê",
+  "Co vypneš, to uživatel neuvidí ani neovládne. Poplach kouře, oxidu uhelnatého a úniku vody dostane vždycky.": "O que desligares, o utilizador não vê nem controla. Os alarmes de fumo, monóxido de carbono e fuga de água recebe sempre.",
+  "Scény bez dlaždice": "Cenas sem mosaico"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "O nome de utilizador tem de ter 1–40 caracteres",

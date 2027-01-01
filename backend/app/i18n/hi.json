@@ -1251,7 +1251,11 @@
   "Brána nemá dlaždici": "गेट की कोई टाइल नहीं है",
   "Stisk": "दबाना",
   "jeden stisk": "एक बार दबाना",
-  "dva stisky": "दो बार दबाना"
+  "dva stisky": "दो बार दबाना",
+  "Co vidí": "क्या दिखता है",
+  "Co vidí {0}": "{0} को क्या दिखता है",
+  "Co vypneš, to uživatel neuvidí ani neovládne. Poplach kouře, oxidu uhelnatého a úniku vody dostane vždycky.": "जो आप बंद करेंगे, वह उपयोगकर्ता को न दिखेगा, न वह उसे चला पाएगा। धुएँ, कार्बन मोनोऑक्साइड और पानी के रिसाव का अलार्म उसे हमेशा मिलेगा।",
+  "Scény bez dlaždice": "बिना टाइल वाले सीन"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "उपयोगकर्ता नाम में 1–40 अक्षर होने चाहिए",
