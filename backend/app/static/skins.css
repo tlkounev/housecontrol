@@ -30,7 +30,7 @@
 [data-skin]:not(.lite) .abar{position:fixed;top:auto;bottom:calc(16px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);width:min(520px,calc(100% - 40px));margin:0;padding:0 var(--ti,5px);gap:0;border-radius:99px;z-index:28}
 [data-skin]:not(.lite) .abar button{min-height:58px;border:0;background:none;position:relative;z-index:1;color:var(--mut);border-radius:99px}[data-skin]:not(.lite) .abar button.sel{color:var(--tabf,var(--fg));background:none}[data-skin] .abar button.drop{background:color-mix(in srgb,var(--acc) 35%,transparent)}
 [data-skin]:not(.lite) .abar em{display:block;position:absolute;z-index:0;top:var(--ti,5px);bottom:var(--ti,5px);border-radius:99px;background:var(--tabb,var(--line));transition:left var(--spd) var(--sp),width var(--spd) var(--sp)}
-[data-skin]:not(.lite) #home:has(.abar.on){padding-bottom:96px}[data-skin=glass]:not(.lite) .abar::before{left:var(--sx,0px);right:calc(-1*var(--sx,0px))}
+[data-skin]:not(.lite) #home:has(.abar.on){padding-bottom:96px}[data-skin]:not(.lite) body:has(#home.a .abar.on)>#msg{bottom:calc(90px + env(safe-area-inset-bottom,0px))}[data-skin=glass]:not(.lite) .abar::before{left:var(--sx,0px);right:calc(-1*var(--sx,0px))}
 
 /* arriving: tiles one after another, cards of the settings */
 [data-skin] .tiles.fromR,[data-skin] .tiles.fromL{animation:none}[data-skin]:not(.lite) .tiles:is(.fromR,.fromL,.enter)>.tile{animation:skIn var(--spd) var(--sp) backwards;animation-delay:calc(min(var(--i,0),12)*32ms)}
