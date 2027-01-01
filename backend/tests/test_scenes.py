@@ -84,7 +84,7 @@ def house():
 def test_run_button_and_view(house):
     async def go():
         house.broken = {"tv:t"}
-        failed = await house.s.run(house.scene, "x")
+        failed = await house.s.run(house.scene, "tap")
         assert failed == [{"name": "TV", "error": "no answer"}] and house.sent == [("light:l", {"on": False})]  # the rest is done, the missing is skipped
         assert not house.s.press("d", "on") and house.s.press("d", "off")
         await asyncio.gather(*house.s.jobs)

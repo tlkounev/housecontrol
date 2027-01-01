@@ -156,7 +156,8 @@ class Scenes:
                 return {"name": v["name"], "error": text}
             return None
         failed = [f for f in await asyncio.gather(*map(one, s["steps"])) if f]
-        log.info("%s (%s)%s", s["name"], {"tap": "ručně", "plan": "plán", "remote": "ovladač"}.get(why, why), "" if not failed else ": " + ", ".join(f"{f['name']} – {f['error']}" for f in failed))
+        bad = ", ".join(f"{f['name']} – {f['error']}" for f in failed)
+        log.info("%s (%s)%s", s["name"], {"tap": "ručně", "plan": "plán", "remote": "ovladač"}[why], bad and ": " + bad)
         return failed
 
     def press(self, did: str, button: str) -> bool:
