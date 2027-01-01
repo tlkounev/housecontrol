@@ -596,6 +596,35 @@ def test_languages(env):
     httpx.put(base + "/api/ui", json={"lang": "cs"})
 
 
+def test_panel(env):
+    base = env["base"]
+    with httpx.Client(base_url=base) as display:
+        r = display.get("/panel")
+        code = re.search(r"<div>(\d{3}) (\d{3})</div>", r.text)
+        cookie = r.headers["set-cookie"].lower()
+        assert r.status_code == 200 and "path=/panel" in cookie and "httponly" in cookie and "samesite=lax" in cookie
+        ask = {"X-Housecontrol": "panel"}
+        assert display.post("/panel/view", json={}).status_code == 403
+        assert display.post("/panel/view", json={}, headers=ask).json() == {"code": True}
+        assert httpx.post(base + "/panel/view", json={}, headers=ask).json() == {"reload": True}
+        room = httpx.get(base + "/api/overview").json()["rooms"][0]
+        body = {"code": "".join(code.groups()), "name": "Kindle", "tiles": ["room:" + room["id"]]}
+        assert httpx.post(base + "/api/panels", json={**body, "code": "x"}).status_code == 404
+        pid = httpx.post(base + "/api/panels", json=body).json()["id"]
+        assert httpx.post(base + "/api/panels", json=body).status_code in (400, 404)
+        v = display.post("/panel/view", json={}, headers=ask).json()
+        assert room["name"] in v["html"] and room["name"] in display.get("/panel").text
+        bad = display.post("/panel/view", json={"do": {"k": "light:x", "a": "toggle"}}, headers=ask).json()
+        assert bad["failed"] and bad["v"] == v["v"]
+        got = httpx.get(base + "/api/panels").json()
+        assert got["panels"][0]["seen"] and not got["panels"][0]["doors"] and got["choices"]
+        assert httpx.put(f"{base}/api/panels/{pid}", json={"name": "Chodba", "tiles": [], "doors": True}).status_code == 200
+        assert "Chodba" in display.get("/panel").text
+        assert httpx.delete(f"{base}/api/panels/{pid}").status_code == 200
+        assert display.post("/panel/view", json={}, headers=ask).json() == {"reload": True}
+        assert display.get("/panel/panel.js").status_code == 200
+
+
 def test_sensor_tiles_gates_and_locks(env):
     base, dev, devices = env["base"], env["dev"], env["z2m_devices"]
     flag = lambda p: {"type": "binary", "property": p, "access": 1, "value_on": True, "value_off": False}  # noqa: E731

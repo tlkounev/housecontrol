@@ -71,6 +71,12 @@ LISTS = {
 }
 GATE = {"open": "Otevřená", "closed": "Zavřená", "opening": "Otevírá se", "closing": "Zavírá se", "stopped": "Zastavená"}
 AIR = {"co2": ("CO₂", "ppm"), "no2": ("NO₂", "µg/m³"), "co": ("CO", "ppm"), "pm25": ("PM2.5", "µg/m³"), "voc": ("VOC", "")}
+ROOM_MODES: dict[str, dict[str, Any]] = {  # of a room on a panel: one of them
+    "heater": {"heater": True, "power": False},
+    "heat": {"power": True, "mode": "heat", "heater": False},
+    "cool": {"power": True, "mode": "cool", "heater": False},
+    "off": {"power": False, "heater": False},
+}
 ASK = 12  # seconds a question "Open?" waits for its answer
 LOCAL = 12  # seconds a value just sent is shown before the device confirms it
 QUICK, SLOW = 120, 900  # a phone is woken at most this often: something was switched; a temperature moved
@@ -296,6 +302,24 @@ class Box:
             self.p.rect(x, y, max(h, w * min(1.0, part)), h, h / 2, "#2fbf71" if part > 0.15 else KIND["bad"])
 
 
+def wx_name(c: int | None, day: Any, s: str) -> str:
+    """The picture of a weather code in a set of icons."""
+    d = "night" if day in (0, False) else "day"
+    if c is None:
+        return "thermometer"
+    if c <= 2:
+        return f"clear-{d}" if c == 0 else f"mostly-clear-{d}" if c == 1 and s in ("simple", "mono") else f"partly-cloudy-{d}"
+    if c == 3:
+        return "overcast"
+    if c < 50:
+        return f"fog-{d}"
+    if c < 80:
+        return "drizzle" if c < 56 else "sleet" if c < 60 or 66 <= c < 70 else "rain" if c < 66 else "snow"
+    if c < 90:
+        return f"partly-cloudy-{d}-{'rain' if c < 85 else 'snow'}"
+    return f"thunderstorms-{d}" + ("" if c == 95 else "-rain")
+
+
 class Widgets:
     """state(user, admin) = what the web UI gets in /api/overview; do = the functions that control things, by the kind of the tile."""
 
@@ -361,10 +385,11 @@ class Widgets:
                 "power": bool(ac and ac.get("online") and st.get("power")),
                 "heater": bool(heater and heater.get("enabled")),
                 "target": st.get("target") if target is None else target,
+                "mode": st.get("mode"),
             },
         )
         on = p["power"] or p["heater"]
-        mode = st.get("mode") if ac and st.get("mode") in ("cool", "dry", "heat", "fan_only", "auto") else "heat"
+        mode = p["mode"] if ac and p["mode"] in ("cool", "dry", "heat", "fan_only", "auto") else "heat"
         if p["heater"] and not p["power"]:
             mode = "heat"
         state = (
@@ -388,6 +413,7 @@ class Widgets:
             "can": bool(ac or heater),
             "ac": bool(ac),
             "heat": bool(heater),
+            "heater_on": p["heater"] and not p["power"],
             "warm": self._warm(t, p["target"]),
         }
 
@@ -1054,21 +1080,8 @@ class Widgets:
 
     # --- weather --------------------------------------------------------------------------------
     def wx(self, p: Paint, v: dict[str, Any], x: float, y: float, size: float) -> None:
-        c, d, s = v["code"], "night" if v["day"] in (0, False) else "day", "mono" if p.wx == "white" else p.wx
-        if c is None:
-            name = "thermometer"
-        elif c <= 2:
-            name = f"clear-{d}" if c == 0 else f"mostly-clear-{d}" if c == 1 and s in ("simple", "mono") else f"partly-cloudy-{d}"
-        elif c == 3:
-            name = "overcast"
-        elif c < 50:
-            name = f"fog-{d}"
-        elif c < 80:
-            name = "drizzle" if c < 56 else "sleet" if c < 60 or 66 <= c < 70 else "rain" if c < 66 else "snow"
-        elif c < 90:
-            name = f"partly-cloudy-{d}-{'rain' if c < 85 else 'snow'}"
-        else:
-            name = f"thunderstorms-{d}" + ("" if c == 95 else "-rain")
+        s = "mono" if p.wx == "white" else p.wx
+        name = wx_name(v["code"], v["day"], s)
         r, g, b = rgb(p.fg)
         p.picture(
             x,
@@ -1210,6 +1223,9 @@ class Widgets:
             step = 5 / 9 if self.s["ui"].get("temp_unit") == "F" else 0.5
             t = max(16.0, min(30.0, round((v["target"] + (step if a == "up" else -step)) * 2) / 2))
             cmd = shown = {"target": t}
+        elif kind == "room" and a == "mode" and val in ROOM_MODES and v["can"]:
+            cmd = {k: x for k, x in ROOM_MODES[val].items() if v["ac"] or k == "heater"}
+            shown = {"power": False, "heater": False, **cmd}
         elif kind == "light" and a == "toggle":
             cmd = shown = {"on": not v["on"]}
         elif kind == "light" and v["dim"] and (a in ("up", "down") or a == "brightness" and isinstance(val, int) and 1 <= val <= 100):

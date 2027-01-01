@@ -250,7 +250,10 @@
   "Zastavit",
   "Kvalita vzduchu",
   "Senzory ({0})",
-  "od {0}"
+  "od {0}",
+  "Panely",
+  "Panely ({0})",
+  "Odebrat panel"
  ],
  "not": [
   "#colSeg button",
@@ -371,7 +374,8 @@
   "Ano",
   "Odemknout",
   "Zamknout",
-  "Senzory"
+  "Senzory",
+  "Nepovedlo se"
  ],
  "backend_not": [
   "Europe/Prague",
@@ -414,7 +418,8 @@
   "helper create: {0}",
   "helper start: {0}",
   "persistence true",
-  "Yr.no"
+  "Yr.no",
+  "t on"
  ],
  "plugins": [
   "Startuje",

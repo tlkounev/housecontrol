@@ -3,9 +3,10 @@
 
   app/widget_icons.json        icons of index.html as absolute M/L/C/Z paths in a 24×24 box, Android has no parser of SVG
   app/static/widget/wx/        weather icons (Meteocons) as PNG: <set>-<name>.png
+  app/static/panel/            icons of the page for e-readers (app/panels.py), its browser may not know SVG: <name>.png black, <name>-w.png white
   app/static/widget/*.ttf      fonts of the looks, Android cannot read WOFF2
 
-Run it after a change of an icon in index.html:  python3 backend/scripts_widget_assets.py   (needs playwright, fonttools, brotli)"""
+Run it after a change of an icon in index.html:  python3 backend/scripts_widget_assets.py   (needs playwright, pillow, fonttools, brotli)"""
 import functools
 import http.server
 import json
@@ -15,6 +16,7 @@ from pathlib import Path
 from fontTools.merge import Merger
 from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
+from PIL import Image
 from playwright.sync_api import sync_playwright
 
 APP = Path(__file__).parent / "app"
@@ -78,6 +80,16 @@ def main() -> None:
         q.goto(base + "index.html")
         icons = q.evaluate(JS, LINE)
         (APP / "widget_icons.json").write_text(json.dumps(icons, ensure_ascii=False, separators=(",", ":"), sort_keys=True) + "\n", encoding="utf-8")
+        (STATIC / "panel").mkdir(exist_ok=True)
+        w = b.new_page(viewport={"width": 144, "height": 144})
+        for name, i in icons.items():
+            for end, color in (("", "#000"), ("-w", "#fff")):
+                shapes = "".join(f'<path d="{d}" fill="{color if fill == 1 else "none"}"/>' for d, fill in i["p"])
+                w.set_content(f'<style>body{{margin:0}}svg{{display:block}}</style><svg width="144" height="144" viewBox="0 0 24 24" fill="none" '
+                              f'stroke="{color}" stroke-width="{i["w"]}" stroke-linecap="round" stroke-linejoin="round">{shapes}</svg>')
+                png = STATIC / "panel" / f"{name.replace(':', '-')}{end}.png"
+                w.screenshot(path=str(png), omit_background=True)
+                Image.open(png).convert("RGBA").quantize(16, method=Image.Quantize.FASTOCTREE).save(png, optimize=True)
         w = b.new_page(viewport={"width": 240, "height": 240})
         for f in sorted((STATIC / "vendor" / "meteocons").glob("*/*.svg")):
             w.set_content(f'<style>body{{margin:0}}img{{width:240px;height:240px;display:block}}</style><img src="{base}vendor/meteocons/{f.parent.name}/{f.name}">')

@@ -141,7 +141,7 @@ def build(lang: str) -> None:
     d["langs"], d["skins"] = {"demo": lang}, {}
 
 
-ASK = ["overview", "auth/status", "users", "notify", "presence", "location", "updates", "backend", "plugins", "plugins/catalog", "discovery",
+ASK = ["overview", "panels", "auth/status", "users", "notify", "presence", "location", "updates", "backend", "plugins", "plugins/catalog", "discovery",
        "mqtt-accounts", "firmware", "weather/forecast", *(f"sensor-tiles/s{i}/log" for i in range(1, 7)),
        *(f"doors/{i}/{x}" for i in ("gate", "garage", "lock") for x in ("log", "allowed"))]
 

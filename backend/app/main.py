@@ -3,6 +3,7 @@ import asyncio
 import collections
 import hashlib
 import hmac
+import html
 import ipaddress
 import logging
 import os
@@ -10,6 +11,7 @@ import re
 import secrets
 import signal
 import time
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -32,6 +34,7 @@ from . import backup as backup_mod
 from . import stack
 from . import i18n
 from . import invite as invite_mod
+from . import panels as panels_mod
 from .lanaddr import LanAddress
 from .motion import Motion
 from .mqtt_service import MqttService
@@ -47,6 +50,7 @@ from .ghfetch import fetch_json
 from . import weather as weather_mod
 from .weather import SOURCES, Weather
 from .notify import Notify
+from .panels import Panels
 from .plugins import TV_KEYS, PluginError, Plugins
 from .plugin_devices import PluginDevices, is_light
 from .presence import Presence
@@ -631,6 +635,87 @@ widgets = Widgets(store, widget_state, {"room": lambda i, c: room_control(i, c),
                                         "gate": lambda i, c: door_go(*c, i),
                                         "lock": lambda i, c: door_go(*c, i)},
                   notify.knock, widget_role)
+
+
+# --- displays on a wall, see panels.py ----------------------------------------------------------
+panels = Panels(store, widgets, scheduler.now)
+
+
+def panel_cookie(request: Request, resp: Response, token: str) -> Response:
+    """Only for /panel: the API does not get it."""
+    resp.set_cookie(panels_mod.COOKIE, token, max_age=panels_mod.COOKIE_AGE, httponly=True, samesite="lax",
+                    secure=request.url.scheme == "https", path="/panel")
+    return resp
+
+
+@app.get("/panel")
+async def panel_page(request: Request) -> Response:
+    token = request.cookies.get(panels_mod.COOKIE)
+    if got := panels.find(token):
+        page = panels.page(panels.view(*got))
+    elif authm.setup_required():
+        raise HTTPException(401, "Nejdřív vytvoř účet")
+    else:
+        code, token = panels.code(token, client_addr(request))
+        page = panels.code_page(code)
+    return panel_cookie(request, Response(page, media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-store"}), token or "")
+
+
+@app.post("/panel/view")
+async def panel_view(request: Request, body: dict[str, Any]) -> Response:
+    """{room: the window that is open, do: a tap to carry out first}. The header keeps pages of other sites out."""
+    if request.headers.get("x-housecontrol") != "panel":
+        raise HTTPException(403, "Neplatný požadavek")
+    token = request.cookies.get(panels_mod.COOKIE)
+    got = panels.find(token)
+    if not got:  # waits for its code to be typed in; without a valid one the page is loaded again and shows a new one
+        return JSONResponse({"code": True} if panels.waits(token) else {"reload": True})
+    failed = None
+    if body.get("do") is not None:
+        try:
+            await panels.act(got[1], body["do"])
+        except (LookupError, ValueError, PermissionError) as e:
+            failed = str(e.args[0] if e.args else e)
+        except HTTPException as e:
+            failed = str(e.detail)
+        except Exception:
+            log.exception("Panel %s", got[1]["name"])
+            failed = "Nepovedlo se"
+    out = panels.view(*got, str(body.get("room") or ""))
+    return JSONResponse({**out, **({"failed": html.escape(i18n.tr(failed))} if failed else {})})
+
+
+@app.get("/api/panels", dependencies=[Depends(admin)])
+async def panel_list(request: Request) -> dict[str, Any]:
+    return {"panels": panels.public(), "address": lan_address.public().get("url"),
+            "choices": widgets.choices(request.state.user, True, "tiles")["items"]}
+
+
+def panel_errors(f: Callable[[], Any]) -> Any:
+    try:
+        return f()
+    except LookupError as e:
+        raise HTTPException(404, str(e.args[0])) from None
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+
+
+@app.post("/api/panels", dependencies=[Depends(admin)])
+async def panel_add(body: dict[str, Any]) -> dict[str, Any]:
+    """{code: what the display shows, name, tiles: [keys of tiles], doors: may it open gates and locks}"""
+    return {"ok": True, "id": panel_errors(lambda: panels.add(body))}
+
+
+@app.put("/api/panels/{pid}", dependencies=[Depends(admin)])
+async def panel_edit(pid: str, body: dict[str, Any]) -> dict[str, Any]:
+    panel_errors(lambda: panels.edit(pid, body))
+    return {"ok": True}
+
+
+@app.delete("/api/panels/{pid}", dependencies=[Depends(admin)])
+async def panel_remove(pid: str) -> dict[str, Any]:
+    panel_errors(lambda: panels.remove(pid))
+    return {"ok": True}
 
 
 @app.get("/api/widgets/choices", dependencies=[Depends(auth)])

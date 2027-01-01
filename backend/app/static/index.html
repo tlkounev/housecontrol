@@ -55,7 +55,7 @@ table{width:100%;border-collapse:collapse}th,td{padding:7px 6px;border-bottom:1p
 .banner{max-width:960px;margin:10px auto 0;padding:0 16px;display:none}
 #updBanner{position:fixed;left:0;right:0;top:0;margin:8px auto 0;z-index:40}
 body[data-view=plans] #updBanner,body[data-view=settings] #updBanner,body[data-view=admin] #updBanner{top:calc(var(--toph,56px) + env(safe-area-inset-top,0px))}  /* below the bar with Back */#updBanner .card{box-shadow:0 4px 16px rgba(0,0,0,.25)}
-.ord.hid span{color:var(--mut);text-decoration:line-through}#updBanner .card+.card{margin-top:6px}.banner .card{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0;border-color:var(--acc)}
+.pnadr{font-size:17px;font-weight:600;margin:6px 0 4px;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}.ord.hid span{color:var(--mut);text-decoration:line-through}#updBanner .card+.card{margin-top:6px}.banner .card{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0;border-color:var(--acc)}
 code.cmd{display:block;padding:6px 8px;background:var(--bg);border-radius:6px;margin-top:6px;overflow-x:auto;white-space:nowrap}
 #msg{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:9px 14px;border-radius:8px;display:none;max-width:90%;z-index:20}
 dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);padding:18px;width:min(440px,94vw)}
@@ -279,6 +279,7 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
   <div id="locUser"></div></div>
  <div class="card" id="appCard" style="display:none"><div class="row"><div class="lbl">Aplikace pro Android</div><span class="sub" id="appInfo"></span></div>
    <div class="row" style="margin-top:8px"><button class="b sm" id="appCheck">Zkontrolovat aktualizaci</button></div></div>
+ <div class="card adm sec" id="pnCard"><details class="xsum"><summary id="pnSum">Panely</summary><details class="hlp"><summary>Nápověda</summary><div class="hint">Panel je displej na zdi nebo na stole: čtečka, starý tablet, cokoli s prohlížečem. Ukazuje dlaždice, které mu vybereš.</div></details><div class="wide"><table id="pnTable"></table></div></details><button class="b sm p secb" id="pnAdd">+ Přidat panel</button></div>
  <button class="card adm" id="goAdmin" type="button"><span class="sp"><b>Administrace</b><span class="hint">Aktualizace, místnosti, zařízení, Zigbee zařízení, uživatelé a log</span></span><span aria-hidden="true">›</span></button>
 </section>
 <section id="admin"><div class="top"><button class="b sm" data-back="settings">‹ Zpět</button><h2>Administrace</h2></div><div class="bigt" id="big_admin"></div>
@@ -910,6 +911,17 @@ async function editDoor(d){let us;try{us=(await api(`/api/doors/${encodeURICompo
  $("dr_save").onclick=async()=>{const allowed=[...$("p_body").querySelectorAll("[data-dru]:checked:not(:disabled)")].map(i=>i.dataset.dru);try{await api(`/api/doors/${encodeURIComponent(d.id)}`,"PUT",{name:$("dr_name").value,tile:$("dr_tile").checked,allowed,...look()});$("pDlg").close();msg("Uloženo");load()}catch(e){msg("Chyba: "+e.message,6000)}}}
 $("stAdd").onclick=()=>editSensorTile(null);$("stTable").addEventListener("click",e=>{const b=e.target.closest("[data-st]"),t=b&&stOf(b.dataset.st);if(t)editSensorTile(t)});
 $("drTable").addEventListener("click",e=>{const b=e.target.closest("[data-dr]"),d=b&&doorOf(b.dataset.dr);if(d)editDoor(d)});
+// ---------- panels: displays on a wall ----------
+let pn=null;async function loadPanels(){if(!isAdmin())return;try{pn=await api("/api/panels")}catch(e){return}
+ $("pnSum").textContent=`Panely (${pn.panels.length})`;
+ $("pnTable").innerHTML=pn.panels.length?pn.panels.map(p=>{const s=p.seen?Math.max(0,Date.now()/1000-p.seen):null;return `<tr><td><b>${esc(p.name)}</b><div class="hint">${s!=null&&s<150?"připojený":s!=null?`naposledy před ${ago(Math.round(s))}`:"zatím se neozval"}</div></td><td style="text-align:end"><button class="b sm" data-pn="${esc(p.id)}">Upravit</button></td></tr>`}).join(""):'<tr><td class="hint">Zatím žádný panel.</td></tr>'}
+function editPanel(p){const on=p?p.tiles:[],all=[...on.map(k=>pn.choices.find(c=>c.id===k)).filter(Boolean),...pn.choices.filter(c=>!on.includes(c.id))];
+ pShow(p?p.name:"Nový panel",`${p?"":`<div class="hint">Na displeji otevři v prohlížeči tuto adresu a opiš kód, který ukáže:</div><div class="pnadr">${esc((pn.address||location.origin)+"/panel")}</div><label>Kód</label><input type="text" id="pn_code" inputmode="numeric" autocomplete="off" maxlength="7">`}<label>Název</label><input type="text" id="pn_name" maxlength="30" value="${esc(p?p.name:"")}"><div class="lbl" style="margin-top:14px">Dlaždice</div><div id="pn_list">${all.map(c=>`<div class="ord" data-key="${esc(c.id)}"><span class="grip">${GRIP}</span><input type="checkbox" data-nd data-pnt="${esc(c.id)}" aria-label="${esc(c.name)}" ${on.includes(c.id)?"checked":""}><span class="sp">${esc(c.name)}<div class="hint">${esc(c.group)}</div></span></div>`).join("")}</div><div class="ck" style="margin-top:12px"><input type="checkbox" id="pn_doors" ${p&&p.doors?"checked":""}><label for="pn_doors" style="margin:0">Smí ovládat brány a zámky</label></div><div class="row" style="margin-top:14px"><button class="b p" type="button" id="pn_save">${p?"Uložit":"Přidat"}</button>${p?'<button class="b d" type="button" id="pn_del">Odebrat panel</button>':""}</div>`);
+ makeSortable($("pn_list"),()=>{});
+ $("pn_save").onclick=async()=>{const tiles=[...$("pn_list").querySelectorAll("[data-pnt]:checked")].map(i=>i.dataset.pnt),b={name:$("pn_name").value,tiles,doors:$("pn_doors").checked};if(!p)b.code=$("pn_code").value;
+  try{await api("/api/panels"+(p?"/"+encodeURIComponent(p.id):""),p?"PUT":"POST",b);$("pDlg").close();msg(p?"Uloženo":"Panel přidán");loadPanels();if(!p)setTimeout(loadPanels,7000)}catch(e){msg("Chyba: "+e.message,6000)}};
+ if(p)$("pn_del").onclick=async()=>{if(!confirm(`Odebrat panel ${p.name}? Displej se odhlásí.`))return;try{await api("/api/panels/"+encodeURIComponent(p.id),"DELETE");$("pDlg").close();msg("Odebráno");loadPanels()}catch(e){msg("Chyba: "+e.message,6000)}}}
+$("pnAdd").onclick=async()=>{await loadPanels();if(pn)editPanel(null)};$("pnTable").addEventListener("click",e=>{const b=e.target.closest("[data-pn]"),p=b&&pn.panels.find(x=>x.id===b.dataset.pn);if(p)editPanel(p)});
 // ---------- televisions ----------
 const TVICO='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.500" y="5" width="19" height="12.500" rx="2"/><path d="M8.500 20.500h7"/></svg>';
 let tCur=null,tQ=[],tRun=false;const tvOf=id=>(ov.tvs||[]).find(t=>t.id===id),tvText=t=>t.online===false?"Nedostupná":t.online==null?"Zjišťuji stav":t.on?"Zapnuto":"Vypnuto";
@@ -2152,7 +2164,7 @@ function setView(){const v=(location.hash||"").slice(1);const was=view;view=["pl
  document.querySelectorAll("main>section").forEach(x=>x.classList.toggle("a",x.id===view));window.scrollTo(0,0);
  document.body.dataset.view=view;const tb=document.querySelector(`#${view} .top`);if(tb)document.documentElement.style.setProperty("--toph",tb.offsetHeight+"px");
  render();if(SKIN&&view==="home"&&was!=="home")skinEnter();if(view==="home"&&started)checkUpdates();if(!started)return;
- if(view==="settings"){loadAcc();renderApp();loadLoc();loadPres()}
+ if(view==="settings"){loadPanels();loadAcc();renderApp();loadLoc();loadPres()}
  if(view==="notify")loadNt();
  if(view==="admin"&&isAdmin()){loadDisc();loadBe();loadMacc();loadFwInfo();loadAcc();loadLoc();loadPlugins();loadPres()}}
 window.addEventListener("hashchange",setView);
