@@ -84,7 +84,7 @@ class Panels:
         if not 1 <= len(name) <= 30:
             raise ValueError("Název musí mít 1–30 znaků")
         if any(p["name"].lower() == name.lower() for i, p in self.all.items() if i != pid):
-            raise ValueError("Panel s tímto názvem už existuje")
+            raise ValueError("Zobrazovač s tímto názvem už existuje")
         if not isinstance(tiles, list) or len(tiles) > MAX_TILES or not all(isinstance(k, str) and len(k) < 100 for k in tiles):
             raise ValueError("Neplatné dlaždice")
         if not isinstance(doors, bool):
@@ -98,7 +98,7 @@ class Panels:
         if not got or got["until"] < time.time():
             raise LookupError("Kód neplatí. Opiš ten, který displej ukazuje teď.")
         if len(self.all) >= MAX_PANELS:
-            raise ValueError("Panelů může být nejvýš 20")
+            raise ValueError("Zobrazovačů může být nejvýš 20")
         del self.codes[code]
         pid = new_id()
         self.store.data.setdefault("panels", {})[pid] = {**new, "key": got["key"], "lang": LANG.get()}
@@ -107,13 +107,13 @@ class Panels:
 
     def edit(self, pid: str, body: Any) -> None:
         if pid not in self.all:
-            raise LookupError("Panel už tu není")
+            raise LookupError("Zobrazovač už tu není")
         self.all[pid].update(self.check(body, pid))
         self.store.save()
 
     def remove(self, pid: str) -> None:
         if self.all.pop(pid, None) is None:
-            raise LookupError("Panel už tu není")
+            raise LookupError("Zobrazovač už tu není")
         self.seen.pop(pid, None)
         self.store.save()
 
@@ -145,7 +145,7 @@ class Panels:
         else:
             out = f'<div class="h"><b>{esc(p["name"])}</b></div><div id="g">{"".join(map(self._tile, items))}</div>'
             if not items:
-                out += f'<p class="none">{esc(tr("Vyber dlaždice v Housecontrolu: Administrace → Panely."))}</p>'
+                out += f'<p class="none">{esc(tr("Vyber dlaždice v Housecontrolu: Administrace → Externí zobrazovače."))}</p>'
         out = out.replace("\u202f", "&nbsp;")  # not in the fonts of old readers
         return {"html": out, "v": hashlib.md5(out.encode(), usedforsecurity=False).hexdigest(), "time": self.now().strftime("%H:%M"),
                 "room": room if one else "", "build": BUILD}
@@ -208,7 +208,7 @@ class Panels:
         return self._html(f'<div id="p">{view["html"]}</div><div id="c">{view["time"]}</div><div id="e"></div>', view["v"])
 
     def code_page(self, code: str) -> str:
-        text = esc(tr("V Housecontrolu otevři Administrace → Panely → Přidat panel a opiš tenhle kód."))
+        text = esc(tr("V Housecontrolu otevři Administrace → Externí zobrazovače → Přidat a opiš tenhle kód."))
         return self._html(f'<div class="pair"><p>Housecontrol</p><div>{code[:3]} {code[3:]}</div><p>{text}</p></div>', "")
 
     @staticmethod
