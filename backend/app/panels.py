@@ -200,7 +200,7 @@ class Panels:
             f'<div class="goal"><span class="c" data-k="{k}" data-a="down"><i></i></span>'
             f'<span class="w"><small>{esc(tr("Cílová teplota"))}</small>{esc(self.widgets.deg(v["target"], True))}</span>'
             f'<span class="c" data-k="{k}" data-a="up"><i></i><i class="up"></i></span></div>')
-        return (f'<div class="h" data-room=""><span class="back"></span><b>{esc(v["name"])}</b></div>'
+        return (f'<div class="h r" data-room=""><span class="back"><i></i></span><b>{esc(v["name"])}</b></div>'
                 f'<div class="big">{esc(self.widgets.deg(v["t"]))}</div>{hum}{goal}<div class="ms ms{len(rows) + 1}">{buttons}</div>')
 
     # --- pages ------------------------------------------------------------------------------------------
