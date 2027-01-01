@@ -23,7 +23,8 @@ MAX_DEVICES = 500
 MAX_AC_STATE = 16 * 1024
 WHITE = (1000, 10000)       # K, what is accepted from a plugin
 WHITE_DEFAULT = (2200, 6500)  # K, for a light the administrator says can change its white, but the plugin does not know the range
-BUTTONS = {"power", "on", "off", "up", "down", "up_hold", "down_hold", "release", "white"}  # of a remote
+BUTTONS = {"power", "on", "off", "up", "down", "up_hold", "down_hold", "release", "white",  # of a remote
+           "one", "two", "three", "long"}  # of a small one with a single button
 GATE_STATES = {"open", "closed", "opening", "closing", "stopped"}
 MOVING = 90                 # s, a gate that does not say it has arrived is not moving any more
 VACUUM_STATES = {"docked", "cleaning", "paused", "returning", "idle", "error"}
@@ -148,7 +149,8 @@ class PluginDevices:
         elif op == "things.update" and isinstance(arg, dict) and (kind := things.of_plugin(pid, arg.get("kind"))):
             self._thing(pid, kind, device_id(pid, f"{kind}:{arg.get('uid')}"), arg.get("values"))
         elif op == "remotes.replace":
-            self._found(pid, "remote", arg, lambda d: {})
+            self._found(pid, "remote", arg, lambda d: {"buttons": [b for b in d["buttons"] if b in BUTTONS]}
+                        if isinstance(d.get("buttons"), list) else {})
         elif op == "remotes.press" and isinstance(arg, dict):
             did = device_id(pid, f"remote:{arg.get('uid')}")
             mine = any(d["id"] == did and d["plugin"] == pid for d in self.store.data.get("devices", []))
@@ -253,9 +255,13 @@ class PluginDevices:
             self.on_motion(name, values["occupancy"])
 
     # --- plugs and lights a plugin finds by itself ------------------------------------------------
-    def used(self, did: str) -> bool:
-        return any((r.get("heater") or {}).get("device") == did for r in self.store.rooms) \
+    def used(self, did: str, gates: bool = True) -> bool:
+        return gates and self.in_gate(did) or any((r.get("heater") or {}).get("device") == did for r in self.store.rooms) \
             or any(t.get("device") == did for t in self.store.data.get("things", []))
+
+    def in_gate(self, did: str) -> bool:
+        """A relay that presses the button of a gate; nobody else may switch it."""
+        return any(did in d["relays"].values() for d in self.store.data.get("devices", []) if d.get("relays"))
 
     def _plugs(self, pid: str, raw: Any) -> None:
         self._found(pid, "plug", raw, lambda d: {"auto_off": False})
@@ -384,10 +390,14 @@ class PluginDevices:
         out = {"id": d["id"], "name": d.get("label") or d["name"], "model": info.get("model") or "", "icon": d.get("icon", ""),
                "show": d.get("show", "text"), "tile": d.get("tile") is True, "online": st.get("online", True), "battery": st.get("battery"),
                "may": is_admin or user in d.get("allowed", [])}
+        if is_admin:
+            out["buttons"] = d.get("buttons") or []
+            if d.get("relays"):
+                out |= {k: d[k] for k in ("relays", "sensor", "time")}
         if not gate:
             return {**out, "locked": st.get("locked"), "door": st.get("door")}
         state = st.get("state")
-        if state in ("opening", "closing") and time.time() - st.get("at", 0) > MOVING:
+        if state in ("opening", "closing") and time.time() - st.get("at", 0) > MOVING and not d.get("relays"):
             state = "stopped"
         return {**out, "state": state, "position": st.get("position"),
                 **{k: info.get(k) is True for k in ("garage", "stop")}}

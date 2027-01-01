@@ -32,6 +32,7 @@ from .control import REGULATIONS, RoomControl, regulation_of
 from .config import cfg
 from .discovery import Discovery
 from .mqttaccounts import ModuleAccounts
+from .gates import GateError, Gates
 from .firmware import Firmware, fw_tuple, push_to_module
 from .history import RETENTION_DAYS, History
 from . import backup as backup_mod
@@ -146,12 +147,15 @@ rules = rules_mod.Rules(store, scheduler, presence, light_plan, lambda: notify_m
                         {**scenes.do, "scene": lambda i, x: rule_scene(i), "vacuum": lambda i, x: vacuum_control(i, x),
                          "gate": lambda i, x: door_go(x["action"], "Automatizace", True, i),
                          "lock": lambda i, x: door_go(x["action"], "Automatizace", True, i), "notify": lambda i, x: rule_notify(x)})
-sink.on_remote = lambda did, button: scenes.press(did, button) or remotes.press(did, button)
+gates = Gates(store, sink, plugins, lambda action, who, did: door_go(action, who, True, did))
+sink.on_remote = lambda did, button: gates.press(did, button) or scenes.press(did, button) or remotes.press(did, button)
 history.heater_state = lambda rid: control.heater.get(rid, {}).get("on")
 
 
 def house_event(key: str, value: str, who: str | None) -> None:
     """A door was opened, smoke detected, a gate or a lock moved …"""
+    if key.startswith("sensor:") and key.endswith(":contact"):
+        gates.contact(key[7:-8], value == "1")
     if events.put(key, value, who) and key.startswith("sensor:") and not key.endswith(":contact") and value == "1":
         asyncio.get_running_loop().call_soon(notify.tick)  # an alarm does not wait
 
@@ -355,6 +359,7 @@ async def sensor_renamed(old: str, new: str) -> None:
             changed = True
     events.renamed(old, new)
     changed = motion.renamed(old, new) or changed
+    changed = gates.renamed(old, new) or changed
     if changed:
         store.save()
         log.info("Čidlo %s přejmenováno na %s – místnosti upraveny", old, new)
@@ -382,7 +387,7 @@ async def lifespan(_: FastAPI):
         log.exception("Příprava pluginů")
     tasks = [asyncio.create_task(t) for t in (
         mqtt.run(), followme.loop(), scheduler.loop(), discovery.loop(cfg.discovery_interval),
-        selfupdate.loop(cfg.update_check_interval), history.loop(), control.loop(), weather.loop(), housekeeping(),
+        selfupdate.loop(cfg.update_check_interval), history.loop(), control.loop(), gates.loop(), weather.loop(), housekeeping(),
         mqtt_accounts.loop(), plugins.loop(), plugins.poll(), motion.loop(), vacuum_plan.loop(), light_plan.loop(), scenes.loop(),
         rules.loop(), notify.loop(),
         widgets.loop())]
@@ -613,6 +618,8 @@ def validate_room(body: dict[str, Any]) -> dict[str, Any]:
             raise HTTPException(400, "Zásuvka neexistuje")
         if d.get("light"):
             raise HTTPException(400, "Tenhle spínač ovládá světlo, nemůže být topením")
+        if sink.in_gate(d["id"]):
+            raise HTTPException(400, "Tohle relé ovládá bránu")
         out["heater"] = {"device": d["id"], "enabled": bool(heater.get("enabled", True))}
     else:
         out["heater"] = None
@@ -689,7 +696,8 @@ async def overview(request: Request) -> dict[str, Any]:
         "acs": [{**a.to_dict(), "remote_hours": off_hours(store.data, a.id)} for a in sorted(registry.acs.values(), key=lambda a: a.id)],
         "sensors": [s.to_dict() for s in sorted(registry.sensors.values(), key=lambda s: s.name)],
         "devices": [{k: d.get(k) for k in ("id", "kind", "name", "plugin", "light")}
-                    | {"uid": d["config"].get("uid")} for d in plugins.devices],
+                    | {"uid": d["config"].get("uid"), "buttons": (d.get("info") or {}).get("buttons")}
+                    | ({"gate": True} if d["kind"] == "plug" and sink.in_gate(d["id"]) else {}) for d in plugins.devices],
         "lights": [sink.light(d) for d in plugins.devices if is_light(d)],
         "light_tiles": [light_tile_view(t) for t in store.data.get("light_tiles", [])],
         "sensor_tiles": [sensor_tile_view(t) for t in store.data.get("sensor_tiles", [])],
@@ -1623,6 +1631,8 @@ async def device_light(did: str, body: dict[str, Any]) -> dict[str, Any]:
         raise HTTPException(404, "Spínač nenalezen")
     if not isinstance(body.get("light"), bool):
         raise HTTPException(400, "light musí být true/false")
+    if body["light"] and sink.in_gate(did):
+        raise HTTPException(400, "Tohle relé ovládá bránu")
     if body["light"] and sink.used(did):
         raise HTTPException(400, "Tenhle spínač je topením v místnosti, nejdřív ho z ní odeber")
     d["light"] = body["light"]
@@ -1844,6 +1854,8 @@ def thing_body(body: dict[str, Any], kind: Any, old: bool = False) -> dict[str, 
             raise HTTPException(400, "Zařízení se k téhle dlaždici nehodí")
         if d["kind"] == "plug" and any((r.get("heater") or {}).get("device") == did for r in store.rooms):
             raise HTTPException(400, "Tahle zásuvka ovládá topení v místnosti")  # the room turns it on and off itself
+        if sink.in_gate(did):
+            raise HTTPException(400, "Tohle relé ovládá bránu")
     return {"kind": kind, "name": name, "device": did, **tile_look(body)}
 
 
@@ -2154,7 +2166,7 @@ async def door_go(action: Any, user: str | None, is_admin: bool, did: str) -> No
     before = sink.gates.get(did, {}).get("state")
     sink.asked[did] = (action, user, time.time())
     try:
-        await plugins.set_door(d, action)
+        await (gates.go(d, action) if d.get("relays") else plugins.set_door(d, action))
     except PluginError as e:
         sink.asked.pop(did, None)
         raise plugin_errors(e) from None
@@ -2188,16 +2200,54 @@ async def door_allowed(did: str) -> dict[str, Any]:
 
 @app.put("/api/doors/{did}", dependencies=[Depends(admin)])
 async def door_edit(did: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
-    """{name, icon, show, tile, allowed: [users who may control it; administrators always can]}"""
+    """{name, icon, show, tile, allowed: [users who may control it; administrators always can], buttons: see gates.py}"""
     d, name, allowed = door(did), str(body.get("name") or "").strip(), body.get("allowed", [])
     if not 1 <= len(name) <= 40:
         raise HTTPException(400, "Název musí mít 1–40 znaků")
     known = isinstance(allowed, list) and all(isinstance(u, str) and u in authm.users for u in allowed)
     if not isinstance(body.get("tile"), bool) or not known:
         raise HTTPException(400, "Neplatné nastavení")
+    if "buttons" in body:
+        try:
+            d["buttons"] = gates.buttons(d, body["buttons"])
+        except GateError as e:
+            raise HTTPException(400, str(e)) from None
+        gates.taken(did, d["buttons"])
+        for b in d["buttons"]:
+            scenes.button_taken("", {k: b[k] for k in ("remote", "button")})
     d.update(label=name, tile=body["tile"], allowed=sorted(set(allowed)), **tile_look(body))
     store.save()
     return door_view(d, request)
+
+
+# --- gates made of relays, see gates.py ---------------------------------------------------
+def gate_save(body: dict[str, Any], did: str | None = None) -> dict[str, Any]:
+    try:
+        return {"ok": True, "id": gates.save(body, did)["id"]}
+    except GateError as e:
+        raise HTTPException(400, str(e)) from None
+    except KeyError:
+        raise HTTPException(404, "Zařízení nenalezeno") from None
+
+
+@app.post("/api/gates", dependencies=[Depends(admin)])
+async def gate_add(body: dict[str, Any]) -> dict[str, Any]:
+    """{name, garage, open, close, stop: switches (stop can be null), sensor: of the closed gate or null, time: s}"""
+    return gate_save(body)
+
+
+@app.put("/api/gates/{did}", dependencies=[Depends(admin)])
+async def gate_edit(did: str, body: dict[str, Any]) -> dict[str, Any]:
+    return gate_save(body, did)
+
+
+@app.delete("/api/gates/{did}", dependencies=[Depends(admin)])
+async def gate_delete(did: str) -> dict[str, Any]:
+    try:
+        gates.delete(did)
+    except KeyError:
+        raise HTTPException(404, "Zařízení nenalezeno") from None
+    return {"ok": True}
 
 
 # --- UI settings (tile order, outdoor temperature sources) ------------------------------

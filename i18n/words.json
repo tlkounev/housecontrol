@@ -314,7 +314,10 @@
   "Vzhledy ({0})",
   "Velikost nadpisu",
   "Podle vzhledu",
-  "Barvy"
+  "Barvy",
+  "Stisk",
+  "jeden stisk",
+  "dva stisky"
  ],
  "not": [
   "#colSeg button",

@@ -253,7 +253,8 @@
       else { const part = (d.position || 0) / 100; if (a === "open" && d.state === "closed") log("doors/" + id, {value: "open", who}); Object.assign(d, {state: a === "open" ? "opening" : "closing", _end: now() + 12 * (a === "open" ? 1 - part : part), _who: who}); }
       return d;
     }],
-    ["PUT", /^doors\/([^/]+)$/, (b, id) => { const d = by(O().doors, id); for (const u of S[`doors/${id}/allowed`].users) u.allowed = b.allowed.includes(u.name); return Object.assign(d, {name: b.name, icon: b.icon, show: b.show, tile: b.tile}); }],
+    ["PUT", /^doors\/([^/]+)$/, (b, id) => { const d = by(O().doors, id); for (const u of S[`doors/${id}/allowed`].users) u.allowed = b.allowed.includes(u.name); return Object.assign(d, {name: b.name, icon: b.icon, show: b.show, tile: b.tile, buttons: b.buttons || d.buttons}); }],
+    ["PUT", /^gates\/([^/]+)$/, (b, id) => { Object.assign(by(O().doors, id), {relays: {open: b.open, close: b.close, stop: b.stop}, sensor: b.sensor, time: b.time, stop: !!b.stop}); return {ok: true, id}; }],
     ["PUT", /^sensor-tiles\/([^/]+)$/, (b, id) => Object.assign(by(O().sensor_tiles, id), {name: b.name, icon: b.icon, show: b.show})],
     ["PUT", /^notify$/, b => Object.assign(S.notify, b)],
     ["GET", /^overview$/, () => O()],

@@ -29,7 +29,7 @@ MAX_DO = 8
 MAX_STEPS, MAX_PLANS, MAX_SCENES = 60, 20, 60
 MODES = ("heat", "cool", "heater", "off")
 THINGS = ("shade", "blind", "awning", "switch", "fan", "hood", "recuperation", "purifier", "humidifier", "floor", "coffee")
-BUTTONS = ("power", "on", "off", "up", "down", "white")
+BUTTONS = ("power", "on", "off", "up", "down", "white", "one", "two", "three", "long")
 
 
 def steps(raw: Any, find: Callable[[str, str], dict[str, Any] | None]) -> list[dict[str, Any]]:

@@ -3,7 +3,7 @@
   "api": 1,
   "id": "zigbee2mqtt",
   "name": "Zigbee",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "author": "tlkounev",
   "description": "Zigbee čidla, zásuvky, světla a ovladače všech výrobců přes Zigbee2MQTT. Potřebuje Zigbee adaptér a běžící Zigbee2MQTT.",
   "kinds": ["plug", "light", "sensor", "remote", "gate", "lock"],
@@ -47,7 +47,7 @@ const waiting = new Set();   // {name, on, resolve}: a plug is to report its new
 let saved = null;            // resolve of a running backup
 let known = null;            // names from bridge/devices; null = the list has not come yet
 let early = new Map();       // values that came before it
-let devices = [], options = {}, plugs = new Map();  // plugs: ieee -> {name, on, off, model}
+let devices = [], options = {}, plugs = new Map();  // plugs: ieee (and ":state_l1" of a relay with more channels) -> {name, topic, prop, on, off, model}
 let base = "", lights = new Map();  // lights: ieee -> {name, on, off, max, mired: [min, max] | null}
 const timers = new Map();    // name of a plug -> the last countdown it reported (tenths of a second)
 const noTimer = new Set();   // plugs that cannot switch themselves off
@@ -66,6 +66,9 @@ let arrived = null;          // ieee -> state of its interview, for devices that
 const DIMMER = {up_press: "up", down_press: "down", up_hold: "up_hold", down_hold: "down_hold", up_hold_release: "release", down_hold_release: "release"};
 function buttons(def) {
   const e = (def.exposes || []).find(e => e && e.property === "action"), has = a => e && (e.values || []).includes(a);
+  // a small one with a single button: one to three presses or a long one
+  const few = {single: "one", double: "two", triple: "three", single_long: "long", long: "long", hold: "long", long_press: "long"};
+  if (has("single") && !has("on_press")) return Object.fromEntries(Object.entries(few).filter(([a]) => has(a)));
   if (!has("on_press") || !has("up_press") || !has("down_press")) return null;
   // the second generation has one button for on and off, its last button (Hue) says "off"; holding these two does nothing
   return {...DIMMER, ...(/^929002398602$|^RWL022/.test(def.model || "") ? {on_press_release: "power", off_press_release: "white"} : {on_press: "on", off_press: "off"})};
@@ -106,9 +109,14 @@ function announce() {
   }));
   plugs = new Map();
   for (const d of devices) {
-    const def = d.definition || {}, sw = (def.exposes || []).find(e => e && e.type === "switch");
-    const st = sw && (sw.features || []).find(f => f.property === "state");
-    if (st) plugs.set(d.ieee_address, {name: d.friendly_name, on: st.value_on ?? "ON", off: st.value_off ?? "OFF", model: def.model || ""});
+    const def = d.definition || {}, all = (def.exposes || []).filter(e => e && e.type === "switch");
+    for (const sw of all) {
+      const st = (sw.features || []).find(f => /^state(_\w+)?$/.test(f.property || ""));
+      if (!st) continue;
+      const one = st.property === "state";
+      plugs.set(one ? d.ieee_address : `${d.ieee_address}:${st.property}`, {name: one ? d.friendly_name : `${d.friendly_name} ${st.property.slice(6)}`,
+        topic: d.friendly_name, prop: st.property, on: st.value_on ?? "ON", off: st.value_off ?? "OFF", model: def.model || ""});
+    }
   }
   lights = new Map();
   for (const d of devices) {
@@ -144,11 +152,11 @@ function announce() {
     const b = buttons(d.definition || {});
     if (b) remotes.set(d.ieee_address, {name: d.friendly_name, model: d.definition.model, buttons: b, held: ""});
   }
-  hc.remotes.replace([...remotes].map(([uid, r]) => ({uid, name: r.name, model: r.model})));
+  hc.remotes.replace([...remotes].map(([uid, r]) => ({uid, name: r.name, model: r.model, buttons: [...new Set(Object.values(r.buttons))].filter(b => !/_hold$|^release$/.test(b))})));
   hc.plugs.replace([...plugs].map(([uid, p]) => ({uid, name: p.name, model: p.model})));
   for (const [uid, p] of plugs) if (!asked.has(uid)) {
     asked.add(uid);
-    hc.mqtt.publish(`${base}/${p.name}/get`, {state: ""}).catch(() => asked.delete(uid));
+    hc.mqtt.publish(`${base}/${p.topic}/get`, {[p.prop]: ""}).catch(() => asked.delete(uid));
   }
 }
 
@@ -165,8 +173,7 @@ function lightValues(name, data) {
 
 function plugValues(name, data) {
   if (data[TIMER] && typeof data[TIMER].onTime === "number") timers.set(name, data[TIMER].onTime);
-  if (typeof data.state !== "string") return;
-  for (const [uid, p] of plugs) if (p.name === name && (data.state === p.on || data.state === p.off)) hc.plugs.update(uid, {on: data.state === p.on, online: true});
+  for (const [uid, p] of plugs) if (p.topic === name && (data[p.prop] === p.on || data[p.prop] === p.off)) hc.plugs.update(uid, {on: data[p.prop] === p.on, online: true});
 }
 
 // Switches a plug on so that it goes off by itself; true only when its countdown really runs (Zigbee2MQTT does not say
@@ -326,7 +333,7 @@ definePlugin({
       if (sub.endsWith("/availability")) {  // reported only when it is switched on in Zigbee2MQTT
         const online = (data && data.state || data) === "online";
         for (const [uid, l] of lights) if (sub === l.name + "/availability") hc.lights.update(uid, {online});
-        for (const [uid, p] of plugs) if (sub === p.name + "/availability") hc.plugs.update(uid, {online});
+        for (const [uid, p] of plugs) if (sub === p.topic + "/availability") hc.plugs.update(uid, {online});
         for (const [uid, g] of gates) if (sub === g.name + "/availability") hc.gates.update(uid, {online});
         for (const [uid, l] of locks) if (sub === l.name + "/availability") hc.locks.update(uid, {online});
         return;
@@ -335,7 +342,7 @@ definePlugin({
       if (!known) { if (early.size < 500) early.set(sub, {...early.get(sub), ...data}); return; }
       if (known.has(sub)) heard(sub, data);
       if (typeof data.action === "string" && !(info && info.retained)) pressed(sub, data.action);  // an old press must not repeat after our restart
-      for (const w of [...waiting]) if (w.name === sub && data.state === w.value) w.resolve(true);
+      for (const w of [...waiting]) if (w.name === sub && data[w.prop || "state"] === w.value) w.resolve(true);
     },
   },
   backup: {
@@ -434,15 +441,15 @@ definePlugin({
     async set(ctx, on, o) {
       const p = plugs.get(ctx.device.uid), minutes = on && o && o.auto_off || 0;
       if (!p) throw new Error("zásuvka není v síti Zigbee");
-      if (minutes && !noTimer.has(ctx.device.uid)) {
+      if (minutes && p.prop === "state" && !noTimer.has(ctx.device.uid)) {
         const remain = await timedOn(ctx, p, minutes);
         if (remain) return {on, auto_off: true, remain, model: p.model, name: p.name};
       }
-      const w = {name: p.name, value: on ? p.on : p.off};
+      const w = {name: p.topic, prop: p.prop, value: on ? p.on : p.off};
       const done = new Promise(r => { w.resolve = r; });
       waiting.add(w);
       try {
-        await hc.mqtt.publish(`${ctx.settings.topic}/${p.name}/set`, {state: w.value});
+        await hc.mqtt.publish(`${ctx.settings.topic}/${p.topic}/set`, {[p.prop]: w.value});
         if (!await Promise.race([done, hc.sleep(10000)])) throw new Error("zásuvka neodpověděla");
       } finally { waiting.delete(w); }
       if (minutes) noTimer.add(ctx.device.uid);  // it answers, so only the countdown is missing

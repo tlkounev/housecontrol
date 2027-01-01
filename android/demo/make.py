@@ -128,7 +128,9 @@ def build(lang: str) -> None:
         dev("l4", "light", n("Ložnice"), info={"brightness": True}), dev("l5", "light", n("Venkovní světlo")), dev("plug", "plug", n("Dětský pokoj")),
         dev("vac", "vacuum", n("Vysavač"), config={"host": "demo"}, schedule=schedule), dev("tv", "tv", n("Televize"), config={"host": "demo"}),
         dev("car", "car", n("Auto")), dev("gate", "gate", n("Brána"), info={"stop": True}, icon="gate", **where),
-        dev("garage", "gate", n("Garáž"), info={"stop": True, "garage": True}, **where), dev("lock", "lock", n("Zámek"), **where),
+        dev("garage", "gate", n("Garáž"), info={"stop": False, "garage": True}, relays={"open": "r1", "close": "r2", "stop": None}, sensor=None, time=20,
+            buttons=[{"remote": "car_button", "button": "two", "action": "open"}, {"remote": "car_button", "button": "three", "action": "close"}], **where),
+        dev("r1", "plug", f"{n('Garáž')} l1"), dev("r2", "plug", f"{n('Garáž')} l2"), dev("car_button", "remote", n("Auto"), info={"buttons": ["one", "two", "three", "long"]}), dev("lock", "lock", n("Zámek"), **where),
         dev("switch", "plug", n("Spínač"), auto=True),
         *(dev(i, k, called[i], info={"can": list(main.things.actions(k))}) for i, k, _ in THINGS),
     ]

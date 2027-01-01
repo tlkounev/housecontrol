@@ -378,9 +378,10 @@ the broker sends it the retained ones again. `{key}` in a topic is a setting of 
   that it controls a light and it then behaves like one
 - `hc.lights.replace([{uid, name, model, brightness, temp}])` – the complete list of lights; `brightness`: `true` when it can be
   dimmed, `temp`: `{min, max}` in kelvins when its white can be changed (else `null`). The administrator can correct both.
-- `hc.remotes.replace([{uid, name, model}])` – wall switches and dimmers (kind `remote`); the administrator chooses the tile with lights each of
-  them controls
-- `hc.remotes.press(uid, button)` – a press: `power` (on or off), `on`, `off`, `up`, `down`, `white` (warm → neutral → cold), `up_hold` and
+- `hc.remotes.replace([{uid, name, model, buttons}])` – wall switches, dimmers and small buttons (kind `remote`); the administrator chooses the
+  tile with lights, the scene, the gate or the lock each of them controls. `buttons`: the presses it can send, e.g. `["one", "two", "long"]`
+- `hc.remotes.press(uid, button)` – a press: `one`, `two`, `three`, `long` (how many times a single button was pressed), `power` (on or off),
+  `on`, `off`, `up`, `down`, `white` (warm → neutral → cold), `up_hold` and
   `down_hold` (brightness changes until `release`)
 - `light.move(ctx, direction)` – called for a held button: brightness goes up (1), down (-1) or stops (0)
 - `hc.lights.update(uid, {on, brightness, temp, online})` – what has changed: brightness 1–100 %, temp in K

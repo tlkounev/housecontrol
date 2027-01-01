@@ -452,10 +452,10 @@ def test_zigbee_light(tmp_path):
 
     async def main():
         # the version without lights came with the backend: the new one is taken over without asking for approval
-        old = (FOLDER / "zigbee2mqtt.js").read_text(encoding="utf-8").replace('"version": "1.7.0"', '"version": "1.0.0"').replace('"light", ', "", 1)
+        old = (FOLDER / "zigbee2mqtt.js").read_text(encoding="utf-8").replace('"version": "1.8.0"', '"version": "1.0.0"').replace('"light", ', "", 1)
         await pl.install(old, "catalog")
         await pl.prepare("zigbee2mqtt")
-        assert pl.manifest("zigbee2mqtt")["version"] == "1.7.0" and "light" in pl.manifest("zigbee2mqtt")["kinds"]
+        assert pl.manifest("zigbee2mqtt")["version"] == "1.8.0" and "light" in pl.manifest("zigbee2mqtt")["kinds"]
         pl.set_settings("zigbee2mqtt", {"topic": "z"})
         task = asyncio.create_task(pl.loop())
         await until(lambda: "z/#" in mq.subscribed and (w := pl.workers.get("zigbee2mqtt")) and w.running)
@@ -1086,5 +1086,39 @@ def test_myskoda_plugin(tmp_path, monkeypatch):
         await pl._ask_car(d)
         v = pl.sink.car_view(d)
         assert v["online"] and all(v[k] is None for k in ("locked", "open", "closed", "fuel", "range", "time"))
+        await pl.close()
+    asyncio.run(main())
+
+
+def test_zigbee_relay_with_two_channels_and_a_small_button(tmp_path):
+    """Aqara Dual Relay Module T2 and Shelly BLU Button Tough 1 ZB, as Zigbee2MQTT describes them."""
+    store, mq = Store(tmp_path / "c.json"), FakeMqtt()
+    pl = mq.pl = plugins(store, tmp_path, mq)
+    pressed = []
+    pl.sink.on_remote = lambda did, b: pressed.append(b)
+    channel = lambda e: {"type": "switch", "endpoint": e, "features": [  # noqa: E731
+        {"type": "binary", "property": f"state_{e}", "access": 7, "value_on": "ON", "value_off": "OFF"}]}
+    action = {"type": "enum", "property": "action", "access": 1, "values": ["single", "double", "triple", "single_long", "double_long", "triple_long"]}
+
+    async def main():
+        await pl.install((FOLDER / "zigbee2mqtt.js").read_text(encoding="utf-8"), "catalog")
+        pl.set_settings("zigbee2mqtt", {"topic": "z"})
+        task = asyncio.create_task(pl.loop())
+        await until(lambda: "z/#" in mq.subscribed and (w := pl.workers.get("zigbee2mqtt")) and w.running)
+        mq.say("z/bridge/devices", [z2m_device("Gate", "0xa", channel("l1"), channel("l2")), z2m_device("Car", "0xb", action)])
+        await until(lambda: len(pl.devices) == 3)
+        by = {d["name"]: d for d in pl.devices}
+        assert set(by) == {"Gate l1", "Gate l2", "Car"} and by["Car"]["info"]["buttons"] == ["one", "two", "three", "long"]
+        mq.say("z/Gate", {"state_l1": "OFF", "state_l2": "ON"})
+        await until(lambda: pl.sink.lights.get(by["Gate l2"]["id"], {}).get("on"))
+        assert pl.sink.lights[by["Gate l1"]["id"]]["on"] is False
+        job = asyncio.create_task(pl.set(by["Gate l1"]["id"], True, None))
+        await until(lambda: ("z/Gate/set", {"state_l1": "ON"}) in mq.sent)
+        mq.say("z/Gate", {"state_l1": "ON", "state_l2": "OFF"})
+        assert (await job)["on"] is True
+        mq.say("z/Car", {"action": "double"})
+        await until(lambda: pressed)
+        assert pressed == ["two"]
+        task.cancel()
         await pl.close()
     asyncio.run(main())

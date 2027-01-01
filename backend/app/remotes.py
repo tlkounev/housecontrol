@@ -47,8 +47,8 @@ class Remotes:
                 x.update(cmd)
         lit = [x for x in lights if x["online"] and x["on"]]
         out: list[tuple[dict[str, Any], dict[str, Any]]] = []
-        if button in ("power", "on", "off"):
-            on = not lit if button == "power" else button == "on"
+        if button in ("power", "one", "on", "off"):
+            on = not lit if button in ("power", "one") else button == "on"
             out = [(x, {"on": on}) for x in lights]  # also the unavailable ones, they may have the power back
         elif button in ("up", "down"):
             for x in lit:
