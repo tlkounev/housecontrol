@@ -45,6 +45,8 @@ from .remote import MAX_HOURS, off_hours
 from .selfupdate import SelfUpdate
 from .screens import Screens
 from . import sensing
+from . import notify as notify_mod
+from . import rules as rules_mod
 from . import scenes as scenes_mod
 from . import things
 from .store import Store, new_id
@@ -134,6 +136,11 @@ plugins.on_command = control.remote.sent
 scenes = scenes_mod.Scenes(store, scheduler, presence, light_plan, lambda kind, i: scene_target(kind, i),
                            {"light": lambda i, x: light_control(i, x), "tv": lambda i, x: scene_tv(i, x),
                             "thing": lambda i, x: scene_thing(i, x), "room": lambda i, x: scene_room(i, x)})
+rules = rules_mod.Rules(store, scheduler, presence, light_plan, lambda: notify_mod.facts(notify_state()),
+                        lambda kind, i: rule_target(kind, i),
+                        {**scenes.do, "scene": lambda i, x: rule_scene(i), "vacuum": lambda i, x: vacuum_control(i, x),
+                         "gate": lambda i, x: door_go(x["action"], "Automatizace", True, i),
+                         "lock": lambda i, x: door_go(x["action"], "Automatizace", True, i), "notify": lambda i, x: rule_notify(x)})
 sink.on_remote = lambda did, button: scenes.press(did, button) or remotes.press(did, button)
 history.heater_state = lambda rid: control.heater.get(rid, {}).get("on")
 
@@ -213,7 +220,7 @@ def ui_settings() -> dict[str, Any]:
 
 
 # the layout of the main page belongs to a user: order and hiding of tiles, areas (pages with tiles) and which tile is where
-SETUP_TILES = ("plans", "scenes", "notify", "settings", "admin")
+SETUP_TILES = ("plans", "scenes", "rules", "notify", "settings", "admin")
 LAYOUT: dict[str, Any] = {"tile_order": [], "hidden_tiles": [], "areas": [], "tile_area": {}}
 AREA_ID_RE = re.compile(r"[a-z0-9]{1,16}")
 ICON_RE = re.compile(r"[a-z]{0,20}")
@@ -231,24 +238,36 @@ def user_layout(user: str) -> dict[str, Any]:
     return {k: own.get(k, v) for k, v in LAYOUT.items()}
 
 
+def new_tiles(own: dict[str, Any], *pairs: tuple[str, str]) -> None:
+    """(a new tile, the one it belongs next to)"""
+    order, area = own.get("tile_order") or [], own.get("tile_area") or {}
+    for tile, beside in pairs:
+        if beside in order and tile not in order:
+            order.insert(order.index(beside) + 1, tile)
+        if beside in area and tile not in area:
+            area = own["tile_area"] = {**area, tile: area[beside]}
+
+
 def keep_layouts() -> None:
-    """Once, for a house from a version before 1.0.11: whoever uses it keeps what he sees, new users start with two areas."""
-    if store.data.get("layout_version"):
+    """Whoever uses a house from an older version keeps what he sees and gets only the new tiles; new users start with two areas."""
+    version = store.data.get("layout_version", 0)
+    if version >= 2:
+        return
+    if version == 1:  # 1.0.11
+        for own in store.data.get("layouts", {}).values():
+            new_tiles(own, ("rules", "scenes"))
+        store.data["layout_version"] = 2
+        store.save()
         return
     used = {k: v for k, v in ui_settings().items() if k in LAYOUT}  # common to all, from versions before 0.1.97
     if authm.users or store.rooms or store.data.get("devices") or any(used.values()):
         for user in (*authm.users, "local", "api"):
             own = store.data.setdefault("layouts", {}).setdefault(user, {k: copy.deepcopy(used.get(k, v)) for k, v in LAYOUT.items()})
-            order, area = own.get("tile_order") or [], own.get("tile_area") or {}
-            for tile, beside in (("scenes", "plans"), ("admin", "settings")):  # new tiles and where they belong
-                if beside in order and tile not in order:
-                    order.insert(order.index(beside) + 1, tile)
-                if beside in area:
-                    area = own["tile_area"] = {**area, tile: area[beside]}
+            new_tiles(own, ("scenes", "plans"), ("rules", "scenes"), ("admin", "settings"))
     for s in store.data.get("scenes", []):
         s["at"] = f"room:{s['room']}" if s.get("room") else None
         s.pop("room", None)
-    store.data["layout_version"] = 1
+    store.data["layout_version"] = 2
     store.save()
 
 
@@ -334,7 +353,7 @@ async def lifespan(_: FastAPI):
         mqtt.run(), followme.loop(), scheduler.loop(), discovery.loop(cfg.discovery_interval),
         selfupdate.loop(cfg.update_check_interval), history.loop(), control.loop(), weather.loop(), housekeeping(),
         mqtt_accounts.loop(), plugins.loop(), plugins.poll(), motion.loop(), vacuum_plan.loop(), light_plan.loop(), scenes.loop(),
-        notify.loop(),
+        rules.loop(), notify.loop(),
         widgets.loop())]
     log.info("housecontrol backend %s, MQTT %s:%s, data %s", cfg.version, cfg.mqtt_host, cfg.mqtt_port, cfg.data_dir)
     yield
@@ -1996,6 +2015,90 @@ async def scene_run(sid: str) -> list[dict[str, str]]:
 async def scene_start(sid: str) -> dict[str, Any]:
     """{failed: [{name, error}]}: the rest of the scene is set"""
     return {"failed": await scene_run(sid)}
+
+
+# --- automations, see rules.py -------------------------------------------------------------
+def rule_target(kind: str, i: str) -> dict[str, Any] | None:
+    if kind == "notify":
+        return {"name": "Notifikace"}
+    if kind == "scene":
+        return scenes.get(i)
+    d = plugins.device(i) if kind in ("vacuum", "gate", "lock") else None
+    if d and d["kind"] == kind:
+        return sink.vacuum_view(d) if kind == "vacuum" else sink.door_view(d, None, True)
+    return scene_target(kind, i) if kind in ("light", "tv", "thing", "room") else None
+
+
+async def rule_scene(sid: str) -> None:
+    failed = await scenes.run(scene(sid), "rule")
+    if failed:
+        raise RuntimeError(", ".join(f"{f['name']} – {f['error']}" for f in failed))
+
+
+async def rule_notify(x: dict[str, Any]) -> None:
+    notify.tell_all("Housecontrol", x["text"], x["urgent"])
+
+
+def rule(rid: str) -> dict[str, Any]:
+    r = rules.get(rid)
+    if not r:
+        raise HTTPException(404, "Automatizace neexistuje")
+    return r
+
+
+def rule_body(body: dict[str, Any]) -> dict[str, Any]:
+    try:
+        return rules_mod.validate(body, rule_target, weather.location is not None)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+
+
+@app.get("/api/rules", dependencies=[Depends(admin)])
+async def rule_list() -> dict[str, Any]:
+    """{rules, and for the editor: props and subjects as in /api/notify}"""
+    return {"rules": rules.views(), **notify_mod.known(notify_state())}
+
+
+@app.post("/api/rules", dependencies=[Depends(admin)])
+async def rule_add(body: dict[str, Any]) -> dict[str, Any]:
+    if len(rules.all) >= rules_mod.MAX_RULES:
+        raise HTTPException(400, f"Automatizací může být nejvýš {rules_mod.MAX_RULES}")
+    r = rules_mod.new_rule(rule_body(body))
+    rules.all.append(r)
+    store.save()
+    return {"ok": True, "id": r["id"]}
+
+
+@app.put("/api/rules/{rid}", dependencies=[Depends(admin)])
+async def rule_edit(rid: str, body: dict[str, Any]) -> dict[str, Any]:
+    """The whole rule, or only {enabled}"""
+    r = rule(rid)
+    if set(body) == {"enabled"} and isinstance(body["enabled"], bool):
+        r["enabled"] = body["enabled"]
+    else:
+        new = rule_body(body)
+        r.clear()
+        r.update(id=rid, **new)
+    rules.edited(rid)
+    store.save()
+    return {"ok": True, "id": rid}
+
+
+@app.delete("/api/rules/{rid}", dependencies=[Depends(admin)])
+async def rule_delete(rid: str) -> dict[str, Any]:
+    rules.all.remove(rule(rid))
+    rules.edited(rid)
+    store.save()
+    return {"ok": True}
+
+
+@app.post("/api/rules/{rid}/try", dependencies=[Depends(admin)])
+async def rule_try(rid: str, body: dict[str, Any]) -> dict[str, Any]:
+    """{part: "do" | "end"}: does it now, whatever the conditions say; {failed: [{name, error}]}"""
+    r = rule(rid)
+    if body.get("part") not in ("do", "end"):
+        raise HTTPException(400, "Neplatný příkaz")
+    return {"failed": await scenes_mod.carry_out(r[body["part"]], rules.find, rules.do)}
 
 
 # --- gates and locks --------------------------------------------------------------------

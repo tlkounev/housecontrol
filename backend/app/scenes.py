@@ -111,11 +111,32 @@ def schedule(raw: Any, located: bool) -> list[dict[str, Any]]:
     return out
 
 
+Do = Callable[[str, dict[str, Any]], Awaitable[Any]]
+
+
+async def carry_out(todo: list[dict[str, Any]], find: Callable[[str, str], dict[str, Any] | None],
+                    do: dict[str, Do]) -> list[dict[str, str]]:
+    """Everything at once; what did not work: [{k, name, error}]"""
+    async def one(x: dict[str, Any]) -> dict[str, str] | None:
+        kind, _, i = x["k"].partition(":")
+        v = find(kind, i)
+        if not v or kind == "thing" and not v["device"]:  # gone, or a tile that waits for its device
+            return None
+        try:
+            await asyncio.wait_for(do[kind](i, x["set"]), PATIENCE)
+        except TimeoutError:
+            return {"k": x["k"], "name": v["name"], "error": "neodpovídá"}
+        except Exception as e:
+            return {"k": x["k"], "name": v["name"], "error": str(getattr(e, "detail", "") or e) or type(e).__name__}
+        return None
+    return [f for f in await asyncio.gather(*map(one, todo)) if f]
+
+
 class Scenes:
     """do = what sends a command to a light, a television, a thing or a room; the same as a tap in the app."""
 
     def __init__(self, store: Store, scheduler: Scheduler, presence: Presence, plan: LightPlan,
-                 find: Callable[[str, str], dict[str, Any] | None], do: dict[str, Callable[[str, dict[str, Any]], Awaitable[Any]]]) -> None:
+                 find: Callable[[str, str], dict[str, Any] | None], do: dict[str, Do]) -> None:
         self.store, self.scheduler, self.presence, self.plan, self.find, self.do = store, scheduler, presence, plan, find, do
         self.jobs: set[asyncio.Task] = set()
 
@@ -145,23 +166,11 @@ class Scenes:
 
     # --- running --------------------------------------------------------------------------------
     async def run(self, s: dict[str, Any], why: str) -> list[dict[str, str]]:
-        """Everything at once; what did not work: [{name, error}]"""
-        async def one(x: dict[str, Any]) -> dict[str, str] | None:
-            kind, _, i = x["k"].partition(":")
-            v = self.find(kind, i)
-            if not v or kind == "thing" and not v["device"]:  # gone, or a tile that waits for its device
-                return None
-            try:
-                await asyncio.wait_for(self.do[kind](i, x["set"]), PATIENCE)
-            except TimeoutError:
-                return {"name": v["name"], "error": "neodpovídá"}
-            except Exception as e:
-                text = str(getattr(e, "detail", "") or e) or type(e).__name__
-                return {"name": v["name"], "error": text}
-            return None
-        failed = [f for f in await asyncio.gather(*map(one, s["steps"])) if f]
+        """What did not work: [{k, name, error}]"""
+        failed = await carry_out(s["steps"], self.find, self.do)
         bad = ", ".join(f"{f['name']} – {f['error']}" for f in failed)
-        log.info("%s (%s)%s", s["name"], {"tap": "ručně", "plan": "plán", "remote": "ovladač"}[why], bad and ": " + bad)
+        log.info("%s (%s)%s", s["name"],
+                 {"tap": "ručně", "plan": "plán", "remote": "ovladač", "rule": "automatizace"}[why], bad and ": " + bad)
         return failed
 
     def press(self, did: str, button: str) -> bool:

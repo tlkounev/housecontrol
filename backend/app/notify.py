@@ -168,6 +168,13 @@ def facts(s: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
+def known(s: dict[str, Any]) -> dict[str, Any]:
+    """For the UI: what can be watched."""
+    return {"props": {k: {"name": n, "states": list(u)} if isinstance(u, tuple) else {"name": n, "unit": u} for k, (n, u) in PROPS.items()},
+            "subjects": [{**{k: f[k] for k in ("id", "kind", "props")},
+                          "name": i18n.tr(f["name"]) if f["kind"] in ("home", "outdoor") else f["name"]} for f in facts(s) if f["props"]]}
+
+
 def show(prop: str, v: Any, fahrenheit: bool = False) -> str:
     unit = PROPS[prop][1]
     if prop == "temp" and fahrenheit:
@@ -310,11 +317,7 @@ class Notify:
         return {"items": [{k: m[k] for k in ("id", "ts", "title", "text", "quiet")} for m in items], "instant": bool(self.relay)}
 
     def public(self, user: str | None) -> dict[str, Any]:
-        props = {k: {"name": n, "states": list(u)} if isinstance(u, tuple) else {"name": n, "unit": u} for k, (n, u) in PROPS.items()}
-        return {**self.settings(user), "groups": [{"id": k, "name": v} for k, v in GROUPS.items()], "props": props,
-                "subjects": [{**{k: f[k] for k in ("id", "kind", "props")},
-                              "name": i18n.tr(f["name"]) if f["kind"] in ("home", "outdoor") else f["name"]}
-                             for f in facts(self.state()) if f["props"]],
+        return {**self.settings(user), "groups": [{"id": k, "name": v} for k, v in GROUPS.items()], **known(self.state()),
                 "devices": [{"id": k, "name": d["name"], "seen": d["seen"], "push": bool(d["push"])}
                             for k, d in self.data["devices"].items() if d["user"] == (user or "")],
                 "instant": bool(self.relay) and self.relay_ok is not False,
@@ -332,6 +335,11 @@ class Notify:
             return False
         t = self.now().strftime("%H:%M")
         return q["from"] <= t < q["to"] if q["from"] < q["to"] else t >= q["from"] or t < q["to"]
+
+    def tell_all(self, title: str, text: str, urgent: bool = False) -> None:
+        """Everybody who has a phone here."""
+        for user in {d["user"] for d in self.data["devices"].values()}:
+            self.send(user, title, text, urgent)
 
     def send(self, user: str | None, title: str, text: str, urgent: bool = False) -> None:
         user = user or ""

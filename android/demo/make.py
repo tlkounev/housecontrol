@@ -141,6 +141,16 @@ def build(lang: str) -> None:
                                                   move("blind", ["close", None]), move("switch", ["off", None]), warm("living", 20.0)],
               [{"id": "1", "enabled": True, "days": ALL_DAYS, "at": {"at": "time", "time": "22:30"}, "when": "home"}]),
         scene("sc_morning", "Ráno", "sun", [lit("l3", 90, 4000), move("shade", ["open", None]), move("blind", ["open", None]), move("coffee", ["on", None]), warm("living", 22.0)])]
+    hold = lambda i, name, when, do, end=(), **x: {"id": i, "name": n(name), "enabled": True, "match": "any", "when": when, "do": do, "end": list(end),  # noqa: E731
+                                                   "only": {"who": "always", "days": ALL_DAYS, "from": None, "to": None}, "for": 5, "end_for": 5,
+                                                   "min_on": 15, "min_off": 10, "lost": 30, **x}
+    d["rules"] = [
+        hold("au_1", "Nabíjet auto z přebytku soláru", [{"subject": "thing:t_solar", "prop": "surplus", "op": "above", "value": 1500, "until": -300}],
+             [move("charger", ["start", None])], [move("charger", ["stop", None])]),
+        hold("au_2", "Spustit spotřebič, když nikdo není doma", [], [move("dishwasher", ["start", None])], only={"who": "away", "days": ALL_DAYS, "from": None, "to": None}),
+        hold("au_3", "Zavřít bránu, když zůstane otevřená", [{"subject": "gate:gate", "prop": "closed", "op": "is", "value": False, "until": None}],
+             [{"k": "gate:gate", "set": {"action": "close"}}])]
+    d["rule_state"] = {"au_1": {"active": True, "at": T - 5400, "todo": None, "left": []}}
     tile = lambda i, name, lights, **x: {"id": i, "name": name, "lights": lights, "remotes": [], **x}  # noqa: E731
     d["light_tiles"] = [
         tile("lt_1", n("Obývák"), ["l1", "l2"], schedule=[light_seg(1, "17:00", "22:30", 70, 2700)]), tile("lt_2", n("Kuchyň"), ["l3"]),
@@ -189,14 +199,14 @@ def build(lang: str) -> None:
              "out": ["gate:gate", "gate:garage", "thing:t_later", "car:car", "thing:t_awning", "thing:t_mower", "thing:t_lawn", "thing:t_bed", "thing:t_pool", "thing:t_hottub", "thing:t_sauna", "light:lt_4"],
              "gear": ["thing:t_" + i for i in ("washer", "dryer", "dishwasher", "fridge", "oven", "microwave", "hood", "coffee")],
              "energy": ["thing:t_" + i for i in ("solar", "electricity", "charger", "heatpump", "boiler", "water", "gas", "tank")],
-             "setup": ["plans", "scenes", "notify", "settings", "admin"]}
+             "setup": ["plans", "scenes", "rules", "notify", "settings", "admin"]}
     d["layouts"] = {"demo": {"tile_order": [k for a in order.values() for k in a], "hidden_tiles": [],
                              "areas": [{"id": i, "name": name[:20], "icon": icon} for i, name, icon in areas],
                              "tile_area": {k: a for a, ks in order.items() for k in ks}}}
     d["langs"], d["skins"] = {"demo": lang}, {}
 
 
-ASK = ["overview", "panels", "auth/status", "users", "notify", "presence", "location", "updates", "backend", "plugins", "plugins/catalog", "discovery",
+ASK = ["overview", "panels", "auth/status", "users", "notify", "rules", "presence", "location", "updates", "backend", "plugins", "plugins/catalog", "discovery",
        "mqtt-accounts", "firmware", "weather/forecast", *(f"sensor-tiles/s{i}/log" for i in range(1, 9)),
        *(f"doors/{i}/{x}" for i in ("gate", "garage", "lock") for x in ("log", "allowed"))]
 

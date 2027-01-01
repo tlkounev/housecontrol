@@ -228,6 +228,16 @@
       return {failed: []};
     }],
     ["PUT", /^scenes\/([^/]+)\/schedule$/, (b, id) => { by(O().scenes, id).schedule = b.schedule; return {ok: true}; }],
+    ["PUT", /^rules\/([^/]+)$/, (b, id) => { Object.assign(by(S.rules.rules, id), b, "when" in b ? {active: false, at: null} : {}); return {ok: true}; }],
+    ["POST", /^rules$/, b => { S.rules.rules.push({id: "n" + Date.now(), active: false, at: null, error: null, waits: false, ...b}); return {ok: true}; }],
+    ["DELETE", /^rules\/([^/]+)$/, (b, id) => { S.rules.rules = S.rules.rules.filter(r => r.id !== id); return {ok: true}; }],
+    ["POST", /^rules\/([^/]+)\/try$/, (b, id) => {
+      for (const {k, set} of by(S.rules.rules, id)[b.part]) {
+        const [kind, i] = k.split(":"), t = kind === "thing" && by(O().things, i);
+        if (kind === "light") { light(by(O().lights, i), set); lights(); } else if (t && t.device) for (const [a, v] of set.do) thingDo(t, a, v);
+      }
+      return {failed: []};
+    }],
     ["POST", /^scenes$/, b => { O().scenes.push({id: "n" + Date.now(), schedule: [], ...b}); return {ok: true}; }],
     ["PUT", /^scenes\/([^/]+)$/, (b, id) => { Object.assign(by(O().scenes, id), b); return {ok: true}; }],
     ["DELETE", /^scenes\/([^/]+)$/, (b, id) => { O().scenes = O().scenes.filter(s => s.id !== id); return {ok: true}; }],

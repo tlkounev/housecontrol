@@ -135,9 +135,12 @@ def test_new_users_have_two_areas_and_the_old_ones_keep_theirs(house, monkeypatc
     monkeypatch.setattr(type(main.authm), "users", {"old": {}, "plain": {}})
     for _ in range(2):  # only once
         main.keep_layouts()
-        assert s["layouts"]["old"] == {"tile_order": ["room:r", "plans", "scenes", "settings", "admin"], "hidden_tiles": ["outdoor"],
-                                       "tile_area": {"plans": "x", "scenes": "x"}}
+        assert s["layouts"]["old"] == {"tile_order": ["room:r", "plans", "scenes", "rules", "settings", "admin"], "hidden_tiles": ["outdoor"],
+                                       "tile_area": {"plans": "x", "scenes": "x", "rules": "x"}}
         assert main.user_layout("plain")["areas"] == [] and main.user_layout("plain")["hidden_tiles"] == []
+    s["layout_version"], s["layouts"] = 1, {"old": {"tile_order": ["scenes", "room:r"], "tile_area": {"scenes": "b"}}}
+    main.keep_layouts()  # from 1.0.11
+    assert s["layouts"]["old"] == {"tile_order": ["scenes", "rules", "room:r"], "tile_area": {"scenes": "b", "rules": "b"}}
     assert s["scenes"] == [{"id": "1", "at": "room:r"}, {"id": "2", "at": None}] and len(main.user_layout("later")["areas"]) == 2
 
 

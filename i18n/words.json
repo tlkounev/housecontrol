@@ -293,7 +293,21 @@
   "Nastavuji…",
   "Nepovedlo se",
   "Vysunout na {0} %",
-  "Poloha"
+  "Poloha",
+  "Automatizace",
+  "Uklidit",
+  "Poslat notifikaci",
+  "Akce",
+  "Text notifikace",
+  "Hodnota",
+  "Hodnota pro konec",
+  "Smazat akci",
+  "nechat, jak to je",
+  "Jen pokud",
+  "Smazat automatizaci {0}?",
+  "konec pod",
+  "konec nad",
+  "nebo"
  ],
  "not": [
   "#colSeg button",
@@ -377,7 +391,8 @@
   "light tv scene",
   "vacuum washer dryer dishwasher fridge oven microwave hood coffee switch",
   "car charger",
-  "solar electricity water gas"
+  "solar electricity water gas",
+  "do"
  ],
  "backend": [
   "Klimatizace nenalezena",
@@ -442,7 +457,11 @@
   "Poloha",
   "Hladina",
   "Voda",
-  "Filtr"
+  "Filtr",
+  "Automatizace",
+  "Notifikace",
+  "Automatizace neexistuje",
+  "konec automatizace"
  ],
  "backend_not": [
   "Europe/Prague",
