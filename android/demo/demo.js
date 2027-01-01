@@ -68,6 +68,7 @@
   }
   const near = (v, to, step) => Math.round((v + Math.sign(to - v) * Math.min(Math.abs(to - v), step)) * 10) / 10;
   function thing(t, dt) {  // blinds move, water warms, a wash ends: faster than at home
+    if (t.values) { const v = t.values; if (v.water != null) v.water = near(v.water, v.goal, dt / 60); return; }  // a tile described by a plugin
     const over = t.until && now() > t.until;
     if (["shade", "blind", "awning"].includes(t.kind)) {
       if (t._to == null) return;
@@ -96,6 +97,7 @@
     }
   }
   function thingDo(t, a, v) {
+    if (t.values) { const x = O().tile_kinds[t.kind].actions[a].value; if (x) t.values[x] = v; else if (a === "feed") t.values.fed = Math.round(now()); return; }
     if (["shade", "blind", "awning"].includes(t.kind)) {
       if (a === "tilt") t.tilt = v;
       else if (a === "stop") Object.assign(t, {state: "stopped", _to: null});
@@ -119,7 +121,7 @@
       const sun = Math.max(0, Math.sin((h - 7) / 11 * Math.PI)) * (h > 7 && h < 18), people = (h > 6 && h < 9) + 1.6 * (h > 17 && h < 22);
       out.push({ts, v: Math.round(t.kind === "solar" ? 3600 * sun * (1 + .12 * wave(ts, 5000, 3)) : 240 + 700 * people * (1 + .4 * wave(ts, 4000, 6)))});
     }
-    return {power: out};
+    return t.values ? {water: out.map(x => ({ts: x.ts, v: Math.round(250 + 6 * wave(x.ts, 9000, 2)) / 10}))} : {power: out};
   }
   const log = (path, e) => S[path + "/log"].events.unshift({ts: Math.round(now()), ...e});
   function ring(on) {

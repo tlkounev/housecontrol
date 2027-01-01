@@ -1179,7 +1179,12 @@
   "nechat, jak to je": "保持原样",
   "brát to po {0} jako konec": "{0}后视为结束",
   "Zatím tu není nic, co by šlo hlídat": "这里还没有可监视的内容",
-  "Smazat automatizaci {0}?": "删除自动化 {0}？"
+  "Smazat automatizaci {0}?": "删除自动化 {0}？",
+  "Dlaždice pluginu": "插件磁贴",
+  "Ano": "是",
+  "Z pluginů": "来自插件",
+  "Přidáno": "已添加",
+  "dnes {0}": "今天 {0}"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "用户名必须为 1–40 个字符",
@@ -1694,6 +1699,9 @@
   "Název musí mít 1–60 znaků": "名称须为 1–60 个字符",
   "Vyber, kdy se má automatizace spustit": "请选择自动化何时启动",
   "Vypnuto, spínalo se příliš často": "已关闭，切换过于频繁",
-  "konec automatizace": "自动化结束"
+  "konec automatizace": "自动化结束",
+  "{0}: vyber z nabídky": "{0}：请从列表中选择",
+  "plugin nevrátil žádnou známou hodnotu": "插件没有返回任何已知的值",
+  "Popis pluginu: chyba v „{0}“": "插件描述：“{0}”有错误"
  }
 }

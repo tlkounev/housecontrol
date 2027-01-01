@@ -9,6 +9,7 @@ The interface of Housecontrol is available in more languages; this guide names i
 - [Your first plugin](#your-first-plugin)
 - [Upload it and try it](#upload-it-and-try-it)
 - [When it does not work](#when-it-does-not-work)
+- [A tile of your own](#a-tile-of-your-own)
 - [Complete examples](#complete-examples)
 - [What a plugin can and cannot do](#what-a-plugin-can-and-cannot-do)
 - [The description](#the-description)
@@ -30,11 +31,12 @@ The interface of Housecontrol is available in more languages; this guide names i
 | `vacuum` | a robotic vacuum cleaner on its own tile | HTTP(S) or TCP in the home network, the vendor's cloud over HTTPS |
 | `tv` | a television on its own tile with a remote | HTTP(S) or TCP in the home network |
 | `car` | the state of a car on its own tile | the maker's cloud over HTTPS |
-| `cover`, `mower`, `irrigation`, `washer`, `solar` … | [blinds, garden, appliances, heating and meters](#blinds-garden-appliances-heating-and-meters) on their own tiles | MQTT |
+| `cover`, `mower`, `irrigation`, `washer`, `solar` … | [blinds, garden, appliances, heating and meters](#blinds-garden-appliances-heating-and-meters) on their own tiles | MQTT, or HTTP(S) and TCP in the home network |
+| anything else | [a tile you describe yourself](#a-tile-of-your-own): what it knows, what it can do and how it looks | as above |
 
 Only a plugin with MQTT topics runs all the time. Others run when Housecontrol asks for something, which is enough for a plug but not
 for a sensor or an air conditioner that has to report by itself. Vacuum cleaners are asked for their state every
-10–30 s, televisions every 10 s, cars every 5 minutes. Bluetooth, UDP and WebSocket are not available.
+10–30 s, televisions every 10 s, cars every 5 minutes, the other devices on tiles every 30 s or as you say. Bluetooth, UDP and WebSocket are not available.
 
 You need to know how the device is controlled: look for "local API", "HTTP API" or "MQTT" in its documentation. Try it first without
 Housecontrol, for example `curl "http://192.168.1.50/relay/0?turn=on"`. When that works, the plugin is easy.
@@ -91,7 +93,8 @@ As an administrator:
 1. **Settings → Administration → Plugins → Upload plugin** and choose the file.
 2. Housecontrol shows what the plugin wants. Confirm it with your password.
 3. A form for the first device opens. Fill it in and press **Try**: this calls your `state` and shows the result or your error.
-4. Save the device and choose it as the heater in **Rooms → Edit**. To switch it, turn the heating of the room on.
+4. Save the device. Then press **Add tile** in **Administration → Tiles**: choose *Switch or plug* to switch it from its own tile, or
+   *Heating and air conditioning* and the plug as the heater of a room. A device of another kind opens its new tile right after it is saved.
 
 To change the plugin, edit the file and upload it again. Its settings and devices stay. Raise `version` so that you can tell which one is running.
 
@@ -111,8 +114,150 @@ To change the plugin, edit the file and upload it again. Its settings and device
 | The plugin was stopped because of a loop | it computed for more than 5 s without `await` |
 | `fetch`, `console`, `setTimeout`, `require` is not defined | there are none; use `hc.http`, `hc.log`, `hc.sleep` |
 
+## A tile of your own
+
+When no kind in the table above fits, or you want the tile to look differently, describe your own. You write down **what the device knows**,
+**what it can do**, **how the tile looks** and **what its window shows**. It is only data, no HTML and no code, so the same description works
+in all looks, on a phone, a computer and a television, in widgets and on panels, and people can use your values and actions in scenes,
+automations and notifications without any more work.
+
+The least that works is a name, values and actions:
+
+```json
+"device_ports": [80],
+"device": [{"key": "host", "label": "IP address", "type": "host"}],
+"tiles": [{
+  "id": "aquarium", "name": "Aquarium", "icon": "water",
+  "values": {
+    "water": {"name": "Water", "type": "number", "unit": "°C", "digits": 1, "chart": true},
+    "light": {"name": "Light", "type": "bool"}
+  },
+  "actions": {
+    "light": {"name": "Light", "type": "switch", "value": "light"}
+  }
+}]
+```
+
+and two functions named by the `id`:
+
+```js
+definePlugin({
+  aquarium: {
+    async state(ctx) {                       // called every 30 s
+      const r = await hc.http({url: `http://${ctx.device.host}/status`});
+      const s = r.json();
+      return {water: s.temperature, light: s.light === 1};
+    },
+    async set(ctx, action, value) {          // action "light", value true or false
+      await hc.http({url: `http://${ctx.device.host}/light?on=${value ? 1 : 0}`});
+      return this.state(ctx);                // the state after the command, or nothing: then it is asked for in a moment
+    },
+  },
+});
+```
+
+The tile then shows the temperature of the water, the light is its button in widgets, and the window has a chart and a switch. Everything
+below is optional and changes this. [`examples/aquarium.js`](examples/aquarium.js) uses all of it.
+
+Leave `kinds` out when the plugin has only tiles of its own. A plugin can have up to 10 of them.
+
+### What the administrator sets
+
+Fields in `device` are filled in for every device and come in `ctx.device`; besides text, number and address they can be a
+`choice` or a `bool`, see [the fields](#the-description). The name and the icon of the tile can always be changed by the administrator.
+
+### `values`: what it knows
+
+`"id": {"name", "type", …}`, up to 40; the id has small letters, digits and `_`.
+
+| `type` | `state` returns | More |
+|---|---|---|
+| `number` | a number | `unit`, `digits` after the decimal point (0–3), `min`, `max` (a value outside is thrown away), `chart`: `true` keeps the last month for charts |
+| `bool` | `true` or `false` | `on` and `off`: what to show, such as `"Open"` and `"Closed"` |
+| `choice` | a key of `options` | `options`: `{"key": "what to show"}`, up to 20; a key has letters, digits and `_.:+-` |
+| `time` | seconds since 1970 | shown as a day and an hour |
+| `text` | a text | the first 80 characters |
+
+A value that is missing in the answer stays as it was, `null` = not known. The answer can also have `error`: a text for people about a fault
+(`null` = none); the tile turns red. Throw an error when the device does not answer, the tile is then unavailable. Temperatures with the unit
+`°C` are shown in °F to people who use them.
+
+### `actions`: what it can do
+
+`"id": {"name", "type", "value", …}`, up to 20. `value` is the id of the value that shows the result; `set` gets what the person has chosen.
+
+| `type` | `set` gets | More |
+|---|---|---|
+| `switch` | `true` or `false` | needs a `value` of type `bool` |
+| `number` | a number | `min`, `max`, `step`, `unit` |
+| `choice` | a key | `options`, or those of its `value` |
+| `button` | `null` | |
+
+- `"confirm": "Really start changing the water?"` asks before the action. Use it for everything that could do harm.
+- `"auto": false` keeps the action out of scenes, automations and widgets. Actions with `confirm` are always out: nobody would be there to answer.
+
+Something that opens a house belongs to the kinds `gate` and `lock`: with those the administrator says who may do it.
+
+### `tile`: how it looks on the home page
+
+| Key | |
+|---|---|
+| `main` | the value in the middle: a number or a time. Without it the first number is there; `null` = the icon |
+| `chip` | the value at the bottom right, without it the first `bool`, `choice` or `text` |
+| `small` | the small text at the bottom left |
+| `tap` | the action of the button in widgets and on panels: a `switch` or a `button`. Without it the first switch |
+
+`color` is a list; the first line that is true colours the tile: `{"when": "filter", "is": false, "color": "red"}`,
+`{"when": "water", "above": 30, "color": "orange"}`, `{"when": "water", "above": 20, "below": 30, "color": "green"}`. The colours are `yellow`, `orange`,
+`amber`, `red`, `alarm` (the strongest), `green`, `teal`, `blue` and `sky`; every look has its own shade of them. Without `color` the tile is yellow
+when its switch is on.
+
+`icon` is a name or your own drawing: a list of SVG paths for a picture of 24 × 24, drawn by a line without a fill, for example
+`["M3 6h18v14H3z", "M3 10h18"]`. Panels on old displays show a common icon in place of an own one.
+
+<details><summary>Names of the icons</summary>
+
+`aircon`, `animal`, `appliances`, `attic`, `awning`, `balcony`, `bath`, `bed`, `beddouble`, `bell`, `bellring`, `blind`,
+`boiler`, `bulb`, `camera`, `car`, `ceiling`, `cellar`, `charger`, `child`, `clock`, `coffee`, `desk`, `desklamp`,
+`dining`, `dishwasher`, `door`, `dryer`, `electronics`, `fan`, `fire`, `floorheat`, `floorlamp`, `flow`, `fridge`, `games`,
+`gate`, `gear`, `grid`, `grill`, `gym`, `heart`, `heater`, `heatpump`, `home`, `hood`, `hottub`, `houseplug`,
+`humidifier`, `kitchen`, `leak`, `lock`, `meter`, `microwave`, `moon`, `motion`, `movie`, `mower`, `music`, `oven`,
+`party`, `person`, `plan`, `planclock`, `plant`, `plug`, `pool`, `purifier`, `recuperation`, `sauna`, `scene`, `shade`,
+`shapes`, `shower`, `sliders`, `smarthome`, `sofa`, `solar`, `spot`, `sprinkler`, `stairs`, `star`, `strip`, `sun`,
+`switch`, `tank`, `terrace`, `thermo`, `toilet`, `tree`, `tv`, `vacuum`, `walllamp`, `wardrobe`, `washer`, `water`,
+`whitegoods`, `window`, `workshop`, `wrench`
+
+</details>
+
+### `window`: what opens
+
+A list of up to 30 parts from top to bottom. Without it everything the tile knows and can do is there.
+
+| Part | |
+|---|---|
+| `{"show": "big", "value": "water"}` | a big value with its name |
+| `{"show": "chart", "value": "water"}` | the last 24 hours of a number with `chart` |
+| `{"show": "values", "of": ["ph", "filter"]}` | small boxes next to each other, up to 12 |
+| `{"show": "switch", "action": "light"}` | a switch |
+| `{"show": "slider", "action": "pump"}` | a slider from `min` to `max` |
+| `{"show": "stepper", "action": "goal"}` | a number with − and + |
+| `{"show": "choice", "action": "program"}` | one of the options |
+| `{"show": "buttons", "of": ["feed", "drain"]}` | buttons |
+| `{"show": "text", "text": "…"}` | a note for people |
+
+### More
+
+- `"poll": 60` – how often `state` is called, 10–3600 s (30 without it).
+- A plugin with MQTT, or one that finds its devices by itself, leaves `device` out and reports them like
+  [the common kinds](#blinds-garden-appliances-heating-and-meters): `hc.things.replace("aquarium", [{uid, name, model, can}])` and
+  `hc.things.update("aquarium", uid, values)`; `can` is the list of actions this very device knows. `state` is then not called and `set` gets `ctx.device.uid`.
+- Names and texts are translated by `i18n` like the others. You can write them in your language and add the others there.
+- Keep the ids: a changed `id` of a tile, a value or an action is a new one, and scenes and automations with the old one stop working.
+- A mistake in the description is refused with the place where it is, such as `tiles[0].window[2]`.
+
 ## Complete examples
 
+- [`examples/aquarium.js`](examples/aquarium.js) – a tile of its own with everything it can have
 - [`examples/shelly-plug.js`](examples/shelly-plug.js) – a plug over HTTP that can also switch itself off
 - [`examples/mqtt-sensors.js`](examples/mqtt-sensors.js) – sensors over MQTT
 - [`tapo.js`](tapo.js) – a plug with a login and an encrypted protocol
@@ -121,7 +266,7 @@ To change the plugin, edit the file and upload it again. Its settings and device
 - [`homemote.js`](homemote.js) – televisions behind a server in the home network
 - [`roborock.js`](roborock.js) – vacuum cleaners over TCP, with a sign-in to the vendor's account
 
-Both files in `examples` can be uploaded as they are. The Shelly one was tested against a simulated plug, not real hardware.
+The files in `examples` can be uploaded as they are. The Shelly one and the aquarium were tested against simulated devices, not real hardware.
 
 ## What a plugin can and cannot do
 
@@ -145,7 +290,8 @@ computes for more than 5 s without a break is stopped (and started again by the 
 | `id` | permanent name of the plugin: 2–31 characters `a-z 0-9 -`, starts with a letter. The same `id` replaces the installed plugin. |
 | `name`, `version` | shown to the administrator; the version has the form `1.2.3` |
 | `author`, `description` | optional |
-| `kinds` | one or more of `plug`, `light`, `sensor`, `ac`, `vacuum`, `remote`, `tv`, `car` |
+| `kinds` | one or more of the kinds in [the table above](#is-a-plugin-possible-for-my-device); not needed with `tiles` |
+| `tiles` | [tiles of your own](#a-tile-of-your-own) |
 | `device_ports` | ports of the devices in the home network, 10 at most |
 | `internet_hosts` | hosts on the internet, exact names without `https://`, 10 at most |
 | `settings` | fields filled in once for the whole plugin → `ctx.settings` |
@@ -168,6 +314,8 @@ write `"required": false`. All values arrive as strings.
 | `host` | an IP address or a name, without `http://` and without a port. In `device` it also allows the connection to that address. |
 | `number` | checked to be a number, still a string |
 | `topic` | an MQTT topic, used as `{key}` in `mqtt_topics` |
+| `choice` | one of `"options": {"key": "what to show"}`; the value is the key |
+| `bool` | yes or no; the value is `"yes"` or `"no"` |
 
 The file may have 256 kB.
 
@@ -192,7 +340,7 @@ One call may take 40 s at most.
   `await c.write(bytes)`, `await c.read(timeout)` → what has arrived (empty = the device closed it, an error when nothing came in time),
   `c.close()`
 - `await hc.mqtt.publish(topic, payload, {retain})`; objects are sent as JSON
-- `hc.sensors`, `hc.plugs`, `hc.lights`, `hc.pairing`, `hc.status` – see below
+- `hc.sensors`, `hc.plugs`, `hc.lights`, `hc.things`, `hc.pairing`, `hc.status` – see below
 - `await hc.sleep(ms)`, `hc.log(…)` (backend log)
 - bytes are `Uint8Array`: `hc.bytes(text)`, `hc.text(bytes)`, `hc.concat(…)`, `hc.toHex`, `hc.fromHex`, `hc.base64`, `hc.fromBase64`
 - `hc.random(n)`, `hc.md5`, `hc.sha1`, `hc.sha256`, `hc.sha512`, `hc.hmacSha1(key, data)`, `hc.hmacSha256(key, data)`,
@@ -258,6 +406,8 @@ People can prepare the tile first and choose its device when a plugin adds it. A
   for people or `null`) and, when something runs, `program` (its name). Times are in seconds since 1970, temperatures in °C, parts in %.
 - the backend calls `"<kind>.set"(ctx, action, value)`, for example `"cover.set"`; report the new state with `hc.things.update` and throw an
   error when the device does not answer
+- a device that does not use MQTT is added by the administrator through a form (`device`): instead of `hc.things` the backend then calls
+  `"<kind>.state"(ctx)` every 30 s, which returns the values; `set` may return them, too
 
 | Kind | Values | Actions (value) |
 |---|---|---|

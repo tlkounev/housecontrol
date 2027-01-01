@@ -29,7 +29,7 @@ import aiomqtt
 import httpx
 
 from .backup import BackupError, plugin_zip
-from . import things
+from . import custom, notify, things
 from .ghfetch import fetch_json, fetch_text
 from .plugin_devices import PluginDevices, PluginError, device_id
 from .store import Store, new_id
@@ -62,7 +62,7 @@ HOST_RE = re.compile(r"(?=.{1,253}$)([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?
 MANIFEST_RE = re.compile(r"\s*/\*\s*housecontrol-plugin\s*(\{.*?\})\s*\*/", re.S)
 TOPIC_RE = re.compile(r"[A-Za-z0-9_.-]{1,64}(/[A-Za-z0-9_.-]{1,64}){0,5}")
 FILTER_RE = re.compile(r"(\{[a-z][a-z0-9_]*\}|[A-Za-z0-9_.-]+|\+)(/([A-Za-z0-9_.-]+|\+))*(/#)?")
-FIELD_TYPES = {"text", "secret", "host", "number", "topic"}
+FIELD_TYPES = {"text", "secret", "host", "number", "topic", "choice", "bool"}
 DROP_HEADERS = {"host", "content-length", "connection", "transfer-encoding", "upgrade", "proxy-authorization", "te", "trailer"}
 
 
@@ -83,7 +83,12 @@ def _fields(raw: Any, where: str) -> list[dict[str, Any]]:
             raise PluginError(f"Popis pluginu: neplatné políčko v „{where}“")
         out.append({"key": f["key"], "label": _text(f, "label", 80), "type": f.get("type", "text"), "hint": _text(f, "hint", 300, False),
                     "default": _text(f, "default", 100, False),
-                    "required": bool(f.get("required", True))})
+                    "required": bool(f.get("required", True)) and f.get("type") != "bool"})
+        if f.get("type") == "choice":
+            try:
+                out[-1]["options"] = custom.options(f.get("options"), f["key"])
+            except custom.Bad:
+                raise PluginError(f"Popis pluginu: neplatné políčko v „{where}“") from None
     if len({f["key"] for f in out}) != len(out):
         raise PluginError(f"Popis pluginu: políčko v „{where}“ je dvakrát")
     return out
@@ -114,7 +119,12 @@ def parse_manifest(source: str) -> dict[str, Any]:
     if not re.fullmatch(r"\d+\.\d+\.\d+", str(m.get("version", ""))):
         raise PluginError("Popis pluginu: „version“ musí být ve tvaru 1.2.3")
     kinds = m.get("kinds")
-    if not isinstance(kinds, list) or not kinds or not set(map(str, kinds)) <= KINDS:
+    try:
+        tiles = custom.parse(m["id"], m.get("tiles", []), KINDS)
+    except custom.Bad as e:
+        raise PluginError(f"Popis pluginu: chyba v „{e}“") from None
+    kinds = [] if kinds is None and tiles else kinds
+    if not isinstance(kinds, list) or not kinds and not tiles or not set(map(str, kinds)) <= KINDS:
         raise PluginError("Popis pluginu: neznámý druh zařízení v „kinds“")
     ports, hosts = m.get("device_ports", []), m.get("internet_hosts", [])
     if not isinstance(ports, list) or len(ports) > 10 or not all(type(p) is int and 0 < p < 65536 for p in ports):
@@ -132,7 +142,8 @@ def parse_manifest(source: str) -> dict[str, Any]:
         if not known or t.split("/")[0] == "housecontrol":
             raise PluginError("Popis pluginu: neplatné „mqtt_topics“")
     return {"id": m["id"], "name": _text(m, "name", 40), "version": m["version"], "description": _text(m, "description", 500, False),
-            "author": _text(m, "author", 80, False), "kinds": sorted(set(kinds)), "device_ports": sorted(set(ports)),
+            "author": _text(m, "author", 80, False), "kinds": sorted({*kinds, *(t["kind"] for t in tiles)}), "tiles": tiles,
+            "device_ports": sorted(set(ports)),
             "internet_hosts": sorted({h.lower() for h in hosts}), "settings": settings, "mqtt_topics": topics,
             "mqtt_skip": skip, "mqtt_publish": pub, "setup": _text(m, "setup", 500, False),
             "pairing": m.get("pairing") is True, "backup": m.get("backup") is True, "i18n": _i18n(m.get("i18n")),
@@ -178,6 +189,8 @@ def clean_fields(fields: list[dict[str, Any]], body: dict[str, Any], old: dict[s
             v = v.strip("/")
             if not TOPIC_RE.fullmatch(v) or v.split("/")[0] == "housecontrol":
                 raise PluginError(f"{f['label']}: neplatné téma")
+        elif f["type"] == "choice" and v not in f["options"] or f["type"] == "bool" and v not in ("yes", "no"):
+            raise PluginError(f"{f['label']}: vyber z nabídky")
         elif f["type"] == "number":
             try:
                 float(v.replace(",", "."))
@@ -425,6 +438,7 @@ class Plugins:
             except (OSError, PluginError) as e:
                 self.broken[pid] = str(e)
                 log.warning("Plugin %s nejde načíst: %s", pid, e)
+        self.tiles_changed()
 
     @property
     def installed(self) -> dict[str, dict[str, Any]]:
@@ -442,6 +456,14 @@ class Plugins:
         if hashlib.sha256(src.encode()).hexdigest() != p.get("sha256"):
             raise PluginError("soubor pluginu se liší od schváleného – nainstaluj ho znovu")
         return src
+
+    def tiles_changed(self) -> None:
+        """Tiles described by the installed plugins, for everybody who works with them."""
+        custom.installed(list(self.manifests.values()))
+        for d in self.devices:  # a device filled in by hand can do everything its plugin describes
+            if not d.get("auto") and (d["kind"] in custom.kinds or d["kind"] in things.DEVICE_KINDS):
+                d.setdefault("info", {})["can"] = list(things.actions(d["kind"]))
+        notify.plugin_props()
 
     def descriptions(self) -> list[dict[str, Any]]:
         """For translations: the installed plugins and the ones that come with the backend."""
@@ -501,6 +523,7 @@ class Plugins:
         old = self.workers.pop(pid, None)
         self.workers[pid], self.manifests[pid] = w, m
         self.broken.pop(pid, None)
+        self.tiles_changed()
         self.installed[pid] = {"version": m["version"], "sha256": info["sha256"], "source": origin, "ts": int(time.time()),
                                "settings": settings}
         self.store.save()
@@ -521,6 +544,7 @@ class Plugins:
         del self.installed[pid]
         self.manifests.pop(pid, None)
         self.broken.pop(pid, None)
+        self.tiles_changed()
         if self.mqtt:
             self.mqtt.routes.pop(pid, None)
         self.sink.forget(pid)
@@ -691,7 +715,7 @@ class Plugins:
         """ctx.device: the fields of the form and what the plugin got for the device when signing in."""
         return {**d["config"], **d.get("secret", {})}
 
-    async def test(self, pid: str, body: dict[str, Any], did: str | None = None) -> dict[str, Any]:
+    async def test(self, pid: str, body: dict[str, Any], did: str | None = None, kind: str | None = None) -> dict[str, Any]:
         """State of a device that is not saved yet."""
         config, d = self._config(pid, body, did), self.device(did) if did else None
         if d and d["kind"] == "tv":
@@ -703,9 +727,17 @@ class Plugins:
                 self.trying[pid] = self.trying[pid] - ({config["host"]} - before)
         if d and d["kind"] == "vacuum":
             return await self._try_vacuum(d, config["host"])
+        kind = d["kind"] if d else kind if kind in self.manifest(pid)["kinds"] else "plug"
         hosts = {config[f["key"]] for f in self.manifest(pid)["device"] if f["type"] == "host" and f["key"] in config}
         self.trying[pid] = self.trying.get(pid, set()) | hosts
         try:
+            if kind != "plug":
+                got = await self.call(pid, f"{kind.split('.')[-1]}.state", config)
+                known = things.clean(kind, got)
+                if not (known.get("values") if kind in custom.kinds else known):
+                    raise PluginError("plugin nevrátil žádnou známou hodnotu")
+                return {"values": known.get("values", known),
+                        "model": str(got.get("model") or "")[:60], "name": str(got.get("name") or "")[:60]}
             return self._plug_state(await self.call(pid, "plug.state", config))
         finally:
             self.trying[pid] -= hosts
@@ -727,6 +759,8 @@ class Plugins:
         d.update(name=name, config=config)
         if info:
             d["info"] = {k: info.get(k) for k in ("model", "auto_off")}
+        if kind in custom.kinds or kind in things.DEVICE_KINDS:
+            d["info"] = {"model": str((info or d.get("info") or {}).get("model") or "")[:60], "can": list(things.actions(kind))}
         self.store.save()
         if d["kind"] != "car":
             self.asked.pop(d["id"], None)  # a vacuum cleaner is asked at the new address at once
@@ -826,7 +860,29 @@ class Plugins:
 
     async def set_thing(self, d: dict[str, Any], action: str, value: float | None) -> None:
         """What can be told to which kind: things.ACTIONS; the new state comes from the plugin."""
-        await self.call(d["plugin"], f"{d['kind']}.set", self._full(d), action, value)
+        got = await self.call(d["plugin"], f"{d['kind'].split('.')[-1]}.set", self._full(d), action, value)
+        if not d.get("auto"):
+            if isinstance(got, dict):  # the state after the command
+                self.sink.thing_state(d["id"], {"online": True, **things.clean(d["kind"], got)})
+            self.asked[d["id"]] = time.time() - self._gap(d) + 2
+
+    @staticmethod
+    def _gap(d: dict[str, Any]) -> float:
+        """s between two questions to a device that does not report by itself"""
+        return custom.kinds[d["kind"]]["poll"] if d["kind"] in custom.kinds else POLL_IDLE
+
+    async def _ask_thing(self, d: dict[str, Any]) -> None:
+        self.asked[d["id"]] = time.time()
+        was = self.sink.things.get(d["id"], {}).get("online")
+        try:
+            got = await self.call(d["plugin"], f"{d['kind'].split('.')[-1]}.state", self._full(d))
+            self.sink.thing_state(d["id"], {"online": True, "error": None, **things.clean(d["kind"], got)})
+        except PluginError as e:
+            self.sink.thing_state(d["id"], {"online": False})
+            if was is not False:
+                log.warning("%s neodpovídá: %s", d["name"], e)
+        except Exception:
+            log.exception("%s", d["name"])
 
     async def move_light(self, d: dict[str, Any], direction: int) -> None:
         """Brightness changes smoothly up (1) or down (-1) until it is stopped (0)."""
@@ -932,6 +988,12 @@ class Plugins:
         while True:
             for d in self.devices:
                 kind = d["kind"]
+                if (kind in custom.kinds or kind in things.DEVICE_KINDS) and not d.get("auto"):
+                    due = time.time() - self.asked.get(d["id"], 0) >= self._gap(d)
+                    if due and d["plugin"] in self.manifests and d["id"] not in running:
+                        t = running[d["id"]] = asyncio.create_task(self._ask_thing(d))
+                        t.add_done_callback(lambda _, i=d["id"]: running.pop(i, None))
+                    continue
                 if kind != "car" and (kind not in ("tv", "vacuum") or not d["config"].get("host")):
                     continue
                 if d["plugin"] not in self.manifests or d["id"] in running:

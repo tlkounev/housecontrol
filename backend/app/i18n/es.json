@@ -1179,7 +1179,12 @@
   "nechat, jak to je": "dejarlo como está",
   "brát to po {0} jako konec": "tomarlo como final tras {0}",
   "Zatím tu není nic, co by šlo hlídat": "Aún no hay nada que vigilar",
-  "Smazat automatizaci {0}?": "¿Eliminar la automatización {0}?"
+  "Smazat automatizaci {0}?": "¿Eliminar la automatización {0}?",
+  "Dlaždice pluginu": "Mosaico de un plugin",
+  "Ano": "Sí",
+  "Z pluginů": "De plugins",
+  "Přidáno": "Añadido",
+  "dnes {0}": "hoy {0}"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "El nombre de usuario debe tener 1–40 caracteres",
@@ -1694,6 +1699,9 @@
   "Název musí mít 1–60 znaků": "El nombre debe tener entre 1 y 60 caracteres",
   "Vyber, kdy se má automatizace spustit": "Elige cuándo debe iniciarse la automatización",
   "Vypnuto, spínalo se příliš často": "Desactivada, conmutaba demasiado a menudo",
-  "konec automatizace": "fin de la automatización"
+  "konec automatizace": "fin de la automatización",
+  "{0}: vyber z nabídky": "{0}: elige una opción de la lista",
+  "plugin nevrátil žádnou známou hodnotu": "el plugin no ha devuelto ningún valor conocido",
+  "Popis pluginu: chyba v „{0}“": "Descripción del plugin: error en «{0}»"
  }
 }

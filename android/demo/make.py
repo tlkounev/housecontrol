@@ -27,10 +27,14 @@ time.time = lambda: T + real_time() % 1
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import i18n, main  # noqa: E402
+from app import custom, i18n, main  # noqa: E402
+from app.plugins import parse_manifest  # noqa: E402
 
 NAMES = json.loads((HERE / "names.json").read_text(encoding="utf-8"))
 ALL_DAYS = list(range(7))
+# a tile described by a plugin, with the texts of names.json
+OWN = parse_manifest((ROOT / "plugins/examples/aquarium.js").read_text(encoding="utf-8")) | {"i18n": NAMES}
+FISH = OWN["tiles"][0]["kind"]
 
 
 def seg(i, a, b, action, days=ALL_DAYS):
@@ -56,7 +60,8 @@ THINGS = [
     ("boiler", "boiler", {"on": True, "heats": True, "temp": 52, "target": 60}), ("heatpump", "heatpump", {"on": True, "heats": True, "temp": 38, "target": 42, "power": 1850}),
     ("pool", "pool", {"on": True, "heats": False, "temp": 27, "target": 28}), ("charger", "charger", {"state": "charging", "power": 7400, "energy": 12.4, "battery": 63}),
     ("electricity", "electricity", {"power": 420, "today": 3.1, "month": 96}), ("water", "water", {"flow": 0, "today": 182, "month": 5400}), ("gas", "gas", {"today": 3.41, "month": 86}),
-    ("tank", "tank", {"level": 68, "litres": 2040}), ("awning", "cover", {"state": "closed", "position": 0})]
+    ("tank", "tank", {"level": 68, "litres": 2040}), ("awning", "cover", {"state": "closed", "position": 0}),
+    ("fish", FISH, {"water": 25.3, "ph": 7.1, "goal": 25, "light": True, "pump": 60, "program": "day", "filter": True, "fed": T - 14400})]
 
 
 def build(lang: str) -> None:
@@ -115,6 +120,7 @@ def build(lang: str) -> None:
         thing("charger", "charger", "Nabíječka auta"), thing("heatpump", "heatpump", "Tepelné čerpadlo"), thing("boiler", "boiler", "Bojler"), thing("water", "water", "Vodoměr"),
         thing("gas", "gas", "Plynoměr"), thing("tank", "tank", "Nádrž na vodu"), thing("recuperation", "recuperation", "Rekuperace"), thing("fan", "fan", "Ventilátor"),
         thing("purifier", "purifier", "Čistička vzduchu"), thing("humidifier", "humidifier", "Zvlhčovač"), thing("switch", "switch", "Spínač"),
+        thing("fish", FISH, "Aquarium"),
         {**thing("later", "garage", "Vrata"), "device": None}]  # a tile prepared for a device that is not here yet
     called = {t["device"]: t["name"] for t in d["things"]}
     d["devices"] = [
@@ -124,7 +130,7 @@ def build(lang: str) -> None:
         dev("car", "car", n("Auto")), dev("gate", "gate", n("Brána"), info={"stop": True}, icon="gate", **where),
         dev("garage", "gate", n("Garáž"), info={"stop": True, "garage": True}, **where), dev("lock", "lock", n("Zámek"), **where),
         dev("switch", "plug", n("Spínač"), auto=True),
-        *(dev(i, k, called[i], info={"can": list(main.things.ACTIONS[k])}) for i, k, _ in THINGS),
+        *(dev(i, k, called[i], info={"can": list(main.things.actions(k))}) for i, k, _ in THINGS),
     ]
     sink.things.clear()
     for i, k, values in THINGS:
@@ -194,7 +200,7 @@ def build(lang: str) -> None:
     areas = [("home", n("Dům"), "home"), ("safe", n("Bezpečí"), "lock"), ("air", n("Vzduch"), "fan"), ("out", n("Venku"), "tree"), ("gear", n("Spotřebiče"), "appliances"),
              ("energy", n("Energie a voda"), "meter"),
              ("setup", n("Nastavení"), "gear")]
-    order = {"home": ["room:living", "room:bedroom", "room:child", "room:bath", "scene:sc_film", "scene:sc_night", "scene:sc_morning", "light:lt_1", "light:lt_2", "light:lt_3", "thing:t_shade", "thing:t_blind", "thing:t_floor", "thing:t_switch", "tv:tv", "vacuum:vac"],
+    order = {"home": ["room:living", "room:bedroom", "room:child", "room:bath", "scene:sc_film", "scene:sc_night", "scene:sc_morning", "light:lt_1", "light:lt_2", "light:lt_3", "thing:t_shade", "thing:t_blind", "thing:t_floor", "thing:t_switch", "thing:t_fish", "tv:tv", "vacuum:vac"],
              "safe": ["sensors:s3", "lock:lock", "sensors:s1", "sensors:s2", "sensors:s7", "sensors:s8"], "air": ["sensors:s4", "sensors:s5", "sensors:s6", "thing:t_recuperation", "thing:t_purifier", "thing:t_humidifier", "thing:t_fan", "outdoor"],
              "out": ["gate:gate", "gate:garage", "thing:t_later", "car:car", "thing:t_awning", "thing:t_mower", "thing:t_lawn", "thing:t_bed", "thing:t_pool", "thing:t_hottub", "thing:t_sauna", "light:lt_4"],
              "gear": ["thing:t_" + i for i in ("washer", "dryer", "dishwasher", "fridge", "oven", "microwave", "hood", "coffee")],
@@ -232,6 +238,8 @@ def main_() -> None:
     main.authm.add_user("Anna", "demo-demo-demo", "user")
     main.authm.add_user("Tom", "demo-demo-demo", "user")
     main.weather.fc_cache.clear()
+    custom.installed([OWN])
+    main.notify_mod.plugin_props()
     client = TestClient(main.app)
     token = main.authm.create_session("demo", True, "")[0]
     client.headers["Cookie"] = f"{main.SESSION_COOKIE}={token}"

@@ -1179,7 +1179,12 @@
   "nechat, jak to je": "лишити як є",
   "brát to po {0} jako konec": "через {0} вважати це кінцем",
   "Zatím tu není nic, co by šlo hlídat": "Тут ще немає за чим стежити",
-  "Smazat automatizaci {0}?": "Видалити автоматизацію {0}?"
+  "Smazat automatizaci {0}?": "Видалити автоматизацію {0}?",
+  "Dlaždice pluginu": "Плитка плагіна",
+  "Ano": "Так",
+  "Z pluginů": "З плагінів",
+  "Přidáno": "Додано",
+  "dnes {0}": "сьогодні {0}"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Ім’я користувача має мати 1–40 символів",
@@ -1694,6 +1699,9 @@
   "Název musí mít 1–60 znaků": "Назва має містити 1–60 символів",
   "Vyber, kdy se má automatizace spustit": "Вибери, коли має запуститися автоматизація",
   "Vypnuto, spínalo se příliš často": "Вимкнено, перемикалося занадто часто",
-  "konec automatizace": "кінець автоматизації"
+  "konec automatizace": "кінець автоматизації",
+  "{0}: vyber z nabídky": "{0}: вибери з переліку",
+  "plugin nevrátil žádnou známou hodnotu": "плагін не повернув жодного відомого значення",
+  "Popis pluginu: chyba v „{0}“": "Опис плагіна: помилка в «{0}»"
  }
 }

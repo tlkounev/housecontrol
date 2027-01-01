@@ -1179,7 +1179,12 @@
   "nechat, jak to je": "olduğu gibi bırak",
   "brát to po {0} jako konec": "{0} sonra bitti say",
   "Zatím tu není nic, co by šlo hlídat": "Henüz izlenecek bir şey yok",
-  "Smazat automatizaci {0}?": "{0} otomasyonu silinsin mi?"
+  "Smazat automatizaci {0}?": "{0} otomasyonu silinsin mi?",
+  "Dlaždice pluginu": "Eklenti kutucuğu",
+  "Ano": "Evet",
+  "Z pluginů": "Eklentilerden",
+  "Přidáno": "Eklendi",
+  "dnes {0}": "bugün {0}"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Kullanıcı adı 1–40 karakter olmalı",
@@ -1694,6 +1699,9 @@
   "Název musí mít 1–60 znaků": "Ad 1–60 karakter olmalı",
   "Vyber, kdy se má automatizace spustit": "Otomasyonun ne zaman başlayacağını seç",
   "Vypnuto, spínalo se příliš často": "Kapatıldı, çok sık açılıp kapanıyordu",
-  "konec automatizace": "otomasyon sonu"
+  "konec automatizace": "otomasyon sonu",
+  "{0}: vyber z nabídky": "{0}: listeden seç",
+  "plugin nevrátil žádnou známou hodnotu": "eklenti bilinen bir değer döndürmedi",
+  "Popis pluginu: chyba v „{0}“": "Eklenti açıklaması: “{0}” içinde hata"
  }
 }

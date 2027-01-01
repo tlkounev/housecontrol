@@ -1179,7 +1179,12 @@
   "nechat, jak to je": "оставить как есть",
   "brát to po {0} jako konec": "через {0} считать это концом",
   "Zatím tu není nic, co by šlo hlídat": "Здесь пока не за чем следить",
-  "Smazat automatizaci {0}?": "Удалить автоматизацию {0}?"
+  "Smazat automatizaci {0}?": "Удалить автоматизацию {0}?",
+  "Dlaždice pluginu": "Плитка плагина",
+  "Ano": "Да",
+  "Z pluginů": "Из плагинов",
+  "Přidáno": "Добавлено",
+  "dnes {0}": "сегодня {0}"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Имя пользователя должно иметь 1–40 символов",
@@ -1694,6 +1699,9 @@
   "Název musí mít 1–60 znaků": "Название должно содержать 1–60 символов",
   "Vyber, kdy se má automatizace spustit": "Выберите, когда должна запуститься автоматизация",
   "Vypnuto, spínalo se příliš často": "Выключено, переключалось слишком часто",
-  "konec automatizace": "конец автоматизации"
+  "konec automatizace": "конец автоматизации",
+  "{0}: vyber z nabídky": "{0}: выбери из списка",
+  "plugin nevrátil žádnou známou hodnotu": "плагин не вернул ни одного известного значения",
+  "Popis pluginu: chyba v „{0}“": "Описание плагина: ошибка в «{0}»"
  }
 }

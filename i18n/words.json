@@ -307,7 +307,9 @@
   "Smazat automatizaci {0}?",
   "konec pod",
   "konec nad",
-  "nebo"
+  "nebo",
+  "Ano",
+  "dnes {0}"
  ],
  "not": [
   "#colSeg button",
@@ -384,7 +386,7 @@
   "window door gate garage lock smoke leak motion",
   "shade blind awning",
   "mower irrigation tank pool hottub sauna",
-  "scene movie music party plan planclock clock bell bellring gear sliders thermo water fire sun moon star heart person animal",
+  "scene movie music party plan planclock clock bell bellring gear wrench sliders flow thermo water fire sun moon star heart person animal",
   "on m-good",
   "on m-bad",
   "climate floor heatpump boiler air recuperation fan purifier humidifier",
@@ -461,7 +463,8 @@
   "Automatizace",
   "Notifikace",
   "Automatizace neexistuje",
-  "konec automatizace"
+  "konec automatizace",
+  "Popis pluginu: chyba v „{0}“"
  ],
  "backend_not": [
   "Europe/Prague",
@@ -505,7 +508,8 @@
   "helper start: {0}",
   "persistence true",
   "Yr.no",
-  "t on"
+  "t on",
+  "Zz"
  ],
  "plugins": [
   "Startuje",

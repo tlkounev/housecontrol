@@ -24,6 +24,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
+from . import custom
 from .i18n import LANG, TABLES, tr
 from .store import Store
 
@@ -198,7 +199,7 @@ class Paint:
             self.ops.append(["t", *(round(v, 1) for v in (x, y, w, size)), weight, full(color or self.fg), align, s])
 
     def icon(self, name: str, cx: float, cy: float, size: float, color: str | None = None, lit: bool = False) -> None:
-        i = ICONS.get(name) or ICONS["a:home"]
+        i = ICONS.get(name) or custom.icons.get(name) or ICONS["a:home"]
         for d, fill in i["p"]:
             self.ops.append(
                 [
@@ -602,11 +603,18 @@ class Widgets:
     def _thing(self, t: dict[str, Any], k: str) -> dict[str, Any]:
         """do = what a tap does; what needs a question first (a sauna, an oven) is switched on only in the app."""
         t, kind, icon = self._patched(k, t), t["kind"], "a:" + (t.get("icon") or "")
-        icon = icon if icon in ICONS else THING[kind]
+        own = custom.kinds.get(kind)
+        icon = icon if icon in ICONS else THING.get(kind) or (kind if kind in custom.icons else "a:" + own["icon"] if own else "a:shapes")
         out: dict[str, Any] = {"on": None, "can": False, "bad": False, "icon": icon, "state": "", "do": None}
         if not t["device"] or not t["online"] or t["error"]:
             text = "Bez zařízení" if not t["device"] else "Nedostupné" if not t["online"] else "Porucha"
             return {**out, "state": tr(text), "bad": bool(t["device"]), "on": "bad" if t["device"] and t["online"] else None}
+        if own:
+            f, tap = custom.face(kind, t["values"]), custom.tap(kind, t["can"], t["values"])
+            value, unit = f["main"] or ("", "")
+            # what a tap does is decided again when it comes, see act()
+            return {**out, "on": f["color"], "state": f["chip"] or f"{value} {unit}".strip(), "can": bool(tap), "do": tap and tap[0],
+                    **({"air": (value.replace(".", ",") if self.comma() else value, unit, f["chip"])} if f["main"] else {})}
         on, state, do, p = None, "", None, t.get("position")
         if kind in ("shade", "blind"):
             moves = t["state"] in ("opening", "closing")
@@ -709,9 +717,10 @@ class Widgets:
         }
 
     # --- texts ------------------------------------------------------------------------------
-    def num(self, v: float) -> str:
+    @staticmethod
+    def comma() -> bool:
         lang = LANG.get()
-        comma = lang == "cs" or TABLES.get(lang, {}).get("locale", "en")[:2] in (
+        return lang == "cs" or TABLES.get(lang, {}).get("locale", "en")[:2] in (
             "sk",
             "uk",
             "de",
@@ -725,6 +734,9 @@ class Widgets:
             "id",
             "vi",
         )
+
+    def num(self, v: float) -> str:
+        comma = self.comma()
         s = f"{v:.1f}"
         return ("-" + s[1:] if s != "-0.0" else "0.0").replace(".", ",") if comma and s[0] == "-" else s.replace(".", ",") if comma else s
 
@@ -1361,6 +1373,11 @@ class Widgets:
                 self.sent[k] = ({}, time.time() + LOCAL)
             return
         elif kind == "thing" and a == "toggle" and v["can"]:
+            own = self._kind(i) in custom.kinds
+            if own:
+                x = next(x for x in self.s["things"] if x["id"] == i)
+                await self.do[kind](i, custom.tap(x["kind"], x["can"], x["values"]))
+                return
             await self.do[kind](i, (v["do"], 15 if v["do"] == "start" and self._kind(i) == "irrigation" else None))
             return
         elif kind == "tv" and (a == "toggle" or a == "key" and val in TV_WIDGET_KEYS):

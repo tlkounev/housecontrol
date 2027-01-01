@@ -19,7 +19,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any
 
-from . import scenes, things
+from . import custom, scenes, things
 from .automation import Scheduler
 from .light_plan import LightPlan, edge, next_day
 from .notify import PROPS
@@ -47,7 +47,7 @@ def _steps(raw: Any, find: Callable[[str, str], dict[str, Any] | None]) -> list[
         v = find(kind, i)
         if not v or not isinstance(want, dict):
             raise ValueError("Automatizace obsahuje zařízení, které už neexistuje")
-        if kind in ("light", "tv", "room") or kind == "thing" and v["kind"] in scenes.THINGS:
+        if kind in ("light", "tv", "room") or kind == "thing" and (v["kind"] in scenes.THINGS or v["kind"] in custom.kinds):
             out |= {s["k"]: s for s in scenes.steps([x], find)}
             continue
         if kind == "thing":

@@ -45,6 +45,7 @@ from .remote import MAX_HOURS, off_hours
 from .selfupdate import SelfUpdate
 from .screens import Screens
 from . import sensing
+from . import custom
 from . import notify as notify_mod
 from . import rules as rules_mod
 from . import scenes as scenes_mod
@@ -168,6 +169,23 @@ def thing_view(t: dict[str, Any]) -> dict[str, Any]:
     d = plugins.device(t["device"]) if t.get("device") else None
     st = sink.lights if d and d["kind"] == "plug" else sink.things
     return things.view(t, d, st.get(t.get("device") or "", {}), time.time())
+
+
+def thing_charts() -> dict[str, dict[str, float]]:
+    """Values kept for charts, by the device."""
+    out = {}
+    for did, v in sink.things.items():
+        d = plugins.device(did) if v.get("online") else None
+        if d and d["kind"] in custom.kinds:
+            out[did] = custom.charted(d["kind"], v.get("values") or {})
+        elif d and v.get("power") is not None:
+            out[did] = {"power": v["power"]}
+    return out
+
+
+def tile_kinds() -> dict[str, dict[str, Any]]:
+    """Tiles described by plugins, in the language of the one who asks."""
+    return {k: custom.local(k) for k in custom.kinds}
 
 
 def thing_views() -> list[dict[str, Any]]:
@@ -373,8 +391,7 @@ async def housekeeping() -> None:
                 await plugins.ask_plug(d)
         try:
             registry.flush_sensors()
-            events.sample(registry.sensors, {k: v["power"] for k, v in sink.things.items()
-                                             if v.get("online") and v.get("power") is not None})
+            events.sample(registry.sensors, thing_charts())
             n += 1
             if n % 60 == 0:
                 gone = registry.prune_acs({r.get("ac") for r in store.rooms if r.get("ac")})
@@ -663,7 +680,7 @@ async def overview(request: Request) -> dict[str, Any]:
         "lights": [sink.light(d) for d in plugins.devices if is_light(d)],
         "light_tiles": [light_tile_view(t) for t in store.data.get("light_tiles", [])],
         "sensor_tiles": [sensor_tile_view(t) for t in store.data.get("sensor_tiles", [])],
-        "things": thing_views(),
+        "things": thing_views(), "tile_kinds": tile_kinds(),
         "scenes": scenes.views(),
         "doors": doors(request.state.user, request.state.role == "admin", request.state.role == "admin"),
         "sun": light_plan.sun_today(),
@@ -1393,7 +1410,7 @@ async def plugins_signin(pid: str, body: dict[str, Any]) -> dict[str, Any]:
 async def devices_test(body: dict[str, Any]) -> dict[str, Any]:
     # errors as a normal answer: a 5xx status can be replaced by a proxy (Cloudflare) and the reason lost
     try:
-        return {"ok": True, **await plugins.test(str(body.get("plugin")), body.get("config") or {}, body.get("id"))}
+        return {"ok": True, **await plugins.test(str(body.get("plugin")), body.get("config") or {}, body.get("id"), body.get("kind"))}
     except PluginError as e:
         return {"ok": False, "error": str(e)}
 
@@ -1801,15 +1818,15 @@ def thing(tid: str) -> dict[str, Any]:
     return t
 
 
-def thing_body(body: dict[str, Any], kind: Any) -> dict[str, Any]:
+def thing_body(body: dict[str, Any], kind: Any, old: bool = False) -> dict[str, Any]:
     name, did = str(body.get("name") or "").strip(), body.get("device")
     if not 1 <= len(name) <= 40:
         raise HTTPException(400, "Název musí mít 1–40 znaků")
-    if kind not in things.TILES:
+    if not isinstance(kind, str) or not things.takes(kind) and not (old and did is None):  # an old one: its plugin was removed
         raise HTTPException(400, "Neznámý druh dlaždice")
     if did is not None:
         d = plugins.device(did) if isinstance(did, str) else None
-        if not d or d["kind"] != things.TILES[kind]:
+        if not d or d["kind"] != things.takes(kind):
             raise HTTPException(400, "Zařízení se k téhle dlaždici nehodí")
         if d["kind"] == "plug" and any((r.get("heater") or {}).get("device") == did for r in store.rooms):
             raise HTTPException(400, "Tahle zásuvka ovládá topení v místnosti")  # the room turns it on and off itself
@@ -1860,7 +1877,7 @@ async def thing_add(body: dict[str, Any]) -> dict[str, Any]:
 @app.put("/api/things/{tid}", dependencies=[Depends(admin)])
 async def thing_edit(tid: str, body: dict[str, Any]) -> dict[str, Any]:
     t = thing(tid)
-    t.update(thing_body(body, t["kind"]))
+    t.update(thing_body(body, t["kind"], True))
     return await thing_ready(t)
 
 
@@ -1889,7 +1906,7 @@ async def thing_go(tid: str, action: Any, value: Any = None) -> None:
             await plugins.set_thing(d, action, value)
     except PluginError as e:
         raise plugin_errors(e) from None
-    log.info("%s: %s%s", t["name"], action, "" if value is None else f" {value:g}")
+    log.info("%s: %s%s", t["name"], action, "" if value is None else f" {value}")
     if d["kind"] == "cover" and action in ("open", "close") and sink.things.get(d["id"], {}).get("state") == before.get("state"):
         goal = "open" if action == "open" else "closed"  # until it reports something itself
         if before.get("state") != goal:
@@ -1905,10 +1922,11 @@ async def thing_control(tid: str, body: dict[str, Any]) -> dict[str, Any]:
 
 @app.get("/api/things/{tid}/log", dependencies=[Depends(auth)])
 async def thing_log(tid: str, hours: int = 24) -> dict[str, Any]:
-    """The power of solar panels or of an electricity meter: {power: [{ts, v}]}"""
+    """The power of solar panels or of an electricity meter, or what a plugin wants in a chart: {power: [{ts, v}]}"""
     t, hours = thing(tid), max(1, min(hours, 24 * 30))
-    got = await asyncio.to_thread(events.air, f"thing:{t.get('device')}", hours) if t["kind"] in ("solar", "electricity") else {}
-    return {"power": got.get("power", [])}
+    own = custom.kinds.get(t["kind"])
+    got = await asyncio.to_thread(events.air, f"thing:{t.get('device')}", hours) if own or t["kind"] in ("solar", "electricity") else {}
+    return {k: got.get(k, []) for k in ([k for k, v in own["values"].items() if v.get("chart")] if own else ["power"])}
 
 
 # --- scenes, see scenes.py ---------------------------------------------------------------

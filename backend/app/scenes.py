@@ -15,7 +15,7 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 from typing import Any
 
-from . import things
+from . import custom, things
 from .automation import Scheduler
 from .light_plan import LightPlan, edge
 from .presence import Presence
@@ -25,6 +25,7 @@ log = logging.getLogger("scenes")
 TICK = 5
 LATE = 600          # s, a scene is still started when the backend was off at its time
 PATIENCE = 20       # s for one device
+MAX_DO = 8
 MAX_STEPS, MAX_PLANS, MAX_SCENES = 60, 20, 60
 MODES = ("heat", "cool", "heater", "off")
 THINGS = ("shade", "blind", "awning", "switch", "fan", "hood", "recuperation", "purifier", "humidifier", "floor", "coffee")
@@ -82,14 +83,16 @@ def _room(v: dict[str, Any], want: dict[str, Any]) -> dict[str, Any]:
 
 
 def _thing(v: dict[str, Any], want: dict[str, Any]) -> dict[str, Any]:
-    todo, kind = want.get("do"), things.TILES.get(v["kind"], "")
-    if v["kind"] not in THINGS or not isinstance(todo, list) or not 1 <= len(todo) <= 3:
+    todo, kind, own = want.get("do"), things.takes(v["kind"]) or "", custom.kinds.get(v["kind"])
+    if not own and v["kind"] not in THINGS or not isinstance(todo, list) or not 1 <= len(todo) <= MAX_DO:
         raise ValueError("Neplatný příkaz")
     out = []
     for x in todo:
         if not isinstance(x, list) or len(x) != 2:
             raise ValueError("Neplatný příkaz")
-        out.append([x[0], things.command(kind, v["can"] or list(things.ACTIONS[kind]), x[0], x[1])])
+        if own and not own["actions"].get(str(x[0]), {}).get("auto"):  # its author wants a person to be there
+            raise ValueError("Neplatný příkaz")
+        out.append([x[0], things.command(kind, v["can"] or list(things.actions(kind)), x[0], x[1])])
     return {"do": out}
 
 

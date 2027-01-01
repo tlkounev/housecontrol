@@ -1179,7 +1179,12 @@
   "nechat, jak to je": "giữ nguyên như cũ",
   "brát to po {0} jako konec": "sau {0} coi như kết thúc",
   "Zatím tu není nic, co by šlo hlídat": "Chưa có gì để theo dõi",
-  "Smazat automatizaci {0}?": "Xóa tự động hóa {0}?"
+  "Smazat automatizaci {0}?": "Xóa tự động hóa {0}?",
+  "Dlaždice pluginu": "Ô của plugin",
+  "Ano": "Có",
+  "Z pluginů": "Từ plugin",
+  "Přidáno": "Đã thêm",
+  "dnes {0}": "hôm nay {0}"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Tên người dùng phải có 1–40 ký tự",
@@ -1694,6 +1699,9 @@
   "Název musí mít 1–60 znaků": "Tên phải có 1–60 ký tự",
   "Vyber, kdy se má automatizace spustit": "Hãy chọn khi nào tự động hóa bắt đầu",
   "Vypnuto, spínalo se příliš často": "Đã tắt vì chuyển đổi quá thường xuyên",
-  "konec automatizace": "kết thúc tự động hóa"
+  "konec automatizace": "kết thúc tự động hóa",
+  "{0}: vyber z nabídky": "{0}: hãy chọn trong danh sách",
+  "plugin nevrátil žádnou známou hodnotu": "plugin không trả về giá trị nào đã biết",
+  "Popis pluginu: chyba v „{0}“": "Mô tả plugin: lỗi trong “{0}”"
  }
 }

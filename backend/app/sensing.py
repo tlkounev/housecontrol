@@ -134,15 +134,15 @@ class Events:
             self.db.execute("UPDATE air SET sensor=? WHERE sensor=?", (new, old))
             self.db.commit()
 
-    def sample(self, sensors: dict[str, Any], solar: dict[str, float] | None = None) -> None:
-        """solar: device id -> its power now, kept as "thing:<id>"."""
+    def sample(self, sensors: dict[str, Any], more: dict[str, dict[str, float]] | None = None) -> None:
+        """more: device id -> its values for a chart (the power of solar panels …), kept as "thing:<id>"."""
         now = time.time()
         if now - self.sampled < AIR_EVERY:
             return
         self.sampled = now
         rows = [(s.name, int(now), k, float(s.data[k])) for s in sensors.values() if s.last_seen and s.age() < AIR_AGE
                 for k in AIR if isinstance(s.data.get(k), (int, float)) and not isinstance(s.data.get(k), bool)]
-        rows += [(f"thing:{did}", int(now), "power", float(v)) for did, v in (solar or {}).items()]
+        rows += [(f"thing:{did}", int(now), k, float(v)) for did, vs in (more or {}).items() for k, v in vs.items()]
         with self.lock:
             self.db.executemany("INSERT INTO air (sensor, ts, key, v) VALUES (?,?,?,?)", rows)
             if now - self.cleaned > 86400:

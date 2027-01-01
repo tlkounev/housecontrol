@@ -1179,7 +1179,12 @@
   "nechat, jak to je": "تركه كما هو",
   "brát to po {0} jako konec": "اعتباره النهاية بعد {0}",
   "Zatím tu není nic, co by šlo hlídat": "لا يوجد هنا بعد ما يمكن مراقبته",
-  "Smazat automatizaci {0}?": "حذف الأتمتة {0}؟"
+  "Smazat automatizaci {0}?": "حذف الأتمتة {0}؟",
+  "Dlaždice pluginu": "مربع إضافة",
+  "Ano": "نعم",
+  "Z pluginů": "من الإضافات",
+  "Přidáno": "تمت الإضافة",
+  "dnes {0}": "اليوم {0}"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "يجب أن يتكون اسم المستخدم من 1–40 حرفًا",
@@ -1694,6 +1699,9 @@
   "Název musí mít 1–60 znaků": "يجب أن يتكون الاسم من 1 إلى 60 حرفًا",
   "Vyber, kdy se má automatizace spustit": "اختر متى تبدأ الأتمتة",
   "Vypnuto, spínalo se příliš často": "تم الإيقاف، كانت تبدّل كثيرًا جدًا",
-  "konec automatizace": "نهاية الأتمتة"
+  "konec automatizace": "نهاية الأتمتة",
+  "{0}: vyber z nabídky": "{0}: اختر من القائمة",
+  "plugin nevrátil žádnou známou hodnotu": "لم تُرجع الإضافة أي قيمة معروفة",
+  "Popis pluginu: chyba v „{0}“": "وصف الإضافة: خطأ في “{0}”"
  }
 }

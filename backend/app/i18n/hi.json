@@ -1179,7 +1179,12 @@
   "nechat, jak to je": "जैसा है वैसा रहने दें",
   "brát to po {0} jako konec": "{0} बाद इसे अंत मानें",
   "Zatím tu není nic, co by šlo hlídat": "अभी यहाँ देखने लायक कुछ नहीं",
-  "Smazat automatizaci {0}?": "ऑटोमेशन {0} हटाएँ?"
+  "Smazat automatizaci {0}?": "ऑटोमेशन {0} हटाएँ?",
+  "Dlaždice pluginu": "प्लगइन की टाइल",
+  "Ano": "हाँ",
+  "Z pluginů": "प्लगइन से",
+  "Přidáno": "जोड़ा गया",
+  "dnes {0}": "आज {0}"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "उपयोगकर्ता नाम में 1–40 अक्षर होने चाहिए",
@@ -1694,6 +1699,9 @@
   "Název musí mít 1–60 znaků": "नाम में 1–60 अक्षर होने चाहिए",
   "Vyber, kdy se má automatizace spustit": "चुनें कि ऑटोमेशन कब शुरू हो",
   "Vypnuto, spínalo se příliš často": "बंद किया गया, बहुत बार स्विच हो रहा था",
-  "konec automatizace": "ऑटोमेशन का अंत"
+  "konec automatizace": "ऑटोमेशन का अंत",
+  "{0}: vyber z nabídky": "{0}: सूची में से चुनें",
+  "plugin nevrátil žádnou známou hodnotu": "प्लगइन ने कोई ज्ञात मान नहीं लौटाया",
+  "Popis pluginu: chyba v „{0}“": "प्लगइन का विवरण: “{0}” में त्रुटि"
  }
 }

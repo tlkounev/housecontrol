@@ -136,7 +136,7 @@ _cache: dict[tuple[str, str], tuple[dict[str, str], list[Any]]] = {}
 
 
 def _tables(lang: str) -> list[tuple[dict[str, str], list[Any]]]:
-    out = [_core(lang)]
+    out = [_core(lang)] if lang in TABLES else []
     for m in plugins():
         t = (m.get("i18n") or {}).get(lang)
         if t:
@@ -147,9 +147,14 @@ def _tables(lang: str) -> list[tuple[dict[str, str], list[Any]]]:
     return out
 
 
+def _foreign() -> bool:
+    """A plugin written in another language, with a translation to Czech"""
+    return any(SOURCE in (m.get("i18n") or {}) for m in plugins())
+
+
 def tr(text: str, lang: str | None = None) -> str:
     lang = lang or LANG.get()
-    if lang not in TABLES or not text:
+    if not text or lang not in TABLES and not (lang == SOURCE and _foreign()):
         return text
     tables = _tables(lang)
     bare = text.strip()
@@ -176,10 +181,11 @@ def said(x: Any, inside: str = "") -> Any:
         named = inside in NAMED or "file" in x  # an item of the catalogue of plugins
         return {k: tr(v) if isinstance(v, str) and (k in MESSAGE_KEYS or k == "text" and not own or k == "name" and named)
                 else [tr(y) if isinstance(y, str) else said(y, k) for y in v] if isinstance(v, list) and k in MESSAGE_KEYS
+                else {o: tr(n) if isinstance(n, str) else said(n) for o, n in v.items()} if k == "options" and isinstance(v, dict)
                 else said(v, inside if k not in NAMED and isinstance(v, dict) and inside in NAMED else k) for k, v in x.items()}
     return [said(y, inside) for y in x] if isinstance(x, list) else x
 
 
 class Answer(JSONResponse):
     def render(self, content: Any) -> bytes:
-        return super().render(content if LANG.get() == SOURCE else said(content))
+        return super().render(content if LANG.get() == SOURCE and not _foreign() else said(content))

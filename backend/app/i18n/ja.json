@@ -1179,7 +1179,12 @@
   "nechat, jak to je": "そのままにする",
   "brát to po {0} jako konec": "{0}後に終了とみなす",
   "Zatím tu není nic, co by šlo hlídat": "監視できるものはまだありません",
-  "Smazat automatizaci {0}?": "オートメーション {0} を削除しますか？"
+  "Smazat automatizaci {0}?": "オートメーション {0} を削除しますか？",
+  "Dlaždice pluginu": "プラグインのタイル",
+  "Ano": "はい",
+  "Z pluginů": "プラグインから",
+  "Přidáno": "追加しました",
+  "dnes {0}": "今日 {0}"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "ユーザー名は 1～40 文字にしてください",
@@ -1694,6 +1699,9 @@
   "Název musí mít 1–60 znaků": "名前は1～60文字にしてください",
   "Vyber, kdy se má automatizace spustit": "オートメーションを開始する条件を選んでください",
   "Vypnuto, spínalo se příliš často": "切り替えが頻繁すぎたためオフにしました",
-  "konec automatizace": "オートメーションの終了"
+  "konec automatizace": "オートメーションの終了",
+  "{0}: vyber z nabídky": "{0}：一覧から選んでください",
+  "plugin nevrátil žádnou známou hodnotu": "プラグインが既知の値を返しませんでした",
+  "Popis pluginu: chyba v „{0}“": "プラグインの説明：「{0}」に誤りがあります"
  }
 }

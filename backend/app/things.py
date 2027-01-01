@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from . import custom
+
 STATES = {
     "cover": ("open", "closed", "opening", "closing", "stopped"),
     "mower": ("mowing", "paused", "returning", "docked"),
@@ -73,9 +75,29 @@ WAITING = ("gate", "garage", "lock", "tv", "vacuum", "car")
 MOVING = 120  # s: a blind that says nothing for so long after "opening" does not move any more
 
 
+def takes(kind: str) -> str | None:
+    """The kind of the device a tile of the kind takes."""
+    return kind if kind in custom.kinds else TILES.get(kind)
+
+
+def actions(kind: str) -> tuple[str, ...]:
+    return tuple(custom.kinds[kind]["actions"]) if kind in custom.kinds else ACTIONS.get(kind, ())
+
+
+def of_plugin(pid: str, name: Any) -> str | None:
+    """What a plugin calls its kind: one of the common ones, or a tile it describes itself."""
+    return name if name in DEVICE_KINDS else f"x.{pid}.{name}" if f"x.{pid}.{name}" in custom.kinds else None
+
+
 def clean(kind: str, raw: Any) -> dict[str, Any]:
     """Only what the kind knows; None = the value is not known any more."""
     out: dict[str, Any] = {}
+    if kind in custom.kinds:
+        raw = raw if isinstance(raw, dict) else {}
+        out = {"online": raw["online"]} if isinstance(raw.get("online"), bool) else {}
+        if "error" in raw:
+            out["error"] = str(raw["error"])[:80] if raw["error"] else None
+        return out | {"values": custom.clean(kind, raw)}
     for k, v in raw.items() if isinstance(raw, dict) else ():
         rule = bool if k == "online" else FIELDS[kind].get(k)
         number = isinstance(v, (int, float)) and not isinstance(v, bool)
@@ -96,8 +118,10 @@ def clean(kind: str, raw: Any) -> dict[str, Any]:
     return out
 
 
-def command(kind: str, can: list[str], action: Any, value: Any) -> float | None:
+def command(kind: str, can: list[str], action: Any, value: Any) -> Any:
     """The number that goes with the action; ValueError when the device does not know it."""
+    if kind in custom.kinds:
+        return custom.command(kind, can, action, value)
     if action not in can or action not in ACTIONS.get(kind, ()):
         raise ValueError("Neplatný příkaz")
     lim = NUMBER.get((kind, action))
@@ -118,6 +142,13 @@ def view(t: dict[str, Any], d: dict[str, Any] | None, st: dict[str, Any], now: f
         return out | {"online": st.get("online", bool(st)), "on": st.get("on"), "error": None, "can": ["on", "off"],
                       "model": (d.get("info") or {}).get("model") or ""}
     info = d.get("info") or {}
+    if d["kind"] in custom.kinds:
+        own = custom.kinds[d["kind"]]["values"]
+        return out | {"online": st.get("online", bool(st)), "error": st.get("error"), "can": info.get("can") or [],
+                      "model": info.get("model") or "",
+                      "values": {k: (st.get("values") or {}).get(k) for k in own}}
+    if d["kind"] not in FIELDS:  # its plugin was removed or describes it differently now
+        return out | {"online": False, "error": None}
     out |= {k: st.get(k) for k in (*FIELDS[d["kind"]], "error", "program")}
     out |= {"online": st.get("online", bool(st)), "can": info.get("can") or [], "model": info.get("model") or ""}
     if d["kind"] == "cover" and out["state"] in ("opening", "closing") and now - st.get("at", 0) > MOVING:

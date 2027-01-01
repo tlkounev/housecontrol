@@ -1179,7 +1179,12 @@
   "nechat, jak to je": "biarkan apa adanya",
   "brát to po {0} jako konec": "anggap berakhir setelah {0}",
   "Zatím tu není nic, co by šlo hlídat": "Belum ada yang bisa diawasi",
-  "Smazat automatizaci {0}?": "Hapus otomatisasi {0}?"
+  "Smazat automatizaci {0}?": "Hapus otomatisasi {0}?",
+  "Dlaždice pluginu": "Ubin plugin",
+  "Ano": "Ya",
+  "Z pluginů": "Dari plugin",
+  "Přidáno": "Ditambahkan",
+  "dnes {0}": "hari ini {0}"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Nama pengguna harus 1–40 karakter",
@@ -1694,6 +1699,9 @@
   "Název musí mít 1–60 znaků": "Nama harus 1–60 karakter",
   "Vyber, kdy se má automatizace spustit": "Pilih kapan otomatisasi dimulai",
   "Vypnuto, spínalo se příliš často": "Dimatikan, terlalu sering beralih",
-  "konec automatizace": "akhir otomatisasi"
+  "konec automatizace": "akhir otomatisasi",
+  "{0}: vyber z nabídky": "{0}: pilih dari daftar",
+  "plugin nevrátil žádnou známou hodnotu": "plugin tidak mengembalikan nilai yang dikenal",
+  "Popis pluginu: chyba v „{0}“": "Deskripsi plugin: kesalahan pada “{0}”"
  }
 }

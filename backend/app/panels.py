@@ -152,7 +152,7 @@ class Panels:
 
     @staticmethod
     def _icon(name: str, white: bool) -> str:
-        n = name if name in ICONS else "a:home"
+        n = name if name in ICONS else "a:shapes" if name.startswith("x.") else "a:home"
         return f'<img class="i" src="/panel/{n.replace(":", "-")}{"-w" if white else ""}.png" alt="">'
 
     def _degrees(self, v: float) -> str:

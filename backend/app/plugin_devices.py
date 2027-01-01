@@ -143,10 +143,10 @@ class PluginDevices:
             self._doors(pid, op[:4], arg)
         elif op in ("gates.update", "locks.update") and isinstance(arg, dict):
             self._door(pid, op[:4], device_id(pid, f"{op[:4]}:{arg.get('uid')}"), arg.get("values"))
-        elif op == "things.replace" and isinstance(arg, dict) and arg.get("kind") in things.DEVICE_KINDS:
-            self._things(pid, arg["kind"], arg.get("list"))
-        elif op == "things.update" and isinstance(arg, dict) and arg.get("kind") in things.DEVICE_KINDS:
-            self._thing(pid, arg["kind"], device_id(pid, f"{arg['kind']}:{arg.get('uid')}"), arg.get("values"))
+        elif op == "things.replace" and isinstance(arg, dict) and (kind := things.of_plugin(pid, arg.get("kind"))):
+            self._things(pid, kind, arg.get("list"))
+        elif op == "things.update" and isinstance(arg, dict) and (kind := things.of_plugin(pid, arg.get("kind"))):
+            self._thing(pid, kind, device_id(pid, f"{kind}:{arg.get('uid')}"), arg.get("values"))
         elif op == "remotes.replace":
             self._found(pid, "remote", arg, lambda d: {})
         elif op == "remotes.press" and isinstance(arg, dict):
@@ -396,7 +396,7 @@ class PluginDevices:
     def _things(self, pid: str, kind: str, raw: Any) -> None:
         def can(d: dict[str, Any]) -> dict[str, Any]:
             own = d.get("can")
-            return {"can": [a for a in things.ACTIONS[kind] if not isinstance(own, list) or a in own]}
+            return {"can": [a for a in things.actions(kind) if not isinstance(own, list) or a in own]}
         self._found(pid, kind, raw, can)
         known = {d["id"] for d in self.store.data["devices"]}
         self.things = {k: v for k, v in self.things.items() if k in known}
@@ -409,6 +409,8 @@ class PluginDevices:
         st = self.things.setdefault(did, {})
         if "state" in values and values["state"] != st.get("state"):
             st["at"] = time.time()
+        if "values" in values:  # of a tile described by a plugin
+            values = {**values, "values": {**(st.get("values") or {}), **values["values"]}}
         st.update(values)
 
     # --- vacuum cleaners -------------------------------------------------------------------------

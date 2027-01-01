@@ -26,9 +26,11 @@ def test_demo_is_made(tmp_path):
         have = {f"{k}:{x['id']}" for k, xs in (("room", over["rooms"]), ("light", over["light_tiles"]), ("tv", over["tvs"]), ("car", over["cars"]),
                                               ("vacuum", over["vacuums"]), ("sensors", over["sensor_tiles"]), ("thing", over["things"]), ("scene", over["scenes"])) for x in xs}
         have |= {f"{d['kind']}:{d['id']}" for d in over["doors"]}
-        assert {t["kind"] for t in over["things"]} == set(things.TILES) - {"gate", "lock", "tv", "vacuum", "car"}  # these have tiles of their own
+        assert {t["kind"] for t in over["things"]} == set(things.TILES) - {"gate", "lock", "tv", "vacuum", "car"} | {"x.aquarium.aquarium"}  # these have tiles of their own
         assert [t["kind"] for t in over["things"] if not t["online"]] == ["garage"]
         assert {k for k in over["ui"]["tile_order"] if ":" in k} == have  # nothing without a place
+        own = over["tile_kinds"]["x.aquarium.aquarium"]  # a tile described by a plugin, in the language of the demo
+        assert own["name"] == text["Aquarium"] and own["values"]["light"]["on"] == text["On"]
         assert str(tmp_path) not in html and "/tmp/" not in json.dumps(data) and data["answers"]["lan"] == {}
 
 

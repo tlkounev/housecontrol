@@ -22,7 +22,7 @@ from typing import Any
 
 import httpx
 
-from . import i18n
+from . import custom, i18n
 from .sensing import AIR_AGE, LIMITS, alarms
 from .store import Store, new_id
 
@@ -77,6 +77,8 @@ RUNNING = ("running", "heating", "mowing", "charging")
 def thing_facts(x: dict[str, Any]) -> dict[str, Any]:
     """A blind, a washing machine, solar panels …: only what this kind of tile knows."""
     live, kind, state = bool(x["online"]), x["kind"], x.get("state")
+    if kind in custom.kinds:
+        return {"online": x["online"], **custom.facts(kind, x.get("values") or {}, live), "error": bool(x["error"]) if live else None}
     p: dict[str, Any] = {"online": x["online"]}
     if "on" in x:
         p["on"] = x["on"]
@@ -170,9 +172,18 @@ def facts(s: dict[str, Any]) -> list[dict[str, Any]]:
 
 def known(s: dict[str, Any]) -> dict[str, Any]:
     """For the UI: what can be watched."""
-    return {"props": {k: {"name": n, "states": list(u)} if isinstance(u, tuple) else {"name": n, "unit": u} for k, (n, u) in PROPS.items()},
+    props = {**PROPS, **{k: v for kind in custom.kinds for k, v in custom.watched(custom.local(kind)).items()}}
+    return {"props": {k: {"name": n, "states": list(u)} if isinstance(u, tuple) else {"name": n, "unit": u} for k, (n, u) in props.items()},
             "subjects": [{**{k: f[k] for k in ("id", "kind", "props")},
                           "name": i18n.tr(f["name"]) if f["kind"] in ("home", "outdoor") else f["name"]} for f in facts(s) if f["props"]]}
+
+
+def plugin_props() -> None:
+    """Values of the tiles described by plugins come and go with them."""
+    for k in [k for k in PROPS if k.startswith("x.")]:
+        del PROPS[k]
+    for kind in custom.kinds:
+        PROPS.update(custom.watched(custom.kinds[kind]))
 
 
 def show(prop: str, v: Any, fahrenheit: bool = False) -> str:
