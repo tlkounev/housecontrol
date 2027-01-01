@@ -182,6 +182,7 @@
   const lights = t => { for (const x of O().light_tiles) joined(x); return t; };
   const AC = ["power", "mode", "fan", "swing", "preset"];
   const FIXED = {rooms: "rooms", "light-tiles": "light_tiles", vacuums: "vacuums"};
+  const MODE = {heat: {power: true, mode: "heat", heater: false}, cool: {power: true, mode: "cool", heater: false}, heater: {heater: true, power: false}, off: {power: false, heater: false}};
   const who = "demo";
   // [method, path, answer(body, id)]
   const DO = [
@@ -216,6 +217,20 @@
     ["POST", /^tvs\/([^/]+)\/control$/, (b, id) => { const t = by(O().tvs, id); if (b.key === "power") t.on = !t.on; return {ok: true}; }],
     ["POST", /^things\/([^/]+)\/control$/, (b, id) => { const t = by(O().things, id); thingDo(t, b.action, b.value); return t; }],
     ["GET", /^things\/([^/]+)\/log$/, (b, id) => power(by(O().things, id))],
+    ["POST", /^scenes\/([^/]+)\/run$/, (b, id) => {
+      for (const {k, set} of by(O().scenes, id).steps) {
+        const [kind, i] = k.split(":");
+        if (kind === "light") { light(by(O().lights, i), set); lights(); }
+        else if (kind === "tv") by(O().tvs, i).on = set.on;
+        else if (kind === "thing") for (const [a, v] of set.do) { const t = by(O().things, i); if (t.device) thingDo(t, a, v); }
+        else DO.find(([m, re]) => m === "POST" && re.test(`rooms/${i}/control`))[2]({...MODE[set.mode], ...(set.target == null ? {} : {target: set.target})}, i);
+      }
+      return {failed: []};
+    }],
+    ["PUT", /^scenes\/([^/]+)\/schedule$/, (b, id) => { by(O().scenes, id).schedule = b.schedule; return {ok: true}; }],
+    ["POST", /^scenes$/, b => { O().scenes.push({id: "n" + Date.now(), schedule: [], ...b}); return {ok: true}; }],
+    ["PUT", /^scenes\/([^/]+)$/, (b, id) => { Object.assign(by(O().scenes, id), b); return {ok: true}; }],
+    ["DELETE", /^scenes\/([^/]+)$/, (b, id) => { O().scenes = O().scenes.filter(s => s.id !== id); return {ok: true}; }],
     ["POST", /^things$/, b => { O().things.push({id: "n" + Date.now(), online: null, can: [], ...b, device: null}); return {ok: true}; }],
     ["PUT", /^things\/([^/]+)$/, (b, id) => { const t = by(O().things, id); Object.assign(t, {name: b.name, icon: b.icon, show: b.show}); return {ok: true}; }],
     ["DELETE", /^things\/([^/]+)$/, (b, id) => { O().things = O().things.filter(t => t.id !== id); return {ok: true}; }],

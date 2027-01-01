@@ -44,6 +44,7 @@ from .remote import MAX_HOURS, off_hours
 from .selfupdate import SelfUpdate
 from .screens import Screens
 from . import sensing
+from . import scenes as scenes_mod
 from . import things
 from .store import Store, new_id
 from .geo import photon_item
@@ -58,7 +59,7 @@ from .presence import Presence
 from .light_plan import LightPlan
 from .light_plan import validate as validate_lights
 from .vacuum_plan import VacuumPlan, clear_done
-from .widgets import Widgets
+from .widgets import ROOM_MODES, Widgets
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("housecontrol")
@@ -117,7 +118,7 @@ mqtt.on_plugin = plugins.on_message
 i18n.plugins = plugins.descriptions
 motion = Motion(store, sink, plugins, lambda: weather.location)
 sink.on_motion, sink.on_light = motion.sensor, motion.light
-sink.on_remote = Remotes(store, sink, plugins, lambda ids: lights_by_hand(ids)).press
+remotes = Remotes(store, sink, plugins, lambda ids: lights_by_hand(ids))
 followme = FollowMe(cfg, registry, store, plugins)
 presence = Presence(store)
 screens = Screens(store, authm)
@@ -129,6 +130,10 @@ notify = Notify(store, Store(cfg.data_dir / "notifications.json"), lambda: notif
                 lambda user: store.data["langs"].get(user or "local") or store.data.get("langs_seen", {}).get(user or "local"))
 light_plan = LightPlan(store, sink, plugins, presence, scheduler, motion, lambda: weather.location)
 plugins.on_command = control.remote.sent
+scenes = scenes_mod.Scenes(store, scheduler, presence, light_plan, lambda kind, i: scene_target(kind, i),
+                           {"light": lambda i, x: light_control(i, x), "tv": lambda i, x: scene_tv(i, x),
+                            "thing": lambda i, x: scene_thing(i, x), "room": lambda i, x: scene_room(i, x)})
+sink.on_remote = lambda did, button: scenes.press(did, button) or remotes.press(did, button)
 history.heater_state = lambda rid: control.heater.get(rid, {}).get("on")
 
 
@@ -303,7 +308,8 @@ async def lifespan(_: FastAPI):
     tasks = [asyncio.create_task(t) for t in (
         mqtt.run(), followme.loop(), scheduler.loop(), discovery.loop(cfg.discovery_interval),
         selfupdate.loop(cfg.update_check_interval), history.loop(), control.loop(), weather.loop(), housekeeping(),
-        mqtt_accounts.loop(), plugins.loop(), plugins.poll(), motion.loop(), vacuum_plan.loop(), light_plan.loop(), notify.loop(),
+        mqtt_accounts.loop(), plugins.loop(), plugins.poll(), motion.loop(), vacuum_plan.loop(), light_plan.loop(), scenes.loop(),
+        notify.loop(),
         widgets.loop())]
     log.info("housecontrol backend %s, MQTT %s:%s, data %s", cfg.version, cfg.mqtt_host, cfg.mqtt_port, cfg.data_dir)
     yield
@@ -612,6 +618,7 @@ async def overview(request: Request) -> dict[str, Any]:
         "light_tiles": [light_tile_view(t) for t in store.data.get("light_tiles", [])],
         "sensor_tiles": [sensor_tile_view(t) for t in store.data.get("sensor_tiles", [])],
         "things": thing_views(),
+        "scenes": scenes.views(),
         "doors": doors(request.state.user, request.state.role == "admin", request.state.role == "admin"),
         "sun": light_plan.sun_today(),
         "far_radius": presence.data.get("far_radius"), "far_unknown": presence.far_unknown(),
@@ -639,7 +646,8 @@ def widget_state(user: str, is_admin: bool) -> dict[str, Any]:
             "vacuums": [sink.vacuum_view(d) for d in plugins.devices if d["kind"] == "vacuum"],
             "cars": [sink.car_view(d, is_admin) for d in plugins.devices if d["kind"] == "car"],
             "sensor_tiles": [sensor_tile_view(t) for t in store.data.get("sensor_tiles", [])], "doors": doors(user, is_admin),
-            "things": thing_views(), "weather": weather.public(), "place": (weather.location or {}).get("place") or None}
+            "things": thing_views(), "scenes": scenes.views(),
+            "weather": weather.public(), "place": (weather.location or {}).get("place") or None}
 
 
 def widget_role(user: str) -> str | None:
@@ -650,7 +658,8 @@ widgets = Widgets(store, widget_state, {"room": lambda i, c: room_control(i, c),
                                         "vacuum": lambda i, c: vacuum_control(i, c), "tv": lambda i, c: tv_control(i, c),
                                         "gate": lambda i, c: door_go(*c, i),
                                         "lock": lambda i, c: door_go(*c, i),
-                                        "thing": lambda i, c: thing_go(i, *c)},
+                                        "thing": lambda i, c: thing_go(i, *c),
+                                        "scene": lambda i, c: scene_run(i)},
                   notify.knock, widget_role)
 
 
@@ -1853,6 +1862,112 @@ async def thing_log(tid: str, hours: int = 24) -> dict[str, Any]:
     t, hours = thing(tid), max(1, min(hours, 24 * 30))
     got = await asyncio.to_thread(events.air, f"thing:{t.get('device')}", hours) if t["kind"] in ("solar", "electricity") else {}
     return {"power": got.get("power", [])}
+
+
+# --- scenes, see scenes.py ---------------------------------------------------------------
+def scene_target(kind: str, i: str) -> dict[str, Any] | None:
+    """What a scene can set, as the UI sees it."""
+    if kind == "room":
+        r = store.room(i)
+        return {"name": r["name"], "ac": r.get("ac"), "heater": r.get("heater")} if r and (r.get("ac") or r.get("heater")) else None
+    if kind == "thing":
+        t = next((t for t in store.data.get("things", []) if t["id"] == i), None)
+        return thing_view(t) if t else None
+    d = plugins.device(i)
+    if d and kind == "light" and is_light(d):
+        return sink.light(d)
+    return sink.tv_view(d) if d and kind == "tv" and d["kind"] == "tv" else None
+
+
+async def scene_tv(did: str, want: dict[str, Any]) -> None:
+    """A television has only one button for on and off, so it is pressed only when it is needed."""
+    if bool(sink.tv_view(tv_device(did)).get("on")) != want["on"]:
+        await tv_control(did, {"key": "power"})
+
+
+async def scene_thing(tid: str, want: dict[str, Any]) -> None:
+    for action, value in want["do"]:
+        await thing_go(tid, action, value)
+
+
+async def scene_room(rid: str, want: dict[str, Any]) -> None:
+    room = store.room(rid)
+    cmd = {k: v for k, v in ROOM_MODES.get(want["mode"], {}).items() if room.get("ac") or k == "heater"} if room else {}
+    await room_control(rid, {**cmd, **({} if want["target"] is None else {"target": want["target"]})})
+
+
+def scene(sid: str) -> dict[str, Any]:
+    s = scenes.get(sid)
+    if not s:
+        raise HTTPException(404, "Scéna neexistuje")
+    return s
+
+
+def scene_body(body: dict[str, Any]) -> dict[str, Any]:
+    name, room, b = str(body.get("name") or "").strip(), body.get("room") or None, body.get("button") or None
+    if not 1 <= len(name) <= 40:
+        raise HTTPException(400, "Název musí mít 1–40 znaků")
+    if room is not None and not store.room(room):
+        raise HTTPException(400, "Místnost nenalezena")
+    if b is not None:
+        d = plugins.device(str(b.get("remote"))) if isinstance(b, dict) else None
+        if not d or d["kind"] != "remote" or b.get("button") not in scenes_mod.BUTTONS:
+            raise HTTPException(400, "Neplatné tlačítko ovladače")
+        b = {"remote": d["id"], "button": b["button"]}
+    try:
+        steps = scenes_mod.steps(body.get("steps"), scene_target)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    return {"name": name, "room": room, "tile": body.get("tile") is not False, "steps": steps, "button": b, **tile_look(body)}
+
+
+@app.post("/api/scenes", dependencies=[Depends(admin)])
+async def scene_add(body: dict[str, Any]) -> dict[str, Any]:
+    """{name, icon, show, tile, room, steps, button}, see scenes.py"""
+    if len(scenes.all) >= scenes_mod.MAX_SCENES:
+        raise HTTPException(400, f"Scén může být nejvýš {scenes_mod.MAX_SCENES}")
+    s = {"id": "sc_" + secrets.token_hex(4), "schedule": [], **scene_body(body)}
+    scenes.button_taken(s["id"], s["button"])
+    scenes.all.append(s)
+    store.save()
+    return {"ok": True, "id": s["id"]}
+
+
+@app.put("/api/scenes/{sid}", dependencies=[Depends(admin)])
+async def scene_edit(sid: str, body: dict[str, Any]) -> dict[str, Any]:
+    s = scene(sid)
+    s.update(scene_body(body))
+    scenes.button_taken(sid, s["button"])
+    store.save()
+    return {"ok": True, "id": sid}
+
+
+@app.delete("/api/scenes/{sid}", dependencies=[Depends(admin)])
+async def scene_delete(sid: str) -> dict[str, Any]:
+    scenes.all.remove(scene(sid))
+    store.save()
+    return {"ok": True}
+
+
+@app.put("/api/scenes/{sid}/schedule", dependencies=[Depends(auth)])
+async def scene_schedule(sid: str, body: dict[str, Any]) -> dict[str, Any]:
+    s = scene(sid)
+    try:
+        scenes.planned(s, scenes_mod.schedule(body.get("schedule"), weather.location is not None))
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    store.save()
+    return {"ok": True}
+
+
+async def scene_run(sid: str) -> list[dict[str, str]]:
+    return await scenes.run(scene(sid), "tap")
+
+
+@app.post("/api/scenes/{sid}/run", dependencies=[Depends(auth)])
+async def scene_start(sid: str) -> dict[str, Any]:
+    """{failed: [{name, error}]}: the rest of the scene is set"""
+    return {"failed": await scene_run(sid)}
 
 
 # --- gates and locks --------------------------------------------------------------------

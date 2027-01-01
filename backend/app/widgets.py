@@ -69,6 +69,7 @@ LISTS = {
     "gate": "doors",
     "lock": "doors",
     "thing": "things",
+    "scene": "scenes",
 }
 THING: dict[str, str] = {  # kind of a tile -> its icon
     "shade": "a:shade", "blind": "a:blind", "mower": "a:mower", "irrigation": "a:sprinkler", "solar": "a:solar", "floor": "a:floorheat",
@@ -591,6 +592,12 @@ class Widgets:
         }
 
     _lock = _gate
+
+    def _scene(self, s: dict[str, Any], k: str) -> dict[str, Any]:
+        """Nothing is on or off; for a while it says that it was done."""
+        done, icon = k in self.sent, "a:" + (s.get("icon") or "scene")
+        return {"on": "good" if done else None, "can": True, "bad": False, "moves": done, "icon": icon if icon in ICONS else "a:scene",
+                "state": tr("Hotovo" if done else "Spustit")}
 
     def _thing(self, t: dict[str, Any], k: str) -> dict[str, Any]:
         """do = what a tap does; what needs a question first (a sauna, an oven) is switched on only in the app."""
@@ -1291,6 +1298,7 @@ class Widgets:
         safe = [("sensors:" + x["id"], x["name"], tr("Senzory")) for x in s["sensor_tiles"]]
         doors = [(f"{x['kind']}:{x['id']}", x["name"], tr("Brány a zámky")) for x in s["doors"]]
         doors += [("thing:" + x["id"], x["name"], tr("Zařízení")) for x in s.get("things", [])]
+        doors += [("scene:" + x["id"], x["name"], tr("Scény")) for x in s.get("scenes", [])]
         got = {
             "device": rooms + lights + vacuums + tvs + doors + safe,
             "tv": tvs,
@@ -1346,6 +1354,11 @@ class Widgets:
         elif kind == "vacuum" and a in ("toggle", "start", "pause", "dock"):
             act = ("dock" if v["runs"] else "start") if a == "toggle" else a
             cmd, shown = {"action": act}, {"state": {"start": "cleaning", "pause": "paused", "dock": "returning"}[act]}
+        elif kind == "scene" and a == "toggle":
+            failed = await self.do[kind](i, None)
+            if not failed:
+                self.sent[k] = ({}, time.time() + LOCAL)
+            return
         elif kind == "thing" and a == "toggle" and v["can"]:
             await self.do[kind](i, (v["do"], 15 if v["do"] == "start" and self._kind(i) == "irrigation" else None))
             return
@@ -1405,6 +1418,8 @@ class Widgets:
             if not v:
                 quick.append(None)
                 continue
+            if v["kind"] == "scene":  # "done" disappears by itself, nobody is woken because of it
+                v = {**v, "on": None, "state": ""}
             part = v.get("part") if v.get("part") is not None else v.get("battery")
             quick.append(
                 [

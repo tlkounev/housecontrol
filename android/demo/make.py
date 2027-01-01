@@ -129,6 +129,18 @@ def build(lang: str) -> None:
     sink.things.clear()
     for i, k, values in THINGS:
         sink.thing_state(i, {"online": True, **main.things.clean(k, values)})
+    lit = lambda i, b, t: {"k": "light:" + i, "set": {"on": True, "brightness": b, "temp": t}}  # noqa: E731
+    dark = lambda i: {"k": "light:" + i, "set": {"on": False}}  # noqa: E731
+    move = lambda i, *do: {"k": "thing:t_" + i, "set": {"do": [list(x) for x in do]}}  # noqa: E731
+    warm = lambda i, t: {"k": "room:" + i, "set": {"mode": None, "target": t}}  # noqa: E731
+    scene = lambda i, name, icon, steps, schedule=(): {"id": i, "name": n(name), "icon": icon, "show": "text", "tile": True, "room": "living",  # noqa: E731
+                                                       "steps": steps, "schedule": list(schedule), "button": None}
+    d["scenes"] = [
+        scene("sc_film", "Film", "movie", [dark("l1"), lit("l2", 20, 2200), {"k": "tv:tv", "set": {"on": True}}, move("shade", ["close", None])]),
+        scene("sc_night", "Dobrou noc", "moon", [*map(dark, ("l1", "l2", "l3", "l4")), {"k": "tv:tv", "set": {"on": False}}, move("shade", ["close", None]),
+                                                  move("blind", ["close", None]), move("switch", ["off", None]), warm("living", 20.0)],
+              [{"id": "1", "enabled": True, "days": ALL_DAYS, "at": {"at": "time", "time": "22:30"}, "when": "home"}]),
+        scene("sc_morning", "Ráno", "sun", [lit("l3", 90, 4000), move("shade", ["open", None]), move("blind", ["open", None]), move("coffee", ["on", None]), warm("living", 22.0)])]
     tile = lambda i, name, lights, **x: {"id": i, "name": name, "lights": lights, "remotes": [], **x}  # noqa: E731
     d["light_tiles"] = [
         tile("lt_1", n("Obývák"), ["l1", "l2"], schedule=[light_seg(1, "17:00", "22:30", 70, 2700)]), tile("lt_2", n("Kuchyň"), ["l3"]),
@@ -171,7 +183,7 @@ def build(lang: str) -> None:
     main.weather.current = {"temp": 3.4, "hum": 78, "code": 2, "day": 1, "ts": T}
     areas = [("home", n("Dům"), "home"), ("safe", n("Bezpečí"), "lock"), ("air", n("Vzduch"), "fan"), ("out", n("Venku"), "tree"), ("gear", n("Spotřebiče"), "appliances"),
              ("energy", n("Energie a voda"), "meter")]
-    order = {"home": ["room:living", "room:bedroom", "room:child", "room:bath", "light:lt_1", "light:lt_2", "light:lt_3", "thing:t_shade", "thing:t_blind", "thing:t_floor", "thing:t_switch", "tv:tv", "vacuum:vac",
+    order = {"home": ["room:living", "room:bedroom", "room:child", "room:bath", "scene:sc_film", "scene:sc_night", "scene:sc_morning", "light:lt_1", "light:lt_2", "light:lt_3", "thing:t_shade", "thing:t_blind", "thing:t_floor", "thing:t_switch", "tv:tv", "vacuum:vac",
                       "plans", "notify", "settings"],
              "safe": ["sensors:s3", "lock:lock", "sensors:s1", "sensors:s2", "sensors:s7", "sensors:s8"], "air": ["sensors:s4", "sensors:s5", "sensors:s6", "thing:t_recuperation", "thing:t_purifier", "thing:t_humidifier", "thing:t_fan", "outdoor"],
              "out": ["gate:gate", "gate:garage", "thing:t_later", "car:car", "thing:t_awning", "thing:t_mower", "thing:t_lawn", "thing:t_bed", "thing:t_pool", "thing:t_hottub", "thing:t_sauna", "light:lt_4"],

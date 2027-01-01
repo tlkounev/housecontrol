@@ -60,7 +60,7 @@ def next_day(a: dict[str, Any], b: dict[str, Any]) -> bool:
     return a["at"] == "sunset" and b["at"] == "sunrise"
 
 
-def _edge(e: Any) -> dict[str, Any]:
+def edge(e: Any) -> dict[str, Any]:
     if isinstance(e, dict) and e.get("at") == "time" and TIME_RE.match(str(e.get("time") or "")):
         return {"at": "time", "time": e["time"]}
     if isinstance(e, dict) and e.get("at") in ("sunrise", "sunset"):
@@ -76,7 +76,7 @@ def validate(entries: Any, tile: dict[str, Any], located: bool) -> list[dict[str
     out: list[dict[str, Any]] = []
     ids: set[str] = set()
     for e in entries:
-        a, b, days, when = _edge(e.get("from")), _edge(e.get("to")), e.get("days"), e.get("when", "always")
+        a, b, days, when = edge(e.get("from")), edge(e.get("to")), e.get("days"), e.get("when", "always")
         if not isinstance(days, list) or not days or not all(isinstance(d, int) and 0 <= d <= 6 for d in days):
             raise ValueError("Každý úsek musí mít aspoň jeden den")
         if when not in ("always", "home", "away"):
@@ -124,7 +124,7 @@ class LightPlan:
         out = {k: self.sun(self.scheduler.now().date(), k) for k in ("sunrise", "sunset")}
         return {k: v.strftime("%H:%M") for k, v in out.items() if v} or None
 
-    def _moment(self, day: date, e: dict[str, Any], tz: Any) -> datetime | None:
+    def moment(self, day: date, e: dict[str, Any], tz: Any) -> datetime | None:
         if e["at"] == "time":
             return datetime(day.year, day.month, day.day, int(e["time"][:2]), int(e["time"][3:]), tzinfo=tz)
         t = self.sun(day, e["at"])
@@ -138,8 +138,8 @@ class LightPlan:
             for e in schedule:
                 if not e["enabled"] or day.weekday() not in e["days"]:
                     continue
-                start = self._moment(day, e["from"], now.tzinfo)
-                end = self._moment(day + timedelta(days=next_day(e["from"], e["to"])), e["to"], now.tzinfo)
+                start = self.moment(day, e["from"], now.tzinfo)
+                end = self.moment(day + timedelta(days=next_day(e["from"], e["to"])), e["to"], now.tzinfo)
                 if not start or not end or not start.timestamp() <= now.timestamp() < end.timestamp():
                     continue
                 key = f"{e['id']}|{day}|{e['brightness']}|{e['temp']}"
@@ -160,8 +160,8 @@ class LightPlan:
             day = (now + timedelta(days=ahead)).date()
             for e in t.get("schedule") or []:
                 if e["enabled"] and day.weekday() in e["days"]:
-                    a, b = self._moment(day, e["from"], now.tzinfo), \
-                        self._moment(day + timedelta(days=next_day(e["from"], e["to"])), e["to"], now.tzinfo)
+                    a, b = self.moment(day, e["from"], now.tzinfo), \
+                        self.moment(day + timedelta(days=next_day(e["from"], e["to"])), e["to"], now.tzinfo)
                     if a and b and a.timestamp() < b.timestamp():
                         found |= {x.timestamp() for x in (a, b) if x.timestamp() > now.timestamp()}
         out = sorted(found)

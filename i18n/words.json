@@ -286,7 +286,14 @@
   "PM2.5 {0} µg/m³",
   "filtr {0} %",
   "voda {0} %",
-  "sucho"
+  "sucho",
+  "Film",
+  "Hudba",
+  "Oslava",
+  "Nastavuji…",
+  "Nepovedlo se",
+  "Vysunout na {0} %",
+  "Poloha"
  ],
  "not": [
   "#colSeg button",
@@ -341,7 +348,6 @@
   "on m-light",
   "on m-tv",
   "on m-vac",
-  "plan planclock clock bell bellring gear sliders thermo water fire sun moon star heart person animal",
   "radial-gradient(at 35% 35%,#f97316,#e0218a 60%,#15181d)",
   "section.a [data-back]",
   "sofa bed beddouble child kitchen dining bath shower toilet desk stairs wardrobe cellar attic workshop gym games",
@@ -366,7 +372,10 @@
   "floor heatpump boiler air recuperation fan purifier humidifier",
   "washer dryer dishwasher fridge oven microwave hood coffee switch",
   "mower irrigation tank pool hottub sauna",
-  "solar electricity charger water gas"
+  "solar electricity charger water gas",
+  "scene movie music party plan planclock clock bell bellring gear sliders thermo water fire sun moon star heart person animal",
+  "on m-good",
+  "on m-bad"
  ],
  "backend": [
   "Klimatizace nenalezena",
@@ -426,7 +435,8 @@
   "Sucho",
   "Pohyb",
   "Klid",
-  "Dnes"
+  "Dnes",
+  "Spustit"
  ],
  "backend_not": [
   "Europe/Prague",
