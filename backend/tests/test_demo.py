@@ -29,6 +29,10 @@ def test_demo_is_made(tmp_path):
         assert {t["kind"] for t in over["things"]} == set(things.TILES) - {"gate", "lock", "tv", "vacuum", "car"} | {"x.aquarium.aquarium"}  # these have tiles of their own
         assert [t["kind"] for t in over["things"] if not t["online"]] == ["garage"]
         assert {k for k in over["ui"]["tile_order"] if ":" in k} == have  # nothing without a place
+        answers = data["answers"]
+        assert {d["id"] for d in over["devices"] if d.get("gate")} == {"r1", "r2"} and sum(bool(d["buttons"]) for d in over["doors"]) == 2
+        assert answers["users/Tom/sees"]["hidden"] and answers["users/Anna/sees"]["hidden"] == [] and answers["panels"]["panels"][0]["tiles"]
+        assert answers["backend"]["latest"] == answers["backend"]["current"] and answers["plugins"]["plugins"][0]["manifest"]["device"][0]["label"] == "IP"
         own = over["tile_kinds"]["x.aquarium.aquarium"]  # a tile described by a plugin, in the language of the demo
         assert own["name"] == text["Aquarium"] and own["values"]["light"]["on"] == text["On"]
         assert str(tmp_path) not in html and "/tmp/" not in json.dumps(data) and data["answers"]["lan"] == {}

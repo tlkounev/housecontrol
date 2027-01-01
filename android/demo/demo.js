@@ -49,10 +49,12 @@
         Object.assign(a.state, {target: on ? goal : a.state.target, power_w: on ? 620 : 0});
         r.ac_state = copy(a);
       }
+      if (!a) r.ac_state = null;
+      if (!s) { r.sensor_state = null; plan(r); continue; }
       const v = s.values, to = on ? r.target : Math.min(r.target, 18.5);  // about 1 °C in 5 minutes
       v.temperature = Math.round((v.temperature + Math.sign(to - v.temperature) * Math.min(Math.abs(to - v.temperature), dt / 300)) * 100) / 100;
       r.sensor_state = copy(s);
-      if (r.heater) r.control.heater = {on: on && v.temperature < r.target, enabled: on};
+      if (r.heater) (r.control = r.control || {}).heater = {on: on && v.temperature < r.target, enabled: on};
       plan(r);
     }
     for (const t of o.light_tiles) lightPlan(t);
@@ -61,7 +63,8 @@
       if (v.state === "returning" && now() - v._at > 12) Object.assign(v, {state: "docked"});
     }
     for (const d of o.doors) if (d._end && now() > d._end) { const to = d.state === "opening" ? "open" : "closed"; Object.assign(d, {state: to, position: to === "open" ? 100 : 0, since: Math.round(now()), _end: 0}); if (to === "closed") log("doors/" + d.id, {value: "closed", who: d._who}); }
-      else if (d._end) d.position = Math.round(100 * (d.state === "opening" ? 1 - (d._end - now()) / 12 : (d._end - now()) / 12));
+      else if (d._end) d.position = Math.round(100 * (d.state === "opening" ? 1 - (d._end - now()) / (d.time || 12) : (d._end - now()) / (d.time || 12)));
+    for (const d of o.doors) if (sen(d.sensor)) sen(d.sensor).values.contact = d.state === "closed";
     for (const t of o.things) thing(t, dt);
     if (alarm && now() - alarm > 120) ring(false);
     for (const c of o.cars) c.time = Math.max(c.time, now() - 900);
@@ -123,7 +126,7 @@
     }
     return t.values ? {water: out.map(x => ({ts: x.ts, v: Math.round(250 + 6 * wave(x.ts, 9000, 2)) / 10}))} : {power: out};
   }
-  const log = (path, e) => S[path + "/log"].events.unshift({ts: Math.round(now()), ...e});
+  const log = (path, e) => (S[path + "/log"] = S[path + "/log"] || {events: []}).events.unshift({ts: Math.round(now()), ...e});
   function ring(on) {
     const t = O().sensor_tiles.find(x => x.kind === "smoke"), s = t.sensors[0], k = O().sensors.find(x => x.name === s.name);
     if (!!alarm === on) return;
@@ -136,7 +139,8 @@
   const wave = (ts, slow, seed) => Math.sin(ts / slow + seed) * .6 + Math.sin(ts / slow * 2.7 + seed * 3) * .4;
   function range(q) { const end = Math.min(now(), +q.get("end") || now()), hours = +q.get("hours") || 24; return [Math.round(end - hours * 3600), Math.round(end), hours]; }
   function roomHistory(id, q) {
-    const r = by(O().rooms, id), [start, end, hours] = range(q), step = Math.max(60, hours * 3600 / 480), points = [], runs = [], heats = r.ac || r.heater;
+    const r = by(O().rooms, id), [start, end, hours] = range(q); if (!r.sensor_state) return {start, end, first: start, bucket: 60, points: [], runs: [], on_seconds: {}};
+    const step = Math.max(60, hours * 3600 / 480), points = [], runs = [], heats = r.ac || r.heater;
     for (let ts = start; ts <= end; ts += step) {
       const on = heats && wave(ts, 5200, id.length) > -.2, t = r.sensor_state.values.temperature;
       points.push({ts: Math.round(ts), temp: Math.round((t + wave(ts, 9000, id.length) * .8 * Math.min(1, (end - ts) / 5400)) * 100) / 100, hum: Math.round(r.sensor_state.values.humidity + wave(ts, 15000, 2) * 4),
@@ -185,7 +189,52 @@
   const AC = ["power", "mode", "fan", "swing", "preset"];
   const FIXED = {rooms: "rooms", "light-tiles": "light_tiles", vacuums: "vacuums"};
   const MODE = {heat: {power: true, mode: "heat", heater: false}, cool: {power: true, mode: "cool", heater: false}, heater: {heater: true, power: false}, off: {power: false, heater: false}};
-  const who = "demo";
+  const who = "demo", fresh = () => "n" + Date.now();
+  // --- what an administrator builds ---
+  function relays() {  // relays of gates are not offered as switches any more
+    const used = new Set(O().doors.flatMap(d => Object.values(d.relays || {})));
+    for (const d of O().devices) if (d.kind === "plug") { if (used.has(d.id)) d.gate = true; else delete d.gate; }
+  }
+  const gate = b => ({relays: {open: b.open, close: b.close, stop: b.stop}, sensor: b.sensor, time: b.time, stop: !!b.stop});
+  function gateError(b, id) {
+    const r = [b.open, b.close, b.stop].filter(Boolean);
+    return !b.open || !b.close || new Set(r).size < r.length || O().doors.some(d => d.id !== id && Object.values(d.relays || {}).some(x => r.includes(x)));
+  }
+  function thingSaved(t, b) {  // a gate that has got its relays is from now on a tile of its own
+    const d = b.device && by(O().doors, b.device);
+    if (!d) { Object.assign(t, {name: b.name, icon: b.icon, show: b.show}); return {ok: true, key: "thing:" + t.id}; }
+    const old = "thing:" + t.id, key = d.kind + ":" + d.id, ui = O().ui;
+    Object.assign(d, {name: b.name, icon: b.icon, show: b.show, tile: true});
+    O().things = O().things.filter(x => x.id !== t.id);
+    ui.tile_order = ui.tile_order.map(k => k === old ? key : k);
+    if (ui.tile_area[old]) { ui.tile_area[key] = ui.tile_area[old]; delete ui.tile_area[old]; }
+    return {ok: true, key};
+  }
+  const lightTile = (t, b) => joined(Object.assign(t, {name: b.name, icon: b.icon, show: b.show, lights: b.lights.map(id => ({id}))}, "remotes" in b ? {remotes: b.remotes} : {}, "motion" in b ? {motion: b.motion} : {}));
+  function sensorTile(t, b) {
+    const seen = O().sensor_tiles.flatMap(x => x.sensors);
+    Object.assign(t, {name: b.name, icon: b.icon, show: b.show, sensors: b.sensors.map(n => {
+      const s = O().sensors.find(x => x.name === n), old = seen.find(x => x.name === n);
+      return old ? copy(old) : {...copy(O().sensor_tiles[0].sensors[0]), name: n, values: copy(s ? s.values : {}), open: !!s && s.values.contact === false, battery: s ? s.values.battery : null, since: null, alarm: []};
+    })});
+    return Object.assign(t, {open: t.sensors.filter(s => s.open).length});
+  }
+  function room(r, b) {
+    for (const k of ["name", "icon", "show", "ac", "sensor", "regulation", "away_temp", "warm_off"]) if (k in b) r[k] = b[k];
+    r.heater = b.heater && b.heater.device ? {...b.heater} : null;
+    live();
+    return r;
+  }
+  function dropDevice(id) {
+    for (const l of ["doors", "devices", "tvs", "vacuums", "cars", "lights"]) drop(l, id);
+    for (const t of O().light_tiles) t.lights = t.lights.filter(l => l.id !== id);
+    for (const t of O().things) if (t.device === id) Object.assign(t, {device: null, online: null});
+    S.plugins.devices = S.plugins.devices.filter(d => d.id !== id);
+    relays();
+    return S.plugins;
+  }
+  const user = name => S.users.find(u => u.username === name), allow = f => { for (const k in S) if (/^doors\/.*\/allowed$/.test(k)) S[k].users = f(S[k].users); };
+  const drop = (list, id) => { O()[list] = O()[list].filter(x => x.id !== id); return {ok: true}; };
   // [method, path, answer(body, id)]
   const DO = [
     ["PUT", /^ui$/, b => { if (b.lang) S.overview.ui.lang = b.lang; return Object.assign(O().ui, b); }],
@@ -243,19 +292,59 @@
     ["POST", /^scenes$/, b => { O().scenes.push({id: "n" + Date.now(), schedule: [], ...b}); return {ok: true}; }],
     ["PUT", /^scenes\/([^/]+)$/, (b, id) => { Object.assign(by(O().scenes, id), b); return {ok: true}; }],
     ["DELETE", /^scenes\/([^/]+)$/, (b, id) => { O().scenes = O().scenes.filter(s => s.id !== id); return {ok: true}; }],
-    ["POST", /^things$/, b => { O().things.push({id: "n" + Date.now(), online: null, can: [], ...b, device: null}); return {ok: true}; }],
-    ["PUT", /^things\/([^/]+)$/, (b, id) => { const t = by(O().things, id); Object.assign(t, {name: b.name, icon: b.icon, show: b.show}); return {ok: true}; }],
+    ["POST", /^things$/, b => { const t = {online: null, can: [], ...b, id: fresh(), device: null}; O().things.push(t); return thingSaved(t, b); }],
+    ["PUT", /^things\/([^/]+)$/, (b, id) => thingSaved(by(O().things, id), b)],
     ["DELETE", /^things\/([^/]+)$/, (b, id) => { O().things = O().things.filter(t => t.id !== id); return {ok: true}; }],
     ["POST", /^doors\/([^/]+)\/control$/, (b, id) => {
       const d = by(O().doors, id), a = b.action;
       if (d.kind === "lock") { d.locked = a === "lock"; d.since = Math.round(now()); log("doors/" + id, {value: d.locked ? "locked" : "unlocked", who}); }
       else if (a === "stop") Object.assign(d, {state: "stopped", _end: 0});
-      else { const part = (d.position || 0) / 100; if (a === "open" && d.state === "closed") log("doors/" + id, {value: "open", who}); Object.assign(d, {state: a === "open" ? "opening" : "closing", _end: now() + 12 * (a === "open" ? 1 - part : part), _who: who}); }
+      else { const part = (d.position || 0) / 100; if (a === "open" && d.state === "closed") log("doors/" + id, {value: "open", who}); Object.assign(d, {state: a === "open" ? "opening" : "closing", _end: now() + (d.time || 12) * (a === "open" ? 1 - part : part), _who: who}); }
       return d;
     }],
     ["PUT", /^doors\/([^/]+)$/, (b, id) => { const d = by(O().doors, id); for (const u of S[`doors/${id}/allowed`].users) u.allowed = b.allowed.includes(u.name); return Object.assign(d, {name: b.name, icon: b.icon, show: b.show, tile: b.tile, buttons: b.buttons || d.buttons}); }],
-    ["PUT", /^gates\/([^/]+)$/, (b, id) => { Object.assign(by(O().doors, id), {relays: {open: b.open, close: b.close, stop: b.stop}, sensor: b.sensor, time: b.time, stop: !!b.stop}); return {ok: true, id}; }],
-    ["PUT", /^sensor-tiles\/([^/]+)$/, (b, id) => Object.assign(by(O().sensor_tiles, id), {name: b.name, icon: b.icon, show: b.show})],
+    ["PUT", /^gates\/([^/]+)$/, (b, id) => { if (gateError(b, id)) return null; Object.assign(by(O().doors, id), gate(b)); relays(); return {ok: true, id}; }],
+    ["POST", /^gates$/, b => {
+      if (gateError(b)) return null;
+      const id = fresh();
+      O().doors.push({...copy(O().doors.find(d => d.relays)), ...gate(b), id, name: b.name, icon: "", show: "text", tile: false, buttons: [], garage: b.garage, state: "closed", position: 0, since: Math.round(now()), _end: 0});
+      O().devices.push({id, kind: "gate", name: b.name, plugin: "", light: null, uid: null, buttons: null});
+      S.plugins.devices.push({id, kind: "gate", name: b.name, plugin: "", info: {}, auto: null, config: {}});
+      S[`doors/${id}/log`] = {events: []};
+      S[`doors/${id}/allowed`] = {users: copy(S["doors/gate/allowed"].users).map(u => ({...u, allowed: false}))};
+      relays();
+      return {ok: true, id};
+    }],
+    ["DELETE", /^gates\/([^/]+)$/, (b, id) => { dropDevice(id); return {ok: true}; }],
+    ["POST", /^devices\/test$/, () => ({ok: true, on: true, auto_off: true, text: "OK"})],
+    ["POST", /^devices$/, b => {
+      if (!b.id) return null;
+      for (const l of [O().devices, S.plugins.devices, O().tvs, O().vacuums, O().cars]) { const d = by(l, b.id); if (d) Object.assign(d, {name: b.name}, "show" in b ? {icon: b.icon, show: b.show} : {}); }
+      return {ok: true, id: b.id};
+    }],
+    ["DELETE", /^devices\/([^/]+)$/, (b, id) => dropDevice(id)],
+    ["POST", /^light-tiles$/, b => { const t = {...copy(O().light_tiles[0]), id: fresh(), schedule: [], remotes: [], motion: null, _hold: null}; O().light_tiles.push(t); return lightTile(t, b); }],
+    ["PUT", /^light-tiles\/([^/]+)$/, (b, id) => lightTile(by(O().light_tiles, id), b)],
+    ["PUT", /^lights\/([^/]+)\/settings$/, (b, id) => { const l = by(O().lights, id); Object.assign(l.can, b); return lights(l); }],
+    ["POST", /^sensor-tiles$/, b => { const t = {...copy(O().sensor_tiles[0]), alarm: [], id: fresh(), kind: b.kind}; O().sensor_tiles.push(t); return sensorTile(t, b); }],
+    ["DELETE", /^(light|sensor)-tiles\/([^/]+)$/, (b, kind, id) => drop(kind + "_tiles", id)],
+    ["POST", /^rooms$/, b => { const r = {id: fresh(), target: 21, schedule: [], control: {}, ac: null, sensor: null}; O().rooms.push(r); return room(r, b); }],
+    ["PUT", /^rooms\/([^/]+)$/, (b, id) => room(by(O().rooms, id), b)],
+    ["DELETE", /^rooms\/([^/]+)$/, (b, id) => drop("rooms", id)],
+    ["POST", /^panels$/, b => { if (!/^\d{6}$/.test(String(b.code).replace(/\s/g, ""))) return null; S.panels.panels.push({id: fresh(), name: b.name, tiles: b.tiles, doors: b.doors, seen: Math.round(now())}); return {ok: true}; }],
+    ["PUT", /^panels\/([^/]+)$/, (b, id) => { Object.assign(by(S.panels.panels, id), {name: b.name, tiles: b.tiles, doors: b.doors}); return {ok: true}; }],
+    ["DELETE", /^panels\/([^/]+)$/, (b, id) => { S.panels.panels = S.panels.panels.filter(p => p.id !== id); return {ok: true}; }],
+    ["POST", /^users$/, b => {
+      if (!b.username || String(b.password).length < 8 || user(b.username)) return null;
+      S.users.push({username: b.username, role: b.role});
+      S[`users/${b.username}/sees`] = {...copy(S["users/Anna/sees"]), hidden: []};
+      allow(l => [...l, {name: b.username, admin: b.role === "admin", allowed: false}]);
+      return S.users;
+    }],
+    ["PUT", /^users\/([^/]+)$/, (b, name) => { if (b.role) { user(name).role = b.role; allow(l => l.map(u => u.name === name ? {...u, admin: b.role === "admin"} : u)); } return S.users; }],
+    ["DELETE", /^users\/([^/]+)$/, (b, name) => { S.users = S.users.filter(u => u.username !== name); allow(l => l.filter(u => u.name !== name)); return S.users; }],
+    ["PUT", /^presence$/, b => { if ("my_radius" in b) S.presence.my_radius = b.my_radius; else Object.assign(S.presence, b); return S.presence; }],
+    ["PUT", /^sensor-tiles\/([^/]+)$/, (b, id) => sensorTile(by(O().sensor_tiles, id), b)],
     ["PUT", /^users\/([^/]+)\/sees$/, (b, name) => Object.assign(S[`users/${name}/sees`], b)],
     ["PUT", /^notify$/, b => Object.assign(S.notify, b)],
     ["GET", /^overview$/, () => O()],
@@ -266,14 +355,14 @@
     ["GET", /^rooms\/([^/]+)\/history$/, (b, id, q) => roomHistory(id, q)],
     ["GET", /^outdoor\/history$/, (b, q) => outdoorHistory(q)],
     ["GET", /^weather\/forecast$/, (b, q) => forecast(q)],
-    ["GET", /^sensor-tiles\/(s[456])\/log$/, (b, id) => air(id)],
+    ["GET", /^sensor-tiles\/([^/]+)\/log$/, (b, id) => by(O().sensor_tiles, id).kind === "air" ? air(id) : S[`sensor-tiles/${id}/log`] || {events: []}],
   ];
   function answer(method, url, body) {
     const path = decodeURIComponent(url.pathname.slice(5));
     live();
     for (const [m, rx, f] of DO) {
       const g = m === method && path.match(rx);
-      if (g) { const r = f(body, ...g.slice(1), url.searchParams); if (method !== "GET") save(); return [200, r]; }
+      if (g) { const r = f(body, ...g.slice(1), url.searchParams); if (r === null) break; if (method !== "GET") save(); return [200, r]; }
     }
     if (method === "GET" && S[path]) return [200, S[path]];
     return [method === "GET" ? 404 : 403, {error: X.no}];

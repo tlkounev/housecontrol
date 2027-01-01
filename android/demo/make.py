@@ -90,11 +90,12 @@ def build(lang: str) -> None:
         a.state = {"name": name, "power": power, "mode": "heat" if power else "off", "target": target, "indoor": indoor, "outdoor": 3.5,
                    "fan": "auto", "swing": "off", "preset": "none", "fw": "1.0.0", "power_w": 620 if power else 0}
     reg.sensors.clear()
+    closed = f"{n('Dveře')} – {n('Garáž')}"
     window = lambda room: f"{n('Okno')} – {room}"  # noqa: E731
     for name, values in (
         (n("Obývák"), {"temperature": 21.6, "humidity": 46, "battery": 91}), (n("Ložnice"), {"temperature": 19.4, "humidity": 52, "battery": 84}),
         (n("Dětský pokoj"), {"temperature": 20.8, "humidity": 48, "battery": 77}), (n("Koupelna"), {"temperature": 22.9, "humidity": 63, "battery": 69}),
-        (n("Dveře"), {"contact": True, "battery": 88}), (window(n("Kuchyň")), {"contact": False, "battery": 93}),
+        (n("Dveře"), {"contact": True, "battery": 88}), (closed, {"contact": True, "battery": 95}), (window(n("Kuchyň")), {"contact": False, "battery": 93}),
         (window(n("Obývák")), {"contact": True, "battery": 90}), (window(n("Ložnice")), {"contact": True, "battery": 14}),
         (f"{n('Kouř')} – {n('Chodba')}", {"smoke": False, "carbon_monoxide": False, "battery": 96}),
         (f"{n('Kouř')} – {n('Garáž')}", {"smoke": False, "carbon_monoxide": False, "co": 2, "battery": 92}),
@@ -106,6 +107,7 @@ def build(lang: str) -> None:
     ):
         s = reg.sensor(name)
         s.plugin, s.data, s.last_seen, s.ieee = "demo", values, T - 20, name
+        s.motion = "occupancy" in values
         s.measures = [k for k in main.sensing.MEASURES if k in values]
     white = {"brightness": True, "temp": [2200, 6500]}
     schedule = [{"id": "1", "enabled": True, "days": [0, 1, 2, 3, 4], "time": "09:30", "when": "always", "end": None, "suction": None, "mop": None}]
@@ -128,9 +130,12 @@ def build(lang: str) -> None:
         dev("l4", "light", n("Ložnice"), info={"brightness": True}), dev("l5", "light", n("Venkovní světlo")), dev("plug", "plug", n("Dětský pokoj")),
         dev("vac", "vacuum", n("Vysavač"), config={"host": "demo"}, schedule=schedule), dev("tv", "tv", n("Televize"), config={"host": "demo"}),
         dev("car", "car", n("Auto")), dev("gate", "gate", n("Brána"), info={"stop": True}, icon="gate", **where),
-        dev("garage", "gate", n("Garáž"), info={"stop": False, "garage": True}, relays={"open": "r1", "close": "r2", "stop": None}, sensor=None, time=20,
+        dev("garage", "gate", n("Garáž"), plugin="", info={"stop": False, "garage": True}, relays={"open": "r1", "close": "r2", "stop": None}, sensor=closed, time=20,
             buttons=[{"remote": "car_button", "button": "two", "action": "open"}, {"remote": "car_button", "button": "three", "action": "close"}], **where),
-        dev("r1", "plug", f"{n('Garáž')} l1"), dev("r2", "plug", f"{n('Garáž')} l2"), dev("car_button", "remote", n("Auto"), info={"buttons": ["one", "two", "three", "long"]}), dev("lock", "lock", n("Zámek"), **where),
+        dev("r1", "plug", f"{n('Garáž')} l1"), dev("r2", "plug", f"{n('Garáž')} l2"), dev("r3", "plug", f"{n('Vrata')} l1"), dev("r4", "plug", f"{n('Vrata')} l2"),  # a relay nobody uses yet: for the tile "later"
+        dev("car_button", "remote", n("Tlačítko v autě"), info={"buttons": ["one", "two", "three", "long"]}),
+        dev("bed_button", "remote", n("Ložnice"), info={"buttons": ["one", "two", "long"]}), dev("dimmer", "remote", n("Obývák")),
+        dev("lock", "lock", n("Zámek"), buttons=[{"remote": "car_button", "button": "long", "action": "toggle"}], **where),
         dev("switch", "plug", n("Spínač"), auto=True),
         *(dev(i, k, called[i], info={"can": list(main.things.actions(k))}) for i, k, _ in THINGS),
     ]
@@ -149,6 +154,7 @@ def build(lang: str) -> None:
                                                   move("blind", ["close", None]), move("switch", ["off", None]), warm("living", 20.0)],
               [{"id": "1", "enabled": True, "days": ALL_DAYS, "at": {"at": "time", "time": "22:30"}, "when": "home"}]),
         scene("sc_morning", "Ráno", "sun", [lit("l3", 90, 4000), move("shade", ["open", None]), move("blind", ["open", None]), move("coffee", ["on", None]), warm("living", 22.0)])]
+    d["scenes"][1]["button"] = {"remote": "bed_button", "button": "one"}
     hold = lambda i, name, when, do, end=(), **x: {"id": i, "name": n(name), "enabled": True, "match": "any", "when": when, "do": do, "end": list(end),  # noqa: E731
                                                    "only": {"who": "always", "days": ALL_DAYS, "from": None, "to": None}, "for": 5, "end_for": 5,
                                                    "min_on": 15, "min_off": 10, "lost": 30, **x}
@@ -161,7 +167,7 @@ def build(lang: str) -> None:
     d["rule_state"] = {"au_1": {"active": True, "at": T - 5400, "todo": None, "left": []}}
     tile = lambda i, name, lights, **x: {"id": i, "name": name, "lights": lights, "remotes": [], **x}  # noqa: E731
     d["light_tiles"] = [
-        tile("lt_1", n("Obývák"), ["l1", "l2"], schedule=[light_seg(1, "17:00", "22:30", 70, 2700)]), tile("lt_2", n("Kuchyň"), ["l3"]),
+        tile("lt_1", n("Obývák"), ["l1", "l2"], remotes=["dimmer"], schedule=[light_seg(1, "17:00", "22:30", 70, 2700)]), tile("lt_2", n("Kuchyň"), ["l3"]),
         tile("lt_3", n("Ložnice"), ["l4"]), tile("lt_4", n("Zahrada"), ["l5"], icon="tree", show="both")]
     sink.lights.clear()
     for i, on, b, t in (("l1", True, 70, 2700), ("l2", True, 70, 2700), ("l3", False, 80, 4000), ("l4", False, 40, None), ("l5", False, None, None), ("switch", True, None, None)):
@@ -211,6 +217,10 @@ def build(lang: str) -> None:
     d["layouts"] = {"demo": {"tile_order": [k for a in order.values() for k in a], "hidden_tiles": [],
                              "areas": [{"id": i, "name": name[:20], "icon": icon} for i, name, icon in areas],
                              "tile_area": {k: a for a, ks in order.items() for k in ks}}}
+    # what the child does not see, and a display on a wall
+    d["hidden"] = {"Tom": ["gate:gate", "gate:garage", "car:car", "thing:t_solar", "thing:t_electricity", "thing:t_charger", "plans"]}
+    d["panels"] = {"p1": {"name": n("Ložnice"), "tiles": ["room:bedroom", "light:lt_3", "scene:sc_night", "outdoor"], "doors": False, "key": "", "lang": lang}}
+    main.panels.seen["p1"] = T - 40
     d["langs"], d["skins"] = {"demo": lang}, {}
     sunset = n("západ slunce")
     d["looks"] = [{"id": "my_5057de50", "name": sunset[0].upper() + sunset[1:], "base": "glass", "scheme": "dark", "radius": 18, "font": "outfit", "title": 44,
@@ -232,8 +242,13 @@ def answers(client: TestClient, lang: str) -> dict:
     # nothing about the machine this runs on
     out |= {"lan": {}, "public": {"url": None, "suggested": None}, "logs": {"uptime": 86400, "lines": []}, "tvs/tv/inputs": []}
     out["overview"] |= {"ui_build": None, "mqtt": True, "plugins": []}
+    shown = main.plugins._shown(OWN) | {"id": "demo", "name": NAMES[lang]["Demo"], "version": "1.0.0", "setup": "", "kinds": ["tv", "vacuum", "plug"],
+                                        "settings": [], "device": [{**f, "label": "IP"} for f in OWN["device"] if f["key"] == "host"]}
+    out["plugins"]["plugins"] = [{"id": "demo", "version": "1.0.0", "source": "catalog", "manifest": shown, "error": None, "settings": {}}]
+    for x in out["plugins"]["devices"]:
+        x["config"] = {"host": "192.168.1.20", "_set": []} if x["plugin"] else {}
     for x in (out["updates"]["backend"], out["backend"]):
-        x |= {"available": False, "error": None}
+        x |= {"latest": x["current"], "available": False, "error": None}
     return out
 
 

@@ -30,7 +30,8 @@
   "Last fed": "Naposledy krmeno",
   "Feed": "Nakrmit",
   "Change water": "Vyměnit vodu",
-  "Really start changing the water?": "Opravdu začít vyměňovat vodu?"
+  "Really start changing the water?": "Opravdu začít vyměňovat vodu?",
+  "Tlačítko v autě": "Tlačítko v autě"
  },
  "sk": {
   "Obývák": "Obývačka",
@@ -63,7 +64,8 @@
   "Last fed": "Naposledy kŕmené",
   "Feed": "Nakŕmiť",
   "Change water": "Vymeniť vodu",
-  "Really start changing the water?": "Naozaj začať vymieňať vodu?"
+  "Really start changing the water?": "Naozaj začať vymieňať vodu?",
+  "Tlačítko v autě": "Tlačidlo v aute"
  },
  "en": {
   "Obývák": "Living room",
@@ -96,7 +98,8 @@
   "Last fed": "Last fed",
   "Feed": "Feed",
   "Change water": "Change water",
-  "Really start changing the water?": "Really start changing the water?"
+  "Really start changing the water?": "Really start changing the water?",
+  "Tlačítko v autě": "Button in the car"
  },
  "uk": {
   "Obývák": "Вітальня",
@@ -129,7 +132,8 @@
   "Last fed": "Останнє годування",
   "Feed": "Погодувати",
   "Change water": "Замінити воду",
-  "Really start changing the water?": "Справді почати заміну води?"
+  "Really start changing the water?": "Справді почати заміну води?",
+  "Tlačítko v autě": "Кнопка в авто"
  },
  "de": {
   "Obývák": "Wohnzimmer",
@@ -162,7 +166,8 @@
   "Last fed": "Zuletzt gefüttert",
   "Feed": "Füttern",
   "Change water": "Wasser wechseln",
-  "Really start changing the water?": "Wirklich mit dem Wasserwechsel beginnen?"
+  "Really start changing the water?": "Wirklich mit dem Wasserwechsel beginnen?",
+  "Tlačítko v autě": "Taster im Auto"
  },
  "fr": {
   "Obývák": "Salon",
@@ -195,7 +200,8 @@
   "Last fed": "Dernier repas",
   "Feed": "Nourrir",
   "Change water": "Changer l’eau",
-  "Really start changing the water?": "Vraiment commencer à changer l’eau ?"
+  "Really start changing the water?": "Vraiment commencer à changer l’eau ?",
+  "Tlačítko v autě": "Bouton dans la voiture"
  },
  "es": {
   "Obývák": "Salón",
@@ -228,7 +234,8 @@
   "Last fed": "Última comida",
   "Feed": "Dar de comer",
   "Change water": "Cambiar el agua",
-  "Really start changing the water?": "¿Empezar de verdad a cambiar el agua?"
+  "Really start changing the water?": "¿Empezar de verdad a cambiar el agua?",
+  "Tlačítko v autě": "Botón del coche"
  },
  "pt": {
   "Obývák": "Sala de estar",
@@ -261,7 +268,8 @@
   "Last fed": "Última refeição",
   "Feed": "Alimentar",
   "Change water": "Trocar a água",
-  "Really start changing the water?": "Começar mesmo a trocar a água?"
+  "Really start changing the water?": "Começar mesmo a trocar a água?",
+  "Tlačítko v autě": "Botão no carro"
  },
  "it": {
   "Obývák": "Soggiorno",
@@ -294,7 +302,8 @@
   "Last fed": "Ultimo pasto",
   "Feed": "Dai da mangiare",
   "Change water": "Cambia l’acqua",
-  "Really start changing the water?": "Iniziare davvero a cambiare l’acqua?"
+  "Really start changing the water?": "Iniziare davvero a cambiare l’acqua?",
+  "Tlačítko v autě": "Pulsante in auto"
  },
  "pl": {
   "Obývák": "Salon",
@@ -327,7 +336,8 @@
   "Last fed": "Ostatnie karmienie",
   "Feed": "Nakarm",
   "Change water": "Wymień wodę",
-  "Really start changing the water?": "Na pewno rozpocząć wymianę wody?"
+  "Really start changing the water?": "Na pewno rozpocząć wymianę wody?",
+  "Tlačítko v autě": "Przycisk w aucie"
  },
  "ru": {
   "Obývák": "Гостиная",
@@ -360,7 +370,8 @@
   "Last fed": "Последнее кормление",
   "Feed": "Покормить",
   "Change water": "Сменить воду",
-  "Really start changing the water?": "Точно начать смену воды?"
+  "Really start changing the water?": "Точно начать смену воды?",
+  "Tlačítko v autě": "Кнопка в машине"
  },
  "tr": {
   "Obývák": "Oturma odası",
@@ -393,7 +404,8 @@
   "Last fed": "Son yemleme",
   "Feed": "Yem ver",
   "Change water": "Suyu değiştir",
-  "Really start changing the water?": "Su değişimi gerçekten başlasın mı?"
+  "Really start changing the water?": "Su değişimi gerçekten başlasın mı?",
+  "Tlačítko v autě": "Arabadaki düğme"
  },
  "ar": {
   "Obývák": "غرفة المعيشة",
@@ -426,7 +438,8 @@
   "Last fed": "آخر إطعام",
   "Feed": "إطعام",
   "Change water": "تغيير الماء",
-  "Really start changing the water?": "هل تريد حقًا بدء تغيير الماء؟"
+  "Really start changing the water?": "هل تريد حقًا بدء تغيير الماء؟",
+  "Tlačítko v autě": "زر في السيارة"
  },
  "hi": {
   "Obývák": "बैठक",
@@ -459,7 +472,8 @@
   "Last fed": "पिछली बार खिलाया",
   "Feed": "खाना दें",
   "Change water": "पानी बदलें",
-  "Really start changing the water?": "क्या वाकई पानी बदलना शुरू करें?"
+  "Really start changing the water?": "क्या वाकई पानी बदलना शुरू करें?",
+  "Tlačítko v autě": "कार में बटन"
  },
  "bn": {
   "Obývák": "বসার ঘর",
@@ -492,7 +506,8 @@
   "Last fed": "শেষ খাওয়ানো",
   "Feed": "খাবার দিন",
   "Change water": "পানি বদলান",
-  "Really start changing the water?": "সত্যিই পানি বদলানো শুরু করবেন?"
+  "Really start changing the water?": "সত্যিই পানি বদলানো শুরু করবেন?",
+  "Tlačítko v autě": "গাড়ির বোতাম"
  },
  "zh": {
   "Obývák": "客厅",
@@ -525,7 +540,8 @@
   "Last fed": "上次喂食",
   "Feed": "喂食",
   "Change water": "换水",
-  "Really start changing the water?": "确定要开始换水吗？"
+  "Really start changing the water?": "确定要开始换水吗？",
+  "Tlačítko v autě": "车内按钮"
  },
  "ja": {
   "Obývák": "リビング",
@@ -558,7 +574,8 @@
   "Last fed": "前回の餌やり",
   "Feed": "餌をやる",
   "Change water": "水を替える",
-  "Really start changing the water?": "本当に水替えを始めますか？"
+  "Really start changing the water?": "本当に水替えを始めますか？",
+  "Tlačítko v autě": "車内のボタン"
  },
  "ko": {
   "Obývák": "거실",
@@ -591,7 +608,8 @@
   "Last fed": "마지막 먹이",
   "Feed": "먹이 주기",
   "Change water": "물 갈기",
-  "Really start changing the water?": "정말 물갈이를 시작할까요?"
+  "Really start changing the water?": "정말 물갈이를 시작할까요?",
+  "Tlačítko v autě": "차량용 버튼"
  },
  "vi": {
   "Obývák": "Phòng khách",
@@ -624,7 +642,8 @@
   "Last fed": "Lần cho ăn gần nhất",
   "Feed": "Cho ăn",
   "Change water": "Thay nước",
-  "Really start changing the water?": "Thật sự bắt đầu thay nước?"
+  "Really start changing the water?": "Thật sự bắt đầu thay nước?",
+  "Tlačítko v autě": "Nút trong xe"
  },
  "id": {
   "Obývák": "Ruang tamu",
@@ -657,6 +676,7 @@
   "Last fed": "Terakhir diberi makan",
   "Feed": "Beri makan",
   "Change water": "Ganti air",
-  "Really start changing the water?": "Benar-benar mulai mengganti air?"
+  "Really start changing the water?": "Benar-benar mulai mengganti air?",
+  "Tlačítko v autě": "Tombol di mobil"
  }
 }
