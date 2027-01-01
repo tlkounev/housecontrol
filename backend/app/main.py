@@ -28,6 +28,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .access import NOT_HERE, Access
 from .auth import SESSION_COOKIE, Auth
+from .autobackup import AutoBackup
 from .automation import FollowMe, Scheduler, clean_control, schedule_with_ends
 from .control import REGULATIONS, RoomControl, regulation_of
 from .config import cfg
@@ -42,6 +43,8 @@ from . import i18n
 from . import invite as invite_mod
 from . import panels as panels_mod
 from .lanaddr import LanAddress
+from .nas import Nas, NasError, folder as nas_folder
+from .photos import MAX_PHOTO, PhotoError, Photos
 from .motion import Motion
 from .mqtt_service import MqttService
 from .remotes import Remotes
@@ -150,6 +153,10 @@ rules = rules_mod.Rules(store, scheduler, presence, light_plan, lambda: notify_m
                         {**scenes.do, "scene": lambda i, x: rule_scene(i), "vacuum": lambda i, x: vacuum_control(i, x),
                          "gate": lambda i, x: door_go(x["action"], "Automatizace", True, i),
                          "lock": lambda i, x: door_go(x["action"], "Automatizace", True, i), "notify": lambda i, x: rule_notify(x)})
+nas = Nas(store)
+photos = Photos(store, cfg.data_dir / "photos", nas)
+autobackup = AutoBackup(store, cfg.data_dir / "backups", nas, scheduler.now, lambda password: make_backup(password),
+                        lambda title, text: tell_admins(title, text))
 gates = Gates(store, sink, plugins, lambda action, who, did: door_go(action, who, True, did))
 sink.on_remote = lambda did, button: gates.press(did, button) or scenes.press(did, button) or remotes.press(did, button)
 history.heater_state = lambda rid: control.heater.get(rid, {}).get("on")
@@ -393,7 +400,7 @@ async def lifespan(_: FastAPI):
         selfupdate.loop(cfg.update_check_interval), history.loop(), control.loop(), gates.loop(), weather.loop(), housekeeping(),
         mqtt_accounts.loop(), plugins.loop(), plugins.poll(), motion.loop(), vacuum_plan.loop(), light_plan.loop(), scenes.loop(),
         rules.loop(), notify.loop(),
-        widgets.loop())]
+        widgets.loop(), autobackup.loop())]
     log.info("housecontrol backend %s, MQTT %s:%s, data %s", cfg.version, cfg.mqtt_host, cfg.mqtt_port, cfg.data_dir)
     yield
     for t in tasks:
@@ -2346,16 +2353,26 @@ backups: dict[str, tuple[float, str, bytes]] = {}  # ready to be downloaded: id 
 BACKUP_KEEP = 600
 
 
+async def make_backup(password: str) -> tuple[bytes, list[Any]]:
+    registry.flush_sensors()
+    extra, missing = await plugins.backups()
+    files = stack.for_backup(cfg.data_dir, (selfupdate.host.info() or {}).get("mqtt_mode"), mqtt_accounts.accounts)
+    return await asyncio.to_thread(backup_mod.create, cfg.data_dir, cfg.version, password, extra, files), missing
+
+
+def tell_admins(title: str, text: str) -> None:
+    for user in ([u for u in authm.users if authm.role(u) == "admin"] if authm.enabled else ["local"]):
+        lang = store.data.get("langs", {}).get(user) or i18n.SOURCE
+        notify.send(user, i18n.tr(title, lang), i18n.tr(text, lang))
+
+
 @app.post("/api/backup", dependencies=[Depends(admin)])
 async def backup_create(body: dict[str, Any]) -> dict[str, Any]:
     """Prepares the file; it is downloaded by a plain link, which also the Android app can do."""
     password = str(body.get("password") or "")
     if len(password) < backup_mod.MIN_PASSWORD:
         raise HTTPException(400, f"Heslo zálohy musí mít aspoň {backup_mod.MIN_PASSWORD} znaků")
-    registry.flush_sensors()
-    extra, missing = await plugins.backups()
-    files = stack.for_backup(cfg.data_dir, (selfupdate.host.info() or {}).get("mqtt_mode"), mqtt_accounts.accounts)
-    blob = await asyncio.to_thread(backup_mod.create, cfg.data_dir, cfg.version, password, extra, files)
+    blob, missing = await make_backup(password)
     bid, name = secrets.token_urlsafe(16), f"housecontrol-{scheduler.now():%Y-%m-%d}.hcbackup"
     backups.clear()
     backups[bid] = (time.time(), name, blob)
@@ -2469,14 +2486,146 @@ async def backup_restore(request: Request) -> dict[str, Any]:
         blob += part
         if len(blob) > backup_mod.MAX_FILE:
             raise HTTPException(413, "Soubor je příliš velký")
-    password = unquote(request.headers.get("x-backup-password", ""))
+    return await restore(unquote(request.headers.get("x-backup-password", "")), bytes(blob))
+
+
+async def restore(password: str, blob: bytes) -> dict[str, Any]:
     try:
-        info = await asyncio.to_thread(backup_mod.prepare, cfg.data_dir, cfg.version, password, bytes(blob))
+        info = await asyncio.to_thread(backup_mod.prepare, cfg.data_dir, cfg.version, password, blob)
     except backup_mod.BackupError as e:
         raise HTTPException(400, str(e)) from None
     log.info("Obnova ze zálohy připravená, backend se restartuje")
     asyncio.get_running_loop().call_later(1, os.kill, os.getpid(), signal.SIGTERM)  # Docker starts it again
     return {"ok": True, **info}
+
+
+# --- the NAS, backups by themselves and photos of the screensaver: nas.py, autobackup.py, photos.py ---------
+def nas_errors(e: ValueError) -> HTTPException:
+    return HTTPException(400, str(e))
+
+
+@app.get("/api/nas", dependencies=[Depends(admin)])
+async def nas_get() -> dict[str, Any]:
+    return nas.public()
+
+
+@app.put("/api/nas", dependencies=[Depends(admin)])
+async def nas_put(body: dict[str, Any]) -> dict[str, Any]:
+    """{host, user, password: empty = the saved one}; an empty host forgets it. It is saved only when the NAS lets us in."""
+    try:
+        conf = nas.check(body) if str(body.get("host") or "").strip() else None
+        if conf:
+            await nas.run(nas.test, conf, None, patience=30)
+    except NasError as e:
+        raise nas_errors(e) from None
+    nas.save(conf)
+    photos.forget()
+    return nas.public()
+
+
+@app.post("/api/nas/test", dependencies=[Depends(admin)])
+async def nas_test(body: dict[str, Any]) -> dict[str, Any]:
+    """{folder, write: also try to save there}"""
+    try:
+        n = await nas.run(nas.test, dict(nas.conf), nas_folder(body.get("folder")), body.get("write") is True, patience=40)
+        return {"ok": True, "items": n}
+    except NasError as e:
+        raise nas_errors(e) from None
+
+
+@app.get("/api/autobackup", dependencies=[Depends(admin)])
+async def autobackup_get() -> dict[str, Any]:
+    return autobackup.public()
+
+
+@app.put("/api/autobackup", dependencies=[Depends(admin)])
+async def autobackup_put(body: dict[str, Any]) -> dict[str, Any]:
+    """{enabled, every: day | week, day: 0 = Monday, time, folder: on the NAS or "", daily, weekly, password: empty = the saved one}"""
+    try:
+        autobackup.save(body)
+    except ValueError as e:
+        raise nas_errors(e) from None
+    return autobackup.public()
+
+
+@app.post("/api/autobackup/run", dependencies=[Depends(admin)])
+async def autobackup_run() -> dict[str, Any]:
+    if autobackup.lock.locked():
+        raise HTTPException(409, "Záloha právě běží")
+    spawn(autobackup.run())
+    await asyncio.sleep(0)
+    return autobackup.public()
+
+
+@app.get("/api/autobackup/saved", dependencies=[Depends(admin)])
+async def autobackup_saved() -> dict[str, Any]:
+    return await autobackup.saved()
+
+
+@app.post("/api/autobackup/restore", dependencies=[Depends(admin)])
+async def autobackup_restore(body: dict[str, Any]) -> dict[str, Any]:
+    """{where, name, password: empty = the saved one}"""
+    try:
+        blob = await autobackup.load(body.get("where"), body.get("name"))
+    except ValueError as e:
+        raise nas_errors(e) from None
+    return await restore(str(body.get("password") or "") or autobackup.conf.get("password", ""), blob)
+
+
+@app.get("/api/photos", dependencies=[Depends(auth)])
+async def photo_list() -> dict[str, Any]:
+    return photos.list()
+
+
+@app.get("/api/photos/file/{pid}", dependencies=[Depends(auth)])
+async def photo_file(pid: str) -> Response:
+    try:
+        data, mime = await photos.get(pid)
+    except KeyError:
+        raise HTTPException(404, "Fotka neexistuje") from None
+    except NasError as e:
+        raise HTTPException(502, str(e)) from None
+    return Response(data, media_type=mime, headers={"Cache-Control": "private, max-age=86400",
+                                                    "Content-Security-Policy": "default-src 'none'; sandbox"})
+
+
+@app.get("/api/photos/setup", dependencies=[Depends(admin)])
+async def photo_setup() -> dict[str, Any]:
+    return photos.setup()
+
+
+@app.put("/api/photos/setup", dependencies=[Depends(admin)])
+async def photo_folder(body: dict[str, Any]) -> dict[str, Any]:
+    """{folder: on the NAS, "" = none}"""
+    try:
+        photos.choose(body.get("folder"))
+    except NasError as e:
+        raise nas_errors(e) from None
+    return photos.setup()
+
+
+@app.post("/api/photos/upload", dependencies=[Depends(admin)])
+async def photo_add(request: Request) -> dict[str, Any]:
+    """The picture as the body; the page makes big ones smaller first."""
+    blob = bytearray()
+    async for part in request.stream():
+        blob += part
+        if len(blob) > MAX_PHOTO:
+            raise HTTPException(413, "Obrázek je příliš velký")
+    try:
+        await asyncio.to_thread(photos.add, bytes(blob))
+    except PhotoError as e:
+        raise nas_errors(e) from None
+    return photos.setup()
+
+
+@app.delete("/api/photos/file/{pid}", dependencies=[Depends(admin)])
+async def photo_delete(pid: str) -> dict[str, Any]:
+    try:
+        photos.remove(pid)
+    except KeyError:
+        raise HTTPException(404, "Fotka neexistuje") from None
+    return photos.setup()
 
 
 _hash_slots = asyncio.Semaphore(2)  # scrypt is slow on purpose: at most two at once and off the event loop

@@ -318,7 +318,29 @@
   "Stisk",
   "jeden stisk",
   "dva stisky",
-  "Hledat"
+  "Hledat",
+  "1 min",
+  "2 min",
+  "5 min",
+  "10 min",
+  "30 min",
+  "Fotky",
+  "z backendu",
+  "Hodiny a datum",
+  "Vybrat",
+  "V noci",
+  "jen hodiny",
+  "ztmavit",
+  "Nastavit",
+  "Odpojit",
+  "Adresa",
+  "Odpojeno",
+  "jen na serveru",
+  "Kdy",
+  "Fotek na NASu: {0}",
+  "Smazat fotku?",
+  "Fotek: {0}",
+  "Vybrat fotky"
  ],
  "not": [
   "#colSeg button",
@@ -414,7 +436,12 @@
   "{0}@media(prefers-color-scheme:dark){{1}}\n{2} body{background:var(--bg)}{3} body::before{content:\"\";position:fixed;inset:{4}px;z-index:-1;background:var(--lkb);{5}}\n{6} button.b:is(.p,.sel){background:var(--accB);border-color:var(--accB);color:var(--inkA)}{7}{8} #tDrop{--card:var(--pop)}\n{9}{10}{11}",
   "linear-gradient({0},{1}),url({2}) center/cover",
   "Roboto",
-  "Outfit"
+  "Outfit",
+  "NAS: {0}",
+  "NAS {0}",
+  "NAS",
+  "InvalidStateError",
+  "QuotaExceededError"
  ],
  "backend": [
   "Klimatizace nenalezena",
@@ -485,7 +512,9 @@
   "Automatizace neexistuje",
   "konec automatizace",
   "Popis pluginu: chyba v „{0}“",
-  "Vzhled neexistuje"
+  "Vzhled neexistuje",
+  "Fotka neexistuje",
+  "Chyba NASu: {0}"
  ],
  "backend_not": [
   "Europe/Prague",

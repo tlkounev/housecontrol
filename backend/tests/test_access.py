@@ -113,7 +113,7 @@ def test_commands_are_refused(house, monkeypatch, method, url, body):
 
 def test_every_endpoint_with_an_id_is_known():
     """A new endpoint for users must say which tile it belongs to."""
-    other = ("/firmware/", "/api/looks/", "/api/presence/devices/", "/api/notify/devices/")
+    other = ("/firmware/", "/api/looks/", "/api/presence/devices/", "/api/notify/devices/", "/api/photos/file/")
     for r in main.app.routes:
         deps = [d.call for d in getattr(r, "dependant", None).dependencies] if getattr(r, "dependant", None) else []
         if main.auth in deps and main.admin not in deps and "{" in r.path and not r.path.startswith(other):

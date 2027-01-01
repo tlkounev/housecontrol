@@ -4,7 +4,9 @@
   const KEY = "hcDemo", APP = window.HCApp, now = () => Date.now() / 1000;
   // the app offers its functions only to a real backend; the demo needs just the colour of the bars and the way out
   window.HCApp = {version: () => "", server: () => "", pref: () => "", setPref: () => {}, checkUpdate: () => {},
-    setBars: (a, b) => { try { APP && APP.setBars(a, b); } catch (e) {} }};
+    setBars: (a, b) => { try { APP && APP.setBars(a, b); } catch (e) {} }, saver: on => { try { APP && APP.saver(on); } catch (e) {} }};
+  if (APP && APP.keepOn) window.HCApp.keepOn = on => APP.keepOn(on);
+  try { if (!localStorage.getItem("hcSaver")) localStorage.setItem("hcSaver", JSON.stringify({on: true, every: 10, tiles: ["room:living", "light:lt_1", "gate:garage", "thing:t_washer", "thing:t_solar", "car:car"]})); } catch (e) {}
   delete window.HCApp.checkUpdate;
   let S, X, alarm = null;  // S: answers by path, X: texts
   const copy = x => JSON.parse(JSON.stringify(x));
@@ -331,6 +333,18 @@
     ["POST", /^rooms$/, b => { const r = {id: fresh(), target: 21, schedule: [], control: {}, ac: null, sensor: null}; O().rooms.push(r); return room(r, b); }],
     ["PUT", /^rooms\/([^/]+)$/, (b, id) => room(by(O().rooms, id), b)],
     ["DELETE", /^rooms\/([^/]+)$/, (b, id) => drop("rooms", id)],
+    ["PUT", /^nas$/, b => { const n = {host: b.host, user: b.user || "", password_set: !!b.host}; S.nas = S["photos/setup"].nas = S.autobackup.nas = n; return n; }],
+    ["POST", /^nas\/test$/, () => ({ok: true, items: 3})],
+    ["PUT", /^autobackup$/, b => { const {password, ...x} = b; return Object.assign(S.autobackup, x); }],
+    ["POST", /^autobackup\/run$/, () => { S.autobackup.running = true; S.autobackup._end = now() + 3; return S.autobackup; }],
+    ["GET", /^autobackup$/, () => { const a = S.autobackup; if (a._end && now() > a._end) { a.running = false; a._end = 0; a.state = {...a.state, ok: Math.round(now())}; save(); } return a; }],
+    ["GET", /^autobackup\/saved$/, () => {
+      const out = [], two = n => String(n).padStart(2, "0");
+      for (let i = 0; i < 9; i++) { const d = new Date(Date.now() - (i < 7 ? i : (i - 5) * 7) * 864e5); d.setHours(3, 30); if (d > new Date()) continue; const name = `housecontrol-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}-0330.hcbackup`; if (i < 3) out.push({where: "here", name, size: 3460000 - i * 9000}); out.push({where: "nas", name, size: 3460000 - i * 9000}); }
+      return {items: out, error: null};
+    }],
+    ["PUT", /^photos\/setup$/, b => Object.assign(S["photos/setup"], {folder: b.folder, found: b.folder ? 214 : 0})],
+    ["DELETE", /^photos\/file\/([^/]+)$/, (b, id) => { S.photos.items = S.photos.items.filter(x => x !== id); S["photos/setup"].own = S["photos/setup"].own.filter(x => x !== id); return S["photos/setup"]; }],
     ["POST", /^panels$/, b => { if (!/^\d{6}$/.test(String(b.code).replace(/\s/g, ""))) return null; S.panels.panels.push({id: fresh(), name: b.name, tiles: b.tiles, doors: b.doors, seen: Math.round(now())}); return {ok: true}; }],
     ["PUT", /^panels\/([^/]+)$/, (b, id) => { Object.assign(by(S.panels.panels, id), {name: b.name, tiles: b.tiles, doors: b.doors}); return {ok: true}; }],
     ["DELETE", /^panels\/([^/]+)$/, (b, id) => { S.panels.panels = S.panels.panels.filter(p => p.id !== id); return {ok: true}; }],
@@ -398,7 +412,7 @@
     draw();
     setInterval(draw, 1000);
     al.onclick = () => { ring(!alarm); save(); draw(); load(); if (alarm) hcOpen("sensors:s3"); };
-    end.onclick = () => { try { sessionStorage.removeItem(KEY); localStorage.clear(); } catch (e) {} if (APP && APP.demoEnd) APP.demoEnd(); else location.reload(); };
+    end.onclick = () => { try { window.HCApp.keepOn && window.HCApp.keepOn(false); } catch (e) {} try { sessionStorage.removeItem(KEY); localStorage.clear(); } catch (e) {} if (APP && APP.demoEnd) APP.demoEnd(); else location.reload(); };
     b.append(name, al, end);
     document.head.append(st);
     document.body.prepend(b);

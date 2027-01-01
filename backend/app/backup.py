@@ -30,12 +30,13 @@ from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
 log = logging.getLogger("backup")
 MAGIC = b"HCBACKUP1\n"
-MAX_FILE = 200 << 20      # an uploaded backup
-MAX_UNPACKED = 500 << 20
+MAX_FILE = 400 << 20      # an uploaded backup
+MAX_UNPACKED = 800 << 20
 MIN_PASSWORD = 8
 JSON_FILES = ("config.json", "auth.json", "sensors.json", "notifications.json", "stack.json")
 DATABASES = ("history.db", "events.db")
 LOOK_RE = re.compile(r"looks/[0-9a-f]{24}\.(jpg|png)")
+PHOTO_RE = re.compile(r"photos/[0-9a-f]{24}\.(jpg|png|gif|webp)")
 PLUGIN_RE = re.compile(r"plugins/[a-z][a-z0-9-]{1,30}\.js")
 PID_RE = re.compile(r"plugins-data/([a-z][a-z0-9-]{1,30})\.zip")
 STACK_RE = re.compile(r"stack/(mosquitto/(mosquitto\.conf|passwd|passwd\.base|acl|hc-mode)|zigbee2mqtt/hc\.env)")
@@ -66,6 +67,9 @@ def create(data_dir: Path, version: str, password: str, extra: dict[str, bytes],
         for f in sorted((data_dir / "looks").glob("*")):  # pictures of own looks
             if LOOK_RE.fullmatch(f"looks/{f.name}"):
                 z.write(f, f"data/looks/{f.name}", zipfile.ZIP_STORED)
+        for f in sorted((data_dir / "photos").glob("*")):  # of the screensaver
+            if PHOTO_RE.fullmatch(f"photos/{f.name}"):
+                z.write(f, f"data/photos/{f.name}", zipfile.ZIP_STORED)
         for name in DATABASES:
             if (data_dir / name).is_file():
                 z.writestr("data/" + name, _history(data_dir / name))
@@ -115,16 +119,31 @@ def _version(v: Any) -> tuple[int, ...]:
     return tuple(int(x) for x in str(v).split(".")) if re.fullmatch(r"\d+(\.\d+){1,3}", str(v)) else (0,)
 
 
-def prepare(data_dir: Path, version: str, password: str, blob: bytes) -> dict[str, Any]:
-    """Checks the file and gets it ready for the next start. Slow, off the event loop. Returns {ts, version, plugins}."""
+def _open(password: str, blob: bytes) -> bytes:
+    """The zip inside."""
     head = len(MAGIC)
     if not blob.startswith(MAGIC) or len(blob) < head + 44:
         raise BackupError("Tohle není záloha Housecontrol")
     salt, nonce = blob[head:head + 16], blob[head + 16:head + 28]
     try:
-        plain = AESGCM(_key(password, salt)).decrypt(nonce, blob[head + 28:], MAGIC)
+        return AESGCM(_key(password, salt)).decrypt(nonce, blob[head + 28:], MAGIC)
     except InvalidTag:
         raise BackupError("Špatné heslo, nebo je soubor poškozený") from None
+
+
+def check(password: str, blob: bytes) -> None:
+    """Could it be restored? Slow, off the event loop."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(_open(password, blob))) as z:
+            if z.testzip() is not None or "data/config.json" not in z.namelist():
+                raise BackupError("Záloha je poškozená")
+    except zipfile.BadZipFile:
+        raise BackupError("Záloha je poškozená") from None
+
+
+def prepare(data_dir: Path, version: str, password: str, blob: bytes) -> dict[str, Any]:
+    """Checks the file and gets it ready for the next start. Slow, off the event loop. Returns {ts, version, plugins}."""
+    plain = _open(password, blob)
     tmp, pend = data_dir / (PENDING + ".tmp"), data_dir / PENDING
     shutil.rmtree(tmp, ignore_errors=True)
     try:
@@ -135,10 +154,11 @@ def prepare(data_dir: Path, version: str, password: str, blob: bytes) -> dict[st
                 raise BackupError(f"Záloha je z novější verze backendu ({about['version']}). Nejdřív backend aktualizuj.")
             (tmp / "data" / "plugins").mkdir(parents=True)
             (tmp / "data" / "looks").mkdir()
+            (tmp / "data" / "photos").mkdir()
             plugins, late = [], {}
             for name, info in files.items():
                 rel, pid = name.removeprefix("data/"), PID_RE.fullmatch(name)
-                own = rel in JSON_FILES or rel in DATABASES or PLUGIN_RE.fullmatch(rel) or LOOK_RE.fullmatch(rel)
+                own = rel in JSON_FILES or rel in DATABASES or PLUGIN_RE.fullmatch(rel) or LOOK_RE.fullmatch(rel) or PHOTO_RE.fullmatch(rel)
                 if name.startswith("data/") and own:
                     raw = z.read(info)
                     if rel in JSON_FILES:
@@ -207,7 +227,7 @@ def apply_pending(data_dir: Path) -> bool:
         (pend / "started").touch()
     if not (pend / "cleared").exists():
         # everything the backup replaces goes away, also what it does not have; everybody signs in again
-        for name in (*JSON_FILES, *(d + x for d in DATABASES for x in ("", "-wal", "-shm")), "plugins", "looks", "sessions.json"):
+        for name in (*JSON_FILES, *(d + x for d in DATABASES for x in ("", "-wal", "-shm")), "plugins", "looks", "photos", "sessions.json"):
             if (data_dir / name).exists():
                 (data_dir / name).rename(before / name)
         (pend / "cleared").touch()

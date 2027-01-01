@@ -57,7 +57,7 @@ table{width:100%;border-collapse:collapse}th,td{padding:7px 6px;border-bottom:1p
 body:not([data-view=home]) #updBanner{top:calc(var(--toph,56px) + env(safe-area-inset-top,0px))}  /* below the bar with Back; the page makes room for it */body[data-view=home]{padding-top:var(--updh,0px)}body:not([data-view=home]) section.a>.top{margin-bottom:var(--updh,0px)}#updBanner .card{box-shadow:0 4px 16px rgba(0,0,0,.25)}
 .pnadr{font-size:17px;font-weight:600;margin:6px 0 4px;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}.ord.hid span{color:var(--mut);text-decoration:line-through}#updBanner .card+.card{margin-top:6px}.banner .card{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0;border-color:var(--acc)}
 code.cmd{display:block;padding:6px 8px;background:var(--bg);border-radius:6px;margin-top:6px;overflow-x:auto;white-space:nowrap}
-#msg{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:9px 14px;border-radius:8px;display:none;max-width:90%;width:max-content;box-sizing:border-box;z-index:45}
+#msg{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:9px 14px;border-radius:8px;display:none;max-width:90%;width:max-content;box-sizing:border-box;z-index:70}
 dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);padding:18px;width:min(440px,94vw)}
 #m_info a{color:var(--acc)}#mDlg{padding-top:0}#mDlg>.row:first-child{position:sticky;top:0;z-index:5;background:var(--card);margin:0 -18px;padding:14px 18px 10px;border-bottom:1px solid var(--line)}
 dialog::backdrop{background:rgba(0,0,0,.45)}
@@ -72,7 +72,9 @@ dialog{overscroll-behavior:contain;outline:none}html:has(dialog[open]){overflow:
 .pbar{position:relative;height:14px;border-radius:7px;background:var(--bg);overflow:hidden;margin-top:6px}
 .pbar i{position:absolute;top:0;bottom:0;border-right:2px solid var(--card)}.pax{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-top:2px}
 .sched td{padding:5px 4px}.sched input[type=time]{width:96px}.sched select{width:auto}.sched input[type=number]{width:70px}
-.usg{display:block}.usg .ck{margin:8px 0}.usg .ck.sub{padding-inline-start:18px}.wide{overflow-x:auto}#usersTable tr:has(+.ubt) td{border-bottom:0;padding-top:12px}#usersTable td:first-child{overflow-wrap:anywhere}#usersTable td:nth-child(2){width:1%}#usersTable select{width:auto!important;padding-right:26px!important}#usersTable .ubt td{width:auto;padding-bottom:12px}
+#saver{position:fixed;inset:0;z-index:60;background:#000;color:#fff;overflow:hidden;user-select:none;-webkit-user-select:none}#saver[hidden]{display:none}.svp,.svp img,#svDim{position:absolute;inset:0;width:100%;height:100%}.svp{opacity:0;transition:opacity 1.5s;overflow:hidden;background:#000}.svp.on{opacity:1}.svp img{object-fit:contain}.svp.cv img{object-fit:cover}@media(orientation:portrait){.svp:not(.cv) img{object-position:50% 22%}}.svp i{position:absolute;inset:-60px;background-size:cover;background-position:center;filter:blur(34px) brightness(.5)}#svDim{background:#000;opacity:0;transition:opacity 1s;pointer-events:none}#saver.dim #svDim{opacity:.68}#saver.nt #svDim{opacity:1}
+#svIn{position:absolute;z-index:1;inset:auto 0 0;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:20px 28px;padding:110px clamp(18px,4vw,48px) calc(clamp(24px,4vw,44px) + env(safe-area-inset-bottom,0px));transition:transform 1.5s}#svIn::before{content:"";position:absolute;inset:0 -20px -30px;background:linear-gradient(transparent,rgba(0,0,0,.66));z-index:-1}#svInfo{text-shadow:0 1px 12px rgba(0,0,0,.6);line-height:1.15}#svClock{font-size:clamp(64px,15vmin,150px);font-weight:300;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}#svDate{font-size:clamp(17px,2.6vmin,26px);margin-top:6px}#svDate::first-letter{text-transform:uppercase}#svWx{display:flex;align-items:center;gap:8px;font-size:clamp(22px,3.6vmin,36px);margin-top:6px}#svWx:empty{display:none}#svWx :is(img,svg){width:1.7em;height:1.7em}#svTiles{color:var(--fg);flex:none;max-width:100%}
+#saver.nt .svp,#saver.nt #svWx,#saver.nt #svTiles,#saver.nt #svDate,#saver.nt #svIn::before{display:none!important}#saver.nt #svIn{inset:0;align-items:center;justify-content:center;padding:0;color:#6b6b6b}#saver.nt #svInfo{text-shadow:none}#saver.dim #svIn{opacity:.6}.phg{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin-top:12px}.phg div{position:relative;aspect-ratio:1}.phg img{width:100%;height:100%;object-fit:cover;border-radius:10px}.phg button{position:absolute;top:4px;inset-inline-end:4px;background:rgba(0,0,0,.6)!important;color:#fff!important}.usg{display:block}.usg .ck{margin:8px 0}.usg .ck.sub{padding-inline-start:18px}.wide{overflow-x:auto}#usersTable tr:has(+.ubt) td{border-bottom:0;padding-top:12px}#usersTable td:first-child{overflow-wrap:anywhere}#usersTable td:nth-child(2){width:1%}#usersTable select{width:auto!important;padding-right:26px!important}#usersTable .ubt td{width:auto;padding-bottom:12px}
 /* colours of the modes */
 .m-heat{--mc:#f97316}.m-cool{--mc:#3b82f6}.m-dry{--mc:#14b8a6}.m-fan_only{--mc:#64748b}.m-auto{--mc:#8b5cf6}.m-light{--mc:#f5b301}.m-vac{--mc:#10a37f}.m-tv{--mc:#6366f1}.m-car{--mc:#0ea5e9}.m-open,.m-warn{--mc:#f59e0b}.m-bad,.m-alarm{--mc:#e5383b}.m-move{--mc:#3b82f6}.m-good{--mc:#16a34a}.m-idle{--mc:var(--mut)}.m-ask{--mc:#f97316}
 /* lights */
@@ -278,6 +280,21 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
   <div class="row" style="margin-top:12px"><span class="sp">Jednotky teploty</span><div class="seg" id="unitSeg" style="margin:0"><button class="b sm" data-unit="C">°C</button><button class="b sm" data-unit="F">°F</button></div></div>
   <div style="margin-top:12px"><span>Ikony počasí <span class="hint">(toto zařízení)</span></span><div class="wsets" id="wsetBox"></div></div>
   <details class="xsum" style="margin-top:4px"><summary>Pořadí a skrytí dlaždic</summary><details class="hlp"><summary>Nápověda</summary><div class="hint">Pořadí změníš podržením a přetažením – tady nebo přímo na hlavní stránce. Na jinou plochu dlaždici přesuneš přetažením na její název v liště. Okem dlaždici skryješ nebo zobrazíš.</div></details><div id="ordList" style="margin-top:6px"></div></details></div>
+ <div class="card" id="svCard"><div class="lbl">Spořič obrazovky <span class="hint">(toto zařízení)</span></div>
+  <div class="ck" id="svAwakeRow" style="margin-top:12px"><input type="checkbox" id="sv_awake" data-sv="awake"><label for="sv_awake" style="margin:0">Nevypínat obrazovku</label></div>
+  <div class="ck"><input type="checkbox" id="sv_on" data-sv="on"><label for="sv_on" style="margin:0">Spouštět spořič</label></div>
+  <div id="svOpt" style="display:none">
+   <label>Spustit, když na obrazovku nikdo nesáhne</label><select data-sv="after"><option value="1">1 min</option><option value="2">2 min</option><option value="5">5 min</option><option value="10">10 min</option><option value="30">30 min</option></select>
+   <label>Fotky</label><select data-sv="src"><option value="server">z backendu</option><option value="device">z tohoto zařízení</option><option value="none">žádné</option></select>
+   <div class="row" id="svDev" style="margin-top:8px"><span class="hint sp" id="svDevInfo"></span><button class="b sm" type="button" id="svPick"></button></div><input type="file" id="svFiles" accept="image/*" multiple hidden>
+   <div id="svEveryRow"><label>Střídat fotky po</label><select data-sv="every"><option value="10">10 s</option><option value="30">30 s</option><option value="60">1 min</option><option value="300">5 min</option></select></div>
+   <div class="ck"><input type="checkbox" id="sv_clock" data-sv="clock"><label for="sv_clock" style="margin:0">Hodiny a datum</label></div>
+   <div class="ck"><input type="checkbox" id="sv_wx" data-sv="wx"><label for="sv_wx" style="margin:0">Venkovní teplota</label></div>
+   <div class="row" style="margin-top:8px"><span class="sp">Dlaždice <span class="hint" id="svTilesInfo"></span></span><button class="b sm" type="button" id="svTilesBtn">Vybrat</button></div>
+   <label>V noci</label><select data-sv="night"><option value="clock">jen hodiny</option><option value="dim">ztmavit</option><option value="same">beze změny</option></select>
+   <div class="row" id="svNight" style="align-items:flex-end"><div style="flex:1"><label>Od</label><input type="time" data-sv="from"></div><div style="flex:1"><label>Do</label><input type="time" data-sv="to"></div></div>
+   <div class="row" style="margin-top:14px"><button class="b sm p" type="button" id="svTry">Vyzkoušet</button></div>
+  </div></div>
  <div class="card" id="presMe"><div class="lbl">Moje zařízení</div>
   <div id="pr_phone" style="display:none;margin-top:8px" class="row"><span class="sp" id="pr_phoneInfo">Toto zařízení zatím nehlásí, jestli jsi doma.</span><button class="b sm" id="pr_phoneOn">Zapojit toto zařízení</button></div>
   <div class="wide" style="margin-top:10px"><table id="pr_mine"></table></div>
@@ -314,6 +331,10 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
   <div class="wide"><table id="plugTable"></table></div></details><button class="b sm p secb" id="plugUp">Nahrát</button></div>
  <div class="card adm sec" id="lkCard"><details class="xsum"><summary id="lkSum">Vzhledy</summary><details class="hlp"><summary>Nápověda</summary><div class="hint">Vytvoř vlastní vzhled s barvami a obrázkem na pozadí. Každý uživatel si ho pak může vybrat v Nastavení.</div></details><div id="lkList"></div><button class="b sm" type="button" id="lkImp" style="margin-top:8px">Nahrát ze souboru</button></details><button class="b sm p secb" id="lkAdd">+ Přidat</button></div>
  <div class="card adm sec" id="pnCard"><details class="xsum"><summary id="pnSum">Externí zobrazovače</summary><details class="hlp"><summary>Nápověda</summary><div class="hint">Externí zobrazovač je displej na zdi nebo na stole: čtečka, starý tablet, cokoli s prohlížečem. Ukazuje dlaždice, které mu vybereš.</div></details><div class="wide"><table id="pnTable"></table></div></details><button class="b sm p secb" id="pnAdd">+ Přidat</button></div>
+ <div class="card adm sec" id="phCard"><details class="xsum"><summary id="phSum">Fotky pro spořič</summary><details class="hlp"><summary>Nápověda</summary><div class="hint">Nahrané fotky a fotky ze složky na NASu může ukazovat spořič obrazovky na všech zařízeních. Složka se prochází i s podsložkami. Spořič si každý zapne ve svém Nastavení.</div></details>
+  <label>Složka na NASu</label><div class="row" style="flex-wrap:nowrap"><input type="text" id="ph_folder" placeholder="např. Multimedia/Fotky" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="b sm" type="button" id="ph_save">Uložit</button></div>
+  <div class="hint" id="ph_info" style="margin-top:6px"></div><div class="row" style="margin-top:8px"><span class="sp hint" id="ph_nas"></span><button class="b sm" type="button" data-nas>Připojení k NASu</button></div>
+  <div class="phg" id="ph_own"></div></details><input type="file" id="ph_files" accept="image/*" multiple hidden><button class="b sm p secb" type="button" id="ph_add">Nahrát</button></div>
  <div id="locAdm"><div class="card" id="locCard"><div class="lbl">Poloha domu a můj okruh</div>
   <div class="acwrap" style="margin-top:8px"><input type="search" id="loc_q" placeholder="Začni psát adresu…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="loc_res"><div id="loc_res" class="aclist" role="listbox"></div></div>
   <div id="loc_map" style="height:300px;border-radius:10px;margin-top:10px;background:var(--bg)"></div>
@@ -336,7 +357,8 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
   <div class="wide"><table id="usersTable"></table></div></details><button class="b sm p secb" id="userAdd">+ Přidat</button></div>
  <div class="card sec"><details class="xsum"><summary>Záloha</summary>
   <details class="hlp"><summary>Nápověda</summary><div class="hint">Jeden soubor se vším: nastavení, uživatelé, plány, pluginy, historie, data Zigbee2MQTT a účty pro Mosquitto. Jsou v něm i hesla, proto je zašifrovaný heslem, které zadáš. Bez toho hesla zálohu nejde obnovit.</div></details>
-  <div class="row" style="margin-top:8px"><button class="b sm p" id="bk_make">Stáhnout zálohu</button><button class="b sm" id="bk_load">Obnovit ze zálohy</button></div></details></div>
+  <div class="row" style="margin-top:8px"><button class="b sm p" id="bk_make">Stáhnout zálohu</button><button class="b sm" id="bk_load">Obnovit ze zálohy</button></div>
+  <div class="lbl" style="margin-top:18px">Pravidelná záloha</div><div id="ab_info" style="margin-top:6px"></div><div class="row" style="margin-top:8px"><button class="b sm" type="button" id="ab_edit">Nastavit</button><button class="b sm" type="button" id="ab_run" style="display:none">Zálohovat teď</button><button class="b sm" type="button" id="ab_list" style="display:none">Uložené zálohy</button></div></details></div>
  <div class="card"><div class="lbl">Stav</div><div id="sysStatus" style="margin-top:8px">…</div>
   <details class="xsum" id="logBox" style="margin-top:8px"><summary>Log backendu</summary><div class="row" style="margin:6px 0"><span class="hint sp" id="logInfo"></span><button class="b sm" id="logLoad">Obnovit</button></div><pre id="beLog" style="max-height:360px;overflow:auto;font-size:11px;white-space:pre-wrap;word-break:break-word;background:var(--bg);padding:8px;border-radius:8px;margin:0"></pre></details></div>
 </section>
@@ -533,6 +555,7 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
  <div class="hint" id="inv_note" style="margin-bottom:10px"></div>
  <div class="row"><button class="b p" type="button" id="inv_share">Sdílet</button><button class="b" type="button" id="inv_copy">Kopírovat</button></div>
 </dialog>
+<div id="saver" hidden><div id="svDim"></div><div id="svIn"><div id="svInfo"><div id="svClock"></div><div id="svDate"></div><div id="svWx"></div></div><div class="tiles" id="svTiles"></div></div></div>
 <div id="msg"></div>
 <script>
 const LOCALE="cs-CZ",DEC=(1.5).toLocaleString(LOCALE,{numberingSystem:"latn"}).replace(/\d/g,"")||".";  // the backend puts the language in, see backend/app/i18n.py
@@ -602,7 +625,7 @@ function newUi(){if(!ov.ui_build)return false;if(!uiBuild)uiBuild=ov.ui_build;
  location.reload();return true}
 async function load(){try{ov=await api("/api/overview");$("errBar").style.display="none";if(newUi())return;if(!lkE&&lookSig(ov.ui.skin||"")!==lookSig())setSkin(ov.ui.skin||"");if(JSON.stringify(ov.looks)!==lkSeen){lkSeen=JSON.stringify(ov.looks);renderSkins()}if(isAdmin())renderLooks();if(ov.ui.lang&&ov.ui.lang!==document.documentElement.lang&&(authSt||{}).langs&&authSt.langs.some(l=>l[0]===ov.ui.lang)&&view==="home"){location.reload();return}if((ov.ui.denied||[]).includes(view))return setView();render()}catch(e){if(e.message!=="Nepřihlášeno"&&!beBusy){$("errText").textContent="Backend je nedostupný: "+e.message;$("errBar").style.display="block"}}}
 function render(){if(!ov)return;renderUpdExtra();renderNavLook();
- if(view==="home")renderTiles();if(view==="settings"||view==="admin"){renderSettings();renderStatus();renderOrder();renderUnit()}if(view==="plans")renderPlans();if(view==="scenes")renderScenes();if($("ctl").open)renderCtl();if($("lDlg").open)renderLight();if($("vDlg").open)renderVac();if($("tDlg").open)renderTv();if($("cDlg").open)renderCar();if($("xDlg").open)renderX();if($("outDlg").open)renderOutVal();if($("sDlg").open)renderSensorDlg();if($("mDlg").open)renderModuleDlg()}
+ if(view==="home")renderTiles();if(view==="settings"||view==="admin"){renderSettings();renderStatus();renderOrder();renderUnit()}if(view==="plans")renderPlans();if(view==="scenes")renderScenes();if($("ctl").open)renderCtl();if($("lDlg").open)renderLight();if($("vDlg").open)renderVac();if($("tDlg").open)renderTv();if($("cDlg").open)renderCar();if($("xDlg").open)renderX();if($("outDlg").open)renderOutVal();if($("sDlg").open)renderSensorDlg();if($("mDlg").open)renderModuleDlg();if(sv)svDraw()}
 function renderUnit(){document.querySelectorAll("#unitSeg button").forEach(b=>b.classList.toggle("sel",b.dataset.unit===(isF()?"F":"C")));document.querySelectorAll(".unitl").forEach(e=>e.textContent=UNIT())}
 $("unitSeg").onclick=async e=>{const b=e.target.closest("button[data-unit]");if(!b)return;try{ov.ui=await api("/api/ui","PUT",{temp_unit:b.dataset.unit});render();renderUnit();if(pres)renderPres()}catch(err){msg("Chyba: "+err.message,6000)}};
 function renderStatus(){$("sysStatus").innerHTML=`<div><span class="dot ${ov.mqtt?"ok":"bad"}"></span>MQTT ${ov.mqtt?"připojeno":"nepřipojeno"}</div>${ov.plugins.filter(p=>p.listens||p.error).map(p=>{const s=p.status||{};return `<div><span class="dot ${s.ok?"ok":"bad"}"></span>${esc(p.name)} ${esc(p.error||(s.ok?"ok":s.text||"zatím bez dat"))}</div>`}).join("")}`}
@@ -766,7 +789,8 @@ function presIcon(r){const p=ov&&ov.presence;if(!p||!p.enabled)return "";
  return p.away?`<span class="pres" title="Nikdo není doma – snížená teplota ${fmtT(r&&r.away_temp!=null?r.away_temp:p.away_temp,1)}">${AWAY_I}</span>`:`<span class="pres" title="Někdo je doma">${HOME_I}</span>`}
 function tbot(h,chip){return `<div class="tbot"><span class="thum">${h!=null?DROP+Math.round(h)+" %":""}</span>${chip||""}</div>`}
 function renderTiles(){const g=$("tiles");if(sortActive&&!sortActive.el.isConnected)sortActive=null;if(sortActive||sortHeld)return;renderAreaBar();
- patchTiles(g,tileItems().map(k=>{
+ patchTiles(g,tileItems().map(tileHtml))}
+function tileHtml(k){
   if(k==="outdoor"){const o=outdoorValue();const fn=fc&&fc.source===fcSource()?fcNowRow():null;
    // icon of the forecast model chosen in the outdoor window (its current hour), else the backend's current weather
    const wc=fn&&fn.code!=null?fn.code:ov.weather?ov.weather.code:null,wd=fn&&fn.code!=null?isDayAt(fn):ov.weather&&ov.weather.day;
@@ -787,16 +811,17 @@ function renderTiles(){const g=$("tiles");if(sortActive&&!sortActive.el.isConnec
   else if(r.heater&&r.heater.enabled)chip=`<span class="chip ic" title="${ht?"Topí":"Termostat"}">${presIcon(r)}${MICON.heat}${fmtD(dispTarget(r),1)}</span>`;
   else if(r.ac)chip=!a?'<span class="chip">Čeká na data</span>':!a.online?'<span class="chip offline">Offline</span>':'<span class="chip">Vypnuto</span>';
   else if(r.heater)chip='<span class="chip">Vypnuto</span>';
-  return `<button class="${cls}" data-room="${r.id}" data-key="${esc(k)}">${tileHead(r)}<div class="ttemp ${tc[0]}" title="${esc(tc[1])}">${fmtD(rt.t)}</div>${rem!=null?`<div class="trem" title="Nastaveno ovladačem klimatizace">${REM_I}<span>${rem?`ovladač do ${esc(rem.replace("zítra ",""))}`:"ovladač"}</span></div>`:""}${tbot(rt.h,chip)}</button>`}))}
+  return `<button class="${cls}" data-room="${r.id}" data-key="${esc(k)}">${tileHead(r)}<div class="ttemp ${tc[0]}" title="${esc(tc[1])}">${fmtD(rt.t)}</div>${rem!=null?`<div class="trem" title="Nastaveno ovladačem klimatizace">${REM_I}<span>${rem?`ovladač do ${esc(rem.replace("zítra ",""))}`:"ovladač"}</span></div>`:""}${tbot(rt.h,chip)}</button>`}
 function patchTiles(g,list){const old=new Map([...g.children].map(e=>[e.dataset.key,e])),T=document.createElement("template");let at=g.firstChild,i=0;
  for(const h of list){if(!h)continue;T.innerHTML=h;const n=T.content.firstElementChild,o=old.get(n.dataset.key),e=o||n;
   if(o){old.delete(n.dataset.key);if(o._h!==h){for(const a of n.attributes)if(o.getAttribute(a.name)!==a.value)o.setAttribute(a.name,a.value);o.innerHTML=n.innerHTML}}
   e._h=h;e.style.setProperty("--i",i);e.classList.toggle("fst",!i++&&!!(e.dataset.room||e.dataset.k==="outdoor"));if(e===at)at=at.nextSibling;else g.insertBefore(e,at)}
  for(const e of old.values())e.remove()}
-$("tiles").addEventListener("click",e=>{const t=e.target.closest(".tile");if(!t||Date.now()<sortNoClick)return;skinFrom={e:t,t:Date.now()};if(t.dataset.room)return openCtl(t.dataset.room);
+function tileClick(e){const t=e.target.closest(".tile");if(!t||Date.now()<sortNoClick)return;skinFrom={e:t,t:Date.now()};if(t.dataset.room)return openCtl(t.dataset.room);
  if(t.dataset.vac)return openVac(t.dataset.vac);if(t.dataset.tv)return openTv(t.dataset.tv);if(t.dataset.car)return openCar(t.dataset.car);if(t.dataset.x)return openX(t.dataset.x);if(t.dataset.scene)return runScene(t.dataset.scene);
  if(t.dataset.light)return e.target.closest(".lbulb")?lightToggle(t.dataset.light):openLight(t.dataset.light);
- const k=t.dataset.k;if(k==="outdoor")openOut();else if(k){fromHome=true;location.hash=k}});
+ const k=t.dataset.k;if(k==="outdoor")openOut();else if(k){fromHome=true;location.hash=k}}
+$("tiles").addEventListener("click",tileClick);
 // ---------- vacuum cleaners ----------
 const VICO='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.700 9.300a7 7 0 0 1 12.600 0"/><circle cx="12" cy="13" r="2.600"/><path d="M12 13v.01M10.800 18.200h2.400M4.600 18.800L3 20.600M4 17.600l-2 .8M5.800 19.900l-.8 2"/></svg>';
 const VACT=[["start","Spustit",'<path d="M8 5.500v13l10.500-6.500z"/>',["cleaning"]],["pause","Pozastavit",'<path d="M9 5.500v13M15 5.500v13"/>',["paused"]],["dock","Do doku",'<path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/>',["docked","returning"]]];
@@ -2438,15 +2463,106 @@ $("bk_make").onclick=()=>{const A=window.HCApp;if(A&&!A.canDownload)return msg("
   try{const r=await api("/api/backup","POST",{password:$("bk_p").value}),a=document.createElement("a");a.href="/api/backup/"+encodeURIComponent(r.id);a.download=r.name;document.body.append(a);a.click();a.remove();
    o.innerHTML=`<span class="ok">✓ ${esc(r.name)} (${r.size<1e6?Math.ceil(r.size/1024)+" kB":(r.size/1048576).toFixed(1).replace(".",DEC)+" MB"})</span>${r.missing.map(m=>`<div class="warn">V záloze chybí ${esc(m)}</div>`).join("")}`}
   catch(err){o.innerHTML=`<span class="err">✗ ${esc(err.message)}</span>`}finally{b.disabled=false}}};
-function openRestore(first){pShow("Obnovit ze zálohy",`<form id="bk_f"><label>Soubor zálohy</label><input type="file" id="bk_file" required><label>Heslo zálohy</label><input type="password" id="bk_p" autocomplete="off" required>${first?"":'<div class="warn" style="margin-top:10px">Současné nastavení se nahradí zálohou a všichni se budou muset znovu přihlásit.</div>'}<div id="bk_res" style="margin-top:10px;font-size:14px"></div><div class="row" style="margin-top:14px"><button class="b p" id="bk_go">Obnovit</button></div></form>`);
- $("bk_f").onsubmit=async e=>{e.preventDefault();const o=$("bk_res"),b=$("bk_go"),f=$("bk_file").files[0];if(!f)return;b.disabled=true;o.innerHTML='<span class="hint">Nahrávám a kontroluji…</span>';
-  try{const q=await fetch("/api/backup/restore",{method:"POST",headers:{"Content-Type":"application/octet-stream","X-Backup-Password":encodeURIComponent($("bk_p").value)},body:f}),r=await q.json().catch(()=>({}));if(!q.ok)throw new Error(r.error||(typeof r.detail==="string"?r.detail:"HTTP "+q.status));
+function openRestore(first){pShow("Obnovit ze zálohy",`<form id="bk_f"><label>Soubor zálohy</label><input type="file" id="bk_file" required><label>Heslo zálohy</label><input type="password" id="bk_p" autocomplete="off" required>${first?"":'<div class="warn" style="margin-top:10px">Současné nastavení se nahradí zálohou a všichni se budou muset znovu přihlásit.</div>'}<div id="bk_res" style="margin-top:10px;font-size:14px"></div><div class="row" style="margin-top:14px"><button class="b p" id="bk_go">Obnovit zálohu</button></div></form>`);
+ $("bk_f").onsubmit=e=>{e.preventDefault();const f=$("bk_file").files[0];if(f)restoring(async()=>{const q=await fetch("/api/backup/restore",{method:"POST",headers:{"Content-Type":"application/octet-stream","X-Backup-Password":encodeURIComponent($("bk_p").value)},body:f}),r=await q.json().catch(()=>({}));if(!q.ok)throw new Error(r.error||(typeof r.detail==="string"?r.detail:"HTTP "+q.status));return r})}}
+async function restoring(go){const o=$("bk_res"),b=$("bk_go");b.disabled=true;o.innerHTML='<span class="hint">Nahrávám a kontroluji…</span>';
+  try{const r=await go();
    o.innerHTML='<span class="hint">Backend se restartuje…</span>';let up=false;for(let i=0;i<60&&!up;i++){await new Promise(s=>setTimeout(s,2000));if(i>1)try{up=(await fetch("/api/auth/status",{cache:"no-store"})).ok}catch(_){}}
    if(!up)throw new Error("Backend se po obnově zatím nerozběhl");
    o.innerHTML=`<span class="ok">✓ Obnoveno</span>${r.plugins.length?'<div class="hint" style="margin-top:6px">Mosquitto a Zigbee2MQTT se teď samy restartují a převezmou si svoje účty a data. Trvá to asi minutu.</div>':""}`;b.textContent="Pokračovat";b.disabled=false;b.type="button";b.onclick=()=>location.reload()}
-  catch(err){o.innerHTML=`<span class="err">✗ ${esc(err.message)}</span>`;b.disabled=false}}}
+  catch(err){o.innerHTML=`<span class="err">✗ ${esc(err.message)}</span>`;b.disabled=false}}
 if(window.HCApp&&HCApp.demo){$("lg_demo").style.display="";$("lg_demo").onclick=()=>HCApp.demo()}
 $("bk_load").onclick=()=>openRestore(false);$("lg_restore").onclick=()=>openRestore(true);
+// ---------- the NAS: one connection for backups and photos (backend: nas.py) ----------
+async function editNas(done){let n;try{n=await api("/api/nas")}catch(e){return msg("Chyba: "+e.message,6000)}
+ pShow("Připojení k NASu",`<form id="na_f"><div class="hint" style="margin-top:6px">Stačí uživatel NASu, který má přístup jen do složek se zálohami a s fotkami.</div><label>Adresa</label><input type="text" id="na_host" value="${esc(n.host)}" placeholder="např. 192.168.1.10" required autocomplete="off" autocapitalize="off" spellcheck="false"><label>Uživatel</label><input type="text" id="na_user" value="${esc(n.user)}" required autocomplete="off" autocapitalize="off" spellcheck="false"><label>Heslo</label><input type="password" id="na_pw" autocomplete="new-password" placeholder="${n.password_set?"beze změny":""}" ${n.password_set?"":"required"}><div id="na_res" style="margin-top:10px;font-size:14px"></div><div class="row" style="margin-top:14px"><button class="b p" id="na_go">Připojit</button>${n.host?'<span class="sp"></span><button class="b d" type="button" id="na_del">Odpojit</button>':""}</div></form>`);
+ const back=async()=>{await Promise.all([loadAuto(),loadPh()]);if(done)done();else $("pDlg").close()};
+ $("na_f").onsubmit=async e=>{e.preventDefault();$("na_go").disabled=true;$("na_res").innerHTML='<span class="hint">Připojuji se…</span>';try{await api("/api/nas","PUT",{host:$("na_host").value,user:$("na_user").value,password:$("na_pw").value});msg("Připojeno");await back()}catch(err){$("na_res").innerHTML=`<span class="err">✗ ${esc(err.message)}</span>`;$("na_go").disabled=false}};
+ if(n.host)$("na_del").onclick=async()=>{if(!confirm("Odpojit NAS? Zálohy a fotky, které na něm jsou, tam zůstanou."))return;try{await api("/api/nas","PUT",{host:""});msg("Odpojeno");await back()}catch(err){msg("Chyba: "+err.message,6000)}}}
+document.addEventListener("click",e=>{if(e.target.closest("[data-nas]"))editNas()});
+// ---------- backups by themselves (backend: autobackup.py) ----------
+let ab=null,abT=0;const size=n=>n<1e6?Math.ceil(n/1024)+" kB":(n/1048576).toFixed(1).replace(".",DEC)+" MB",when=ts=>new Date(ts*1000).toLocaleString(LOCALE,{dateStyle:"short",timeStyle:"short"});
+async function loadAuto(){if(!isAdmin())return;try{ab=await api("/api/autobackup")}catch(e){return}renderAuto();clearTimeout(abT);if(ab.running)abT=setTimeout(loadAuto,1500)}
+function renderAuto(){const s=ab.state;$("ab_info").innerHTML=(ab.enabled?`${ab.every==="week"?`Každý týden, ${DAYS[ab.day]} ${esc(ab.time)}`:`Každý den v ${esc(ab.time)}`} · ${ab.folder?`NAS: ${esc(ab.folder)}`:'<span class="warn">jen na serveru</span>'}`:"Vypnutá")
+  +(ab.running?'<br><span class="hint">Zálohuji…</span>':(s.ok?`<br><span class="ok">✓</span> Poslední: ${when(s.ok)}, ${size(s.size)}${(s.missing||[]).map(m=>`<div class="warn">V záloze chybí ${esc(m)}</div>`).join("")}`:"")+(s.error?`<br><span class="err">✗ Poslední pokus se nepovedl: ${esc(s.error)}</span>`:""));
+ $("ab_run").style.display=ab.password_set?"":"none";$("ab_run").disabled=ab.running;$("ab_list").style.display=s.ok?"":"none"}
+function editAuto(v){v=v||{...ab,password:""};const num=(id,x,a,b)=>`<input type="number" id="${id}" min="${a}" max="${b}" value="${x}" inputmode="numeric" required>`;
+ pShow("Pravidelná záloha",`<form id="ab_f"><div class="ck" style="margin-top:12px"><input type="checkbox" id="ab_on" ${v.enabled?"checked":""}><label for="ab_on" style="margin:0">Zálohovat pravidelně</label></div>
+ <div class="row" style="align-items:flex-end"><div style="flex:1"><label>Kdy</label><select id="ab_every"><option value="day">každý den</option>${DAYS.map((d,i)=>`<option value="${i}" ${v.every==="week"&&v.day===i?"selected":""}>každý týden, ${d}</option>`).join("")}</select></div><div style="flex:1"><label>Čas</label><input type="time" id="ab_time" value="${esc(v.time)}" required></div></div>
+ <label>Složka na NASu</label><input type="text" id="ab_folder" value="${esc(v.folder)}" placeholder="např. Zalohy/housecontrol" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="row" style="margin-top:8px"><span class="sp hint">${ab.nas.host?`NAS ${esc(ab.nas.host)}`:"NAS zatím není připojený"}</span><button class="b sm" type="button" id="ab_nas">Připojení k NASu</button></div><div class="hint">Poslední 3 zálohy zůstanou i na serveru.</div>
+ <div class="row" style="align-items:flex-end"><div style="flex:1"><label>Nechat denních</label>${num("ab_daily",v.daily,1,60)}</div><div style="flex:1"><label>Nechat týdenních</label>${num("ab_weekly",v.weekly,0,52)}</div></div>
+ <label>Heslo zálohy (aspoň 8 znaků)</label><input type="password" id="ab_p" minlength="8" autocomplete="new-password" placeholder="${ab.password_set?"beze změny":""}"><div class="warn" style="margin-top:8px">Heslo si schovej i mimo server. Bez něj zálohu nepůjde obnovit.</div><div id="ab_res" style="margin-top:10px;font-size:14px"></div><div class="row" style="margin-top:14px"><button class="b p" id="ab_go">Uložit</button></div></form>`);
+ const read=()=>({enabled:$("ab_on").checked,every:$("ab_every").value==="day"?"day":"week",day:$("ab_every").value==="day"?v.day:+$("ab_every").value,time:$("ab_time").value,folder:$("ab_folder").value.trim(),daily:+$("ab_daily").value,weekly:+$("ab_weekly").value,password:$("ab_p").value});
+ $("ab_p").value=v.password||"";$("ab_nas").onclick=()=>{const x=read();editNas(()=>editAuto(x))};
+ $("ab_f").onsubmit=async e=>{e.preventDefault();const x=read(),o=$("ab_res");$("ab_go").disabled=true;o.innerHTML='<span class="hint">Zkouším složku…</span>';try{if(x.folder)await api("/api/nas/test","POST",{folder:x.folder,write:true});ab=await api("/api/autobackup","PUT",x);renderAuto();$("pDlg").close();msg("Uloženo")}catch(err){o.innerHTML=`<span class="err">✗ ${esc(err.message)}</span>`;$("ab_go").disabled=false}}}
+$("ab_edit").onclick=()=>ab&&editAuto();$("ab_run").onclick=async()=>{try{ab=await api("/api/autobackup/run","POST");renderAuto();abT=setTimeout(loadAuto,1200)}catch(e){msg("Chyba: "+e.message,6000)}};
+$("ab_list").onclick=async()=>{pShow("Uložené zálohy",'<div class="hint">Načítám…</div>');let r;try{r=await api("/api/autobackup/saved")}catch(e){r={items:[],error:e.message}}
+ const day=n=>{const m=n.match(/(\d+)-(\d+)-(\d+)-(\d\d)(\d\d)/);return new Date(+m[1],m[2]-1,+m[3],+m[4],+m[5]).toLocaleString(LOCALE,{dateStyle:"medium",timeStyle:"short"})};
+ $("p_body").innerHTML=(r.error?`<div class="err" style="margin:8px 0">${esc(r.error)}</div>`:"")+(r.items.length?r.items.map((x,i)=>`<div class="ord"><span class="sp">${esc(day(x.name))}<div class="hint">${x.where==="nas"?"NAS":"Server"} · ${size(x.size)}</div></span><button class="b sm" type="button" data-abr="${i}">Obnovit zálohu</button></div>`).join(""):'<div class="hint">Zatím žádná záloha.</div>');
+ $("p_body").querySelectorAll("[data-abr]").forEach(b=>b.onclick=()=>{const x=r.items[+b.dataset.abr];pShow("Obnovit ze zálohy",`<form id="bk_f"><div style="margin:8px 0">${esc(day(x.name))}</div><label>Heslo zálohy</label><input type="password" id="bk_p" autocomplete="off" placeholder="uložené heslo"><div class="warn" style="margin-top:10px">Současné nastavení se nahradí zálohou a všichni se budou muset znovu přihlásit.</div><div id="bk_res" style="margin-top:10px;font-size:14px"></div><div class="row" style="margin-top:14px"><button class="b p" id="bk_go">Obnovit zálohu</button></div></form>`);
+  $("bk_f").onsubmit=e=>{e.preventDefault();restoring(()=>api("/api/autobackup/restore","POST",{where:x.where,name:x.name,password:$("bk_p").value}))}})};
+// ---------- photos for the screensaver: the administrator's part (backend: photos.py) ----------
+let ph=null,phT=0;async function loadPh(){if(!isAdmin())return;try{ph=await api("/api/photos/setup")}catch(e){return}renderPh()}
+function renderPh(){$("phSum").textContent=`Fotky pro spořič (${ph.own.length+ph.found})`;if(document.activeElement!==$("ph_folder"))$("ph_folder").value=ph.folder;
+ $("ph_info").innerHTML=ph.folder?ph.scanning&&!ph.found?"Procházím složku…":ph.error?`<span class="err">${esc(ph.error)}</span>`:`<span class="ok">✓</span> Fotek na NASu: ${ph.found}`:"";$("ph_nas").textContent=ph.nas.host?"NAS "+ph.nas.host:"NAS zatím není připojený";
+ const h=ph.own.map(p=>`<div><img src="/api/photos/file/${esc(p)}" loading="lazy" alt=""><button class="b sm d ico" type="button" data-phd="${esc(p)}" aria-label="Smazat" title="Smazat">✕</button></div>`).join("");if($("ph_own")._h!==h)$("ph_own").innerHTML=$("ph_own")._h=h;clearTimeout(phT);if(ph.scanning)phT=setTimeout(loadPh,2000)}
+$("ph_save").onclick=async()=>{const f=$("ph_folder").value.trim();$("ph_save").disabled=true;try{if(f)await api("/api/nas/test","POST",{folder:f});ph=await api("/api/photos/setup","PUT",{folder:f});renderPh();msg("Uloženo")}catch(e){msg("Chyba: "+e.message,6000)}finally{$("ph_save").disabled=false}};
+$("ph_own").onclick=async e=>{const b=e.target.closest("[data-phd]");if(!b||!confirm("Smazat fotku?"))return;try{ph=await api("/api/photos/file/"+encodeURIComponent(b.dataset.phd),"DELETE");renderPh()}catch(err){msg("Chyba: "+err.message,6000)}};
+$("ph_add").onclick=()=>$("ph_files").click();
+// smaller, without the place where it was taken; an animated GIF stays as it is
+async function smaller(f,side){if(f.type==="image/gif")return f;const im=await createImageBitmap(f,{imageOrientation:"from-image"}),k=Math.min(1,side/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);const g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);im.close();return new Promise(r=>c.toBlob(r,"image/jpeg",.85))}
+$("ph_files").onchange=async()=>{const l=[...$("ph_files").files];$("ph_files").value="";let ok=0,bad="";for(const f of l){msg(`Nahrávám… ${ok+1} / ${l.length}`,60000);try{const q=await fetch("/api/photos/upload",{method:"POST",headers:{"Content-Type":"application/octet-stream"},body:await smaller(f,1920)}),r=await q.json().catch(()=>({}));if(!q.ok)throw new Error(r.error||"HTTP "+q.status);ph=r;ok++}catch(e){bad=f.name+": "+(e.name==="InvalidStateError"?"tohle není obrázek":e.message)}}if(ph)renderPh();msg(bad?"Chyba: "+bad:"Nahráno",bad?8000:2500)};
+// ---------- screensaver: photos, a clock and chosen tiles; the choice belongs to this device ----------
+const SVD={on:false,after:5,src:"server",every:30,clock:true,wx:true,tiles:[],night:"clock",from:"22:00",to:"06:00",awake:false},SVNUM=["after","every"];
+let sv=null,svC=(()=>{try{return {...SVD,...JSON.parse(lsGet("hcSaver")||"{}")}}catch(e){return {...SVD}}})(),svAct=Date.now(),svLock=null;
+const svApp=()=>!!(window.HCApp&&HCApp.photoCount),svCanWake=()=>!!(window.HCApp&&HCApp.keepOn||navigator.wakeLock);
+function svSave(){lsSet("hcSaver",JSON.stringify(svC));svWake();svForm()}
+async function svWake(){const on=svC.awake;try{if(window.HCApp&&HCApp.keepOn)return HCApp.keepOn(on);if(!navigator.wakeLock)return;if(on&&!document.hidden&&!svLock){svLock=await navigator.wakeLock.request("screen");svLock.addEventListener("release",()=>svLock=null)}else if(!on&&svLock)await svLock.release()}catch(e){}}
+// photos a browser keeps for itself
+function svDb(f,write){return new Promise((ok,no)=>{const o=indexedDB.open("hcPhotos",1);o.onupgradeneeded=()=>o.result.createObjectStore("p",{autoIncrement:true});o.onerror=()=>no(o.error);o.onsuccess=()=>{const t=o.result.transaction("p",write?"readwrite":"readonly"),r=f(t.objectStore("p"));t.oncomplete=()=>{o.result.close();ok(r&&r.result)};t.onerror=t.onabort=()=>{o.result.close();no(t.error)}}})}
+async function svForm(){if(CAR){$("svCard").style.display="none";return}$("svAwakeRow").style.display=svCanWake()?"":"none";$("svOpt").style.display=svC.on?"":"none";
+ document.querySelectorAll("[data-sv]").forEach(e=>{const v=svC[e.dataset.sv];if(e.type==="checkbox")e.checked=v;else if(document.activeElement!==e)e.value=v});
+ $("svDev").style.display=svC.src==="device"?"":"none";$("svEveryRow").style.display=svC.src==="none"?"none":"";$("svNight").style.display=svC.night==="same"?"none":"";$("svTilesInfo").textContent=svC.tiles.length?`(${svC.tiles.length})`:"";
+ if(svC.src==="device"){let n=-2;if(svApp())n=HCApp.photoCount();else try{n=await svDb(s=>s.count())||-2}catch(e){}$("svDevInfo").textContent=n===-2?"Zatím žádné fotky.":n===-1?"Procházím složku…":`Fotek: ${n}`;$("svPick").textContent=svApp()?"Vybrat složku":"Vybrat fotky"}}
+window.svPhotos=()=>{svForm();if(sv&&svC.src==="device"&&!sv.list.length)svList()};
+$("svCard").addEventListener("change",e=>{const k=e.target.dataset.sv;if(!k)return;const v=e.target.type==="checkbox"?e.target.checked:SVNUM.includes(k)?+e.target.value:e.target.value;if(v==="")return;svC[k]=v;svSave()});
+$("svPick").onclick=()=>svApp()?HCApp.photoPick():$("svFiles").click();
+$("svFiles").onchange=async()=>{const l=[...$("svFiles").files].slice(0,300);$("svFiles").value="";if(!l.length)return;msg("Ukládám fotky…",60000);try{await svDb(s=>s.clear(),1);for(const f of l)try{const b=await smaller(f,1920);await svDb(s=>s.add(b),1)}catch(e){if(e.name==="QuotaExceededError")throw e}msg("Uloženo")}catch(e){msg("Chyba: "+(e.name==="QuotaExceededError"?"v zařízení došlo místo":e.message),6000)}svForm()};
+$("svTilesBtn").onclick=()=>{const l=tileOrder().filter(k=>!NAVN[k]&&k!=="outdoor"),kd=Object.fromEntries(tileList().map(t=>[t.key,thName(t.kind)]));pShow("Dlaždice ve spořiči",`<div class="hint" style="margin-top:6px">Když se nevejdou všechny najednou, střídají se. Klepnutím na dlaždici ji ovládneš i ve spořiči.</div>${l.map(k=>`<div class="ck"><input type="checkbox" id="st_${esc(k)}" value="${esc(k)}" ${svC.tiles.includes(k)?"checked":""}><label for="st_${esc(k)}" style="margin:0;color:var(--fg)">${esc(tileName(k))}${kd[k]&&kd[k]!==tileName(k)?` <span class="hint">${esc(kd[k])}</span>`:""}</label></div>`).join("")}<div class="row" style="margin-top:14px"><button class="b p" type="button" id="st_save">Uložit</button></div>`);
+ $("st_save").onclick=()=>{svC.tiles=[...$("p_body").querySelectorAll("input:checked")].map(i=>i.value);svSave();$("pDlg").close()}};
+$("svTry").onclick=()=>svStart(true);
+const svNight=()=>{if(svC.night==="same"||svC.from===svC.to)return "";const t=new Date().toTimeString().slice(0,5);return (svC.from<svC.to?t>=svC.from&&t<svC.to:t>=svC.from||t<svC.to)?svC.night:""};
+const svAlarm=()=>(ov&&ov.sensor_tiles||[]).find(t=>t.alarm&&t.alarm.length);
+const SVCTL=["ctl","lDlg","vDlg","cDlg","tDlg","xDlg","outDlg","histDlg"],svOpenDlg=()=>[...document.querySelectorAll("dialog[open]")];
+function svStart(test){if(sv||!ov||CAR)return;svOpenDlg().forEach(d=>d.close());if(!test&&location.hash)location.hash="";sv={list:[],i:0,at:0,page:0,turn:Date.now(),test,el:null,urls:[]};
+ $("saver").hidden=false;try{if(!test)sessionStorage.setItem("hcSaverOn","1")}catch(e){}try{HCApp.saver(true)}catch(e){}
+ setTimeout(()=>{if(sv)history.pushState({hcSaver:1},"")},350);sv.t=setInterval(svTick,1000);svList();svTick();svDraw()}
+function svEnd(popped){if(!sv)return;clearInterval(sv.t);sv.urls.forEach(u=>URL.revokeObjectURL(u));sv=null;svAct=Date.now();$("saver").hidden=true;$("saver").querySelectorAll(".svp").forEach(x=>x.remove());try{sessionStorage.removeItem("hcSaverOn")}catch(e){}try{HCApp.saver(false)}catch(e){}if(!popped&&history.state&&history.state.hcSaver)history.back()}
+window.addEventListener("popstate",()=>{if(sv&&!svOpenDlg().length&&!(history.state&&history.state.hcSaver))svEnd(true)});
+async function svList(){const s=sv;if(!s)return;let l=[];try{if(svC.src==="server"){const r=await api("/api/photos");l=r.items.map(i=>"/api/photos/file/"+encodeURIComponent(i));if(!l.length&&r.scanning)setTimeout(()=>sv===s&&svList(),8000)}
+  else if(svC.src==="device"&&svApp()){const n=HCApp.photoCount();l=Array.from({length:Math.max(0,n)},(_,i)=>"/__hc/photo/"+i)}
+  else if(svC.src==="device")l=(await svDb(x=>x.getAllKeys())||[]).map(k=>({k}))}catch(e){if(sv===s)setTimeout(()=>sv===s&&!s.list.length&&svList(),30000)}
+ if(sv!==s)return;for(let i=l.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[l[i],l[j]]=[l[j],l[i]]}s.list=l;s.i=0;s.listed=Date.now();if(svNight()!=="clock"){s.turn=Date.now();svNext()}}
+async function svNext(){const s=sv;if(!s||s.busy||!s.list.length)return;s.busy=true;
+ for(let n=0;n<Math.min(6,s.list.length)&&sv===s;n++){let u=s.list[s.i++%s.list.length];
+  try{if(u.k!=null){u=URL.createObjectURL(await svDb(x=>x.get(u.k)));s.urls.push(u)}const im=new Image();im.decoding="async";await new Promise((ok,no)=>{const t=setTimeout(no,45000);im.onload=()=>{clearTimeout(t);ok()};im.onerror=()=>{clearTimeout(t);no()};im.src=u});if(sv!==s)return;
+   const r=im.naturalWidth/im.naturalHeight/(innerWidth/innerHeight),d=document.createElement("div");d.className="svp"+(Math.max(r,1/r)<1.34?" cv":"");if(!d.classList.contains("cv")&&!LITE){const b=document.createElement("i");b.style.backgroundImage=`url("${u}")`;d.append(b)}d.append(im);$("svDim").before(d);
+   void d.offsetWidth;const old=s.el;s.el=d;d.classList.add("on");if(old){setTimeout(()=>{old.remove();if(s.urls.length>2)URL.revokeObjectURL(s.urls.shift())},1700)}break}catch(e){}}
+ s.busy=false;s.at=Date.now();if(s.i>=s.list.length&&Date.now()-s.listed>3.6e6)svList()}
+function svTick(){const s=sv;if(!s)return;const n=svNight(),now=new Date(),E=$("saver");E.classList.toggle("dim",n==="dim");E.classList.toggle("nt",n==="clock");
+ const c=svC.clock||n==="clock"?now.toLocaleTimeString(LOCALE,{hour:"2-digit",minute:"2-digit"}):"";if($("svClock").textContent!==c){$("svClock").textContent=c;$("svDate").textContent=c&&n!=="clock"?now.toLocaleDateString(LOCALE,{weekday:"long",day:"numeric",month:"long"}):"";if(n==="clock"||s.nt)svMove(n==="clock")}s.nt=n==="clock";
+ if(Date.now()-s.at>svC.every*1000&&!s.busy&&Date.now()-s.turn>=svC.every*1000-500){if(n!=="clock")svNext();s.turn=Date.now();s.page++;svDraw();if(n!=="clock")svMove()}}
+// nothing stays on the same pixels for hours
+function svMove(far){const r=m=>Math.round((Math.random()*2-1)*m);$("svIn").style.transform=far?`translate(${r(innerWidth*.22)}px,${r(innerHeight*.3)}px)`:`translate(${r(8)}px,${-Math.abs(r(10))}px)`}
+function svDraw(){if(!sv||!ov)return;const a=svAlarm();if(a){svEnd();setTimeout(()=>hcOpen("sensors:"+a.id),200);return}
+ const o=svC.wx&&!(ov.ui.denied||[]).includes("outdoor")?outdoorValue():null,w=ov.weather,h=o&&o.t!=null?(w&&w.code!=null?wicon(w.code,w.day):"")+`<span>${fmtD(o.t)}</span>`:"";if($("svWx")._h!==h)$("svWx").innerHTML=$("svWx")._h=h;
+ const own=new Set(tileOrder()),l=svC.tiles.filter(k=>own.has(k)),W=innerWidth,n=Math.max(2,Math.min(6,Math.floor((W<700?W-36:W*.62)/172))),rows=W<700&&innerHeight>600?2:1,per=n*rows,pages=Math.ceil(l.length/per)||1,p=sv.page%pages,show=l.slice(p*per,(p+1)*per),g=$("svTiles");
+ g.style.setProperty("--cols",Math.min(n,Math.max(W<700?2:1,show.length)));g.style.width=W<700?"100%":Math.min(n,show.length)*172+"px";g.style.display=show.length?"":"none";patchTiles(g,show.map(tileHtml));g.querySelectorAll(".fst").forEach(x=>x.classList.remove("fst"))}
+$("svTiles").addEventListener("click",e=>{e.stopPropagation();tileClick(e)});$("saver").addEventListener("click",()=>svEnd());
+for(const t of ["pointerdown","pointermove","wheel","touchstart","scroll"])window.addEventListener(t,()=>svAct=Date.now(),{capture:true,passive:true});
+document.addEventListener("visibilitychange",()=>{svAct=Date.now();svWake()});
+setInterval(()=>{const idle=Date.now()-svAct;if(document.hidden)return;if(sv){if(idle>60000)svOpenDlg().forEach(d=>SVCTL.includes(d.id)&&d.close());return}
+ if(!svC.on||CAR||!ov||idle<svC.after*60000||svAlarm()||plansDirty.size||lkE||svOpenDlg().some(d=>!SVCTL.includes(d.id))||/^(INPUT|TEXTAREA)$/.test((document.activeElement||{}).tagName))return;svStart()},5000);
 // ---------- looks ----------
 // skins.css has the rules of all of them; the choice belongs to the user, this browser remembers it only for the first drawing
 var SKIN=document.documentElement.dataset.skin||"",skinFrom=null,skinTimer=0;
@@ -2573,7 +2689,9 @@ $("accPass").onclick=()=>{$("pw_err").textContent="";$("pwDlg").showModal()};
 $("pwForm").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/auth/password","POST",{old:$("pw_old").value,new:$("pw_new").value});$("pw_old").value=$("pw_new").value="";$("pwDlg").close();msg("Heslo změněno")}catch(err){$("pw_err").textContent=err.message}});
 // the app learns the backend's address in the home network by itself
 async function syncLan(){const A=window.HCApp;if(A&&A.setLang)A.setLang(LANGNOW);if(!A||!A.setLan)return;try{const l=await api("/api/lan");if(l.url||l.public)A.setLan(JSON.stringify(l))}catch(e){}}
-function start(){if(started){load();checkUpdates();setView();return}started=true;applyCols();renderWsets();load();checkUpdates();syncLan();setTimeout(()=>{if(ov&&(ov.location_set||ov.weather))loadFc().then(()=>{if(view==="home")renderTiles()})},2000);if(view==="settings"||view==="admin"||view==="notify")setView();setTimeout(checkPhone,1500);
+// before the keys of a television: any of them ends the screensaver
+window.addEventListener("keydown",e=>{svAct=Date.now();if(sv&&!svOpenDlg().length){e.preventDefault();e.stopImmediatePropagation();svEnd()}},true);
+function start(){if(started){load();checkUpdates();setView();return}started=true;applyCols();renderWsets();load().then(()=>{svWake();try{if(svC.on&&sessionStorage.getItem("hcSaverOn"))svStart()}catch(e){}});checkUpdates();syncLan();setTimeout(()=>{if(ov&&(ov.location_set||ov.weather))loadFc().then(()=>{if(view==="home")renderTiles()})},2000);if(view==="settings"||view==="admin"||view==="notify")setView();setTimeout(checkPhone,1500);
  setInterval(()=>{if(!document.hidden&&!$("dlg").open&&!$("login").open&&!sliding)load()},5000);
  setInterval(()=>{if(!document.hidden&&!beBusy&&!$("login").open)loadBe();if(!document.hidden&&fc)loadFc()},600000)}
 (async()=>{try{authSt=await api("/api/auth/status")}catch(e){authSt={logged_in:true}}if(authSt.logged_in)start();else showLogin()})();
@@ -2584,7 +2702,7 @@ function setView(){const v=(location.hash||"").slice(1);const was=view;view=["pl
  document.querySelectorAll("main>section").forEach(x=>x.classList.toggle("a",x.id===view));window.scrollTo(0,0);
  document.body.dataset.view=view;const tb=document.querySelector(`#${view} .top`);if(tb)document.documentElement.style.setProperty("--toph",tb.offsetHeight+"px");
  if(view!=="home")lkClose();lookOwn();render();if(SKIN&&view==="home"&&was!=="home")skinEnter();if(view==="home"&&started)checkUpdates();if(!started)return;
- if(view==="admin")loadPanels();if(view==="settings"){loadAcc();renderApp();loadLoc();loadPres()}
+ if(view==="admin"){loadPanels();loadAuto();loadPh()}if(view==="settings"){svForm();loadAcc();renderApp();loadLoc();loadPres()}
  if(view==="notify")loadNt();if(view==="rules")loadRules();
  if(view==="admin"&&isAdmin()){loadDisc();loadBe();loadMacc();loadFwInfo();loadAcc();loadLoc();loadPlugins();loadPres()}}
 window.addEventListener("hashchange",setView);
@@ -2627,7 +2745,7 @@ if(/HousecontrolApp\/\S+ TV/.test(navigator.userAgent)){document.documentElement
   if(sl){const it=items(),n=it[it.indexOf(a)+(k==="ArrowRight"?1:-1)];return n&&go(n)}  // up and down set the temperature, the sides leave the slider
   move(k)},true);
  // Back on the remote; false = nothing to close, the app ends
- window.tvBack=()=>{const d=[...document.querySelectorAll("dialog[open]")].pop();if(d){if(d.id==="login")return false;d.close();return true}
+ window.tvBack=()=>{if(sv&&!svOpenDlg().length){svEnd();return true}const d=[...document.querySelectorAll("dialog[open]")].pop();if(d){if(d.id==="login")return false;d.close();return true}
   if(!location.hash)return false;const b=document.querySelector("section.a [data-back]")||document.querySelector("[data-back]");b?b.click():location.hash="";return true}}
 document.querySelectorAll("[data-back]").forEach(b=>b.onclick=()=>{if(b.dataset.back&&!(fromHome&&!fromSet)){if(fromSet)history.back();else location.hash=b.dataset.back}else if(fromHome){fromHome=false;history.back()}else location.hash=""});
 $("goAdmin").onclick=()=>{fromSet=true;location.hash="admin"};

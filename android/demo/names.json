@@ -31,7 +31,8 @@
   "Feed": "Nakrmit",
   "Change water": "Vyměnit vodu",
   "Really start changing the water?": "Opravdu začít vyměňovat vodu?",
-  "Tlačítko v autě": "Tlačítko v autě"
+  "Tlačítko v autě": "Tlačítko v autě",
+  "Fotky": "Fotky"
  },
  "sk": {
   "Obývák": "Obývačka",
@@ -65,7 +66,8 @@
   "Feed": "Nakŕmiť",
   "Change water": "Vymeniť vodu",
   "Really start changing the water?": "Naozaj začať vymieňať vodu?",
-  "Tlačítko v autě": "Tlačidlo v aute"
+  "Tlačítko v autě": "Tlačidlo v aute",
+  "Fotky": "Fotky"
  },
  "en": {
   "Obývák": "Living room",
@@ -99,7 +101,8 @@
   "Feed": "Feed",
   "Change water": "Change water",
   "Really start changing the water?": "Really start changing the water?",
-  "Tlačítko v autě": "Button in the car"
+  "Tlačítko v autě": "Button in the car",
+  "Fotky": "Photos"
  },
  "uk": {
   "Obývák": "Вітальня",
@@ -133,7 +136,8 @@
   "Feed": "Погодувати",
   "Change water": "Замінити воду",
   "Really start changing the water?": "Справді почати заміну води?",
-  "Tlačítko v autě": "Кнопка в авто"
+  "Tlačítko v autě": "Кнопка в авто",
+  "Fotky": "Фото"
  },
  "de": {
   "Obývák": "Wohnzimmer",
@@ -167,7 +171,8 @@
   "Feed": "Füttern",
   "Change water": "Wasser wechseln",
   "Really start changing the water?": "Wirklich mit dem Wasserwechsel beginnen?",
-  "Tlačítko v autě": "Taster im Auto"
+  "Tlačítko v autě": "Taster im Auto",
+  "Fotky": "Fotos"
  },
  "fr": {
   "Obývák": "Salon",
@@ -201,7 +206,8 @@
   "Feed": "Nourrir",
   "Change water": "Changer l’eau",
   "Really start changing the water?": "Vraiment commencer à changer l’eau ?",
-  "Tlačítko v autě": "Bouton dans la voiture"
+  "Tlačítko v autě": "Bouton dans la voiture",
+  "Fotky": "Photos"
  },
  "es": {
   "Obývák": "Salón",
@@ -235,7 +241,8 @@
   "Feed": "Dar de comer",
   "Change water": "Cambiar el agua",
   "Really start changing the water?": "¿Empezar de verdad a cambiar el agua?",
-  "Tlačítko v autě": "Botón del coche"
+  "Tlačítko v autě": "Botón del coche",
+  "Fotky": "Fotos"
  },
  "pt": {
   "Obývák": "Sala de estar",
@@ -269,7 +276,8 @@
   "Feed": "Alimentar",
   "Change water": "Trocar a água",
   "Really start changing the water?": "Começar mesmo a trocar a água?",
-  "Tlačítko v autě": "Botão no carro"
+  "Tlačítko v autě": "Botão no carro",
+  "Fotky": "Fotos"
  },
  "it": {
   "Obývák": "Soggiorno",
@@ -303,7 +311,8 @@
   "Feed": "Dai da mangiare",
   "Change water": "Cambia l’acqua",
   "Really start changing the water?": "Iniziare davvero a cambiare l’acqua?",
-  "Tlačítko v autě": "Pulsante in auto"
+  "Tlačítko v autě": "Pulsante in auto",
+  "Fotky": "Foto"
  },
  "pl": {
   "Obývák": "Salon",
@@ -337,7 +346,8 @@
   "Feed": "Nakarm",
   "Change water": "Wymień wodę",
   "Really start changing the water?": "Na pewno rozpocząć wymianę wody?",
-  "Tlačítko v autě": "Przycisk w aucie"
+  "Tlačítko v autě": "Przycisk w aucie",
+  "Fotky": "Zdjęcia"
  },
  "ru": {
   "Obývák": "Гостиная",
@@ -371,7 +381,8 @@
   "Feed": "Покормить",
   "Change water": "Сменить воду",
   "Really start changing the water?": "Точно начать смену воды?",
-  "Tlačítko v autě": "Кнопка в машине"
+  "Tlačítko v autě": "Кнопка в машине",
+  "Fotky": "Фото"
  },
  "tr": {
   "Obývák": "Oturma odası",
@@ -405,7 +416,8 @@
   "Feed": "Yem ver",
   "Change water": "Suyu değiştir",
   "Really start changing the water?": "Su değişimi gerçekten başlasın mı?",
-  "Tlačítko v autě": "Arabadaki düğme"
+  "Tlačítko v autě": "Arabadaki düğme",
+  "Fotky": "Fotoğraflar"
  },
  "ar": {
   "Obývák": "غرفة المعيشة",
@@ -439,7 +451,8 @@
   "Feed": "إطعام",
   "Change water": "تغيير الماء",
   "Really start changing the water?": "هل تريد حقًا بدء تغيير الماء؟",
-  "Tlačítko v autě": "زر في السيارة"
+  "Tlačítko v autě": "زر في السيارة",
+  "Fotky": "صور"
  },
  "hi": {
   "Obývák": "बैठक",
@@ -473,7 +486,8 @@
   "Feed": "खाना दें",
   "Change water": "पानी बदलें",
   "Really start changing the water?": "क्या वाकई पानी बदलना शुरू करें?",
-  "Tlačítko v autě": "कार में बटन"
+  "Tlačítko v autě": "कार में बटन",
+  "Fotky": "तस्वीरें"
  },
  "bn": {
   "Obývák": "বসার ঘর",
@@ -507,7 +521,8 @@
   "Feed": "খাবার দিন",
   "Change water": "পানি বদলান",
   "Really start changing the water?": "সত্যিই পানি বদলানো শুরু করবেন?",
-  "Tlačítko v autě": "গাড়ির বোতাম"
+  "Tlačítko v autě": "গাড়ির বোতাম",
+  "Fotky": "ছবি"
  },
  "zh": {
   "Obývák": "客厅",
@@ -541,7 +556,8 @@
   "Feed": "喂食",
   "Change water": "换水",
   "Really start changing the water?": "确定要开始换水吗？",
-  "Tlačítko v autě": "车内按钮"
+  "Tlačítko v autě": "车内按钮",
+  "Fotky": "照片"
  },
  "ja": {
   "Obývák": "リビング",
@@ -575,7 +591,8 @@
   "Feed": "餌をやる",
   "Change water": "水を替える",
   "Really start changing the water?": "本当に水替えを始めますか？",
-  "Tlačítko v autě": "車内のボタン"
+  "Tlačítko v autě": "車内のボタン",
+  "Fotky": "写真"
  },
  "ko": {
   "Obývák": "거실",
@@ -609,7 +626,8 @@
   "Feed": "먹이 주기",
   "Change water": "물 갈기",
   "Really start changing the water?": "정말 물갈이를 시작할까요?",
-  "Tlačítko v autě": "차량용 버튼"
+  "Tlačítko v autě": "차량용 버튼",
+  "Fotky": "사진"
  },
  "vi": {
   "Obývák": "Phòng khách",
@@ -643,7 +661,8 @@
   "Feed": "Cho ăn",
   "Change water": "Thay nước",
   "Really start changing the water?": "Thật sự bắt đầu thay nước?",
-  "Tlačítko v autě": "Nút trong xe"
+  "Tlačítko v autě": "Nút trong xe",
+  "Fotky": "Ảnh"
  },
  "id": {
   "Obývák": "Ruang tamu",
@@ -677,6 +696,7 @@
   "Feed": "Beri makan",
   "Change water": "Ganti air",
   "Really start changing the water?": "Benar-benar mulai mengganti air?",
-  "Tlačítko v autě": "Tombol di mobil"
+  "Tlačítko v autě": "Tombol di mobil",
+  "Fotky": "Foto"
  }
 }

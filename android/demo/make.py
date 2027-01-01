@@ -228,6 +228,18 @@ def build(lang: str) -> None:
                    "dark": {"bg": "#c2513f", "bg2": "#2a1650", "card": "#5a2f5e", "fg": "#fff3ea", "acc": "#ff9d5c"}}]
 
 
+def landscape(sky: tuple[str, str], hills: tuple[str, str, str], sun: tuple[int, int, str], water: bool) -> str:
+    """A photo for the screensaver, drawn so that it needs nobody's permission."""
+    ridge = lambda base, rise, step: "M0 900V%d" % base + "".join(f"Q{x + step // 2} {base - rise * (1 + (x // step * 7) % 3)} {x + step} {base - (x // step * 37) % 50}" for x in range(0, 1600, step)) + "V900z"  # noqa: E731
+    lake = f'<path d="M0 690H1600V900H0z" fill="{sky[1]}" opacity=".75"/><ellipse cx="{sun[0]}" cy="760" rx="60" ry="90" fill="{sun[2]}" opacity=".35"/>' if water else ""
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="s" x2="0" y2="1"><stop stop-color="{sky[0]}"/>'
+            f'<stop offset=".8" stop-color="{sky[1]}"/></linearGradient></defs><path fill="url(#s)" d="M0 0h1600v900H0z"/><circle cx="{sun[0]}" cy="{sun[1]}" r="62" fill="{sun[2]}"/>'
+            f'<path d="{ridge(560, 90, 400)}" fill="{hills[0]}"/><path d="{ridge(650, 50, 320)}" fill="{hills[1]}"/>{lake}<path d="{ridge(810, 30, 200)}" fill="{hills[2]}"/></svg>')
+
+
+SCENERY = [landscape(("#2b1a5a", "#ff9a6b"), ("#7a3b6e", "#4b2358", "#1d0f2e"), (1120, 430, "#ffe2b0"), True), landscape(("#4aa3e0", "#d9f0fb"), ("#8fb6c9", "#5f9a6b", "#2f6b3f"), (380, 190, "#fff6cf"), False),
+           landscape(("#0a1230", "#35508f"), ("#25386e", "#172650", "#0a1128"), (1240, 180, "#eef3ff"), True), landscape(("#f4a259", "#fbe3b5"), ("#d98c5f", "#a85d48", "#5d3038"), (700, 330, "#fff3d6"), False)]
+NAS = {"host": "192.168.1.10", "user": "housecontrol", "password_set": True}
 ASK = ["overview", "panels", "auth/status", "users", "users/Anna/sees", "users/Tom/sees", "notify", "rules", "presence", "location", "updates", "backend", "plugins", "plugins/catalog", "discovery",
        "mqtt-accounts", "firmware", "weather/forecast", *(f"sensor-tiles/s{i}/log" for i in range(1, 9)),
        *(f"doors/{i}/{x}" for i in ("gate", "garage", "lock") for x in ("log", "allowed"))]
@@ -242,6 +254,11 @@ def answers(client: TestClient, lang: str) -> dict:
     # nothing about the machine this runs on
     out |= {"lan": {}, "public": {"url": None, "suggested": None}, "logs": {"uptime": 86400, "lines": []}, "tvs/tv/inputs": []}
     out["overview"] |= {"ui_build": None, "mqtt": True, "plugins": []}
+    pictures = [f"{i}.svg" for i in range(1, len(SCENERY) + 1)]
+    out |= {"photos": {"items": pictures, "scanning": False}, "nas": NAS,
+            "photos/setup": {"folder": "Multimedia/" + NAMES[lang]["Fotky"], "own": pictures, "found": 214, "error": "", "scanning": False, "nas": NAS},
+            "autobackup": {"enabled": True, "every": "day", "day": 6, "time": "03:30", "folder": "Backup/housecontrol", "daily": 7, "weekly": 4, "password_set": True, "running": False, "nas": NAS,
+                           "state": {"ok": T - 30600, "name": "", "size": 3_460_000, "missing": [], "error": None}}}
     shown = main.plugins._shown(OWN) | {"id": "demo", "name": NAMES[lang]["Demo"], "version": "1.0.0", "setup": "", "kinds": ["tv", "vacuum", "plug"],
                                         "settings": [], "device": [{**f, "label": "IP"} for f in OWN["device"] if f["key"] == "host"]}
     out["plugins"]["plugins"] = [{"id": "demo", "version": "1.0.0", "source": "catalog", "manifest": shown, "error": None, "settings": {}}]
@@ -273,6 +290,9 @@ def main_() -> None:
         html = html.replace("<head>", f'<head><script src="demo.js"></script><script>hcDemo({data})</script>', 1)
         (OUT / f"{lang}.html").write_text(html, encoding="utf-8")
     shutil.copy(HERE / "demo.js", OUT / "demo.js")
+    (OUT / "api/photos/file").mkdir(parents=True)
+    for i, svg in enumerate(SCENERY, 1):
+        (OUT / f"api/photos/file/{i}.svg").write_text(svg, encoding="utf-8")
     static = i18n.STATIC
     for f in ("skins.css", "icon-192.png"):
         shutil.copy(static / f, OUT / f)

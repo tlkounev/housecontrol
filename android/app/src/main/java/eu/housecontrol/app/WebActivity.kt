@@ -26,6 +26,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.URLUtil
 import android.webkit.JavascriptInterface
@@ -102,7 +103,11 @@ open class WebActivity : Activity() {
                 fileCallback = callback
                 try {
                     // any type: phones do not know .js as one, the backend checks the content
-                    startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_FILE)
+                    val pictures = params.acceptTypes?.singleOrNull() == "image/*"
+                    startActivityForResult(
+                        Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType(if (pictures) "image/*" else "*/*")
+                            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.mode == FileChooserParams.MODE_OPEN_MULTIPLE), REQ_FILE
+                    )
                 } catch (_: Exception) {
                     fileCallback = null
                     toast(t(R.string.no_file_app))
@@ -115,7 +120,10 @@ open class WebActivity : Activity() {
         web.setDownloadListener { url, agent, disposition, mime, _ -> download(url, agent, disposition, mime) }
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-                if (request.url.host == DEMO_HOST) demoFile(request.url) else null
+                if (request.url.host == DEMO_HOST) demoFile(request.url)
+                else if (pageTrusted && request.url.path.orEmpty().startsWith(PHOTOS) && ownOrigin(request.url.toString()))
+                    DevicePhotos.open(applicationContext, request.url.lastPathSegment?.toIntOrNull() ?: -1)
+                else null
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url
@@ -345,7 +353,7 @@ open class WebActivity : Activity() {
                 .filter { Regex("[a-z]{2}").matches(it) }.firstNotNullOfOrNull { open("$it.html") }
         }
         val type = when (path.substringAfterLast('.', "html")) {
-            "html" -> "text/html"; "js" -> "text/javascript"; "css" -> "text/css"; "svg" -> "image/svg+xml"; "png" -> "image/png"
+            "jpg" -> "image/jpeg"; "html" -> "text/html"; "js" -> "text/javascript"; "css" -> "text/css"; "svg" -> "image/svg+xml"; "png" -> "image/png"
             else -> "application/octet-stream"
         }
         return WebResourceResponse(type, "utf-8", if (data != null) 200 else 404, if (data != null) "OK" else "Not Found",
@@ -529,9 +537,14 @@ open class WebActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_PHOTOS) {
+            data?.data?.takeIf { resultCode == RESULT_OK }?.let { DevicePhotos.picked(this, it) { photosChanged() } }
+            return
+        }
         if (requestCode != REQ_FILE) return
-        val uri = if (resultCode == RESULT_OK) data?.data else null
-        fileCallback?.onReceiveValue(if (uri != null) arrayOf(uri) else null)
+        val many = data?.clipData?.let { c -> List(c.itemCount) { c.getItemAt(it).uri }.filterNotNull() }.orEmpty()
+        val uris = if (resultCode != RESULT_OK) emptyList() else many.ifEmpty { listOfNotNull(data?.data) }
+        fileCallback?.onReceiveValue(uris.toTypedArray().takeIf { it.isNotEmpty() })
         fileCallback = null
     }
 
@@ -564,6 +577,11 @@ open class WebActivity : Activity() {
 
     private fun refreshNotify() {
         if (pageTrusted) web.evaluateJavascript("window.ntChanged&&ntChanged()", null)
+    }
+
+    /** The folder with photos for the screensaver has been looked through. */
+    private fun photosChanged() {
+        runOnUiThread { if (!isDestroyed && pageTrusted) web.evaluateJavascript("window.svPhotos&&svPhotos()", null) }
     }
 
     private fun refreshPresence() {
@@ -612,6 +630,29 @@ open class WebActivity : Activity() {
 
     // --- system bars ----------------------------------------------------------------------
     private var barsBehind: View? = null
+    private var wholeScreen = false      // the screensaver: without the bars of the system
+
+    @Suppress("DEPRECATION")
+    private fun wholeScreen(on: Boolean) {
+        if (wholeScreen == on) return
+        wholeScreen = on
+        if (Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode = if (on) WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+        }
+        if (Build.VERSION.SDK_INT >= 30) window.insetsController?.let {
+            if (on) {
+                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                it.hide(WindowInsets.Type.systemBars())
+            } else it.show(WindowInsets.Type.systemBars())
+        } else {
+            val flags = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            window.decorView.systemUiVisibility = window.decorView.systemUiVisibility.let { if (on) it or flags else it and flags.inv() }
+        }
+        if (on) paintBars("#000000", "#000000")
+        else prefs.getString(barsKey(), null)?.split(",")?.let { if (it.size == 2) paintBars(it[0], it[1]) }
+        barsBehind?.requestApplyInsets()
+    }
 
     private fun isNight() = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
@@ -643,7 +684,10 @@ open class WebActivity : Activity() {
             window.decorView.systemUiVisibility = flags
         }
         root.setOnApplyWindowInsetsListener { v, insets ->
-            if (Build.VERSION.SDK_INT >= 30) {
+            if (wholeScreen) {
+                v.setPadding(0, 0, 0, 0)
+                if (Build.VERSION.SDK_INT >= 30) WindowInsets.CONSUMED else insets.consumeSystemWindowInsets()
+            } else if (Build.VERSION.SDK_INT >= 30) {
                 val b = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime() or WindowInsets.Type.displayCutout())
                 v.setPadding(b.left, b.top, b.right, b.bottom)
                 WindowInsets.CONSUMED
@@ -702,7 +746,39 @@ open class WebActivity : Activity() {
         fun setBars(top: String, bottom: String) {
             if ((ok() || demo) && COLOR.matches(top) && COLOR.matches(bottom)) runOnUiThread {
                 if (!demo) prefs.edit().putString(barsKey(), "$top,$bottom").apply()
-                paintBars(top, bottom)
+                if (!wholeScreen) paintBars(top, bottom)
+            }
+        }
+
+        /** The screen does not go off while the app is on it. */
+        @JavascriptInterface
+        fun keepOn(on: Boolean) {
+            if (ok() || demo) runOnUiThread {
+                if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        }
+
+        /** The screensaver of the page has started or ended. */
+        @JavascriptInterface
+        fun saver(on: Boolean) {
+            if (ok() || demo) runOnUiThread { wholeScreen(on) }
+        }
+
+        /** Photos from a folder on this device: see [DevicePhotos]; the page gets them as [PHOTOS] + number. */
+        @JavascriptInterface
+        fun photoCount(): Int = if (ok()) DevicePhotos.count(this@WebActivity) { photosChanged() } else -2
+
+        @JavascriptInterface
+        fun photoPick() {
+            if (!ok()) return
+            runOnUiThread {
+                try {
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQ_PHOTOS)
+                } catch (_: Exception) {
+                    toast(t(R.string.no_file_app))
+                }
             }
         }
 
@@ -722,7 +798,7 @@ open class WebActivity : Activity() {
 
         @JavascriptInterface
         fun setPref(key: String, value: String) {
-            if (ok() && key in UI_PREFS) prefs.edit().putString("ui.$key", value.take(40)).apply()
+            if (ok() && key in UI_PREFS) prefs.edit().putString("ui.$key", value.take(4000)).apply()
         }
     }
 
@@ -816,7 +892,7 @@ open class WebActivity : Activity() {
         private var lastGone = 0L        // when the process of the page ended last, see onRenderProcessGone
         private var heldBack = false     // it ended twice in a row, the page is not loaded by itself
         private val COLOR = Regex("#[0-9a-fA-F]{6}")
-        private val UI_PREFS = setOf("hcCols", "hcWIcons", "hcFcSrc")
+        private val UI_PREFS = setOf("hcCols", "hcWIcons", "hcFcSrc", "hcSaver")
         private const val DEMO_HOST = "demo.housecontrol.invalid"
         private const val DEMO = "https://$DEMO_HOST/"
         const val EXTRA_OPEN = "open"       // key of a tile, from a widget
@@ -827,5 +903,7 @@ open class WebActivity : Activity() {
         private const val REQ_BACKGROUND = 11
         private const val REQ_FILE = 12
         private const val REQ_NOTIFY = 13
+        private const val REQ_PHOTOS = 14
+        private const val PHOTOS = "/__hc/photo/"
     }
 }
