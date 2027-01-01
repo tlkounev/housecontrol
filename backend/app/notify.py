@@ -55,6 +55,9 @@ PROPS: dict[str, tuple[str, Any]] = {
     "smoke": ("Kouř", ("kouř", "bez kouře")), "co_alarm": ("Oxid uhelnatý", ("poplach", "v pořádku")),
     "leak": ("Únik vody", ("teče", "sucho")),
     "co2": ("CO₂", "ppm"), "no2": ("NO₂", "µg/m³"), "co": ("CO", "ppm"),
+    "motion": ("Pohyb", ("pohyb", "klid")), "running": ("Běží", ("ano", "ne")), "done": ("Hotovo", ("ano", "ne")),
+    "position": ("Poloha", "%"), "power": ("Výkon", "W"), "surplus": ("Přebytek", "W"), "storage": ("Nabití baterie domu", "%"),
+    "today": ("Dnes", "kWh"), "soil": ("Vlhkost půdy", "%"), "level": ("Hladina", "%"), "water": ("Voda", "%"), "filter": ("Filtr", "%"),
     "key_days": ("Klíč k datům platí ještě", "dní"),
 }
 GROUPS = {
@@ -66,6 +69,36 @@ GROUPS = {
 
 def _num(v: Any) -> float | None:
     return round(float(v), 1) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+RUNNING = ("running", "heating", "mowing", "charging")
+
+
+def thing_facts(x: dict[str, Any]) -> dict[str, Any]:
+    """A blind, a washing machine, solar panels …: only what this kind of tile knows."""
+    live, kind, state = bool(x["online"]), x["kind"], x.get("state")
+    p: dict[str, Any] = {"online": x["online"]}
+    if "on" in x:
+        p["on"] = x["on"]
+    if kind in ("shade", "blind", "awning"):
+        p |= {"position": _num(x["position"]),
+              "closed": None if not state and x["position"] is None else x["position"] == 0 or state == "closed"}
+    elif "state" in x:
+        p["running"] = state in RUNNING if state else None
+        if kind in ("washer", "dryer", "dishwasher", "oven", "microwave", "charger"):
+            p["done"] = state == "done" if state else None
+    if "door" in x:
+        p["closed"] = None if x["door"] is None else not x["door"]
+    p |= {k: _num(x[k]) for k in ("temp", "humidity", "power", "soil", "level", "water", "filter") if k in x}
+    if kind in ("solar", "electricity"):
+        p["today"] = _num(x["today"])
+    if kind == "solar":
+        p |= {"storage": _num(x["battery"]), "surplus": None if x["grid"] is None else _num(-x["grid"])}
+    elif x.get("battery") is not None and kind != "charger":  # that one is of the car
+        p["battery"] = _num(x["battery"])
+    if "error" in x:
+        p["error"] = bool(x["error"])
+    return {k: v if live or k == "online" else None for k, v in p.items()}
 
 
 def facts(s: dict[str, Any]) -> list[dict[str, Any]]:
@@ -115,6 +148,8 @@ def facts(s: dict[str, Any]) -> list[dict[str, Any]]:
                 p[prop] = k in alarms(vals)
         if isinstance(vals.get("leak"), bool):
             p["leak"] = vals["leak"]
+        if x.get("motion") and isinstance(vals.get("occupancy"), bool):
+            p["motion"] = vals["occupancy"]
         fresh = x.get("age") is not None and x["age"] < AIR_AGE
         p |= {k: _num(vals[k]) if fresh else None for k in LIMITS if k in vals}
         if p:
@@ -124,6 +159,9 @@ def facts(s: dict[str, Any]) -> list[dict[str, Any]]:
         add(x["kind"], x["id"], x["name"],
             {**({"closed": None if st is None else st == "closed"} if x["kind"] == "gate" else {"locked": x.get("locked")}),
              "online": x.get("online"), **({"battery": x["battery"]} if x.get("battery") is not None else {})}, who=x.get("who"))
+    for x in s.get("things", []):
+        if x["device"]:
+            add("thing", x["id"], x["name"], thing_facts(x))
     out.append({"id": "home", "kind": "home", "name": HOME, "props": {"anyone": s["anyone"]}})
     if s.get("outdoor") is not None:
         add("outdoor", "temp", OUTDOOR, {"temp": _num(s["outdoor"])})

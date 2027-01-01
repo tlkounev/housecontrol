@@ -1,6 +1,6 @@
 """Scenes: one tap sets lights, televisions, blinds, switches and rooms as somebody prepared them.
 
-store["scenes"] = [{id, name, icon, show, tile, room: id of the room whose window offers it or None,
+store["scenes"] = [{id, name, icon, show, tile, at: the tile ("room:…", "light:…") whose window offers it too, or None,
 steps: [{"k": "light:<device>" | "tv:<device>" | "thing:<tile>" | "room:<room>", "set": …}],
 schedule: [{id, enabled, days: [0..6], at: a time or the sun as in light_plan.py, when: "always" | "home" | "away"}],
 button: {"remote": device, "button": "on" …} or None, done: {plan id: the day it ran}}]
@@ -128,10 +128,14 @@ class Scenes:
 
     def views(self) -> list[dict[str, Any]]:
         """Without what is not here any more."""
-        rooms = {r["id"] for r in self.store.rooms}
+        places = self.places()
         return [{**{k: s.get(k) for k in ("id", "name", "icon", "show", "tile", "schedule", "button")},
-                 "room": s["room"] if s.get("room") in rooms else None,
+                 "at": s["at"] if s.get("at") in places else None,
                  "steps": [x for x in s["steps"] if self.find(*x["k"].split(":", 1))]} for s in self.all]
+
+    def places(self) -> set[str]:
+        """Tiles whose windows can offer a scene."""
+        return {f"room:{r['id']}" for r in self.store.rooms} | {f"light:{t['id']}" for t in self.store.data.get("light_tiles", [])}
 
     def button_taken(self, sid: str, button: dict[str, str] | None) -> None:
         """One button starts one scene, the last choice applies."""

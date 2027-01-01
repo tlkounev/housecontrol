@@ -133,7 +133,7 @@ def build(lang: str) -> None:
     dark = lambda i: {"k": "light:" + i, "set": {"on": False}}  # noqa: E731
     move = lambda i, *do: {"k": "thing:t_" + i, "set": {"do": [list(x) for x in do]}}  # noqa: E731
     warm = lambda i, t: {"k": "room:" + i, "set": {"mode": None, "target": t}}  # noqa: E731
-    scene = lambda i, name, icon, steps, schedule=(): {"id": i, "name": n(name), "icon": icon, "show": "text", "tile": True, "room": "living",  # noqa: E731
+    scene = lambda i, name, icon, steps, schedule=(): {"id": i, "name": n(name), "icon": icon, "show": "text", "tile": True, "at": "room:living",  # noqa: E731
                                                        "steps": steps, "schedule": list(schedule), "button": None}
     d["scenes"] = [
         scene("sc_film", "Film", "movie", [dark("l1"), lit("l2", 20, 2200), {"k": "tv:tv", "set": {"on": True}}, move("shade", ["close", None])]),
@@ -182,13 +182,14 @@ def build(lang: str) -> None:
     d["location"] = {"lat": 50.0865, "lon": 14.4114, "place": n("Venku")}
     main.weather.current = {"temp": 3.4, "hum": 78, "code": 2, "day": 1, "ts": T}
     areas = [("home", n("Dům"), "home"), ("safe", n("Bezpečí"), "lock"), ("air", n("Vzduch"), "fan"), ("out", n("Venku"), "tree"), ("gear", n("Spotřebiče"), "appliances"),
-             ("energy", n("Energie a voda"), "meter")]
-    order = {"home": ["room:living", "room:bedroom", "room:child", "room:bath", "scene:sc_film", "scene:sc_night", "scene:sc_morning", "light:lt_1", "light:lt_2", "light:lt_3", "thing:t_shade", "thing:t_blind", "thing:t_floor", "thing:t_switch", "tv:tv", "vacuum:vac",
-                      "plans", "notify", "settings"],
+             ("energy", n("Energie a voda"), "meter"),
+             ("setup", n("Nastavení"), "gear")]
+    order = {"home": ["room:living", "room:bedroom", "room:child", "room:bath", "scene:sc_film", "scene:sc_night", "scene:sc_morning", "light:lt_1", "light:lt_2", "light:lt_3", "thing:t_shade", "thing:t_blind", "thing:t_floor", "thing:t_switch", "tv:tv", "vacuum:vac"],
              "safe": ["sensors:s3", "lock:lock", "sensors:s1", "sensors:s2", "sensors:s7", "sensors:s8"], "air": ["sensors:s4", "sensors:s5", "sensors:s6", "thing:t_recuperation", "thing:t_purifier", "thing:t_humidifier", "thing:t_fan", "outdoor"],
              "out": ["gate:gate", "gate:garage", "thing:t_later", "car:car", "thing:t_awning", "thing:t_mower", "thing:t_lawn", "thing:t_bed", "thing:t_pool", "thing:t_hottub", "thing:t_sauna", "light:lt_4"],
              "gear": ["thing:t_" + i for i in ("washer", "dryer", "dishwasher", "fridge", "oven", "microwave", "hood", "coffee")],
-             "energy": ["thing:t_" + i for i in ("solar", "electricity", "charger", "heatpump", "boiler", "water", "gas", "tank")]}
+             "energy": ["thing:t_" + i for i in ("solar", "electricity", "charger", "heatpump", "boiler", "water", "gas", "tank")],
+             "setup": ["plans", "scenes", "notify", "settings", "admin"]}
     d["layouts"] = {"demo": {"tile_order": [k for a in order.values() for k in a], "hidden_tiles": [],
                              "areas": [{"id": i, "name": name[:20], "icon": icon} for i, name, icon in areas],
                              "tile_area": {k: a for a, ks in order.items() for k in ks}}}

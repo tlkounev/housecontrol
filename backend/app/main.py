@@ -1,6 +1,7 @@
 """housecontrol backend – REST API + web UI."""
 import asyncio
 import collections
+import copy
 import hashlib
 import hmac
 import html
@@ -178,7 +179,7 @@ def notify_state() -> dict[str, Any]:
         "doors": [{**x, "who": next((e["who"] for e in events.of([f"{x['kind']}:{x['id']}"], 1)), None)}
                   for x in doors(None, False)],
         "sensor_max_age": cfg.sensor_max_age, "outdoor": (weather.public() or {}).get("temp"),
-        "anyone": presence.anyone(time.time()), "temp_unit": ui_settings()["temp_unit"],
+        "things": thing_views(), "anyone": presence.anyone(time.time()), "temp_unit": ui_settings()["temp_unit"],
     }
 
 
@@ -212,6 +213,7 @@ def ui_settings() -> dict[str, Any]:
 
 
 # the layout of the main page belongs to a user: order and hiding of tiles, areas (pages with tiles) and which tile is where
+SETUP_TILES = ("plans", "scenes", "notify", "settings", "admin")
 LAYOUT: dict[str, Any] = {"tile_order": [], "hidden_tiles": [], "areas": [], "tile_area": {}}
 AREA_ID_RE = re.compile(r"[a-z0-9]{1,16}")
 ICON_RE = re.compile(r"[a-z]{0,20}")
@@ -220,11 +222,34 @@ SKIN = "glass"  # until a user chooses
 
 
 def user_layout(user: str) -> dict[str, Any]:
-    """Until a user changes something, the layout common to all of them (from versions before 0.1.97) applies."""
+    """Until a user changes something, he has two areas: the household and the tiles that set things up."""
     own = store.data.get("layouts", {}).get(user)
     if own is None:
-        own = {k: v for k, v in ui_settings().items() if k in LAYOUT}
+        own = {"areas": [{"id": "home", "name": i18n.tr("Domácnost"), "icon": "home"},
+                         {"id": "setup", "name": i18n.tr("Nastavení"), "icon": "gear"}],
+               "tile_area": dict.fromkeys(SETUP_TILES, "setup")}
     return {k: own.get(k, v) for k, v in LAYOUT.items()}
+
+
+def keep_layouts() -> None:
+    """Once, for a house from a version before 1.0.11: whoever uses it keeps what he sees, new users start with two areas."""
+    if store.data.get("layout_version"):
+        return
+    used = {k: v for k, v in ui_settings().items() if k in LAYOUT}  # common to all, from versions before 0.1.97
+    if authm.users or store.rooms or store.data.get("devices") or any(used.values()):
+        for user in (*authm.users, "local", "api"):
+            own = store.data.setdefault("layouts", {}).setdefault(user, {k: copy.deepcopy(used.get(k, v)) for k, v in LAYOUT.items()})
+            order, area = own.get("tile_order") or [], own.get("tile_area") or {}
+            for tile, beside in (("scenes", "plans"), ("admin", "settings")):  # new tiles and where they belong
+                if beside in order and tile not in order:
+                    order.insert(order.index(beside) + 1, tile)
+                if beside in area:
+                    area = own["tile_area"] = {**area, tile: area[beside]}
+    for s in store.data.get("scenes", []):
+        s["at"] = f"room:{s['room']}" if s.get("room") else None
+        s.pop("room", None)
+    store.data["layout_version"] = 1
+    store.save()
 
 
 def user_ui(user: str) -> dict[str, Any]:
@@ -589,6 +614,8 @@ def validate_schedule(entries: Any) -> list[dict[str, Any]]:
                 raise HTTPException(400, f"Úseky {a['time']}–{a['end']} a {b['time']}–{b['end']} se překrývají")
     return sorted(out, key=lambda x: (x["days"][:1], x["time"]))
 
+
+keep_layouts()
 
 # --- API ------------------------------------------------------------------------
 @app.get("/api/info", dependencies=[Depends(auth)])
@@ -1783,10 +1810,11 @@ def tile_renamed(old: str, new: str) -> None:
 
 
 def thing_saved(t: dict[str, Any]) -> dict[str, Any]:
-    """A gate or a lock that has got its device is from now on the tile of that device."""
-    if t["device"] and t["kind"] in things.DOORS:
+    """A gate, a television … that has got its device is from now on the tile of that device."""
+    if t["device"] and t["kind"] in things.WAITING:
         d = plugins.device(t["device"])
-        d.update(label=t["name"], tile=True, **{k: t[k] for k in ("icon", "show") if k in t})
+        d.update(**({"label": t["name"], "tile": True} if d["kind"] in ("gate", "lock") else {"name": t["name"]}),
+                 **{k: t[k] for k in ("icon", "show") if k in t})
         store.data["things"] = [x for x in store.data["things"] if x["id"] != t["id"]]
         tile_renamed("thing:" + t["id"], f"{d['kind']}:{d['id']}")
         store.save()
@@ -1904,11 +1932,11 @@ def scene(sid: str) -> dict[str, Any]:
 
 
 def scene_body(body: dict[str, Any]) -> dict[str, Any]:
-    name, room, b = str(body.get("name") or "").strip(), body.get("room") or None, body.get("button") or None
+    name, at, b = str(body.get("name") or "").strip(), body.get("at") or None, body.get("button") or None
     if not 1 <= len(name) <= 40:
         raise HTTPException(400, "Název musí mít 1–40 znaků")
-    if room is not None and not store.room(room):
-        raise HTTPException(400, "Místnost nenalezena")
+    if at is not None and at not in scenes.places():
+        raise HTTPException(400, "Dlaždice neexistuje")
     if b is not None:
         d = plugins.device(str(b.get("remote"))) if isinstance(b, dict) else None
         if not d or d["kind"] != "remote" or b.get("button") not in scenes_mod.BUTTONS:
@@ -1918,12 +1946,12 @@ def scene_body(body: dict[str, Any]) -> dict[str, Any]:
         steps = scenes_mod.steps(body.get("steps"), scene_target)
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
-    return {"name": name, "room": room, "tile": body.get("tile") is not False, "steps": steps, "button": b, **tile_look(body)}
+    return {"name": name, "at": at, "tile": body.get("tile") is not False, "steps": steps, "button": b, **tile_look(body)}
 
 
 @app.post("/api/scenes", dependencies=[Depends(admin)])
 async def scene_add(body: dict[str, Any]) -> dict[str, Any]:
-    """{name, icon, show, tile, room, steps, button}, see scenes.py"""
+    """{name, icon, show, tile, at, steps, button}, see scenes.py"""
     if len(scenes.all) >= scenes_mod.MAX_SCENES:
         raise HTTPException(400, f"Scén může být nejvýš {scenes_mod.MAX_SCENES}")
     s = {"id": "sc_" + secrets.token_hex(4), "schedule": [], **scene_body(body)}
@@ -2059,7 +2087,7 @@ async def ui_put(body: dict[str, Any], request: Request) -> dict[str, Any]:
         v = body["tile_looks"]
         if request.state.role != "admin":
             raise HTTPException(403, "Jen pro administrátora")
-        if not isinstance(v, dict) or not all(k in ("plans", "notify", "settings") and isinstance(x, dict) for k, x in v.items()):
+        if not isinstance(v, dict) or not all(k in SETUP_TILES and isinstance(x, dict) for k, x in v.items()):
             raise HTTPException(400, "Neplatná ikona")
         common["tile_looks"] = {k: tile_look(x) for k, x in v.items()}
     if "lang" in body:

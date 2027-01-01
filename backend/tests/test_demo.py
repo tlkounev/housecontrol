@@ -19,14 +19,14 @@ def test_demo_is_made(tmp_path):
         html = (out / f"{lang}.html").read_text(encoding="utf-8")
         data = json.loads(re.search(r"<script>hcDemo\((.*?)\)</script>", html)[1].replace("<\\/", "</"))
         over, text = data["answers"]["overview"], data["text"]
-        assert [r["name"] for r in over["rooms"]][0] == text["Obývák"] and over["ui"]["skin"] == "glass" and len(over["ui"]["areas"]) == 6
+        assert [r["name"] for r in over["rooms"]][0] == text["Obývák"] and over["ui"]["skin"] == "glass" and len(over["ui"]["areas"]) == 7
         tiles = {k.split(":")[0] for k in over["ui"]["tile_order"]}
-        assert tiles == {"room", "scene", "thing", "light", "tv", "vacuum", "car", "sensors", "gate", "lock", "outdoor", "plans", "notify", "settings"}
+        assert tiles == {"room", "scene", "thing", "light", "tv", "vacuum", "car", "sensors", "gate", "lock", "outdoor", "plans", "scenes", "notify", "settings", "admin"}
         assert {d["state"] for d in over["doors"] if d["kind"] == "gate"} == {"closed"} and {t["kind"] for t in over["sensor_tiles"]} == set(sensing.TILE_KINDS)
         have = {f"{k}:{x['id']}" for k, xs in (("room", over["rooms"]), ("light", over["light_tiles"]), ("tv", over["tvs"]), ("car", over["cars"]),
                                               ("vacuum", over["vacuums"]), ("sensors", over["sensor_tiles"]), ("thing", over["things"]), ("scene", over["scenes"])) for x in xs}
         have |= {f"{d['kind']}:{d['id']}" for d in over["doors"]}
-        assert {t["kind"] for t in over["things"]} == set(things.TILES) - {"gate", "lock"}  # these two are among the doors
+        assert {t["kind"] for t in over["things"]} == set(things.TILES) - {"gate", "lock", "tv", "vacuum", "car"}  # these have tiles of their own
         assert [t["kind"] for t in over["things"] if not t["online"]] == ["garage"]
         assert {k for k in over["ui"]["tile_order"] if ":" in k} == have  # nothing without a place
         assert str(tmp_path) not in html and "/tmp/" not in json.dumps(data) and data["answers"]["lan"] == {}

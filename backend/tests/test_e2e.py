@@ -420,7 +420,9 @@ def test_tile_icon(env):
 def test_ui_settings(env):
     base = env["base"]
     ov = httpx.get(base + "/api/overview").json()
-    assert ov["ui"] == {"tile_order": [], "outdoor_sources": None, "hidden_tiles": [], "temp_unit": "C", "tile_looks": {}, "areas": [], "tile_area": {},
+    assert ov["ui"] == {"tile_order": [], "outdoor_sources": None, "hidden_tiles": [], "temp_unit": "C", "tile_looks": {},
+                        "areas": [{"id": "home", "name": "Home", "icon": "home"}, {"id": "setup", "name": "Settings", "icon": "gear"}],
+                        "tile_area": dict.fromkeys(("plans", "scenes", "notify", "settings", "admin"), "setup"),
                         "lang": None, "skin": "glass"}  # until a user chooses
     assert httpx.put(base + "/api/ui", json={"temp_unit": "K"}).status_code == 400
     assert httpx.put(base + "/api/ui", json={"skin": "neon"}).status_code == 400

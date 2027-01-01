@@ -67,8 +67,9 @@ ACTIONS: dict[str, tuple[str, ...]] = {
 DEVICE_KINDS = tuple(FIELDS)
 # kind of a tile -> kind of the device it takes
 TILES = {"shade": "cover", "blind": "cover", "awning": "cover", "switch": "plug", **{k: k for k in DEVICE_KINDS if k != "cover"},
-         "gate": "gate", "garage": "gate", "lock": "lock"}
-DOORS = ("gate", "garage", "lock")
+         "gate": "gate", "garage": "gate", "lock": "lock", "tv": "tv", "vacuum": "vacuum", "car": "car"}
+# these devices have a tile of their own; what was prepared for them only waits and then gives it its name and place
+WAITING = ("gate", "garage", "lock", "tv", "vacuum", "car")
 MOVING = 120  # s: a blind that says nothing for so long after "opening" does not move any more
 
 

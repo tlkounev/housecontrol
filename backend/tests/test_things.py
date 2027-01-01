@@ -109,3 +109,45 @@ def test_leak_and_motion(tmp_path):
     tile = lambda kind, *names: sensing.tile_view({"id": "1", "name": "x", "kind": kind, "sensors": list(names)}, have, ev)  # noqa: E731
     assert tile("leak", "wet", "old")["on"] and not tile("leak", "old")["on"] and not tile("leak", "old")["online"]
     assert tile("motion", "pir")["on"] is False and tile("motion", "pir")["online"] and not tile("motion")["online"]
+
+
+def test_a_television_takes_the_prepared_tile(house):
+    s, c = house
+    key = c.post("/api/things", json={"kind": "tv", "name": "Cinema", "icon": "tv", "show": "both"}).json()["key"]
+    s["layouts"]["me"] = {"tile_order": ["tv:t", key], "hidden_tiles": [], "tile_area": {key: "b"}}
+    dev(s, "t", "tv")
+    assert c.put(f"/api/things/{key.split(':')[1]}", json={"name": "Cinema", "icon": "tv", "show": "both", "device": "t"}).json()["key"] == "tv:t"
+    assert s["things"] == [] and s["devices"][0]["name"] == "Cinema" and s["devices"][0]["icon"] == "tv" and "tile" not in s["devices"][0]
+    assert s["layouts"]["me"]["tile_order"] == ["tv:t"] and s["layouts"]["me"]["tile_area"] == {"tv:t": "b"}
+
+
+def test_new_users_have_two_areas_and_the_old_ones_keep_theirs(house, monkeypatch):
+    s, _ = house
+    new = main.user_layout("new")
+    assert [a["id"] for a in new["areas"]] == ["home", "setup"] and new["tile_area"]["settings"] == "setup" and new["hidden_tiles"] == []
+    s.pop("layout_version", None)
+    main.keep_layouts()  # an empty house: nothing to keep
+    assert s["layouts"] == {} and s["layout_version"]
+    del s["layout_version"]
+    s["rooms"].append({"id": "r", "name": "r"})
+    s["layouts"] = {"old": {"tile_order": ["room:r", "plans", "settings"], "hidden_tiles": ["outdoor"], "tile_area": {"plans": "x"}}}
+    monkeypatch.setitem(s, "scenes", [{"id": "1", "room": "r"}, {"id": "2", "room": None}])
+    monkeypatch.setattr(type(main.authm), "users", {"old": {}, "plain": {}})
+    for _ in range(2):  # only once
+        main.keep_layouts()
+        assert s["layouts"]["old"] == {"tile_order": ["room:r", "plans", "scenes", "settings", "admin"], "hidden_tiles": ["outdoor"],
+                                       "tile_area": {"plans": "x", "scenes": "x"}}
+        assert main.user_layout("plain")["areas"] == [] and main.user_layout("plain")["hidden_tiles"] == []
+    assert s["scenes"] == [{"id": "1", "at": "room:r"}, {"id": "2", "at": None}] and len(main.user_layout("later")["areas"]) == 2
+
+
+def test_what_notifications_know_about_tiles():
+    from app.notify import PROPS, thing_facts
+    for kind, takes in things.TILES.items():
+        if takes in things.DEVICE_KINDS:
+            x = things.view({"id": "t", "kind": kind, "name": "x"}, {"id": "d", "kind": takes}, {"online": True}, 0)
+            assert set(thing_facts(x)) <= set(PROPS) and thing_facts(x)["online"] is True
+    solar = things.view({"id": "t", "kind": "solar", "name": "x"}, {"id": "d", "kind": "solar"}, {"online": True, "grid": -900, "battery": 5, "power": 1200}, 0)
+    assert thing_facts(solar) | {"today": 0} == {"online": True, "power": 1200, "today": 0, "storage": 5, "surplus": 900, "error": False}
+    washer = things.view({"id": "t", "kind": "washer", "name": "x"}, {"id": "d", "kind": "washer"}, {"online": False, "state": "done"}, 0)
+    assert thing_facts(washer)["done"] is None and thing_facts(washer)["online"] is False

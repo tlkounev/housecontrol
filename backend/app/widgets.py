@@ -77,7 +77,7 @@ THING: dict[str, str] = {  # kind of a tile -> its icon
     "coffee": "a:coffee", "awning": "a:awning", "switch": "a:switch", "dishwasher": "a:dishwasher", "dryer": "a:dryer", "hood": "a:hood",
     "fan": "a:fan", "recuperation": "a:recuperation", "purifier": "a:purifier", "humidifier": "a:humidifier", "boiler": "a:boiler",
     "heatpump": "a:heatpump", "pool": "a:pool", "charger": "a:charger", "electricity": "a:meter", "water": "a:water", "gas": "a:fire",
-    "tank": "a:tank", "gate": "a:gate", "garage": "x:garage", "lock": "a:lock",
+    "tank": "a:tank", "tv": "a:tv", "vacuum": "a:vacuum", "car": "a:car", "gate": "a:gate", "garage": "x:garage", "lock": "a:lock",
 }
 THING_DO = {  # what a tap does in which state
     "washer": {"running": "pause", "paused": "start", "idle": "start"}, "oven": {"running": "off", "heating": "off"},
@@ -1290,7 +1290,8 @@ class Widgets:
     def choices(self, user: str, admin: bool, kind: str) -> dict[str, Any]:
         """What a widget of this type can show, for the screen the app opens when it is added."""
         s = self.load(user, admin)
-        rooms = [("room:" + r["id"], r["name"], tr("Místnosti")) for r in s["rooms"] if kind == "tiles" or r.get("ac") or r.get("heater")]
+        rooms = [("room:" + r["id"], r["name"], tr("Topení a klimatizace")) for r in s["rooms"]
+                 if kind == "tiles" or r.get("ac") or r.get("heater")]
         lights = [("light:" + x["id"], x["name"], tr("Světla")) for x in s["light_tiles"]]
         vacuums = [("vacuum:" + x["id"], x["name"], tr("Vysavače")) for x in s["vacuums"]]
         tvs = [("tv:" + x["id"], x["name"], tr("Televize")) for x in s["tvs"]]

@@ -369,13 +369,15 @@
   "heater floorheat heatpump boiler aircon fan recuperation purifier humidifier plug switch meter vacuum tv washer dryer dishwasher fridge oven microwave hood coffee lock door window shade blind camera motion leak",
   "window door gate garage lock smoke leak motion",
   "shade blind awning",
-  "floor heatpump boiler air recuperation fan purifier humidifier",
-  "washer dryer dishwasher fridge oven microwave hood coffee switch",
   "mower irrigation tank pool hottub sauna",
-  "solar electricity charger water gas",
   "scene movie music party plan planclock clock bell bellring gear sliders thermo water fire sun moon star heart person animal",
   "on m-good",
-  "on m-bad"
+  "on m-bad",
+  "climate floor heatpump boiler air recuperation fan purifier humidifier",
+  "light tv scene",
+  "vacuum washer dryer dishwasher fridge oven microwave hood coffee switch",
+  "car charger",
+  "solar electricity water gas"
  ],
  "backend": [
   "Klimatizace nenalezena",
@@ -436,7 +438,11 @@
   "Pohyb",
   "Klid",
   "Dnes",
-  "Spustit"
+  "Spustit",
+  "Poloha",
+  "Hladina",
+  "Voda",
+  "Filtr"
  ],
  "backend_not": [
   "Europe/Prague",

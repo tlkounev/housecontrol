@@ -75,7 +75,7 @@ def house():
     store = Store()
     plan = LightPlan(store, None, None, b, b, None, lambda: None)
     b.s = mod.Scenes(store, b, b, plan, find, {k: told(k) for k in ("light", "tv", "thing", "room")})
-    b.scene = {"id": "1", "name": "Night", "room": "r", "schedule": [], "button": {"remote": "d", "button": "off"},
+    b.scene = {"id": "1", "name": "Night", "at": "room:r", "schedule": [], "button": {"remote": "d", "button": "off"},
                "steps": [step("light:l", on=False), step("tv:t", on=False), step("thing:w", do=[["close", None]]), step("light:gone", on=True)]}
     b.s.all.append(b.scene)
     return b
@@ -90,8 +90,9 @@ def test_run_button_and_view(house):
         await asyncio.gather(*house.s.jobs)
         assert len(house.sent) == 2
     asyncio.run(go())
+    assert house.s.views()[0]["at"] == "room:r"
     assert [x["k"] for x in house.s.views()[0]["steps"]] == ["light:l", "tv:t", "thing:w"]
-    other = {"id": "2", "name": "B", "steps": [], "room": "no", "button": {"remote": "d", "button": "off"}}
+    other = {"id": "2", "name": "B", "steps": [], "at": "room:no", "button": {"remote": "d", "button": "off"}}
     house.s.button_taken("2", other["button"])
     assert house.scene["button"] is None
 

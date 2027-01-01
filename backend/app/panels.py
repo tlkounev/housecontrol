@@ -145,7 +145,7 @@ class Panels:
         else:
             out = f'<div class="h"><b>{esc(p["name"])}</b></div><div id="g">{"".join(map(self._tile, items))}</div>'
             if not items:
-                out += f'<p class="none">{esc(tr("Vyber dlaždice v Housecontrolu: Nastavení → Panely."))}</p>'
+                out += f'<p class="none">{esc(tr("Vyber dlaždice v Housecontrolu: Administrace → Panely."))}</p>'
         out = out.replace("\u202f", "&nbsp;")  # not in the fonts of old readers
         return {"html": out, "v": hashlib.md5(out.encode(), usedforsecurity=False).hexdigest(), "time": self.now().strftime("%H:%M"),
                 "room": room if one else "", "build": BUILD}
@@ -208,7 +208,7 @@ class Panels:
         return self._html(f'<div id="p">{view["html"]}</div><div id="c">{view["time"]}</div><div id="e"></div>', view["v"])
 
     def code_page(self, code: str) -> str:
-        text = esc(tr("V Housecontrolu otevři Nastavení → Panely → Přidat panel a opiš tenhle kód."))
+        text = esc(tr("V Housecontrolu otevři Administrace → Panely → Přidat panel a opiš tenhle kód."))
         return self._html(f'<div class="pair"><p>Housecontrol</p><div>{code[:3]} {code[3:]}</div><p>{text}</p></div>', "")
 
     @staticmethod
