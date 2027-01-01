@@ -210,6 +210,10 @@ def build(lang: str) -> None:
                              "areas": [{"id": i, "name": name[:20], "icon": icon} for i, name, icon in areas],
                              "tile_area": {k: a for a, ks in order.items() for k in ks}}}
     d["langs"], d["skins"] = {"demo": lang}, {}
+    sunset = n("západ slunce")
+    d["looks"] = [{"id": "my_5057de50", "name": sunset[0].upper() + sunset[1:], "base": "glass", "scheme": "dark", "radius": 18, "font": "outfit", "title": 44,
+                   "opacity": 35, "photo": None, "dim": 0, "blur": 0, "css": "", "light": {"bg": "#ffb37a", "bg2": "#c85b8e", "card": "#ffffff", "fg": "#2a1020", "acc": "#a8325e"},
+                   "dark": {"bg": "#c2513f", "bg2": "#2a1650", "card": "#5a2f5e", "fg": "#fff3ea", "acc": "#ff9d5c"}}]
 
 
 ASK = ["overview", "panels", "auth/status", "users", "notify", "rules", "presence", "location", "updates", "backend", "plugins", "plugins/catalog", "discovery",

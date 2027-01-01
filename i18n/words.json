@@ -309,7 +309,12 @@
   "konec nad",
   "nebo",
   "Ano",
-  "dnes {0}"
+  "dnes {0}",
+  "Vzhledy",
+  "Vzhledy ({0})",
+  "Velikost nadpisu",
+  "Podle vzhledu",
+  "Barvy"
  ],
  "not": [
   "#colSeg button",
@@ -394,7 +399,18 @@
   "vacuum washer dryer dishwasher fridge oven microwave hood coffee switch",
   "car charger",
   "solar electricity water gas",
-  "do"
+  "do",
+  "system-ui,-apple-system,Segoe UI,Roboto,sans-serif",
+  "\"Roboto Flex\",Roboto,system-ui,sans-serif",
+  "Outfit,system-ui,sans-serif",
+  "linear-gradient({0},{1}),url(\"{2}\") center/cover no-repeat,",
+  "{0} dialog{background:var(--pop)!important}{1} .abar button.sel{--card:var(--pop)}{2}[data-skin=mat]:not(.lite) .abar{background:var(--pop)}",
+  "{0}{--r:{1}px}{2} .tiles .tile{border-radius:min({3}px,calc(100cqw/var(--cols)*.5))!important}{4} .card,{5} dialog{border-radius:{6}px!important}",
+  "{0}{--ff:{1}}{2} body{font-family:{3}}",
+  "{0}@media(prefers-color-scheme:dark){{1}}\n{2} body{background:var(--bg)}{3} body::before{content:\"\";position:fixed;inset:{4}px;z-index:-1;background:var(--lkb);{5}}\n{6} button.b:is(.p,.sel){background:var(--accB);border-color:var(--accB);color:var(--inkA)}{7}{8} #tDrop{--card:var(--pop)}\n{9}{10}{11}",
+  "linear-gradient({0},{1}),url({2}) center/cover",
+  "Roboto",
+  "Outfit"
  ],
  "backend": [
   "Klimatizace nenalezena",
@@ -464,7 +480,8 @@
   "Notifikace",
   "Automatizace neexistuje",
   "konec automatizace",
-  "Popis pluginu: chyba v „{0}“"
+  "Popis pluginu: chyba v „{0}“",
+  "Vzhled neexistuje"
  ],
  "backend_not": [
   "Europe/Prague",

@@ -24,7 +24,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
-from . import custom
+from . import custom, looks
 from .i18n import LANG, TABLES, tr
 from .store import Store
 
@@ -177,9 +177,15 @@ NIGHT_MAP = [round(v, 3) for row in _HUE for v in (*(-0.85 * x for x in row), 0,
 class Paint:
     """The look of one widget; collects its shapes and taps."""
 
-    def __init__(self, w: float, h: float, skin: str, night: bool, wx: str = "color") -> None:
-        self.w, self.h, self.skin, self.night, self.wx = w, h, skin, night, wx
+    def __init__(
+        self, w: float, h: float, skin: str, night: bool, wx: str = "color", look: dict[str, Any] | None = None
+    ) -> None:
+        """look: one made by an administrator, see looks.py; skin is then the one it starts from"""
+        self.w, self.h, self.skin, self.night, self.wx, self.look = w, h, skin, night, wx, look or {}
         t = SKIN.get(skin, BASE)["dark" if night else "light"]
+        if look:
+            c = look["dark" if night else "light"]
+            t = {"card": c["card"], "fg": c["fg"], "mut": mix(c["fg"], c["card"], 0.62), "line": mix(c["fg"], c["card"], 0.14)}
         self.card, self.fg, self.mut, self.line = t["card"], t["fg"], t["mut"], t["line"]
         self.soft = al("#ffffff", 0.14) if night else al("#0b1430", 0.10)  # the circle of a button
         self.ops: list[list[Any]] = []
@@ -225,6 +231,9 @@ class Paint:
     def box(self, x: float, y: float, w: float, h: float, kind: str | None = None) -> Box:
         """The background of a tile; kind = it is on, in the colour of that kind."""
         r = min(26.0, w * 0.3, h * 0.36)
+        if self.look.get("radius") is not None:
+            r = min(float(self.look["radius"]), w / 2, h / 2)
+        card = al(self.card, self.look["opacity"] / 100) if self.look.get("opacity") is not None else self.card
         dark, mc = self.night, self.mc(kind) if kind else ""
         if self.skin == "glass":  # a widget cannot blur the wallpaper, so the glass is thicker than in the app to stay legible
             base = al(self.card, (0.4 if kind else 0.56) if dark else (0.55 if kind else 0.66))
@@ -260,11 +269,11 @@ class Paint:
                 1.4,
             )
         elif self.skin == "mat":
-            self.rect(x, y, w, h, r, mc or self.card)
+            self.rect(x, y, w, h, r, mc or card)
         elif self.skin == "oneui":
-            self.rect(x, y, w, h, r, self.card)
+            self.rect(x, y, w, h, r, card)
         elif self.skin == "aura":
-            self.rect(x, y, w, h, r, self.card)
+            self.rect(x, y, w, h, r, card)
             if kind:
                 m2 = SECOND.get(kind, mc)
                 a = 0.42 if dark else 0.34
@@ -274,7 +283,7 @@ class Paint:
             self.rect(x + 0.5, y + 0.5, w - 1, h - 1, r - 0.5, None, al(mc, 0.45) if kind else self.line, 1)
         else:
             self.rect(
-                x + 1, y + 1, w - 2, h - 2, r - 1, mix(mc, self.card, 0.16 if dark else 0.12) if kind else self.card, mc or self.line, 2
+                x + 1, y + 1, w - 2, h - 2, r - 1, mix(mc, self.card, 0.16 if dark else 0.12) if kind else card, mc or self.line, 2
             )
         return Box(self, x, y, w, h, kind)
 
@@ -759,10 +768,23 @@ class Widgets:
         s = max(0, time.time() - ts)
         return f"{round(s / 60)} min" if s < 3600 else f"{round(s / 3600)} h" if s < 172800 else f"{round(s / 86400)} d"
 
+    def look(self) -> tuple[str, dict[str, Any] | None]:
+        """The chosen look: the built-in one it starts from and the own one, if it is such."""
+        k = self.s["ui"].get("skin") or ""
+        own = looks.find(self.s.get("looks") or [], k)
+        return (own["base"], own) if own else (k, None)
+
+    def font(self) -> str:
+        skin, look = self.look()
+        own = (look or {}).get("font")
+        return {"roboto": FONTS["mat"], "outfit": FONTS["aura"], "system": ""}[own] if own else FONTS.get(skin, "")
+
     # --- one device ---------------------------------------------------------------------------
     def draw(self, spec: dict[str, Any], w: float, h: float, night: bool, wx: str) -> dict[str, Any]:
-        ui = self.s["ui"]
-        p = Paint(w, h, ui.get("skin") or "", night, wx)
+        skin, look = self.look()
+        if look and look["scheme"] != "auto":
+            night = look["scheme"] == "dark"
+        p = Paint(w, h, skin, night, wx, look)
         items = [x for x in (self.item(k) for k in spec["items"]) if x]
         kind = spec["type"]
         if kind == "weather":
@@ -1171,7 +1193,7 @@ class Widgets:
         lat = math.radians(max(-85.0, min(85.0, float(pos["lat"]))))
         tx, ty = (float(pos["lon"]) + 180) / 360 * n, (1 - math.asinh(math.tan(lat)) / math.pi) / 2 * n
         ox, oy = w / 2 - tx * size, mh * 0.55 - ty * size
-        q = Paint(w, h, p.skin, p.night)
+        q = Paint(w, h, p.skin, p.night, look=p.look or None)
         q.rect(0, 0, w, mh, 0, "#242a3d" if p.night else "#eef0ec")
         for i in range(math.floor(-ox / size), math.floor((w - ox) / size) + 1):
             for j in range(math.floor(-oy / size), math.floor((mh - oy) / size) + 1):
@@ -1285,7 +1307,7 @@ class Widgets:
         if not isinstance(raw, list) or len(raw) > 60:
             raise ValueError("Neznámý widget")
         specs = [self.spec(x) for x in raw]
-        s = self.load(user, admin)
+        self.load(user, admin)
         icons = body.get("icons") if body.get("icons") in WX_SETS else "color"
         out = [
             {"n": x["n"], "views": [self.draw(x, float(w), float(h), n, icons) for w, h in x["sizes"] for n in x["night"]]} for x in specs
@@ -1297,7 +1319,7 @@ class Widgets:
         for v in (self.item(k) for x in specs for k in x["items"]):
             if v and (v.get("ask") or v.get("moves")):
                 again = max(again, ASK + 1 if v.get("ask") else 10)
-        return {"font": FONTS.get(s["ui"].get("skin") or "", ""), "widgets": out, "again": again}
+        return {"font": self.font(), "widgets": out, "again": again}
 
     def choices(self, user: str, admin: bool, kind: str) -> dict[str, Any]:
         """What a widget of this type can show, for the screen the app opens when it is added."""
@@ -1461,7 +1483,7 @@ class Widgets:
                 ]
             )
         ui = self.s["ui"]
-        return [*quick, ui.get("skin"), ui.get("temp_unit")], slow
+        return [*quick, ui.get("skin"), self.look()[1], ui.get("temp_unit")], slow
 
     async def tick(self) -> None:
         """Wakes the phones whose widgets show something old."""

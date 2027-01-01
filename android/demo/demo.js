@@ -257,6 +257,10 @@
     ["PUT", /^sensor-tiles\/([^/]+)$/, (b, id) => Object.assign(by(O().sensor_tiles, id), {name: b.name, icon: b.icon, show: b.show})],
     ["PUT", /^notify$/, b => Object.assign(S.notify, b)],
     ["GET", /^overview$/, () => O()],
+    ["POST", /^looks\/photo$/, b => ({photo: b.data.replace("data:application/octet-stream", "data:image/jpeg")})],
+    ["POST", /^looks$/, b => { const id = "my_" + (Date.now() % 0xffffffff).toString(16).padStart(8, "0"); O().looks.push({...b, id}); return {looks: O().looks, id}; }],
+    ["PUT", /^looks\/([^/]+)$/, (b, id) => { Object.assign(by(O().looks, id), b); return {looks: O().looks, id}; }],
+    ["DELETE", /^looks\/([^/]+)$/, (b, id) => { O().looks = O().looks.filter(x => x.id !== id); return {looks: O().looks}; }],
     ["GET", /^rooms\/([^/]+)\/history$/, (b, id, q) => roomHistory(id, q)],
     ["GET", /^outdoor\/history$/, (b, q) => outdoorHistory(q)],
     ["GET", /^weather\/forecast$/, (b, q) => forecast(q)],
@@ -278,7 +282,8 @@
     if (!url.pathname.startsWith("/api/")) return real(path, o);
     await new Promise(r => setTimeout(r, o.method && o.method !== "GET" ? 250 : 40));
     let body = {};
-    try { body = JSON.parse(o.body); } catch (e) {}
+    if (o.body instanceof Blob) body = await new Promise(r => { const f = new FileReader(); f.onload = () => r({data: f.result}); f.readAsDataURL(o.body); });
+    else try { body = JSON.parse(o.body); } catch (e) {}
     const [status, r] = answer(o.method || "GET", url, body);
     return new Response(JSON.stringify(r), {status, headers: {"Content-Type": "application/json"}});
   };

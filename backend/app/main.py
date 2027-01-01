@@ -1,17 +1,20 @@
 """housecontrol backend – REST API + web UI."""
 import asyncio
+import base64
 import collections
 import copy
 import hashlib
 import hmac
 import html
 import ipaddress
+import json
 import logging
 import os
 import re
 import secrets
 import signal
 import time
+import unicodedata
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -46,6 +49,7 @@ from .selfupdate import SelfUpdate
 from .screens import Screens
 from . import sensing
 from . import custom
+from . import looks
 from . import notify as notify_mod
 from . import rules as rules_mod
 from . import scenes as scenes_mod
@@ -291,7 +295,16 @@ def keep_layouts() -> None:
 
 def user_ui(user: str) -> dict[str, Any]:
     return {**ui_settings(), **user_layout(user), "lang": store.data.get("langs", {}).get(user),
-            "skin": store.data.get("skins", {}).get(user, SKIN)}
+            "skin": known_skin(store.data.get("skins", {}).get(user, SKIN))}
+
+
+def known_skin(k: str) -> str:
+    """A look that was deleted is not anybody's any more."""
+    return k if k in SKINS or looks.find(my_looks(), k) else SKIN
+
+
+def my_looks() -> list[dict[str, Any]]:
+    return store.data.setdefault("looks", [])
 
 
 def tile_keys(v: Any, error: str) -> list[str]:
@@ -692,7 +705,7 @@ async def overview(request: Request) -> dict[str, Any]:
         "plugins": [{"id": k, "name": m["name"], "pairing": m["pairing"], "status": sink.status.get(k), "error": plugins.broken.get(k),
                      "listens": bool(m["mqtt_topics"])} for k, m in plugins.manifests.items()],
         "schedule_log": scheduler.last_runs,
-        "ui": user_ui(request.state.user),
+        "ui": user_ui(request.state.user), "looks": my_looks(),
         "weather": weather.public(),
         "location_set": weather.location is not None,
         "place": (weather.location or {}).get("place") or None,
@@ -702,7 +715,8 @@ async def overview(request: Request) -> dict[str, Any]:
 
 # --- widgets of the Android app -----------------------------------------------------------
 def widget_state(user: str, is_admin: bool) -> dict[str, Any]:
-    return {"ui": user_ui(user), "rooms": [room_view(r) for r in store.rooms], "acs": [a.to_dict() for a in registry.acs.values()],
+    return {"ui": user_ui(user), "looks": my_looks(),
+            "rooms": [room_view(r) for r in store.rooms], "acs": [a.to_dict() for a in registry.acs.values()],
             "sensors": [x.to_dict() for x in registry.sensors.values()],
             "light_tiles": [sink.light_tile(t) for t in store.data.get("light_tiles", [])],
             "tvs": [sink.tv_view(d) for d in plugins.devices if d["kind"] == "tv"],
@@ -2216,7 +2230,7 @@ async def ui_put(body: dict[str, Any], request: Request) -> dict[str, Any]:
             raise HTTPException(400, "Neznámý jazyk")
         store.data.setdefault("langs", {})[user] = body["lang"]
     if "skin" in body:
-        if body["skin"] not in SKINS:
+        if not isinstance(body["skin"], str) or known_skin(body["skin"]) != body["skin"]:
             raise HTTPException(400, "Neznámý vzhled")
         store.data.setdefault("skins", {})[user] = body["skin"]
     if "temp_unit" in body:
@@ -2295,6 +2309,88 @@ async def backup_file(bid: str) -> Response:
     _, name, blob = backups[bid]
     return Response(blob, media_type="application/octet-stream",
                     headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
+
+
+# --- looks made by an administrator, see looks.py -----------------------------------------------------
+LOOKS = cfg.data_dir / "looks"
+
+
+def look_body(body: dict[str, Any]) -> dict[str, Any]:
+    try:
+        return looks.clean(body, LOOKS)
+    except looks.LookError as e:
+        raise HTTPException(400, str(e)) from None
+
+
+def looks_saved() -> dict[str, Any]:
+    store.save()
+    looks.tidy(my_looks(), LOOKS)
+    return {"looks": my_looks()}
+
+
+@app.post("/api/looks", dependencies=[Depends(admin)])
+async def look_add(body: dict[str, Any]) -> dict[str, Any]:
+    if len(my_looks()) >= looks.MAX_LOOKS:
+        raise HTTPException(400, f"Vzhledů může být nejvýš {looks.MAX_LOOKS}")
+    new = {"id": "my_" + secrets.token_hex(4), **look_body(body)}
+    my_looks().append(new)
+    return {**looks_saved(), "id": new["id"]}
+
+
+@app.put("/api/looks/{lid}", dependencies=[Depends(admin)])
+async def look_edit(lid: str, body: dict[str, Any]) -> dict[str, Any]:
+    x = looks.find(my_looks(), lid)
+    if not x:
+        raise HTTPException(404, "Vzhled neexistuje")
+    x.update(look_body(body))
+    return {**looks_saved(), "id": lid}
+
+
+@app.delete("/api/looks/{lid}", dependencies=[Depends(admin)])
+async def look_delete(lid: str) -> dict[str, Any]:
+    x = looks.find(my_looks(), lid)
+    if not x:
+        raise HTTPException(404, "Vzhled neexistuje")
+    my_looks().remove(x)
+    chosen = store.data.get("skins", {})
+    chosen.update({u: x["base"] for u, k in chosen.items() if k == lid})  # the closest to what they had
+    return looks_saved()
+
+
+@app.post("/api/looks/photo", dependencies=[Depends(admin)])
+async def look_photo_add(request: Request) -> dict[str, Any]:
+    """The picture as the body; the page makes big ones smaller first."""
+    blob = bytearray()
+    async for part in request.stream():
+        blob += part
+        if len(blob) > looks.MAX_PHOTO:
+            raise HTTPException(413, "Obrázek je příliš velký")
+    try:
+        return {"photo": await asyncio.to_thread(looks.save_photo, bytes(blob), LOOKS)}
+    except looks.LookError as e:
+        raise HTTPException(400, str(e)) from None
+
+
+@app.get("/api/looks/photo/{name}", dependencies=[Depends(auth)])
+async def look_photo(name: str) -> FileResponse:
+    if not looks.PHOTO.fullmatch(name) or not (LOOKS / name).is_file():
+        raise HTTPException(404, "Obrázek neexistuje")
+    return FileResponse(LOOKS / name, media_type="image/png" if name.endswith("png") else "image/jpeg",
+                        headers={"Cache-Control": "private, max-age=31536000, immutable"})
+
+
+@app.get("/api/looks/{lid}/file", dependencies=[Depends(admin)])
+async def look_file(lid: str) -> Response:
+    """To give the look to somebody else, with its picture inside."""
+    x = looks.find(my_looks(), lid)
+    if not x:
+        raise HTTPException(404, "Vzhled neexistuje")
+    photo = LOOKS / (x["photo"] or "-")
+    data = base64.b64encode(await asyncio.to_thread(photo.read_bytes)).decode() if photo.is_file() else None
+    out = {"housecontrol": "look", **{k: v for k, v in x.items() if k not in ("id", "photo")}, "picture": data}
+    name = re.sub(r"[^A-Za-z0-9]+", "-", unicodedata.normalize("NFKD", x["name"]).encode("ascii", "ignore").decode()).strip("-").lower()
+    return Response(json.dumps(out, ensure_ascii=False), media_type="application/octet-stream",
+                    headers={"Content-Disposition": f'attachment; filename="{name or "look"}.hclook"', "Cache-Control": "no-store"})
 
 
 @app.post("/api/backup/restore")

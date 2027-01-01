@@ -35,6 +35,7 @@ MAX_UNPACKED = 500 << 20
 MIN_PASSWORD = 8
 JSON_FILES = ("config.json", "auth.json", "sensors.json", "notifications.json", "stack.json")
 DATABASES = ("history.db", "events.db")
+LOOK_RE = re.compile(r"looks/[0-9a-f]{24}\.(jpg|png)")
 PLUGIN_RE = re.compile(r"plugins/[a-z][a-z0-9-]{1,30}\.js")
 PID_RE = re.compile(r"plugins-data/([a-z][a-z0-9-]{1,30})\.zip")
 STACK_RE = re.compile(r"stack/(mosquitto/(mosquitto\.conf|passwd|passwd\.base|acl|hc-mode)|zigbee2mqtt/hc\.env)")
@@ -62,6 +63,9 @@ def create(data_dir: Path, version: str, password: str, extra: dict[str, bytes],
         for f in sorted((data_dir / "plugins").glob("*.js")):
             if PLUGIN_RE.fullmatch(f"plugins/{f.name}"):
                 z.write(f, f"data/plugins/{f.name}")
+        for f in sorted((data_dir / "looks").glob("*")):  # pictures of own looks
+            if LOOK_RE.fullmatch(f"looks/{f.name}"):
+                z.write(f, f"data/looks/{f.name}", zipfile.ZIP_STORED)
         for name in DATABASES:
             if (data_dir / name).is_file():
                 z.writestr("data/" + name, _history(data_dir / name))
@@ -130,10 +134,12 @@ def prepare(data_dir: Path, version: str, password: str, blob: bytes) -> dict[st
             if _version(about.get("version")) > _version(version):
                 raise BackupError(f"Záloha je z novější verze backendu ({about['version']}). Nejdřív backend aktualizuj.")
             (tmp / "data" / "plugins").mkdir(parents=True)
+            (tmp / "data" / "looks").mkdir()
             plugins, late = [], {}
             for name, info in files.items():
                 rel, pid = name.removeprefix("data/"), PID_RE.fullmatch(name)
-                if name.startswith("data/") and (rel in JSON_FILES or rel in DATABASES or PLUGIN_RE.fullmatch(rel)):
+                own = rel in JSON_FILES or rel in DATABASES or PLUGIN_RE.fullmatch(rel) or LOOK_RE.fullmatch(rel)
+                if name.startswith("data/") and own:
                     raw = z.read(info)
                     if rel in JSON_FILES:
                         raw = _json(rel, raw)
@@ -201,7 +207,7 @@ def apply_pending(data_dir: Path) -> bool:
         (pend / "started").touch()
     if not (pend / "cleared").exists():
         # everything the backup replaces goes away, also what it does not have; everybody signs in again
-        for name in (*JSON_FILES, *(d + x for d in DATABASES for x in ("", "-wal", "-shm")), "plugins", "sessions.json"):
+        for name in (*JSON_FILES, *(d + x for d in DATABASES for x in ("", "-wal", "-shm")), "plugins", "looks", "sessions.json"):
             if (data_dir / name).exists():
                 (data_dir / name).rename(before / name)
         (pend / "cleared").touch()
