@@ -317,7 +317,8 @@
   "Barvy",
   "Stisk",
   "jeden stisk",
-  "dva stisky"
+  "dva stisky",
+  "Hledat"
  ],
  "not": [
   "#colSeg button",

@@ -90,10 +90,10 @@ Change the two addresses and the field `ison` to what your device uses.
 
 As an administrator:
 
-1. **Settings → Administration → Plugins → Upload plugin** and choose the file.
+1. **Settings → Administration → Plugins → Upload** and choose the file.
 2. Housecontrol shows what the plugin wants. Confirm it with your password.
 3. A form for the first device opens. Fill it in and press **Try**: this calls your `state` and shows the result or your error.
-4. Save the device. Then press **Add tile** in **Administration → Tiles**: choose *Switch or plug* to switch it from its own tile, or
+4. Save the device. Then press **Add** in **Administration → Tiles**: choose *Switch or plug* to switch it from its own tile, or
    *Heating and air conditioning* and the plug as the heater of a room. A device of another kind opens its new tile right after it is saved.
 
 To change the plugin, edit the file and upload it again. Its settings and devices stay. Raise `version` so that you can tell which one is running.
