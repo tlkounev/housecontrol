@@ -10,9 +10,11 @@ from pathlib import Path
 from typing import Any
 
 log = logging.getLogger("sensing")
-TILE_KINDS = {"contact": ("contact",), "smoke": ("smoke", "carbon_monoxide", "co"), "air": ("co2", "no2", "co", "pm25", "voc")}
+TILE_KINDS = {"contact": ("contact",), "smoke": ("smoke", "carbon_monoxide", "co"), "air": ("co2", "no2", "co", "pm25", "voc"),
+              "leak": ("leak",), "motion": ("occupancy",)}
 AIR = TILE_KINDS["air"]
-MEASURES = ("contact", "smoke", "carbon_monoxide", *AIR)
+YES_NO = ("contact", "smoke", "carbon_monoxide", "leak", "occupancy")
+MEASURES = (*YES_NO, *AIR)
 # up to the first number the air is good, up to the second one it is time to open a window, above it the air is bad
 # co2 [ppm]: hygienic guide values of the German Environment Agency; no2 [µg/m³]: WHO, 24 hours (2021) and 1 hour (2010);
 # co [ppm]: WHO, 8 hours (10 mg/m³) and 1 hour (35 mg/m³)
@@ -55,6 +57,11 @@ def tile_view(t: dict[str, Any], sensors: dict[str, Any], events: Events) -> dic
             known = any(k in vals for k in TILE_KINDS["smoke"])
             x |= {"online": bool(s) and known and (age or 0) < OLD, "alarm": alarms(vals), "co": vals.get("co"),
                   "since": max((events.since(f"sensor:{name}:{k}") or 0 for k in ("smoke", "carbon_monoxide")), default=0) or None}
+        elif kind in ("leak", "motion"):
+            key = TILE_KINDS[kind][0]
+            v = vals.get(key)
+            x |= {"online": bool(s) and isinstance(v, bool) and (age or 0) < OLD, "on": v if isinstance(v, bool) else None,
+                  "since": events.since(f"sensor:{name}:{key}")}
         else:
             fresh = bool(s) and age is not None and age < AIR_AGE
             air = {k: vals[k] for k in AIR if fresh and isinstance(vals.get(k), (int, float)) and not isinstance(vals.get(k), bool)}
@@ -67,6 +74,8 @@ def tile_view(t: dict[str, Any], sensors: dict[str, Any], events: Events) -> dic
         view["open"] = sum(x["open"] is True for x in out)
     elif kind == "smoke":
         view["alarm"] = sorted({a for x in out for a in x["alarm"]}, reverse=True)
+    elif kind in ("leak", "motion"):
+        view["on"] = any(x["on"] for x in out if x["online"])
     else:  # the worst one is on the tile
         best = [(lv, -AIR.index(k), k, x["values"][k]) for x in out for k, lv in x["levels"].items() if lv is not None]
         rest = [(0, -AIR.index(k), k, v) for x in out for k, v in x["values"].items()]
@@ -125,13 +134,15 @@ class Events:
             self.db.execute("UPDATE air SET sensor=? WHERE sensor=?", (new, old))
             self.db.commit()
 
-    def sample(self, sensors: dict[str, Any]) -> None:
+    def sample(self, sensors: dict[str, Any], solar: dict[str, float] | None = None) -> None:
+        """solar: device id -> its power now, kept as "thing:<id>"."""
         now = time.time()
         if now - self.sampled < AIR_EVERY:
             return
         self.sampled = now
         rows = [(s.name, int(now), k, float(s.data[k])) for s in sensors.values() if s.last_seen and s.age() < AIR_AGE
                 for k in AIR if isinstance(s.data.get(k), (int, float)) and not isinstance(s.data.get(k), bool)]
+        rows += [(f"thing:{did}", int(now), "power", float(v)) for did, v in (solar or {}).items()]
         with self.lock:
             self.db.executemany("INSERT INTO air (sensor, ts, key, v) VALUES (?,?,?,?)", rows)
             if now - self.cleaned > 86400:

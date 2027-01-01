@@ -35,7 +35,7 @@ MAX_DEVICES = 20
 OFFLINE = 600        # s without the device before it is worth a message
 LOW, LOW_OK = 15, 25  # % of a battery: worth a message, fine again
 UNLOCKED = 900       # s, a car left unlocked
-LASTING = {"online", "battery", "key_days", "smoke", "co_alarm", *LIMITS}  # not said at once when they change
+LASTING = {"online", "battery", "key_days", "smoke", "co_alarm", "leak", *LIMITS}  # not said at once when they change
 OPEN = 900           # s, a gate left open
 AIR_HOLD = 600       # s of worse air before it is worth a message
 KEY_DAYS = 14        # access to a car's data ends soon
@@ -53,12 +53,13 @@ PROPS: dict[str, tuple[str, Any]] = {
     "locked": ("Zámek", ("zamčeno", "odemčeno")), "closed": ("Dveře a okna", ("zavřeno", "otevřeno")),
     "lights": ("Světla", ("svítí", "nesvítí")), "fuel": ("Palivo", "%"), "range": ("Dojezd", "km"), "mileage": ("Najeto", "km"),
     "smoke": ("Kouř", ("kouř", "bez kouře")), "co_alarm": ("Oxid uhelnatý", ("poplach", "v pořádku")),
+    "leak": ("Únik vody", ("teče", "sucho")),
     "co2": ("CO₂", "ppm"), "no2": ("NO₂", "µg/m³"), "co": ("CO", "ppm"),
     "key_days": ("Klíč k datům platí ještě", "dní"),
 }
 GROUPS = {
     "climate": "Klimatizace a topení", "light": "Světla", "tv": "Televize", "vacuum": "Vysavač", "presence": "Odchod a návrat",
-    "car": "Auto", "alarm": "Kouř a oxid uhelnatý", "opening": "Dveře, okna, brány a zámky", "air": "Špatný vzduch",
+    "car": "Auto", "alarm": "Kouř, oxid uhelnatý a únik vody", "opening": "Dveře, okna, brány a zámky", "air": "Špatný vzduch",
     "offline": "Nedostupné zařízení", "battery": "Slabá baterie",
 }
 
@@ -112,6 +113,8 @@ def facts(s: dict[str, Any]) -> list[dict[str, Any]]:
         for k, prop in (("smoke", "smoke"), ("co", "co_alarm")):
             if ("smoke" if k == "smoke" else "carbon_monoxide") in vals or k == "co" and "co" in vals:
                 p[prop] = k in alarms(vals)
+        if isinstance(vals.get("leak"), bool):
+            p["leak"] = vals["leak"]
         fresh = x.get("age") is not None and x["age"] < AIR_AGE
         p |= {k: _num(vals[k]) if fresh else None for k in LIMITS if k in vals}
         if p:
@@ -398,7 +401,8 @@ class Notify:
             out += self._lasting("offline", f, p.get("online") is False, p.get("online") is True, OFFLINE, ts,
                                  "Je nedostupné", "Je zase dostupné")
             for prop, text, again in (("smoke", "KOUŘ!", "Kouř už není"),
-                                      ("co_alarm", "OXID UHELNATÝ! Vyvětrej a odejdi ven", "Oxid uhelnatý už není")):
+                                      ("co_alarm", "OXID UHELNATÝ! Vyvětrej a odejdi ven", "Oxid uhelnatý už není"),
+                                      ("leak", "UNIKÁ VODA!", "Voda už neuniká")):
                 if prop in p:
                     out += self._lasting("alarm", f, p[prop] is True, p[prop] is False, 0, ts, text, again, prop)
             for prop in LIMITS:

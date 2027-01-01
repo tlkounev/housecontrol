@@ -62,8 +62,64 @@
     }
     for (const d of o.doors) if (d._end && now() > d._end) { const to = d.state === "opening" ? "open" : "closed"; Object.assign(d, {state: to, position: to === "open" ? 100 : 0, since: Math.round(now()), _end: 0}); if (to === "closed") log("doors/" + d.id, {value: "closed", who: d._who}); }
       else if (d._end) d.position = Math.round(100 * (d.state === "opening" ? 1 - (d._end - now()) / 12 : (d._end - now()) / 12));
+    for (const t of o.things) thing(t, dt);
     if (alarm && now() - alarm > 120) ring(false);
     for (const c of o.cars) c.time = Math.max(c.time, now() - 900);
+  }
+  const near = (v, to, step) => Math.round((v + Math.sign(to - v) * Math.min(Math.abs(to - v), step)) * 10) / 10;
+  function thing(t, dt) {  // blinds move, water warms, a wash ends: faster than at home
+    const over = t.until && now() > t.until;
+    if (["shade", "blind", "awning"].includes(t.kind)) {
+      if (t._to == null) return;
+      t.position = Math.round(near(t.position, t._to, dt * 8));
+      if (t.position === t._to) { t.state = t.position ? "open" : "closed"; t._to = null; }
+    } else if (t.kind === "floor") { t.temp = near(t.temp, t.on ? t.target : 21, dt / 60); t.heats = t.on && t.temp < t.target; }
+    else if (t.kind === "sauna") t.temp = near(t.temp, t.on ? t.target : 21, dt / 2);
+    else if (t.kind === "hottub") { t.temp = near(t.temp, t.on ? t.target : 20, dt / 120); t.heats = t.on && t.temp < t.target; }
+    else if (["boiler", "heatpump", "pool"].includes(t.kind)) {
+      t.temp = near(t.temp, t.on ? t.target : 20, dt / 90); t.heats = t.on && t.temp < t.target;
+      if (t.kind === "heatpump") t.power = t.heats ? 1850 : t.on ? 60 : 0;
+    } else if (t.kind === "charger" && t.state === "charging") t.energy = Math.round((12.4 + (now() - (t._at = t._at || now())) * 7.4 / 3600) * 10) / 10;
+    else if (t.kind === "humidifier") t.humidity = near(t.humidity, t.on ? t.target : 41, dt / 30);
+    else if (t.kind === "electricity") t.power = Math.round(420 + 180 * wave(now(), 30, 4));
+    else if (t.kind === "fridge") t.temp = near(t.temp, t.target, dt / 60);
+    else if (t.kind === "irrigation" && t.on && over) Object.assign(t, {on: false, until: null});
+    else if (t.kind === "mower") {
+      if (t.state === "mowing") t.battery = Math.max(20, t._b - Math.floor((now() - t._at) / 30));
+      if (t.state === "returning" && now() - t._at > 12) t.state = "docked";
+    } else if (t.kind === "oven") {
+      if (t.state === "heating") { t.temp = near(t.temp, t.target, dt * 3); if (t.temp >= t.target) t.state = "running"; } else if (t.state === "off") t.temp = near(t.temp, 22, dt);
+    } else if (t.kind === "coffee" && t.state === "heating" && now() - t._at > 15) t.state = "ready";
+    else if (["washer", "dryer", "dishwasher"].includes(t.kind) && t.state === "running" && over) Object.assign(t, {state: "done", until: null});
+    else if (t.kind === "solar") {
+      t.power = Math.round(3240 + 380 * wave(now(), 40, 2)); t.load = Math.round(1340 + 300 * wave(now(), 25, 5)); t.grid = t.load - t.power;
+    }
+  }
+  function thingDo(t, a, v) {
+    if (["shade", "blind", "awning"].includes(t.kind)) {
+      if (a === "tilt") t.tilt = v;
+      else if (a === "stop") Object.assign(t, {state: "stopped", _to: null});
+      else { const to = a === "open" ? 100 : a === "close" ? 0 : v; if (to !== t.position) Object.assign(t, {_to: to, state: to > t.position ? "opening" : "closing"}); }
+    } else if (a === "target") t.target = v;
+    else if (a === "speed") t.speed = v;
+    else if (a === "bubbles") t.bubbles = !!v;
+    else if ("on" in t && ["on", "off"].includes(a)) { t.on = a === "on"; if (!t.on) t.bubbles = false; }
+    else if (t.kind === "irrigation") Object.assign(t, a === "start" ? {on: true, until: now() + v * 60} : {on: false, until: null});
+    else if (t.kind === "mower") Object.assign(t, {state: {start: "mowing", pause: "paused", dock: "returning"}[a], _at: now(), _b: t.battery});
+    else if (t.kind === "charger") t.state = a === "start" ? "charging" : "off";
+    else if (["washer", "dryer", "dishwasher"].includes(t.kind)) { if (a === "pause") Object.assign(t, {state: "paused", _left: t.until - now()}); else Object.assign(t, {state: "running", until: now() + (t._left || 3600)}); }
+    else if (t.kind === "oven") Object.assign(t, a === "start" ? {state: "heating", target: v} : {state: "off"});
+    else if (t.kind === "coffee") Object.assign(t, {state: a === "on" ? "heating" : "off", _at: now()});
+    else t.state = "off";
+  }
+  function power(t) {  // the last 24 hours: panels by the sun, a house by its people
+    const out = [], end = Math.floor(now() / 600) * 600;
+    for (let ts = end - 86400; ts <= end; ts += 600) {
+      const d = new Date(ts * 1000), h = d.getHours() + d.getMinutes() / 60;
+      const sun = Math.max(0, Math.sin((h - 7) / 11 * Math.PI)) * (h > 7 && h < 18), people = (h > 6 && h < 9) + 1.6 * (h > 17 && h < 22);
+      out.push({ts, v: Math.round(t.kind === "solar" ? 3600 * sun * (1 + .12 * wave(ts, 5000, 3)) : 240 + 700 * people * (1 + .4 * wave(ts, 4000, 6)))});
+    }
+    return {power: out};
   }
   const log = (path, e) => S[path + "/log"].events.unshift({ts: Math.round(now()), ...e});
   function ring(on) {
@@ -158,6 +214,11 @@
       return v;
     }],
     ["POST", /^tvs\/([^/]+)\/control$/, (b, id) => { const t = by(O().tvs, id); if (b.key === "power") t.on = !t.on; return {ok: true}; }],
+    ["POST", /^things\/([^/]+)\/control$/, (b, id) => { const t = by(O().things, id); thingDo(t, b.action, b.value); return t; }],
+    ["GET", /^things\/([^/]+)\/log$/, (b, id) => power(by(O().things, id))],
+    ["POST", /^things$/, b => { O().things.push({id: "n" + Date.now(), online: null, can: [], ...b, device: null}); return {ok: true}; }],
+    ["PUT", /^things\/([^/]+)$/, (b, id) => { const t = by(O().things, id); Object.assign(t, {name: b.name, icon: b.icon, show: b.show}); return {ok: true}; }],
+    ["DELETE", /^things\/([^/]+)$/, (b, id) => { O().things = O().things.filter(t => t.id !== id); return {ok: true}; }],
     ["POST", /^doors\/([^/]+)\/control$/, (b, id) => {
       const d = by(O().doors, id), a = b.action;
       if (d.kind === "lock") { d.locked = a === "lock"; d.since = Math.round(now()); log("doors/" + id, {value: d.locked ? "locked" : "unlocked", who}); }

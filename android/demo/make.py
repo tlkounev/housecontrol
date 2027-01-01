@@ -42,6 +42,23 @@ def light_seg(i, a, b, brightness, temp=None):
             "when": "always", "brightness": brightness, "temp": temp}
 
 
+THINGS = [
+    ("shade", "cover", {"state": "stopped", "position": 30}), ("blind", "cover", {"state": "open", "position": 100, "tilt": 40}),
+    ("floor", "floor", {"on": True, "heats": True, "temp": 26.4, "target": 27}), ("fridge", "fridge", {"temp": 4, "freezer": -18, "target": 4, "door": False}),
+    ("washer", "washer", {"state": "running", "until": T + 1920, "program": "40 °C"}), ("oven", "oven", {"state": "off", "temp": 22, "target": 180}),
+    ("microwave", "microwave", {"state": "off"}), ("coffee", "coffee", {"state": "off"}), ("mower", "mower", {"state": "docked", "battery": 88, "next": T + 72000}),
+    ("lawn", "irrigation", {"on": False, "soil": 31, "next": T + 61200}), ("bed", "irrigation", {"on": False, "soil": 46, "next": T + 61200}),
+    ("solar", "solar", {"power": 3240, "today": 14.6, "battery": 82, "grid": -1900, "load": 1340}), ("sauna", "sauna", {"on": False, "temp": 21, "target": 85}),
+    ("hottub", "hottub", {"on": True, "heats": False, "temp": 37.5, "target": 38, "bubbles": False}),
+    ("dishwasher", "dishwasher", {"state": "running", "until": T + 2700}), ("dryer", "dryer", {"state": "done"}), ("hood", "hood", {"on": False, "speed": 60}),
+    ("fan", "fan", {"on": False, "speed": 40}), ("recuperation", "recuperation", {"on": True, "speed": 40, "temp": 19, "co2": 640}),
+    ("purifier", "purifier", {"on": True, "speed": 35, "pm25": 8, "filter": 72}), ("humidifier", "humidifier", {"on": True, "speed": 50, "humidity": 41, "target": 50, "water": 65}),
+    ("boiler", "boiler", {"on": True, "heats": True, "temp": 52, "target": 60}), ("heatpump", "heatpump", {"on": True, "heats": True, "temp": 38, "target": 42, "power": 1850}),
+    ("pool", "pool", {"on": True, "heats": False, "temp": 27, "target": 28}), ("charger", "charger", {"state": "charging", "power": 7400, "energy": 12.4, "battery": 63}),
+    ("electricity", "electricity", {"power": 420, "today": 3.1, "month": 96}), ("water", "water", {"flow": 0, "today": 182, "month": 5400}), ("gas", "gas", {"today": 3.41, "month": 86}),
+    ("tank", "tank", {"level": 68, "litres": 2040}), ("awning", "cover", {"state": "closed", "position": 0})]
+
+
 def build(lang: str) -> None:
     """The invented house with names in the language."""
     n = lambda key: NAMES[lang].get(key) or (i18n.TABLES[lang]["ui"][key] if lang != i18n.SOURCE else key)  # noqa: E731
@@ -76,6 +93,8 @@ def build(lang: str) -> None:
         (window(n("Obývák")), {"contact": True, "battery": 90}), (window(n("Ložnice")), {"contact": True, "battery": 14}),
         (f"{n('Kouř')} – {n('Chodba')}", {"smoke": False, "carbon_monoxide": False, "battery": 96}),
         (f"{n('Kouř')} – {n('Garáž')}", {"smoke": False, "carbon_monoxide": False, "co": 2, "battery": 92}),
+        (f"{n('Voda')} – {n('Koupelna')}", {"leak": False, "battery": 87}), (f"{n('Voda')} – {n('Kuchyň')}", {"leak": False, "battery": 81}),
+        (f"{n('Pohyb')} – {n('Chodba')}", {"occupancy": False, "battery": 74}),
         (f"{n('Vzduch')} – {n('Obývák')}", {"co2": 640, "pm25": 6, "temperature": 21.7, "humidity": 45}),
         (f"{n('Vzduch')} – {n('Ložnice')}", {"co2": 1240, "temperature": 19.6, "humidity": 51}),
         (f"{n('Vzduch')} – {n('Garáž')}", {"no2": 21, "co": 3}),
@@ -86,26 +105,45 @@ def build(lang: str) -> None:
     white = {"brightness": True, "temp": [2200, 6500]}
     schedule = [{"id": "1", "enabled": True, "days": [0, 1, 2, 3, 4], "time": "09:30", "when": "always", "end": None, "suction": None, "mop": None}]
     where = {"tile": True, "allowed": []}
+    thing = lambda i, kind, name, icon="": {"id": "t_" + i, "kind": kind, "name": n(name), "icon": icon, "show": "text", "device": i}  # noqa: E731
+    d["things"] = [
+        thing("shade", "shade", "Rolety"), thing("blind", "blind", "Žaluzie"), thing("awning", "awning", "Markýza"), thing("floor", "floor", "Podlahové topení"),
+        thing("washer", "washer", "Pračka"), thing("dryer", "dryer", "Sušička"), thing("dishwasher", "dishwasher", "Myčka"), thing("fridge", "fridge", "Lednice"),
+        thing("oven", "oven", "Trouba"), thing("microwave", "microwave", "Mikrovlnka"), thing("hood", "hood", "Digestoř"), thing("coffee", "coffee", "Kávovar"),
+        thing("mower", "mower", "Sekačka"), thing("lawn", "irrigation", "Zavlažování"), thing("bed", "irrigation", "Záhon", "plant"), thing("sauna", "sauna", "Sauna"),
+        thing("hottub", "hottub", "Vířivka"), thing("pool", "pool", "Bazén"), thing("solar", "solar", "Solár"), thing("electricity", "electricity", "Elektroměr"),
+        thing("charger", "charger", "Nabíječka auta"), thing("heatpump", "heatpump", "Tepelné čerpadlo"), thing("boiler", "boiler", "Bojler"), thing("water", "water", "Vodoměr"),
+        thing("gas", "gas", "Plynoměr"), thing("tank", "tank", "Nádrž na vodu"), thing("recuperation", "recuperation", "Rekuperace"), thing("fan", "fan", "Ventilátor"),
+        thing("purifier", "purifier", "Čistička vzduchu"), thing("humidifier", "humidifier", "Zvlhčovač"), thing("switch", "switch", "Spínač"),
+        {**thing("later", "garage", "Vrata"), "device": None}]  # a tile prepared for a device that is not here yet
+    called = {t["device"]: t["name"] for t in d["things"]}
     d["devices"] = [
         dev("l1", "light", n("Lustr"), info=white), dev("l2", "light", n("Stolní lampa"), info=white), dev("l3", "light", n("Kuchyň"), info=white),
         dev("l4", "light", n("Ložnice"), info={"brightness": True}), dev("l5", "light", n("Venkovní světlo")), dev("plug", "plug", n("Dětský pokoj")),
         dev("vac", "vacuum", n("Vysavač"), config={"host": "demo"}, schedule=schedule), dev("tv", "tv", n("Televize"), config={"host": "demo"}),
         dev("car", "car", n("Auto")), dev("gate", "gate", n("Brána"), info={"stop": True}, icon="gate", **where),
         dev("garage", "gate", n("Garáž"), info={"stop": True, "garage": True}, **where), dev("lock", "lock", n("Zámek"), **where),
+        dev("switch", "plug", n("Spínač"), auto=True),
+        *(dev(i, k, called[i], info={"can": list(main.things.ACTIONS[k])}) for i, k, _ in THINGS),
     ]
+    sink.things.clear()
+    for i, k, values in THINGS:
+        sink.thing_state(i, {"online": True, **main.things.clean(k, values)})
     tile = lambda i, name, lights, **x: {"id": i, "name": name, "lights": lights, "remotes": [], **x}  # noqa: E731
     d["light_tiles"] = [
         tile("lt_1", n("Obývák"), ["l1", "l2"], schedule=[light_seg(1, "17:00", "22:30", 70, 2700)]), tile("lt_2", n("Kuchyň"), ["l3"]),
         tile("lt_3", n("Ložnice"), ["l4"]), tile("lt_4", n("Zahrada"), ["l5"], icon="tree", show="both")]
     sink.lights.clear()
-    for i, on, b, t in (("l1", True, 70, 2700), ("l2", True, 70, 2700), ("l3", False, 80, 4000), ("l4", False, 40, None), ("l5", False, None, None)):
+    for i, on, b, t in (("l1", True, 70, 2700), ("l2", True, 70, 2700), ("l3", False, 80, 4000), ("l4", False, 40, None), ("l5", False, None, None), ("switch", True, None, None)):
         sink.lights[i] = {"on": on, "brightness": b, "temp": t, "online": True}
     names = lambda *k: list(k)  # noqa: E731
     d["sensor_tiles"] = [
         {"id": "s1", "name": n("Dveře"), "kind": "contact", "sensors": names(n("Dveře"))},
         {"id": "s2", "name": n("Okna"), "kind": "contact", "icon": "window", "sensors": names(*(window(n(r)) for r in ("Kuchyň", "Obývák", "Ložnice")))},
         {"id": "s3", "name": n("Kouř"), "kind": "smoke", "sensors": names(*(f"{n('Kouř')} – {n(r)}" for r in ("Chodba", "Garáž")))},
-        *({"id": f"s{4 + i}", "name": n(r), "kind": "air", "sensors": [f"{n('Vzduch')} – {n(r)}"]} for i, r in enumerate(("Obývák", "Ložnice", "Garáž")))]
+        *({"id": f"s{4 + i}", "name": n(r), "kind": "air", "sensors": [f"{n('Vzduch')} – {n(r)}"]} for i, r in enumerate(("Obývák", "Ložnice", "Garáž"))),
+        {"id": "s7", "name": n("Únik vody"), "kind": "leak", "sensors": [f"{n('Voda')} – {n(r)}" for r in ("Koupelna", "Kuchyň")]},
+        {"id": "s8", "name": n("Pohyb"), "kind": "motion", "sensors": [f"{n('Pohyb')} – {n('Chodba')}"]}]
     sink.vacuum("vac", {"state": "docked", "battery": 86, "suction": "2",
                         "suctions": [{"value": str(i), "name": x} for i, x in enumerate(("Quiet", "Balanced", "Turbo", "Max"), 1)]})
     sink.tv("tv", {"on": False})
@@ -127,14 +165,18 @@ def build(lang: str) -> None:
                      (window(n("Kuchyň")), (80000, "1", None), (720, "0", None)), (window(n("Obývák")), (31000, "0", None), (29000, "1", None)),
                      (window(n("Ložnice")), (32000, "0", None), (31500, "1", None))):
         happened(f"sensor:{name}:contact", *c)
+    happened(f"sensor:{n('Pohyb')} – {n('Chodba')}:occupancy", (30120, "1", None), (30060, "0", None), (5180, "1", None), (5090, "0", None))
     ev.db.commit()
     d["location"] = {"lat": 50.0865, "lon": 14.4114, "place": n("Venku")}
     main.weather.current = {"temp": 3.4, "hum": 78, "code": 2, "day": 1, "ts": T}
-    areas = [("home", n("Dům"), "home"), ("safe", n("Bezpečí"), "lock"), ("air", n("Vzduch"), "fan"), ("out", n("Venku"), "tree")]
-    order = {"home": ["room:living", "room:bedroom", "room:child", "room:bath", "light:lt_1", "light:lt_2", "light:lt_3", "tv:tv", "vacuum:vac",
+    areas = [("home", n("Dům"), "home"), ("safe", n("Bezpečí"), "lock"), ("air", n("Vzduch"), "fan"), ("out", n("Venku"), "tree"), ("gear", n("Spotřebiče"), "appliances"),
+             ("energy", n("Energie a voda"), "meter")]
+    order = {"home": ["room:living", "room:bedroom", "room:child", "room:bath", "light:lt_1", "light:lt_2", "light:lt_3", "thing:t_shade", "thing:t_blind", "thing:t_floor", "thing:t_switch", "tv:tv", "vacuum:vac",
                       "plans", "notify", "settings"],
-             "safe": ["sensors:s3", "lock:lock", "sensors:s1", "sensors:s2"], "air": ["sensors:s4", "sensors:s5", "sensors:s6", "outdoor"],
-             "out": ["gate:gate", "gate:garage", "car:car", "light:lt_4"]}
+             "safe": ["sensors:s3", "lock:lock", "sensors:s1", "sensors:s2", "sensors:s7", "sensors:s8"], "air": ["sensors:s4", "sensors:s5", "sensors:s6", "thing:t_recuperation", "thing:t_purifier", "thing:t_humidifier", "thing:t_fan", "outdoor"],
+             "out": ["gate:gate", "gate:garage", "thing:t_later", "car:car", "thing:t_awning", "thing:t_mower", "thing:t_lawn", "thing:t_bed", "thing:t_pool", "thing:t_hottub", "thing:t_sauna", "light:lt_4"],
+             "gear": ["thing:t_" + i for i in ("washer", "dryer", "dishwasher", "fridge", "oven", "microwave", "hood", "coffee")],
+             "energy": ["thing:t_" + i for i in ("solar", "electricity", "charger", "heatpump", "boiler", "water", "gas", "tank")]}
     d["layouts"] = {"demo": {"tile_order": [k for a in order.values() for k in a], "hidden_tiles": [],
                              "areas": [{"id": i, "name": name[:20], "icon": icon} for i, name, icon in areas],
                              "tile_area": {k: a for a, ks in order.items() for k in ks}}}
@@ -142,7 +184,7 @@ def build(lang: str) -> None:
 
 
 ASK = ["overview", "panels", "auth/status", "users", "notify", "presence", "location", "updates", "backend", "plugins", "plugins/catalog", "discovery",
-       "mqtt-accounts", "firmware", "weather/forecast", *(f"sensor-tiles/s{i}/log" for i in range(1, 7)),
+       "mqtt-accounts", "firmware", "weather/forecast", *(f"sensor-tiles/s{i}/log" for i in range(1, 9)),
        *(f"doors/{i}/{x}" for i in ("gate", "garage", "lock") for x in ("log", "allowed"))]
 
 

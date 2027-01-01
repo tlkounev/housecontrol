@@ -53,7 +53,7 @@ class Sensor:
         return time.time() - self.last_seen if self.last_seen else None
 
     def to_dict(self) -> dict[str, Any]:
-        keys = ("temperature", "humidity", "battery", "voltage", "linkquality", "pressure", "occupancy", *MEASURES)
+        keys = ("temperature", "humidity", "battery", "voltage", "linkquality", "pressure", *MEASURES)
         return {
             "name": self.name,
             "plugin": self.plugin,

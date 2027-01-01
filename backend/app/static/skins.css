@@ -112,3 +112,6 @@ html.mouse[data-skin=glass] .tile:hover:not(.lift){box-shadow:var(--vol),0 14px 
 
 /* an alarm looks the same everywhere */
 :is([data-skin=oneui],[data-skin=aura]) .tiles .tile.on.m-alarm{background:#e5383b}:is([data-skin=oneui],[data-skin=aura]) .tiles .tile.on.m-alarm :is(.chip,.tname,.vico){color:#fff!important}:is([data-skin=oneui],[data-skin=aura]) .tiles .tile.on.m-alarm .chip{background:none!important}
+/* a row with a taller tile next to it: icon and text stay together in the middle */
+[data-skin=oneui]:not(.lite) .tiles .tile:not(.nav):has(.vico,.lbulb,.ticon){grid-template-rows:auto auto!important}
+:is([data-skin=oneui],[data-skin=aura]) .tiles .chip.none{border:0;opacity:.75}

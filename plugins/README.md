@@ -20,16 +20,17 @@ The interface of Housecontrol is available in more languages; this guide names i
 
 | Device (`kinds`) | What it does in Housecontrol | How the plugin can reach it |
 |---|---|---|
-| `plug` | switches a heater by the room temperature | HTTP(S) in the home network, the vendor's cloud over HTTPS, or MQTT |
+| `plug` | switches a heater by the room temperature, or is a switch on its own tile | HTTP(S) in the home network, the vendor's cloud over HTTPS, or MQTT |
 | `light` | on/off, brightness and white temperature on its own tile | MQTT |
 | `remote` | a wall switch or dimmer that controls the lights of a tile | MQTT |
-| `sensor` | measures a room; watches opened doors and windows, smoke, CO or the air on its own tile | MQTT |
+| `sensor` | measures a room; watches opened doors and windows, smoke, CO, water leaks, motion or the air on its own tile | MQTT |
 | `gate` | a gate or a garage door on its own tile | MQTT |
 | `lock` | a door lock on its own tile | MQTT |
 | `ac` | an air conditioner | MQTT |
 | `vacuum` | a robotic vacuum cleaner on its own tile | HTTP(S) or TCP in the home network, the vendor's cloud over HTTPS |
 | `tv` | a television on its own tile with a remote | HTTP(S) or TCP in the home network |
 | `car` | the state of a car on its own tile | the maker's cloud over HTTPS |
+| `cover`, `mower`, `irrigation`, `washer`, `solar` … | [blinds, garden, appliances, heating and meters](#blinds-garden-appliances-heating-and-meters) on their own tiles | MQTT |
 
 Only a plugin with MQTT topics runs all the time. Others run when Housecontrol asks for something, which is enough for a plug but not
 for a sensor or an air conditioner that has to report by itself. Vacuum cleaners are asked for their state every
@@ -216,12 +217,13 @@ the broker sends it the retained ones again. `{key}` in a topic is a setting of 
   property, value)` or `sensor.option(…)`. Also `sensor.rename(ctx, from, to)` and `sensor.remove(ctx, name, force)`.
 - a motion sensor has `motion: true` in `hc.sensors.replace` and reports `occupancy`: `true`/`false` in `hc.sensors.update`
 - sensors for tiles have `measures`, a list of what they report, in `hc.sensors.replace`: `contact` (`true` = closed), `smoke`,
-  `carbon_monoxide` (`true` = alarm), `co2`, `co` (ppm), `no2`, `pm25` (µg/m³), `voc`; the values come in `hc.sensors.update`
+  `carbon_monoxide`, `leak` (`true` = alarm), `co2`, `co` (ppm), `no2`, `pm25` (µg/m³), `voc`; the values come in `hc.sensors.update`
 - `hc.gates.replace([{uid, name, model, garage, stop}])` – gates; `garage`: `true` for a garage door, `stop`: `true` when it can be stopped on its way.
   `hc.gates.update(uid, {state, position, battery, online})`: state `open`, `closed`, `opening`, `closing` or `stopped`, position 0 (closed) – 100.
   The backend calls `gate.set(ctx, action)` with `open`, `close` or `stop`
 - `hc.locks.replace([{uid, name, model}])`, `hc.locks.update(uid, {locked, door, battery, online})` (`door`: `true` = open) and
   `lock.set(ctx, action)` with `lock` or `unlock`; throw an error when the lock does not answer
+- blinds, garden, appliances and the rest have one interface for all: [see below](#blinds-garden-appliances-heating-and-meters)
 - a gate or a lock gets a tile only when the administrator wants it, and he says who may control it
 - `hc.plugs.replace([{uid, name, model}])` – plugs the plugin finds by itself; `plug.set` gets `ctx.device.uid`
 - `hc.plugs.update(uid, {on, online})` – the state of such a plug, also when somebody switched it by hand; the administrator can say
@@ -245,6 +247,42 @@ the broker sends it the retained ones again. `{key}` in a topic is a setting of 
 - `hc.status(ok, text)` – shown in Administration → Status
 
 `zigbee2mqtt.js` is a complete example.
+
+## Blinds, garden, appliances, heating and meters
+
+People can prepare the tile first and choose its device when a plugin adds it. All these kinds work in the same way:
+
+- `hc.things.replace(kind, [{uid, name, model, can}])` – the complete list of the plugin's devices of the kind; `can`: the actions this
+  very device knows (the tile shows only their buttons), without it all of its kind
+- `hc.things.update(kind, uid, values)` – only what has changed; `null` = not known any more. Every kind also has `online`, `error` (a text
+  for people or `null`) and, when something runs, `program` (its name). Times are in seconds since 1970, temperatures in °C, parts in %.
+- the backend calls `"<kind>.set"(ctx, action, value)`, for example `"cover.set"`; report the new state with `hc.things.update` and throw an
+  error when the device does not answer
+
+| Kind | Values | Actions (value) |
+|---|---|---|
+| `cover` – shades, blinds, awnings | `state`: `open`, `closed`, `opening`, `closing`, `stopped`; `position` 0 closed – 100 open (an awning: 100 = extended); `tilt` | `open`, `close`, `stop`, `position` (%), `tilt` (%) |
+| `floor`, `boiler`, `heatpump` | `on`, `heats`, `temp`, `target`; `heatpump` also `power` (W) | `on`, `off`, `target` (°C) |
+| `sauna` | `on`, `temp`, `target` | `on`, `off`, `target` (°C) |
+| `hottub` | `on`, `heats`, `temp`, `target`, `bubbles` | `on`, `off`, `target` (°C), `bubbles` (0/1) |
+| `pool` | `on` (the filter), `heats`, `temp`, `target` | `on`, `off`, `target` (°C) |
+| `fan`, `hood` | `on`, `speed` | `on`, `off`, `speed` (1–100 %) |
+| `recuperation` | `on`, `speed`, `temp` (of the air blown in), `co2` (ppm) | as `fan` |
+| `purifier` | `on`, `speed`, `pm25` (µg/m³), `filter` | as `fan` |
+| `humidifier` | `on`, `speed`, `humidity`, `target`, `water` | as `fan` and `target` (%) |
+| `washer`, `dryer`, `dishwasher` | `state`: `off`, `idle`, `running`, `paused`, `done`; `until` | `start`, `pause` |
+| `oven` | `state`: `off`, `heating`, `running`, `done`; `temp`, `target`, `until` | `start` (°C), `off` |
+| `microwave` | `state`: `off`, `running`, `paused`, `done`; `until` | `off` |
+| `coffee` | `state`: `off`, `heating`, `ready`, `running` | `on`, `off` |
+| `fridge` | `temp`, `freezer`, `target`, `door` (`true` = open) | `target` (°C) |
+| `mower` | `state`: `mowing`, `paused`, `returning`, `docked`; `battery`, `next` | `start`, `pause`, `dock` |
+| `irrigation` – one valve | `on`, `until`, `next`, `soil` (moisture) | `start` (minutes), `stop` |
+| `solar` | `power` (W), `today` (kWh), `battery`, `grid` (W, negative = to the grid), `load` (W) | – |
+| `electricity` | `power` (W), `today`, `month` (kWh) | – |
+| `charger` – of a car | `state`: `off`, `idle` (no car), `charging`, `done`; `power` (W), `energy` (kWh), `battery` | `start`, `stop` |
+| `water` | `flow` (l/min), `today`, `month` (litres) | – |
+| `gas` | `today`, `month` (m³) | – |
+| `tank` | `level` (%), `litres` | – |
 
 ## Air conditioners
 

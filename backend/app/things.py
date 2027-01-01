@@ -1,0 +1,124 @@
+"""Tiles for devices of the house that need nothing of their own here: blinds, mower, irrigation, solar panels, appliances …
+
+A tile (store "things") has a kind, a name and a place on the main page; the device from a plugin is chosen now or any time later and
+can be changed, the tile stays. Gates, garage doors and locks are here only until they get their device: then the device takes over the
+name and the place (kinds "gate" and "lock" of plugins, who may open them is set there).
+
+FIELDS says what a plugin reports about each kind and ACTIONS what it can be told; everything else is dropped or refused."""
+from __future__ import annotations
+
+from typing import Any
+
+STATES = {
+    "cover": ("open", "closed", "opening", "closing", "stopped"),
+    "mower": ("mowing", "paused", "returning", "docked"),
+    "washer": ("off", "idle", "running", "paused", "done"),
+    "oven": ("off", "heating", "running", "done"),
+    "microwave": ("off", "running", "paused", "done"),
+    "coffee": ("off", "heating", "ready", "running"),
+    "charger": ("off", "idle", "charging", "done"),  # idle = no car
+}
+STATES["dishwasher"] = STATES["dryer"] = STATES["washer"]
+PERCENT, TIME = (0, 100), (0, 1e11)
+FIELDS: dict[str, dict[str, Any]] = {  # bool, a range of numbers, or the allowed states; °C, W, kWh, %, seconds since 1970
+    "cover": {"state": STATES["cover"], "position": PERCENT, "tilt": PERCENT, "battery": PERCENT},  # position 100 = open
+    "mower": {"state": STATES["mower"], "battery": PERCENT, "next": TIME},
+    "irrigation": {"on": bool, "until": TIME, "soil": PERCENT, "next": TIME, "battery": PERCENT},
+    "solar": {"power": (0, 1e7), "today": (0, 1e5), "battery": PERCENT, "grid": (-1e7, 1e7), "load": (0, 1e7)},  # grid > 0 = bought
+    "floor": {"on": bool, "heats": bool, "temp": (-50, 100), "target": (5, 35)},
+    "sauna": {"on": bool, "temp": (-50, 150), "target": (40, 110), "until": TIME},
+    "hottub": {"on": bool, "heats": bool, "temp": (-50, 60), "target": (10, 42), "bubbles": bool},  # on = it is kept warm
+    "fridge": {"temp": (-50, 50), "freezer": (-50, 50), "target": (1, 12), "door": bool},  # door: true = open
+    "washer": {"state": STATES["washer"], "until": TIME},
+    "oven": {"state": STATES["oven"], "temp": (-50, 400), "target": (30, 300), "until": TIME},
+    "microwave": {"state": STATES["microwave"], "until": TIME},
+    "coffee": {"state": STATES["coffee"]},
+    "dishwasher": {"state": STATES["washer"], "until": TIME},
+    "dryer": {"state": STATES["washer"], "until": TIME},
+    "hood": {"on": bool, "speed": PERCENT},
+    "fan": {"on": bool, "speed": PERCENT},
+    "recuperation": {"on": bool, "speed": PERCENT, "temp": (-50, 60), "co2": (0, 1e5)},  # temp = of the air blown in
+    "purifier": {"on": bool, "speed": PERCENT, "pm25": (0, 1e4), "filter": PERCENT},
+    "humidifier": {"on": bool, "speed": PERCENT, "humidity": PERCENT, "target": (30, 80), "water": PERCENT},
+    "boiler": {"on": bool, "heats": bool, "temp": (-50, 100), "target": (30, 80)},
+    "heatpump": {"on": bool, "heats": bool, "temp": (-50, 100), "target": (20, 65), "power": (0, 1e6)},
+    "pool": {"on": bool, "temp": (-50, 60), "target": (10, 40), "heats": bool},  # on = the filter runs
+    "charger": {"state": STATES["charger"], "power": (0, 1e6), "energy": (0, 1e4), "battery": PERCENT},  # energy = of this charging
+    "electricity": {"power": (-1e7, 1e7), "today": (-1e5, 1e6), "month": (-1e6, 1e7)},  # kWh
+    "water": {"flow": (0, 1e4), "today": (0, 1e7), "month": (0, 1e8)},  # litres a minute, litres
+    "gas": {"today": (0, 1e5), "month": (0, 1e6)},  # m³
+    "tank": {"level": PERCENT, "litres": (0, 1e7)},
+}
+NUMBER: dict[tuple[str, str], tuple[float, float]] = {
+    ("cover", "position"): PERCENT, ("cover", "tilt"): PERCENT, ("irrigation", "start"): (1, 240), ("floor", "target"): (5, 35),
+    ("sauna", "target"): (40, 110), ("hottub", "target"): (10, 42), ("hottub", "bubbles"): (0, 1),
+    ("fridge", "target"): (1, 12), ("oven", "start"): (30, 300),
+    ("humidifier", "target"): (30, 80), ("boiler", "target"): (30, 80), ("heatpump", "target"): (20, 65), ("pool", "target"): (10, 40),
+    **{(k, "speed"): (1, 100) for k in ("hood", "fan", "recuperation", "purifier", "humidifier")}}
+ACTIONS: dict[str, tuple[str, ...]] = {
+    "plug": ("on", "off"), "cover": ("open", "close", "stop", "position", "tilt"),
+    "mower": ("start", "pause", "dock"), "irrigation": ("start", "stop"), "solar": (),
+    "floor": ("on", "off", "target"), "sauna": ("on", "off", "target"), "fridge": ("target",),
+    "hottub": ("on", "off", "target", "bubbles"), "washer": ("start", "pause"),
+    "oven": ("start", "off"), "microwave": ("off",), "coffee": ("on", "off"),
+    "dishwasher": ("start", "pause"), "dryer": ("start", "pause"), "charger": ("start", "stop"), "electricity": (), "water": (), "gas": (),
+    "tank": (), **{k: ("on", "off", "speed") for k in ("hood", "fan", "recuperation", "purifier")},
+    "humidifier": ("on", "off", "speed", "target"), **{k: ("on", "off", "target") for k in ("boiler", "heatpump", "pool")}}
+DEVICE_KINDS = tuple(FIELDS)
+# kind of a tile -> kind of the device it takes
+TILES = {"shade": "cover", "blind": "cover", "awning": "cover", "switch": "plug", **{k: k for k in DEVICE_KINDS if k != "cover"},
+         "gate": "gate", "garage": "gate", "lock": "lock"}
+DOORS = ("gate", "garage", "lock")
+MOVING = 120  # s: a blind that says nothing for so long after "opening" does not move any more
+
+
+def clean(kind: str, raw: Any) -> dict[str, Any]:
+    """Only what the kind knows; None = the value is not known any more."""
+    out: dict[str, Any] = {}
+    for k, v in raw.items() if isinstance(raw, dict) else ():
+        rule = bool if k == "online" else FIELDS[kind].get(k)
+        number = isinstance(v, (int, float)) and not isinstance(v, bool)
+        if k in ("error", "program"):
+            out[k] = str(v)[:80] if v else None
+        elif rule is None:
+            continue
+        elif v is None and k != "online":
+            out[k] = None
+        elif rule is bool:
+            if isinstance(v, bool):
+                out[k] = v
+        elif isinstance(rule[0], str):
+            if v in rule:
+                out[k] = v
+        elif number and rule[0] <= v <= rule[1]:
+            out[k] = v
+    return out
+
+
+def command(kind: str, can: list[str], action: Any, value: Any) -> float | None:
+    """The number that goes with the action; ValueError when the device does not know it."""
+    if action not in can or action not in ACTIONS.get(kind, ()):
+        raise ValueError("Neplatný příkaz")
+    lim = NUMBER.get((kind, action))
+    if lim is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not lim[0] <= value <= lim[1]:
+        raise ValueError("Hodnota je mimo rozsah")
+    return value
+
+
+def view(t: dict[str, Any], d: dict[str, Any] | None, st: dict[str, Any], now: float) -> dict[str, Any]:
+    """A tile for the UI; without a device "device" is None and there is nothing but the name."""
+    out = {"id": t["id"], "kind": t["kind"], "name": t["name"], "icon": t.get("icon", ""), "show": t.get("show", "text"),
+           "device": d["id"] if d else None, "online": None, "can": [], "model": ""}
+    if not d:
+        return out
+    if d["kind"] == "plug":  # a plug or a switch in the wall, its plugin knows it as such
+        return out | {"online": st.get("online", bool(st)), "on": st.get("on"), "error": None, "can": ["on", "off"],
+                      "model": (d.get("info") or {}).get("model") or ""}
+    info = d.get("info") or {}
+    out |= {k: st.get(k) for k in (*FIELDS[d["kind"]], "error", "program")}
+    out |= {"online": st.get("online", bool(st)), "can": info.get("can") or [], "model": info.get("model") or ""}
+    if d["kind"] == "cover" and out["state"] in ("opening", "closing") and now - st.get("at", 0) > MOVING:
+        out["state"] = "stopped"
+    return out

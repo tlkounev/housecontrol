@@ -29,6 +29,7 @@ import aiomqtt
 import httpx
 
 from .backup import BackupError, plugin_zip
+from . import things
 from .ghfetch import fetch_json, fetch_text
 from .plugin_devices import PluginDevices, PluginError, device_id
 from .store import Store, new_id
@@ -36,7 +37,7 @@ from .store import Store, new_id
 log = logging.getLogger("plugins")
 
 API = 1
-KINDS = {"plug", "light", "sensor", "ac", "vacuum", "remote", "tv", "car", "gate", "lock"}
+KINDS = {"plug", "light", "sensor", "ac", "vacuum", "remote", "tv", "car", "gate", "lock", *things.DEVICE_KINDS}
 TV_KEYS = {"power", "guide", "settings", "up", "down", "left", "right", "ok", "back", "home", "vol_up", "vol_down", "mute", "ch_up",
            "ch_down", "enter"}
 MAX_SOURCE = 256 * 1024
@@ -813,6 +814,19 @@ class Plugins:
     async def set_door(self, d: dict[str, Any], action: str) -> None:
         """action: open | close | stop of a gate, lock | unlock of a lock; the new state comes from the plugin."""
         await self.call(d["plugin"], f"{d['kind']}.set", self._full(d), action)
+
+    async def ask_plug(self, d: dict[str, Any]) -> None:
+        """Somebody could have switched it by hand."""
+        st = self.sink.lights.setdefault(d["id"], {})
+        try:
+            r = self._plug_state(await self.call(d["plugin"], "plug.state", self._full(d)))
+            st.update(on=r["on"], online=True)
+        except PluginError:
+            st["online"] = False
+
+    async def set_thing(self, d: dict[str, Any], action: str, value: float | None) -> None:
+        """What can be told to which kind: things.ACTIONS; the new state comes from the plugin."""
+        await self.call(d["plugin"], f"{d['kind']}.set", self._full(d), action, value)
 
     async def move_light(self, d: dict[str, Any], direction: int) -> None:
         """Brightness changes smoothly up (1) or down (-1) until it is stopped (0)."""

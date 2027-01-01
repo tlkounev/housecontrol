@@ -44,6 +44,7 @@ from .remote import MAX_HOURS, off_hours
 from .selfupdate import SelfUpdate
 from .screens import Screens
 from . import sensing
+from . import things
 from .store import Store, new_id
 from .geo import photon_item
 from .ghfetch import fetch_json
@@ -148,6 +149,16 @@ def doors(user: str | None, is_admin: bool, every: bool = False) -> list[dict[st
     """Gates and locks; "every" also those without a tile."""
     return [{**sink.door_view(d, user, is_admin), "kind": d["kind"], "since": events.since(f"{d['kind']}:{d['id']}")}
             for d in plugins.devices if d["kind"] in ("gate", "lock") and (every or d.get("tile") is True)]
+
+
+def thing_view(t: dict[str, Any]) -> dict[str, Any]:
+    d = plugins.device(t["device"]) if t.get("device") else None
+    st = sink.lights if d and d["kind"] == "plug" else sink.things
+    return things.view(t, d, st.get(t.get("device") or "", {}), time.time())
+
+
+def thing_views() -> list[dict[str, Any]]:
+    return [thing_view(t) for t in store.data.get("things", [])]
 
 
 def notify_state() -> dict[str, Any]:
@@ -307,9 +318,13 @@ async def housekeeping() -> None:
     n = 0
     while True:
         await asyncio.sleep(60)
+        for d in [plugins.device(t["device"]) for t in store.data.get("things", []) if t["kind"] == "switch" and t.get("device")]:
+            if d and not d.get("auto"):  # a plug with an address does not report by itself
+                await plugins.ask_plug(d)
         try:
             registry.flush_sensors()
-            events.sample(registry.sensors)
+            events.sample(registry.sensors, {k: v["power"] for k, v in sink.things.items()
+                                             if v.get("online") and v.get("power") is not None})
             n += 1
             if n % 60 == 0:
                 gone = registry.prune_acs({r.get("ac") for r in store.rooms if r.get("ac")})
@@ -596,6 +611,7 @@ async def overview(request: Request) -> dict[str, Any]:
         "lights": [sink.light(d) for d in plugins.devices if is_light(d)],
         "light_tiles": [light_tile_view(t) for t in store.data.get("light_tiles", [])],
         "sensor_tiles": [sensor_tile_view(t) for t in store.data.get("sensor_tiles", [])],
+        "things": thing_views(),
         "doors": doors(request.state.user, request.state.role == "admin", request.state.role == "admin"),
         "sun": light_plan.sun_today(),
         "far_radius": presence.data.get("far_radius"), "far_unknown": presence.far_unknown(),
@@ -623,7 +639,7 @@ def widget_state(user: str, is_admin: bool) -> dict[str, Any]:
             "vacuums": [sink.vacuum_view(d) for d in plugins.devices if d["kind"] == "vacuum"],
             "cars": [sink.car_view(d, is_admin) for d in plugins.devices if d["kind"] == "car"],
             "sensor_tiles": [sensor_tile_view(t) for t in store.data.get("sensor_tiles", [])], "doors": doors(user, is_admin),
-            "weather": weather.public(), "place": (weather.location or {}).get("place") or None}
+            "things": thing_views(), "weather": weather.public(), "place": (weather.location or {}).get("place") or None}
 
 
 def widget_role(user: str) -> str | None:
@@ -633,7 +649,8 @@ def widget_role(user: str) -> str | None:
 widgets = Widgets(store, widget_state, {"room": lambda i, c: room_control(i, c), "light": lambda i, c: light_tile_control(i, c),
                                         "vacuum": lambda i, c: vacuum_control(i, c), "tv": lambda i, c: tv_control(i, c),
                                         "gate": lambda i, c: door_go(*c, i),
-                                        "lock": lambda i, c: door_go(*c, i)},
+                                        "lock": lambda i, c: door_go(*c, i),
+                                        "thing": lambda i, c: thing_go(i, *c)},
                   notify.knock, widget_role)
 
 
@@ -1677,7 +1694,7 @@ def sensor_tile_body(body: dict[str, Any], old: dict[str, Any] | None = None) ->
         raise HTTPException(400, "Název musí mít 1–40 znaků")
     if kind not in sensing.TILE_KINDS:
         raise HTTPException(400, "Neznámý druh dlaždice")
-    if not isinstance(names, list) or not 1 <= len(names) <= 50 or not all(isinstance(n, str) for n in names):
+    if not isinstance(names, list) or len(names) > 50 or not all(isinstance(n, str) for n in names):
         raise HTTPException(400, "Vyber aspoň jeden senzor")
     for n in names:
         s = registry.sensors.get(n)
@@ -1719,6 +1736,123 @@ async def sensor_tile_log(tid: str, hours: int = 24) -> dict[str, Any]:
     keys = {f"sensor:{n}:{k}": (n, k) for n in t["sensors"] for k in sensing.TILE_KINDS[t["kind"]]}
     return {"events": [{"sensor": keys[e["key"]][0], "what": keys[e["key"]][1], "ts": e["ts"], "on": e["value"] == "1"}
                        for e in events.of(list(keys))]}
+
+
+# --- blinds, garden, solar panels, appliances: see things.py ------------------------------
+def thing(tid: str) -> dict[str, Any]:
+    t = next((t for t in store.data.get("things", []) if t["id"] == tid), None)
+    if not t:
+        raise HTTPException(404, "Dlaždice neexistuje")
+    return t
+
+
+def thing_body(body: dict[str, Any], kind: Any) -> dict[str, Any]:
+    name, did = str(body.get("name") or "").strip(), body.get("device")
+    if not 1 <= len(name) <= 40:
+        raise HTTPException(400, "Název musí mít 1–40 znaků")
+    if kind not in things.TILES:
+        raise HTTPException(400, "Neznámý druh dlaždice")
+    if did is not None:
+        d = plugins.device(did) if isinstance(did, str) else None
+        if not d or d["kind"] != things.TILES[kind]:
+            raise HTTPException(400, "Zařízení se k téhle dlaždici nehodí")
+        if d["kind"] == "plug" and any((r.get("heater") or {}).get("device") == did for r in store.rooms):
+            raise HTTPException(400, "Tahle zásuvka ovládá topení v místnosti")  # the room turns it on and off itself
+    return {"kind": kind, "name": name, "device": did, **tile_look(body)}
+
+
+def tile_renamed(old: str, new: str) -> None:
+    """Another key of the same tile: it stays where everybody has it."""
+    for ui in (ui_settings(), *store.data.get("layouts", {}).values()):
+        for k in ("tile_order", "hidden_tiles"):
+            if old in (ui.get(k) or []):
+                ui[k] = [new if x == old else x for x in ui[k] if x != new]
+        if old in (ui.get("tile_area") or {}):
+            ui["tile_area"][new] = ui["tile_area"].pop(old)
+    for p in store.data.get("panels", {}).values():
+        p["tiles"] = list(dict.fromkeys(new if x == old else x for x in p["tiles"]))
+
+
+def thing_saved(t: dict[str, Any]) -> dict[str, Any]:
+    """A gate or a lock that has got its device is from now on the tile of that device."""
+    if t["device"] and t["kind"] in things.DOORS:
+        d = plugins.device(t["device"])
+        d.update(label=t["name"], tile=True, **{k: t[k] for k in ("icon", "show") if k in t})
+        store.data["things"] = [x for x in store.data["things"] if x["id"] != t["id"]]
+        tile_renamed("thing:" + t["id"], f"{d['kind']}:{d['id']}")
+        store.save()
+        return {"ok": True, "key": f"{d['kind']}:{d['id']}"}
+    store.save()
+    return {"ok": True, "key": "thing:" + t["id"]}
+
+
+async def thing_ready(t: dict[str, Any]) -> dict[str, Any]:
+    d = plugins.device(t["device"]) if t["device"] else None
+    if d and d["kind"] == "plug" and not d.get("auto"):
+        await plugins.ask_plug(d)
+    return thing_saved(t)
+
+
+@app.post("/api/things", dependencies=[Depends(admin)])
+async def thing_add(body: dict[str, Any]) -> dict[str, Any]:
+    """{kind: things.TILES, name, icon, show, device: id of a device or null}"""
+    t = {"id": "th_" + secrets.token_hex(4), **thing_body(body, body.get("kind"))}
+    store.data.setdefault("things", []).append(t)
+    return await thing_ready(t)
+
+
+@app.put("/api/things/{tid}", dependencies=[Depends(admin)])
+async def thing_edit(tid: str, body: dict[str, Any]) -> dict[str, Any]:
+    t = thing(tid)
+    t.update(thing_body(body, t["kind"]))
+    return await thing_ready(t)
+
+
+@app.delete("/api/things/{tid}", dependencies=[Depends(admin)])
+async def thing_delete(tid: str) -> dict[str, Any]:
+    store.data["things"].remove(thing(tid))
+    store.save()
+    return {"ok": True}
+
+
+async def thing_go(tid: str, action: Any, value: Any = None) -> None:
+    t = thing(tid)
+    d = plugins.device(t["device"]) if t.get("device") else None
+    if not d:
+        raise HTTPException(409, "Dlaždice zatím nemá zařízení")
+    try:
+        can = things.ACTIONS["plug"] if d["kind"] == "plug" else (d.get("info") or {}).get("can") or []
+        value = things.command(d["kind"], can, action, value)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    before = dict(sink.things.get(d["id"], {}))
+    try:
+        if d["kind"] == "plug":
+            await plugins.set_light(d, {"on": action == "on"})
+        else:
+            await plugins.set_thing(d, action, value)
+    except PluginError as e:
+        raise plugin_errors(e) from None
+    log.info("%s: %s%s", t["name"], action, "" if value is None else f" {value:g}")
+    if d["kind"] == "cover" and action in ("open", "close") and sink.things.get(d["id"], {}).get("state") == before.get("state"):
+        goal = "open" if action == "open" else "closed"  # until it reports something itself
+        if before.get("state") != goal:
+            sink.thing_state(d["id"], {"state": "opening" if action == "open" else "closing"})
+
+
+@app.post("/api/things/{tid}/control", dependencies=[Depends(auth)])
+async def thing_control(tid: str, body: dict[str, Any]) -> dict[str, Any]:
+    """{action: things.ACTIONS, value: a number when the action needs one}"""
+    await thing_go(tid, body.get("action"), body.get("value"))
+    return thing_view(thing(tid))
+
+
+@app.get("/api/things/{tid}/log", dependencies=[Depends(auth)])
+async def thing_log(tid: str, hours: int = 24) -> dict[str, Any]:
+    """The power of solar panels or of an electricity meter: {power: [{ts, v}]}"""
+    t, hours = thing(tid), max(1, min(hours, 24 * 30))
+    got = await asyncio.to_thread(events.air, f"thing:{t.get('device')}", hours) if t["kind"] in ("solar", "electricity") else {}
+    return {"power": got.get("power", [])}
 
 
 # --- gates and locks --------------------------------------------------------------------

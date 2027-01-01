@@ -3,7 +3,7 @@
   "api": 1,
   "id": "zigbee2mqtt",
   "name": "Zigbee",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "author": "tlkounev",
   "description": "Zigbee čidla, zásuvky, světla a ovladače všech výrobců přes Zigbee2MQTT. Potřebuje Zigbee adaptér a běžící Zigbee2MQTT.",
   "kinds": ["plug", "light", "sensor", "remote", "gate", "lock"],
@@ -56,7 +56,7 @@ let remotes = new Map();     // ieee -> {name, buttons: action -> button}
 let gates = new Map();       // ieee -> {name, open, close, stop, moving: {state, until}}: everything Zigbee2MQTT calls a cover
 let locks = new Map();       // ieee -> {name, lock, unlock}
 const MEASURES = {contact: "contact", smoke: "smoke", carbon_monoxide: "carbon_monoxide", co2: "co2", no2: "no2", co: "co", co_ppm: "co",
-  carbon_monoxide_value: "co", pm25: "pm25", voc: "voc"};
+  carbon_monoxide_value: "co", pm25: "pm25", voc: "voc", water_leak: "leak"};
 const lit = new Set();       // {name, resolve}: a light is to report its new state
 let join = {on: false, end: 0}, version = "";
 let reset = {busy: false, error: ""};  // lights being reset by their serial numbers
@@ -87,7 +87,7 @@ function settable(exposes, needAccess) {
 const no2 = new Map();       // name -> what its number is multiplied by
 function measured(name, data) {
   const out = {...data};
-  for (const [k, to] of Object.entries(MEASURES)) if (k !== to && typeof data[k] === "number") out[to] = data[k];
+  for (const [k, to] of Object.entries(MEASURES)) if (k !== to && ["number", "boolean"].includes(typeof data[k])) out[to] = data[k];
   if (typeof out.no2 === "number" && no2.has(name)) out.no2 = Math.round(out.no2 * no2.get(name) * 10) / 10;
   return out;
 }

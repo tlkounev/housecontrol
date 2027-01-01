@@ -68,6 +68,31 @@ LISTS = {
     "sensors": "sensor_tiles",
     "gate": "doors",
     "lock": "doors",
+    "thing": "things",
+}
+THING: dict[str, str] = {  # kind of a tile -> its icon
+    "shade": "a:shade", "blind": "a:blind", "mower": "a:mower", "irrigation": "a:sprinkler", "solar": "a:solar", "floor": "a:floorheat",
+    "sauna": "a:sauna", "hottub": "a:hottub", "fridge": "a:fridge", "washer": "a:washer", "oven": "a:oven", "microwave": "a:microwave",
+    "coffee": "a:coffee", "awning": "a:awning", "switch": "a:switch", "dishwasher": "a:dishwasher", "dryer": "a:dryer", "hood": "a:hood",
+    "fan": "a:fan", "recuperation": "a:recuperation", "purifier": "a:purifier", "humidifier": "a:humidifier", "boiler": "a:boiler",
+    "heatpump": "a:heatpump", "pool": "a:pool", "charger": "a:charger", "electricity": "a:meter", "water": "a:water", "gas": "a:fire",
+    "tank": "a:tank", "gate": "a:gate", "garage": "x:garage", "lock": "a:lock",
+}
+THING_DO = {  # what a tap does in which state
+    "washer": {"running": "pause", "paused": "start", "idle": "start"}, "oven": {"running": "off", "heating": "off"},
+    "microwave": {"running": "off", "paused": "off"}, "coffee": {"off": "on", "heating": "off", "ready": "off", "running": "off"},
+    "charger": {"off": "start", "charging": "stop"},
+}
+THING_DO["dryer"] = THING_DO["dishwasher"] = THING_DO["washer"]
+THING_STATE: dict[tuple[str, str], tuple[str | None, str]] = {  # colour, text
+    ("mower", "mowing"): ("vac", "Seká"), ("mower", "returning"): ("vac", "Vrací se"), ("mower", "paused"): (None, "Pozastavená"),
+    ("mower", "docked"): (None, "V doku"), ("washer", "running"): ("car", "Pere"), ("oven", "running"): ("heat", "Peče"),
+    ("oven", "heating"): ("heat", "Předehřívá"), ("microwave", "running"): ("car", "Ohřívá"), ("coffee", "off"): (None, "Vypnutý"),
+    ("dryer", "running"): ("car", "Suší"), ("dishwasher", "running"): ("car", "Myje"), ("charger", "off"): (None, "Vypnutá"),
+    ("charger", "idle"): (None, "Bez auta"), ("charger", "charging"): ("good", "Nabíjí"), ("charger", "done"): ("good", "Nabito"),
+    ("coffee", "heating"): ("warn", "Nahřívá se"), ("coffee", "ready"): ("good", "Připravený"),
+    ("coffee", "running"): ("warn", "Připravuje kávu"), ("", "off"): (None, "Vypnuto"), ("", "idle"): (None, "Připraveno"),
+    ("", "paused"): (None, "Pozastaveno"), ("", "done"): ("good", "Hotovo"),
 }
 GATE = {"open": "Otevřená", "closed": "Zavřená", "opening": "Otevírá se", "closing": "Zavírá se", "stopped": "Zastavená"}
 AIR = {"co2": ("CO₂", "ppm"), "no2": ("NO₂", "µg/m³"), "co": ("CO", "ppm"), "pm25": ("PM2.5", "µg/m³"), "voc": ("VOC", "")}
@@ -121,6 +146,7 @@ KIND = {
     "ask": "#f97316",
     "move": "#3b82f6",
     "alarm": "#e5383b",
+    "good": "#16a34a",
 }
 KIND_MAT = {"heat": "#d9480f", "cool": "#1f6fe0", "dry": "#0f857a", "vac": "#0b7d62", "car": "#0878b0"}
 SECOND = {"heat": "#e0218a", "cool": "#19c2c2", "light": "#ff7a3d", "vac": "#2f8fff", "tv": "#c04bff", "car": "#22d3a6"}  # aura
@@ -503,7 +529,7 @@ class Widgets:
 
     def _sensors(self, t: dict[str, Any], k: str) -> dict[str, Any]:
         kind, icon = t["kind"], t.get("icon") or ""
-        off = {"on": None, "can": False, "bad": not t["online"], "state": tr("Nedostupné")}
+        off = {"on": None, "can": False, "bad": not t["online"], "state": tr("Nedostupné" if t["sensors"] else "Bez zařízení")}
         if kind == "contact":
             n, own = t["open"], icon if "a:" + icon in ICONS else "door"
             pic = ("x:" + own + ("O" if n else "")) if own in ("door", "window") else "a:" + own
@@ -523,6 +549,10 @@ class Widgets:
             a = t["alarm"]
             text = tr("KOUŘ!") if "smoke" in a else tr("Oxid uhelnatý") if a else tr("V pořádku")
             return {"on": "alarm" if a else None, "can": False, "icon": "x:smoke", "state": text}
+        if kind in ("leak", "motion"):
+            words = ("TEČE!", "Sucho") if kind == "leak" else ("Pohyb", "Klid")
+            on = ("alarm" if kind == "leak" else "move") if t["on"] else None
+            return {"on": on, "can": False, "icon": "x:" + kind, "state": tr(words[0 if t["on"] else 1])}
         m = t["main"]
         name, unit = AIR[m["key"]]
         value = f"{round(m['value']):,}".replace(",", "\u202f") if abs(m["value"]) >= 10 else self.num(m["value"])
@@ -561,6 +591,84 @@ class Widgets:
         }
 
     _lock = _gate
+
+    def _thing(self, t: dict[str, Any], k: str) -> dict[str, Any]:
+        """do = what a tap does; what needs a question first (a sauna, an oven) is switched on only in the app."""
+        t, kind, icon = self._patched(k, t), t["kind"], "a:" + (t.get("icon") or "")
+        icon = icon if icon in ICONS else THING[kind]
+        out: dict[str, Any] = {"on": None, "can": False, "bad": False, "icon": icon, "state": "", "do": None}
+        if not t["device"] or not t["online"] or t["error"]:
+            text = "Bez zařízení" if not t["device"] else "Nedostupné" if not t["online"] else "Porucha"
+            return {**out, "state": tr(text), "bad": bool(t["device"]), "on": "bad" if t["device"] and t["online"] else None}
+        on, state, do, p = None, "", None, t.get("position")
+        if kind in ("shade", "blind"):
+            moves = t["state"] in ("opening", "closing")
+            shut = p == 0 or p is None and t["state"] == "closed"
+            on = "move" if moves else "light" if shut or p is not None and p < 100 else None
+            state = (
+                {"opening": tr("Otevírají se"), "closing": tr("Zavírají se")}[t["state"]]
+                if moves
+                else f"{tr('Zatažené')} {100 - p:g} %"
+                if p is not None and 0 < p < 100
+                else tr("Zatažené" if shut else "Otevřené" if p is not None or t["state"] else "Zjišťuji stav")
+            )
+            do = "stop" if moves else "open" if shut else "close"
+            out["moves"] = moves
+        elif kind == "awning":
+            moves, shut = t["state"] in ("opening", "closing"), p == 0 or p is None and t["state"] == "closed"
+            out["moves"] = moves
+            on = "move" if moves else None if shut or p is None and not t["state"] else "light"
+            part = f" {p:g} %" if p is not None and 0 < p < 100 and not moves else ""
+            state = tr({"opening": "Vysouvá se", "closing": "Zasouvá se"}[t["state"]] if moves else "Zasunutá" if shut
+                       else "Vysunutá" if p is not None or t["state"] else "Zjišťuji stav") + part
+            do = "stop" if moves else "open" if shut else "close"
+        elif kind in ("switch", "fan", "hood", "recuperation", "purifier", "humidifier"):
+            on = None if not t["on"] else "light" if kind == "switch" else "move"
+            state = f"{t['speed']:g} %" if t["on"] and t.get("speed") is not None else tr("Zapnuto" if t["on"] else "Vypnuto")
+            do = "off" if t["on"] else "on"
+        elif kind in ("electricity", "water", "gas", "tank"):
+            value, unit, word = self._meter(t)
+            low = kind == "tank" and t["level"] is not None and t["level"] < 10
+            return {**out, "on": "bad" if low else None, "state": f"{value} {unit}", "air": (value, unit, word)}
+        elif kind == "irrigation":
+            left = max(0, math.ceil((t["until"] - time.time()) / 60)) if t["until"] else None
+            on, state = ("move", tr("Zalévá") + (f" · {left} min" if left else "")) if t["on"] else (None, tr("Vypnuto"))
+            do = "stop" if t["on"] else "start"
+        elif kind == "solar":
+            w = t["power"]
+            value, unit = ("–", "") if w is None else (str(round(w)), "W") if w < 1000 else (self.num(w / 1000), "kW")
+            today = f"{self.num(t['today'])} kWh" if t["today"] is not None else ""
+            return {**out, "on": "light" if (w or 0) >= 50 else None, "state": f"{value} {unit}".strip(), "air": (value, unit, today)}
+        elif kind in ("floor", "sauna", "hottub", "boiler", "heatpump", "pool"):
+            on = "move" if t.get("bubbles") or kind == "pool" and t["on"] and not t["heats"] else "heat" if t["on"] else None
+            state = self.deg(t["temp"]) if t["temp"] is not None else tr("Zapnuto" if t["on"] else "Vypnuto")
+            do = "off" if t["on"] else None if kind == "sauna" else "on"
+        elif kind == "fridge":
+            on, state = "bad" if t["door"] else None, self.deg(t["temp"], True) if t["temp"] is not None else ""
+            state = tr("Otevřená") if t["door"] else state or tr("Zavřená")
+        elif kind in ("washer", "dryer", "dishwasher", "oven", "microwave", "coffee", "charger"):
+            s = t["state"] or ""
+            on, text = THING_STATE.get((kind, s)) or THING_STATE.get(("", s)) or (None, "Zjišťuji stav")
+            state = tr(text)
+            if t.get("until") and s in ("running", "heating"):
+                state += f" · {max(0, math.ceil((t['until'] - time.time()) / 60))} min"
+            do = THING_DO[kind].get(s)
+        elif kind == "mower":
+            on, text = THING_STATE.get((kind, t["state"] or "")) or (None, "Zjišťuji stav")
+            state, do = tr(text), "dock" if t["state"] == "mowing" else "start"
+        do = do if do in t["can"] else None
+        return {**out, "on": on, "state": state, "can": bool(do), "do": do}
+
+    def _meter(self, t: dict[str, Any]) -> tuple[str, str, str]:
+        """The number, its unit and what it is."""
+        kind, v = t["kind"], t.get({"electricity": "power", "tank": "level"}.get(t["kind"], "today"))
+        if kind == "electricity":
+            today = f"{self.num(t['today'])} kWh" if t["today"] is not None else ""
+            big = abs(v or 0) >= 1000
+            return "–" if v is None else self.num(v / 1000) if big else str(round(v)), "kW" if big else "W", today
+        if kind == "tank":
+            return "–" if v is None else str(round(v)), "%", f"{t['litres']:.0f} l" if t["litres"] is not None else ""
+        return "–" if v is None else str(round(v)) if v >= 10 else self.num(v), "l" if kind == "water" else "m³", tr("Dnes")
 
     def outdoor(self) -> dict[str, Any]:
         """The same as the tile with the outdoor temperature: the average of the chosen sources."""
@@ -1182,6 +1290,7 @@ class Widgets:
         cars = [("car:" + x["id"], x["name"], tr("Auta")) for x in s["cars"] if kind != "carmap" or x.get("position")]
         safe = [("sensors:" + x["id"], x["name"], tr("Senzory")) for x in s["sensor_tiles"]]
         doors = [(f"{x['kind']}:{x['id']}", x["name"], tr("Brány a zámky")) for x in s["doors"]]
+        doors += [("thing:" + x["id"], x["name"], tr("Zařízení")) for x in s.get("things", [])]
         got = {
             "device": rooms + lights + vacuums + tvs + doors + safe,
             "tv": tvs,
@@ -1202,6 +1311,9 @@ class Widgets:
             "items": [{"id": k, "name": n, "group": g} for k, n, g in got],
             "show": [["range", tr("Dojezd v km")], ["percent", tr("Palivo nebo baterie v %")]] if kind == "car" else [],
         }
+
+    def _kind(self, i: str) -> str:
+        return next((x["kind"] for x in self.s.get("things", []) if x["id"] == i), "")
 
     # --- taps -------------------------------------------------------------------------------------
     async def act(self, user: str, admin: bool, what: Any) -> None:
@@ -1234,6 +1346,9 @@ class Widgets:
         elif kind == "vacuum" and a in ("toggle", "start", "pause", "dock"):
             act = ("dock" if v["runs"] else "start") if a == "toggle" else a
             cmd, shown = {"action": act}, {"state": {"start": "cleaning", "pause": "paused", "dock": "returning"}[act]}
+        elif kind == "thing" and a == "toggle" and v["can"]:
+            await self.do[kind](i, (v["do"], 15 if v["do"] == "start" and self._kind(i) == "irrigation" else None))
+            return
         elif kind == "tv" and (a == "toggle" or a == "key" and val in TV_WIDGET_KEYS):
             cmd = {"key": "power" if a == "toggle" else val}
             shown = {"on": not v["on"], "online": True} if cmd["key"] == "power" else {}

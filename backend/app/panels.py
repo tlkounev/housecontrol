@@ -174,7 +174,7 @@ class Panels:
             pic = f'<img class="i wx" src="/widget/wx/mono-{wx_name(v["code"], v["day"], "mono")}.png" alt="">'
             middle = f'{pic}<div class="v o">{esc(self.widgets.deg(v["t"]))}</div>'
             cls += " wide"
-        elif kind == "sensors" and v.get("air"):
+        elif v.get("air"):
             value, unit, word = v["air"]
             middle, state = f'<div class="v s">{esc(value)}<small>{esc(unit)}</small></div>', word
         elif kind == "car":

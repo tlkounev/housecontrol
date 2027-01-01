@@ -13,8 +13,9 @@ from collections import deque
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from . import things
 from .registry import Registry
-from .sensing import MEASURES
+from .sensing import MEASURES, YES_NO
 from .store import Store
 
 log = logging.getLogger("plugins")
@@ -89,6 +90,7 @@ class PluginDevices:
         self.tvs: dict[str, dict[str, Any]] = {}  # device id -> the same for televisions
         self.cars: dict[str, dict[str, Any]] = {}  # device id -> the same for cars
         self.gates: dict[str, dict[str, Any]] = {}  # device id -> {state, position, battery, online}; not stored
+        self.things: dict[str, dict[str, Any]] = {}  # device id -> what it reports, things.FIELDS
         self.locks: dict[str, dict[str, Any]] = {}  # device id -> {locked, door, battery, online}
         self.asked: dict[str, tuple[str, str | None, float]] = {}  # device id -> (action, who, when): to know who opened a gate
         self.on_change: Callable[[str, str, str | None], None] | None = None  # (key of sensing.Events, value, who)
@@ -141,6 +143,10 @@ class PluginDevices:
             self._doors(pid, op[:4], arg)
         elif op in ("gates.update", "locks.update") and isinstance(arg, dict):
             self._door(pid, op[:4], device_id(pid, f"{op[:4]}:{arg.get('uid')}"), arg.get("values"))
+        elif op == "things.replace" and isinstance(arg, dict) and arg.get("kind") in things.DEVICE_KINDS:
+            self._things(pid, arg["kind"], arg.get("list"))
+        elif op == "things.update" and isinstance(arg, dict) and arg.get("kind") in things.DEVICE_KINDS:
+            self._thing(pid, arg["kind"], device_id(pid, f"{arg['kind']}:{arg.get('uid')}"), arg.get("values"))
         elif op == "remotes.replace":
             self._found(pid, "remote", arg, lambda d: {})
         elif op == "remotes.press" and isinstance(arg, dict):
@@ -215,6 +221,8 @@ class PluginDevices:
             s.plugin, s.ieee = pid, uid
             s.motion = d.get("motion") is True
             s.measures = [k for k in MEASURES if k in d["measures"]] if isinstance(d.get("measures"), list) else []
+            if s.motion and "occupancy" not in s.measures:
+                s.measures.append("occupancy")
             s.model, s.vendor, s.description = _str(d.get("model")), _str(d.get("vendor")), _str(d.get("description"), 300)
             s.features, s.options, s.option_values = _fields(d.get("features")), _fields(d.get("options")), _values(d.get("option_values"))
         for name in [n for n, s in self.reg.sensors.items() if s.plugin == pid and n not in names]:
@@ -236,7 +244,7 @@ class PluginDevices:
         s.data.update(values)
         s.last_seen = time.time()
         self.reg.mark_sensors()
-        for k in ("contact", "smoke", "carbon_monoxide"):
+        for k in YES_NO:
             if isinstance(values.get(k), bool) and self.on_change:
                 self.on_change(f"sensor:{name}:{k}", "1" if values[k] else "0", None)
         if "temperature" in values:
@@ -246,7 +254,8 @@ class PluginDevices:
 
     # --- plugs and lights a plugin finds by itself ------------------------------------------------
     def used(self, did: str) -> bool:
-        return any((r.get("heater") or {}).get("device") == did for r in self.store.rooms)
+        return any((r.get("heater") or {}).get("device") == did for r in self.store.rooms) \
+            or any(t.get("device") == did for t in self.store.data.get("things", []))
 
     def _plugs(self, pid: str, raw: Any) -> None:
         self._found(pid, "plug", raw, lambda d: {"auto_off": False})
@@ -382,6 +391,25 @@ class PluginDevices:
             state = "stopped"
         return {**out, "state": state, "position": st.get("position"),
                 **{k: info.get(k) is True for k in ("garage", "stop")}}
+
+    # --- blinds, garden, appliances: see things.py ----------------------------------------------------
+    def _things(self, pid: str, kind: str, raw: Any) -> None:
+        def can(d: dict[str, Any]) -> dict[str, Any]:
+            own = d.get("can")
+            return {"can": [a for a in things.ACTIONS[kind] if not isinstance(own, list) or a in own]}
+        self._found(pid, kind, raw, can)
+        known = {d["id"] for d in self.store.data["devices"]}
+        self.things = {k: v for k, v in self.things.items() if k in known}
+
+    def _thing(self, pid: str, kind: str, did: str, values: Any) -> None:
+        if any(d["id"] == did and d["plugin"] == pid for d in self.store.data.get("devices", [])):
+            self.thing_state(did, {"online": True, **things.clean(kind, values)})
+
+    def thing_state(self, did: str, values: dict[str, Any]) -> None:
+        st = self.things.setdefault(did, {})
+        if "state" in values and values["state"] != st.get("state"):
+            st["at"] = time.time()
+        st.update(values)
 
     # --- vacuum cleaners -------------------------------------------------------------------------
     @staticmethod

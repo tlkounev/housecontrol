@@ -643,7 +643,7 @@ def test_sensor_tiles_gates_and_locks(env):
         dev.publish("zigbee2mqtt/bridge/devices", json.dumps(devices), retain=True)
         wait_for(lambda: {"okno", "kour", "vzduch"} <= {s["name"] for s in over()["sensors"]})
         assert next(s for s in over()["sensors"] if s["name"] == "kour")["measures"] == ["smoke", "co"]  # before it says anything
-        for bad in ({"kind": "contact", "sensors": ["kour"]}, {"kind": "contact", "sensors": []}, {"kind": "x", "sensors": ["okno"]},
+        for bad in ({"kind": "contact", "sensors": ["kour"]}, {"kind": "contact", "sensors": None}, {"kind": "x", "sensors": ["okno"]},
                     {"kind": "contact", "sensors": ["okno"], "name": ""}):
             assert httpx.post(base + "/api/sensor-tiles", json={"name": "Okna", **bad}).status_code == 400
         tiles = {k: httpx.post(base + "/api/sensor-tiles", json={"name": k, "kind": k, "sensors": [n]}).json()["id"]
