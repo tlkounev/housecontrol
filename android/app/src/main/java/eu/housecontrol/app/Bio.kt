@@ -90,7 +90,7 @@ class Bio(private val activity: Activity, private val say: (String, String) -> U
                 object : BiometricPrompt.AuthenticationCallback() {
                     override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                         try {
-                            val s = result.cryptoObject.signature
+                            val s = result.cryptoObject!!.signature!!
                             s.update(data)
                             say("sig", Base64.encodeToString(s.sign(), Base64.NO_WRAP))
                         } catch (_: Exception) {
