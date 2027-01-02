@@ -263,6 +263,7 @@ class PluginDevices:
     # --- plugs and lights a plugin finds by itself ------------------------------------------------
     def used(self, did: str, gates: bool = True) -> bool:
         return gates and self.in_gate(did) or any(did in ((r.get("heater") or {}).get("device"), *valves_of(r)) for r in self.store.rooms) \
+            or did in (self.store.data.get("alarm") or {}).get("sirens", []) \
             or any(t.get("device") == did for t in self.store.data.get("things", []))
 
     def in_gate(self, did: str) -> bool:

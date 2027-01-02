@@ -355,7 +355,17 @@
   "Smazat stanici",
   "Adresa streamu",
   "Zdroj: {0}",
-  "Co pustit"
+  "Co pustit",
+  "Alarm",
+  "Doma",
+  "POPLACH",
+  "Odejdi",
+  "Poplach!",
+  "Zapnout bez nich",
+  "Poplach",
+  "poplach hned",
+  "Vypnout alarm",
+  "Zapnuto –"
  ],
  "not": [
   "#colSeg button",
@@ -428,7 +438,7 @@
   "CO!",
   "checked disabled",
   "home tree terrace balcony car gate pool grill mower awning sprinkler plant tank solar charger sauna hottub",
-  "window door gate garage lock smoke leak motion",
+  "alarm window door gate garage lock smoke leak motion",
   "shade blind awning",
   "mower irrigation tank pool hottub sauna",
   "scene movie music party plan planclock clock bell bellring gear wrench sliders flow thermo water fire sun moon star heart person animal",
@@ -454,9 +464,11 @@
   "NAS",
   "InvalidStateError",
   "QuotaExceededError",
-  "heater furnace floorheat heatpump boiler aircon fan recuperation purifier humidifier plug switch meter vacuum tv speaker washer dryer dishwasher fridge oven microwave hood coffee lock door window shade blind camera motion leak",
+  "heater furnace floorheat heatpump boiler aircon fan recuperation purifier humidifier plug switch meter vacuum tv speaker washer dryer dishwasher fridge oven microwave hood coffee lock shield door window shade blind camera motion leak",
   "climate furnace floor heatpump boiler air recuperation fan purifier humidifier",
-  "light tv speaker scene"
+  "light tv speaker scene",
+  "Backspace",
+  "data-force=\"1\" data-arm=\""
  ],
  "backend": [
   "Klimatizace nenalezena",
@@ -532,7 +544,10 @@
   "Chyba NASu: {0}",
   "Hlavice neexistuje",
   "Hraje",
-  "Nehraje"
+  "Nehraje",
+  "Alarm",
+  "Alarm se nezapnul",
+  "Poplach"
  ],
  "backend_not": [
   "Europe/Prague",

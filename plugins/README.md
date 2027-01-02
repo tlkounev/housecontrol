@@ -223,7 +223,7 @@ when its switch is on.
 `gate`, `gear`, `grid`, `grill`, `gym`, `heart`, `heater`, `heatpump`, `home`, `hood`, `hottub`, `houseplug`,
 `humidifier`, `kitchen`, `leak`, `lock`, `meter`, `microwave`, `moon`, `motion`, `movie`, `mower`, `music`, `oven`,
 `party`, `person`, `plan`, `planclock`, `plant`, `plug`, `pool`, `purifier`, `recuperation`, `sauna`, `scene`, `shade`,
-`shapes`, `shower`, `sliders`, `smarthome`, `sofa`, `solar`, `speaker`, `spot`, `sprinkler`, `stairs`, `star`, `strip`, `sun`,
+`shapes`, `shield`, `shower`, `sliders`, `smarthome`, `sofa`, `solar`, `speaker`, `spot`, `sprinkler`, `stairs`, `star`, `strip`, `sun`,
 `switch`, `tank`, `terrace`, `thermo`, `toilet`, `tree`, `tv`, `vacuum`, `walllamp`, `wardrobe`, `washer`, `water`,
 `whitegoods`, `window`, `workshop`, `wrench`
 

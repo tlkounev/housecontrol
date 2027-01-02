@@ -11,14 +11,15 @@ from typing import Any
 from .heating import valves_of
 from .store import Store
 
-PAGES = ("outdoor", "plans", "scenes", "notify")  # tiles of the web UI that can be hidden too
+PAGES = ("outdoor", "alarm", "plans", "scenes", "notify")  # tiles of the web UI that can be hidden too
 LISTS = {"rooms": "room", "light_tiles": "light", "tvs": "tv", "vacuums": "vacuum", "cars": "car", "sensor_tiles": "sensors",
          "things": "thing", "scenes": "scene"}
 # the beginning of an address with the id of a tile -> its kind; "" = a device, "ac" = an air conditioner
 PATHS = {"/api/rooms/{room_id}": "room", "/api/light-tiles/{tid}": "light", "/api/sensor-tiles/{tid}": "sensors",
          "/api/things/{tid}": "thing", "/api/scenes/{sid}": "scene", "/api/vacuums/{did}": "vacuum", "/api/tvs/{did}": "tv",
          "/api/doors/{did}": "door", "/api/lights/{did}": "", "/api/acs/{ac_id:path}": "ac"}
-PAGE_PATHS = {"/api/outdoor/history": "outdoor", "/api/weather/forecast": "outdoor", "/api/notify": "notify"}
+PAGE_PATHS = {"/api/outdoor/history": "outdoor", "/api/weather/forecast": "outdoor", "/api/notify": "notify",
+              **{"/api/alarm" + x: "alarm" for x in ("", "/arm", "/disarm", "/code")}}
 NOT_HERE = "Zařízení nenalezeno"
 
 
@@ -119,7 +120,7 @@ class Access:
     def step(self, k: str, hidden: set[str], gone: Callable[[str, str], bool]) -> bool:
         """A step of a scene is hidden; its lights are devices, not tiles."""
         kind, _, i = k.partition(":")
-        return gone("device", i) if kind == "light" else k in hidden
+        return gone("device", i) if kind == "light" else (kind if kind == "alarm" else k) in hidden
 
     # --- what is sent -------------------------------------------------------------------------
     def view(self, user: str | None, s: dict[str, Any]) -> dict[str, Any]:
@@ -148,6 +149,8 @@ class Access:
             names -= {x["name"] for name in ("rooms", "vacuums", "scenes", "light_tiles") for x in out.get(name, [])}
             names |= {x["name"] for x in s.get("scenes", []) if f"scene:{x['id']}" in hidden}
             out["schedule_log"] = [x for x in s["schedule_log"] if x.get("room") not in names]
+        if "alarm" in hidden:
+            out["alarm"] = None
         if "outdoor" in hidden:
             out["weather"] = None
         return out
@@ -192,7 +195,7 @@ class Access:
 
         def check(sid: str) -> bool:
             kind, _, i = sid.partition(":")
-            return gone("sensor", i) if kind == "sensor" else ("outdoor" if kind == "outdoor" else sid) in hidden
+            return gone("sensor", i) if kind == "sensor" else (kind if kind in ("outdoor", "alarm") else sid) in hidden
         return check
 
     # --- what may be asked ----------------------------------------------------------------------

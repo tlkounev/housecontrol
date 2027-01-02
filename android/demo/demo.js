@@ -87,6 +87,7 @@
     for (const d of o.doors) if (sen(d.sensor)) sen(d.sensor).values.contact = d.state === "closed";
     for (const t of o.things) thing(t, dt);
     if (alarm && now() - alarm > 120) ring(false);
+    if (o.alarm) guard(o.alarm);
     for (const c of o.cars) c.time = Math.max(c.time, now() - 900);
   }
   const near = (v, to, step) => Math.round((v + Math.sign(to - v) * Math.min(Math.abs(to - v), step)) * 10) / 10;
@@ -156,7 +157,17 @@
     return t.values ? {water: out.map(x => ({ts: x.ts, v: Math.round(250 + 6 * wave(x.ts, 9000, 2)) / 10}))} : {power: out};
   }
   const log = (path, e) => (S[path + "/log"] = S[path + "/log"] || {events: []}).events.unshift({ts: Math.round(now()), ...e});
+  function noted(what, who, name) { O().alarm.log.unshift({at: now(), what, who: who || null, name: name || null}); }
+  function guard(a) {  // the times are shorter than at home; any code will do
+    if (a.exit && now() > a.exit) a.exit = null;
+    if (a.entry && now() > a.entry) { a.alarm = {at: now(), sensor: a._by}; a.entry = null; noted("alarm", null, a._by); for (const id of S.alarm.settings.lights) light(by(O().lights, id), {on: true, brightness: 100}); lights(); }
+  }
   function ring(on) {
+    const a = O().alarm;
+    if (on && a && a.mode !== "off" && !a.exit && !a.alarm) {  // somebody comes in
+      if (!a.entry) { a.entry = now() + 15; a._by = Object.keys(S.alarm.settings.sensors)[0]; noted("entry", null, a._by); }
+      return;
+    }
     const t = O().sensor_tiles.find(x => x.kind === "smoke"), s = t.sensors[0], k = O().sensors.find(x => x.name === s.name);
     if (!!alarm === on) return;
     alarm = on ? now() : null;
@@ -304,6 +315,7 @@
         const [kind, i] = k.split(":");
         if (kind === "light") { light(by(O().lights, i), set); lights(); }
         else if (kind === "tv") by(O().tvs, i).on = set.on;
+        else if (kind === "alarm") { if (O().alarm && O().alarm.mode === "off") DO.find(([m, re]) => m === "POST" && re.test("alarm/arm"))[2]({mode: set.mode, force: true}); }
         else if (kind === "thing") for (const [a, v] of set.do) { const t = by(O().things, i); if (t.device) thingDo(t, a, v); }
         else DO.find(([m, re]) => m === "POST" && re.test(`rooms/${i}/control`))[2]({...MODE[set.mode], ...(set.target == null ? {} : {target: set.target})}, i);
       }
@@ -323,6 +335,23 @@
     ["POST", /^scenes$/, b => { O().scenes.push({id: "n" + Date.now(), schedule: [], ...b}); return {ok: true}; }],
     ["PUT", /^scenes\/([^/]+)$/, (b, id) => { Object.assign(by(O().scenes, id), b); return {ok: true}; }],
     ["DELETE", /^scenes\/([^/]+)$/, (b, id) => { O().scenes = O().scenes.filter(s => s.id !== id); return {ok: true}; }],
+    ["PUT", /^alarm$/, b => { S.alarm.settings = b; O().alarm = {mode: "off", out: [], code: true, codes: true, log: [], ...O().alarm, sensors: Object.keys(b.sensors).length}; return {ok: true}; }],
+    ["DELETE", /^alarm$/, () => { S.alarm.settings = null; O().alarm = null; return {ok: true}; }],
+    ["PUT", /^alarm\/code$/, () => { Object.assign(O().alarm, {code: true, codes: true}); return {alarm: O().alarm}; }],
+    ["POST", /^alarm\/disarm$/, b => {
+      const a = O().alarm;
+      if (!/^\d{4,8}$/.test(b.code)) { noted("wrong", who); return null; }
+      Object.assign(a, {mode: "off", since: now(), by: who, exit: null, entry: null, alarm: null, out: []});
+      noted("off", who);
+      return {alarm: a};
+    }],
+    ["POST", /^alarm\/arm$/, b => {
+      const a = O().alarm, open = Object.entries(S.alarm.settings.sensors).filter(([n, x]) => (b.mode === "away" || x.home) && (O().sensors.find(s => s.name === n) || {values: {}}).values.contact === false).map(([name]) => ({name, why: "open"}));
+      if (open.length && !b.force) return {problems: open};
+      Object.assign(a, {mode: b.mode, since: now(), by: who, exit: b.mode === "away" ? now() + 10 : null, out: open.map(x => x.name)});
+      noted(b.mode, who);
+      return {alarm: a};
+    }],
     ["PUT", /^stations$/, b => { S.stations = b.map((x, i) => ({...x, id: x.id || "n" + Date.now() + i})); O().stations = S.stations.map(({id, name}) => ({id, name})); return copy(S.stations); }],
     ["POST", /^things$/, b => { const t = {online: null, can: [], ...b, id: fresh(), device: null}; O().things.push(t); return thingSaved(t, b); }],
     ["PUT", /^things\/([^/]+)$/, (b, id) => thingSaved(by(O().things, id), b)],

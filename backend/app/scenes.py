@@ -41,11 +41,18 @@ def steps(raw: Any, find: Callable[[str, str], dict[str, Any] | None]) -> list[d
     for x in raw:
         k, want = (str(x.get("k")), x.get("set")) if isinstance(x, dict) else ("", None)
         kind, _, i = k.partition(":")
-        v = find(kind, i) if kind in ("light", "tv", "thing", "room") else None
+        v = find(kind, i) if kind in ("light", "tv", "thing", "room", "alarm") else None
         if not v or not isinstance(want, dict):
             raise ValueError("Scéna obsahuje zařízení, které už neexistuje")
-        out[k] = {"k": k, "set": {"light": _light, "tv": _tv, "thing": _thing, "room": _room}[kind](v, want)}
+        out[k] = {"k": k, "set": {"light": _light, "tv": _tv, "thing": _thing, "room": _room, "alarm": _alarm}[kind](v, want)}
     return list(out.values())
+
+
+def _alarm(v: dict[str, Any], want: dict[str, Any]) -> dict[str, Any]:
+    """Only on: it is turned off with a code."""
+    if want.get("mode") not in ("home", "away"):
+        raise ValueError("Neplatný režim")
+    return {"mode": want["mode"]}
 
 
 def _number(v: Any, lo: float, hi: float) -> bool:

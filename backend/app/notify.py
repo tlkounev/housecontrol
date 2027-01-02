@@ -59,6 +59,7 @@ PROPS: dict[str, tuple[str, Any]] = {
     "playing": ("Hraje", ("ano", "ne")),
     "position": ("Poloha", "%"), "power": ("Výkon", "W"), "surplus": ("Přebytek", "W"), "storage": ("Nabití baterie domu", "%"),
     "today": ("Dnes", "kWh"), "soil": ("Vlhkost půdy", "%"), "level": ("Hladina", "%"), "water": ("Voda", "%"), "filter": ("Filtr", "%"),
+    "guard": ("Hlídání", ("zapnuté", "vypnuté")), "intruder": ("Poplach", ("ano", "ne")),
     "demand": ("Potřeba tepla", ("ano", "ne")),
     "key_days": ("Klíč k datům platí ještě", "dní"),
 }
@@ -168,6 +169,9 @@ def facts(s: dict[str, Any]) -> list[dict[str, Any]]:
     for x in s.get("things", []):
         if x["device"]:
             add("thing", x["id"], x["name"], thing_facts(x))
+    if a := s.get("alarm"):
+        out.append({"id": "alarm:all", "kind": "alarm", "name": "Alarm",
+                    "props": {"guard": a["mode"] != "off", "intruder": bool(a["alarm"])}})
     if s.get("valves"):
         out.append({"id": "valves:all", "kind": "valves", "name": "Hlavice topení", "props": {"demand": s["valves"]["wants"]}})
     out.append({"id": "home", "kind": "home", "name": HOME, "props": {"anyone": s["anyone"]}})

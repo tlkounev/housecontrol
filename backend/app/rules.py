@@ -47,7 +47,7 @@ def _steps(raw: Any, find: Callable[[str, str], dict[str, Any] | None]) -> list[
         v = find(kind, i)
         if not v or not isinstance(want, dict):
             raise ValueError("Automatizace obsahuje zařízení, které už neexistuje")
-        if kind in ("light", "tv", "room") or kind == "thing" and (v["kind"] in scenes.THINGS or v["kind"] in custom.kinds):
+        if kind in ("light", "tv", "room", "alarm") or kind == "thing" and (v["kind"] in scenes.THINGS or v["kind"] in custom.kinds):
             out |= {s["k"]: s for s in scenes.steps([x], find)}
             continue
         if kind == "thing":

@@ -53,6 +53,7 @@ from .remote import MAX_HOURS, off_hours
 from .selfupdate import SelfUpdate
 from .screens import Screens
 from . import sensing
+from . import alarm as alarm_mod
 from . import custom
 from . import heating
 from . import looks
@@ -158,6 +159,10 @@ nas = Nas(store)
 photos = Photos(store, cfg.data_dir / "photos", nas)
 autobackup = AutoBackup(store, cfg.data_dir / "backups", nas, scheduler.now, lambda password: make_backup(password),
                         lambda title, text: tell_admins(title, text))
+alarm = alarm_mod.Alarm(store, registry.sensors, presence.anyone, lambda i, on, off: alarm_siren(i, on, off), lambda i: alarm_light(i),
+                        lambda title, text, urgent: tell_phones(title, text, urgent))
+scenes.do["alarm"] = lambda i, x: alarm_step(x, "*scene")
+rules.do["alarm"] = lambda i, x: alarm_step(x, "*rule")
 gates = Gates(store, sink, plugins, lambda action, who, did: door_go(action, who, True, did))
 sink.on_remote = lambda did, button: gates.press(did, button) or scenes.press(did, button) or remotes.press(did, button)
 history.heater_state, history.valve_temp = control.heat.heats, control.heat.temp
@@ -167,6 +172,8 @@ def house_event(key: str, value: str, who: str | None) -> None:
     """A door was opened, smoke detected, a gate or a lock moved …"""
     if key.startswith("sensor:") and key.endswith(":contact"):
         gates.contact(key[7:-8], value == "1")
+    if key.endswith((":contact", ":occupancy")) and alarm.st["mode"] != "off":
+        spawn(alarm.tick())
     if events.put(key, value, who) and key.startswith("sensor:") and not key.endswith(":contact") and value == "1":
         asyncio.get_running_loop().call_soon(notify.tick)  # an alarm does not wait
 
@@ -223,7 +230,7 @@ def notify_state() -> dict[str, Any]:
         "doors": [{**x, "who": next((e["who"] for e in events.of([f"{x['kind']}:{x['id']}"], 1)), None)}
                   for x in doors(None, False)],
         "sensor_max_age": cfg.sensor_max_age, "outdoor": (weather.public() or {}).get("temp"),
-        "things": thing_views(), "valves": control.heat.demand(), "anyone": presence.anyone(time.time()),
+        "things": thing_views(), "valves": control.heat.demand(), "alarm": alarm.view(None), "anyone": presence.anyone(time.time()),
         "temp_unit": ui_settings()["temp_unit"],
     }
 
@@ -372,6 +379,7 @@ async def sensor_renamed(old: str, new: str) -> None:
     events.renamed(old, new)
     changed = motion.renamed(old, new) or changed
     changed = gates.renamed(old, new) or changed
+    changed = alarm.renamed(old, new) or changed
     if changed:
         store.save()
         log.info("Čidlo %s přejmenováno na %s – místnosti upraveny", old, new)
@@ -393,6 +401,9 @@ async def lifespan(_: FastAPI):
             changed = True
     if changed:
         store.save()
+    if (cfg.data_dir / "alarm-off").exists():  # put there by somebody who can get to the server and has forgotten his code
+        (cfg.data_dir / "alarm-off").unlink()
+        alarm.forgotten()
     try:
         await plugins.prepare(cfg.z2m_topic)
     except Exception:
@@ -401,7 +412,7 @@ async def lifespan(_: FastAPI):
         mqtt.run(), followme.loop(), scheduler.loop(), discovery.loop(cfg.discovery_interval),
         selfupdate.loop(cfg.update_check_interval), history.loop(), control.loop(), gates.loop(), weather.loop(), housekeeping(),
         mqtt_accounts.loop(), plugins.loop(), plugins.poll(), motion.loop(), vacuum_plan.loop(), light_plan.loop(), scenes.loop(),
-        rules.loop(), notify.loop(),
+        rules.loop(), notify.loop(), alarm.loop(),
         widgets.loop(), autobackup.loop())]
     log.info("housecontrol backend %s, MQTT %s:%s, data %s", cfg.version, cfg.mqtt_host, cfg.mqtt_port, cfg.data_dir)
     yield
@@ -742,7 +753,7 @@ async def overview(request: Request) -> dict[str, Any]:
         "lights": [sink.light(d) for d in plugins.devices if is_light(d)],
         "light_tiles": [light_tile_view(t) for t in store.data.get("light_tiles", [])],
         "sensor_tiles": [sensor_tile_view(t) for t in store.data.get("sensor_tiles", [])],
-        "things": thing_views(), "tile_kinds": tile_kinds(),
+        "things": thing_views(), "tile_kinds": tile_kinds(), "alarm": alarm.view(request.state.user),
         "stations": [{"id": x["id"], "name": x["name"]} for x in store.data.get("stations", [])],
         "scenes": scenes.views(),
         "doors": doors(request.state.user, request.state.role == "admin", request.state.role == "admin"),
@@ -774,7 +785,7 @@ def widget_state(user: str, is_admin: bool) -> dict[str, Any]:
             "vacuums": [sink.vacuum_view(d) for d in plugins.devices if d["kind"] == "vacuum"],
             "cars": [sink.car_view(d, is_admin) for d in plugins.devices if d["kind"] == "car"],
             "sensor_tiles": [sensor_tile_view(t) for t in store.data.get("sensor_tiles", [])], "doors": doors(user, is_admin),
-            "things": thing_views(), "scenes": scenes.views(),
+            "things": thing_views(), "alarm": alarm.view(None), "scenes": scenes.views(),
             "weather": weather.public(), "place": (weather.location or {}).get("place") or None})
 
 
@@ -1514,6 +1525,8 @@ async def devices_save(body: dict[str, Any]) -> dict[str, Any]:
 @app.delete("/api/devices/{did}", dependencies=[Depends(admin)])
 async def devices_delete(did: str) -> dict[str, Any]:
     used = rooms_with({did})
+    if did in (store.data.get("alarm") or {}).get("sirens", []):
+        raise HTTPException(409, "Zařízení používá alarm jako sirénu")
     if used:
         raise HTTPException(409, f"Zařízení používá místnost {', '.join(used)}")
     try:
@@ -2037,6 +2050,8 @@ async def thing_log(tid: str, hours: int = 24) -> dict[str, Any]:
 # --- scenes, see scenes.py ---------------------------------------------------------------
 def scene_target(kind: str, i: str) -> dict[str, Any] | None:
     """What a scene can set, as the UI sees it."""
+    if kind == "alarm":
+        return {"name": "Alarm"} if alarm.cfg and i == "all" else None
     if kind == "room":
         r = store.room(i)
         return {"name": r["name"], "ac": r.get("ac"), "heater": r.get("heater")} if r and (r.get("ac") or r.get("heater")) else None
@@ -2142,6 +2157,110 @@ async def scene_start(sid: str, request: Request) -> dict[str, Any]:
     return {"failed": [f for f in await scene_run(sid) if not access.step(f["k"], hidden, gone)]}
 
 
+# --- alarm, see alarm.py -------------------------------------------------------------------
+async def alarm_siren(did: str, on: bool, minutes: int | None) -> None:
+    await plugins.set(did, on, minutes)
+    sink.lights.setdefault(did, {}).update(on=on, online=True)
+
+
+async def alarm_light(did: str) -> None:
+    d = plugins.device(did)
+    if d and is_light(d):
+        motion.manual([did])
+        light_plan.manual([did])
+        await plugins.set_light(d, {"on": True, **({"brightness": 100} if sink.light(d)["can"]["brightness"] else {})})
+
+
+async def alarm_step(x: dict[str, Any], who: str) -> None:
+    alarm.arm(x["mode"], who, True)
+    if alarm.st.get("out"):
+        alarm.tell("Alarm hlídá bez některých čidel", ", ".join(alarm.st["out"]), False)
+
+
+def tell_phones(title: str, text: str, urgent: bool) -> None:
+    """Everybody who has a phone here, in his language."""
+    for user in {d["user"] for d in notify.data["devices"].values()}:
+        lang = store.data.get("langs", {}).get(user) or i18n.SOURCE
+        notify.send(user, i18n.tr(title, lang), i18n.tr(text, lang), urgent)
+
+
+def alarm_error(e: alarm_mod.AlarmError) -> HTTPException:
+    return HTTPException(409 if e.problems else 400, str(e))
+
+
+@app.get("/api/alarm", dependencies=[Depends(admin)])
+async def alarm_get() -> dict[str, Any]:
+    """The settings and what can be chosen"""
+    return {"settings": store.data.get("alarm"),
+            "sensors": [{"name": s.name, "motion": "contact" not in s.data and "contact" not in s.measures}
+                        for s in sorted(registry.sensors.values(), key=lambda s: s.name)
+                        if {"contact", "occupancy"} & {*s.measures, *s.data}]}
+
+
+@app.put("/api/alarm", dependencies=[Depends(admin)])
+async def alarm_put(body: dict[str, Any]) -> dict[str, Any]:
+    """alarm.py, store["alarm"]"""
+    try:
+        cfg = alarm_mod.clean(body, registry.sensors, plugins.device)
+        for did in cfg["sirens"]:
+            if sink.in_gate(did):
+                raise HTTPException(400, "Tohle relé ovládá bránu")
+            if rooms_with({did}):
+                raise HTTPException(400, "Tahle zásuvka ovládá topení v místnosti")
+        alarm.setup(cfg)
+    except alarm_mod.AlarmError as e:
+        raise alarm_error(e) from None
+    return {"ok": True}
+
+
+@app.delete("/api/alarm", dependencies=[Depends(admin)])
+async def alarm_delete() -> dict[str, Any]:
+    try:
+        alarm.setup(None)
+    except alarm_mod.AlarmError as e:
+        raise alarm_error(e) from None
+    return {"ok": True}
+
+
+@app.post("/api/alarm/arm", dependencies=[Depends(auth)])
+async def alarm_arm(body: dict[str, Any], request: Request) -> dict[str, Any]:
+    """{mode: "home" | "away", force}; without force {problems: [{name, why: "open" | "silent"}]} says what would not be watched"""
+    try:
+        alarm.arm(str(body.get("mode")), request.state.user, body.get("force") is True)
+    except alarm_mod.AlarmError as e:
+        if e.problems:
+            return {"problems": e.problems}
+        raise alarm_error(e) from None
+    return {"alarm": alarm.view(request.state.user)}
+
+
+@app.post("/api/alarm/disarm", dependencies=[Depends(auth)])
+async def alarm_disarm(body: dict[str, Any], request: Request) -> dict[str, Any]:
+    try:
+        await alarm.disarm(request.state.user, body.get("code"))
+    except alarm_mod.AlarmError as e:
+        raise alarm_error(e) from None
+    return {"alarm": alarm.view(request.state.user)}
+
+
+@app.put("/api/alarm/code", dependencies=[Depends(auth)])
+async def alarm_code(body: dict[str, Any], request: Request) -> dict[str, Any]:
+    """{code, password}: the password of the account, so that a borrowed phone is not enough"""
+    user = request.state.user
+    if authm.enabled and user not in ("api", "local"):
+        if alarm.wait(user):
+            raise HTTPException(429, "Moc špatných pokusů, zkus to později")
+        alarm.fails[user].append(time.time())
+        if not await asyncio.to_thread(authm.check_password, user, str(body.get("password") or "")):
+            raise HTTPException(400, "Špatné heslo")
+        alarm.fails.pop(user, None)
+    try:
+        await asyncio.to_thread(alarm.set_code, user, body.get("code"))
+    except alarm_mod.AlarmError as e:
+        raise alarm_error(e) from None
+    return {"alarm": alarm.view(user)}
+
+
 # --- automations, see rules.py -------------------------------------------------------------
 def rule_target(kind: str, i: str) -> dict[str, Any] | None:
     if kind == "notify":
@@ -2151,7 +2270,7 @@ def rule_target(kind: str, i: str) -> dict[str, Any] | None:
     d = plugins.device(i) if kind in ("vacuum", "gate", "lock") else None
     if d and d["kind"] == kind:
         return sink.vacuum_view(d) if kind == "vacuum" else sink.door_view(d, None, True)
-    return scene_target(kind, i) if kind in ("light", "tv", "thing", "room") else None
+    return scene_target(kind, i) if kind in ("light", "tv", "thing", "room", "alarm") else None
 
 
 async def rule_scene(sid: str) -> None:
@@ -2782,6 +2901,7 @@ async def users_delete(name: str, request: Request) -> list[dict[str, Any]]:
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
     presence.remove_user(name)
+    alarm.forget(user or name)
     for d in plugins.devices:  # a new account of the same name must not inherit the right to open
         if d.get("allowed"):
             d["allowed"] = [x for x in d["allowed"] if x != (user or name)]

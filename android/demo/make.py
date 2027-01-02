@@ -181,6 +181,14 @@ def build(lang: str) -> None:
              [{"k": "gate:gate", "set": {"action": "close"}}]),
         hold("au_4", "Kotel podle hlavic topení", [{"subject": "valves:all", "prop": "demand", "op": "is", "value": True, "until": None}],
              [move("furnace", ["on", None])], [move("furnace", ["off", None])], **{"for": 1, "min_on": 10, "min_off": 5})]
+    contact = lambda delay: {"home": True, "delay": delay}  # noqa: E731
+    d["alarm"] = {"exit": 60, "entry": 30, "siren": 180, "auto": True, "sirens": [], "lights": ["l1", "l3"], "sensors": {
+        n("Dveře"): contact(True), closed: contact(True), **{window(n(r)): contact(False) for r in ("Kuchyň", "Obývák", "Ložnice")},
+        f"{n('Pohyb')} – {n('Chodba')}": {"home": False, "delay": True}}}
+    d["alarm_codes"] = {"demo": {"salt": "", "hash": ""}}
+    d["alarm_state"] = {"mode": "off", "since": T - 9000, "by": "Anna"}
+    d["alarm_log"] = [{"at": T - a, "what": w, "who": who, "name": x} for a, w, who, x in (
+        (41000, "home", "Anna", None), (28000, "off", "Anna", None), (20000, "away", "*away", None), (9020, "entry", None, n("Dveře")), (9000, "off", "Anna", None))]
     d["rule_state"] = {"au_1": {"active": True, "at": T - 5400, "todo": None, "left": []},
                        "au_4": {"active": True, "at": T - 1500, "todo": None, "left": []}}
     tile = lambda i, name, lights, **x: {"id": i, "name": name, "lights": lights, "remotes": [], **x}  # noqa: E731
@@ -228,7 +236,7 @@ def build(lang: str) -> None:
              ("energy", n("Energie a voda"), "meter"),
              ("setup", n("Nastavení"), "gear")]
     order = {"home": ["room:living", "room:bedroom", "room:child", "room:bath", "scene:sc_film", "scene:sc_night", "scene:sc_morning", "thing:t_speaker", "light:lt_1", "light:lt_2", "light:lt_3", "thing:t_shade", "thing:t_blind", "thing:t_floor", "thing:t_switch", "thing:t_fish", "tv:tv", "vacuum:vac"],
-             "safe": ["sensors:s3", "lock:lock", "sensors:s1", "sensors:s2", "sensors:s7", "sensors:s8"], "air": ["sensors:s4", "sensors:s5", "sensors:s6", "thing:t_recuperation", "thing:t_purifier", "thing:t_humidifier", "thing:t_fan", "outdoor"],
+             "safe": ["alarm", "sensors:s3", "lock:lock", "sensors:s1", "sensors:s2", "sensors:s7", "sensors:s8"], "air": ["sensors:s4", "sensors:s5", "sensors:s6", "thing:t_recuperation", "thing:t_purifier", "thing:t_humidifier", "thing:t_fan", "outdoor"],
              "out": ["gate:gate", "gate:garage", "thing:t_later", "car:car", "thing:t_awning", "thing:t_mower", "thing:t_lawn", "thing:t_bed", "thing:t_pool", "thing:t_hottub", "thing:t_sauna", "light:lt_4"],
              "gear": ["thing:t_" + i for i in ("washer", "dryer", "dishwasher", "fridge", "oven", "microwave", "hood", "coffee")],
              "energy": ["thing:t_" + i for i in ("furnace", "solar", "electricity", "charger", "heatpump", "boiler", "water", "gas", "tank")],
@@ -259,7 +267,7 @@ def landscape(sky: tuple[str, str], hills: tuple[str, str, str], sun: tuple[int,
 SCENERY = [landscape(("#2b1a5a", "#ff9a6b"), ("#7a3b6e", "#4b2358", "#1d0f2e"), (1120, 430, "#ffe2b0"), True), landscape(("#4aa3e0", "#d9f0fb"), ("#8fb6c9", "#5f9a6b", "#2f6b3f"), (380, 190, "#fff6cf"), False),
            landscape(("#0a1230", "#35508f"), ("#25386e", "#172650", "#0a1128"), (1240, 180, "#eef3ff"), True), landscape(("#f4a259", "#fbe3b5"), ("#d98c5f", "#a85d48", "#5d3038"), (700, 330, "#fff3d6"), False)]
 NAS = {"host": "192.168.1.10", "user": "housecontrol", "password_set": True}
-ASK = ["overview", "panels", "auth/status", "users", "users/Anna/sees", "users/Tom/sees", "notify", "rules", "presence", "location", "updates", "backend", "plugins", "plugins/catalog", "discovery",
+ASK = ["overview", "panels", "auth/status", "users", "users/Anna/sees", "users/Tom/sees", "notify", "rules", "alarm", "presence", "location", "updates", "backend", "plugins", "plugins/catalog", "discovery",
        "mqtt-accounts", "firmware", "stations", "weather/forecast", *(f"sensor-tiles/s{i}/log" for i in range(1, 9)),
        *(f"doors/{i}/{x}" for i in ("gate", "garage", "lock") for x in ("log", "allowed"))]
 
