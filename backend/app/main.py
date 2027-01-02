@@ -60,6 +60,7 @@ from . import buttons as buttons_mod
 from . import cameras as cameras_mod
 from . import custom
 from . import heating
+from . import irrigation as irrigation_mod
 from . import looks
 from . import notify as notify_mod
 from . import rules as rules_mod
@@ -172,6 +173,9 @@ gates = Gates(store, sink, plugins)
 cameras = cameras_mod.Cameras(plugins)
 doorbells = cameras_mod.Doorbells(lambda: store.data.get("things", []), lambda t: ring_picture(t), lambda t, key: ring_tell(t, key))
 sink.on_ring = doorbells.camera
+irrigation = irrigation_mod.Irrigation(
+    store, light_plan, scheduler.now, lambda t: thing_view(t), lambda t, minutes: water(t, minutes), weather.rain, lambda name: soil(name),
+    lambda title, text: tell_phones(title, text, True), scheduler.last_runs)
 buttons = buttons_mod.Buttons(
     store, plugins.device, lambda kind, i: button_target(kind, i),
     {**rules.do, "light": lambda i, x: button_light(i, x), "tv": lambda i, x: button_tv(i, x), "thing": lambda i, x: button_thing(i, x),
@@ -202,7 +206,7 @@ def sensor_tile_view(t: dict[str, Any]) -> dict[str, Any]:
 def doors(user: str | None, is_admin: bool, every: bool = False) -> list[dict[str, Any]]:
     """Gates and locks; "every" also those without a tile."""
     return [{**sink.door_view(d, user, is_admin), "kind": d["kind"], "since": events.since(f"{d['kind']}:{d['id']}")}
-            for d in plugins.devices if d["kind"] in ("gate", "lock") and (every or d.get("tile") is True)]
+            for d in plugins.devices if d["kind"] in ("gate", "lock") and (every and not sink.spare(d) or d.get("tile") is True)]
 
 
 def thing_view(t: dict[str, Any]) -> dict[str, Any]:
@@ -212,7 +216,26 @@ def thing_view(t: dict[str, Any]) -> dict[str, Any]:
     if t["kind"] in things.CAMERAS:
         gate = plugins.device(t["gate"]) if t.get("gate") else None
         out |= {"gate": gate["id"] if gate else None, } | (doorbells.view(t) if t["kind"] == "doorbell" else {})
-    return out
+    return irrigation.shown(t, out) if t["kind"] == "irrigation" and d else out
+
+
+def soil(name: str) -> tuple[float, float] | None:
+    """(%, when) of a sensor in the soil"""
+    s = registry.sensors.get(name)
+    v = s.data.get("soil") if s else None
+    return (float(v), s.last_seen) if s and isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+async def water(t: dict[str, Any], minutes: int | None) -> None:
+    """Opens the valve of a tile for some minutes, None closes it. A relay gets the time too, when it can count it itself."""
+    d = plugins.device(t["device"])
+    if not d:
+        raise PluginError("zařízení už neexistuje")
+    if d["kind"] == "plug":
+        await plugins.set(d["id"], minutes is not None, minutes)
+        sink.lights.setdefault(d["id"], {}).update(on=minutes is not None, online=True)
+    else:
+        await plugins.set_thing(d, "stop" if minutes is None else "start", minutes)
 
 
 def thing_charts() -> dict[str, dict[str, float]]:
@@ -432,7 +455,7 @@ async def lifespan(_: FastAPI):
         mqtt.run(), followme.loop(), scheduler.loop(), discovery.loop(cfg.discovery_interval),
         selfupdate.loop(cfg.update_check_interval), history.loop(), control.loop(), gates.loop(), weather.loop(), housekeeping(),
         mqtt_accounts.loop(), plugins.loop(), plugins.poll(), motion.loop(), vacuum_plan.loop(), light_plan.loop(), scenes.loop(),
-        rules.loop(), notify.loop(), alarm.loop(), buttons.loop(),
+        rules.loop(), notify.loop(), alarm.loop(), buttons.loop(), irrigation.loop(),
         widgets.loop(), autobackup.loop())]
     log.info("housecontrol backend %s, MQTT %s:%s, data %s", cfg.version, cfg.mqtt_host, cfg.mqtt_port, cfg.data_dir)
     yield
@@ -448,8 +471,9 @@ async def housekeeping() -> None:
     n = 0
     while True:
         await asyncio.sleep(60)
-        for d in [plugins.device(t["device"]) for t in store.data.get("things", []) if t["kind"] in things.PLUGS and t.get("device")]:
-            if d and not d.get("auto"):  # a plug with an address does not report by itself
+        switched = (*things.PLUGS, "irrigation")
+        for d in [plugins.device(t["device"]) for t in store.data.get("things", []) if t["kind"] in switched and t.get("device")]:
+            if d and d["kind"] == "plug" and not d.get("auto"):  # a plug with an address does not report by itself
                 await plugins.ask_plug(d)
         try:
             registry.flush_sensors()
@@ -768,7 +792,7 @@ async def overview(request: Request) -> dict[str, Any]:
         "rooms": [room_view(r) for r in store.rooms],
         "acs": [{**a.to_dict(), "remote_hours": off_hours(store.data, a.id)} for a in sorted(registry.acs.values(), key=lambda a: a.id)],
         "sensors": [s.to_dict() for s in sorted(registry.sensors.values(), key=lambda s: s.name)],
-        "devices": [{k: d.get(k) for k in ("id", "kind", "name", "plugin", "light")}
+        "devices": [{k: d.get(k) for k in ("id", "kind", "name", "plugin", "light")} | ({"spare": True} if sink.spare(d) else {})
                     | {"uid": d["config"].get("uid"), "keys": presses.keys(d) if d["kind"] == "remote" else None}
                     | ({"gate": True} if d["kind"] == "plug" and sink.in_gate(d["id"]) else {}) for d in plugins.devices],
         "lights": [sink.light(d) for d in plugins.devices if is_light(d)],
@@ -1949,13 +1973,36 @@ def thing_body(body: dict[str, Any], kind: Any, old: bool = False) -> dict[str, 
         raise HTTPException(400, "Neznámý druh dlaždice")
     if did is not None:
         d = plugins.device(did) if isinstance(did, str) else None
-        if not d or d["kind"] != things.takes(kind):
+        if not d or not things.fits(kind, d["kind"]):
             raise HTTPException(400, "Zařízení se k téhle dlaždici nehodí")
         if d["kind"] == "plug" and any((r.get("heater") or {}).get("device") == did for r in store.rooms):
             raise HTTPException(400, "Tahle zásuvka ovládá topení v místnosti")  # the room turns it on and off itself
         if sink.in_gate(did):
             raise HTTPException(400, "Tohle relé ovládá bránu")
-    return {"kind": kind, "name": name, "device": did, **(camera_body(body) if kind in things.CAMERAS else {}), **tile_look(body)}
+    return {"kind": kind, "name": name, "device": did, **(camera_body(body) if kind in things.CAMERAS else {}),
+            **(soil_body(body) if kind == "irrigation" else {}), **tile_look(body)}
+
+
+def soil_body(body: dict[str, Any]) -> dict[str, Any]:
+    name = body.get("soil") or None
+    if name is not None and (not isinstance(name, str) or not soil_sensor(name)):
+        raise HTTPException(400, "Čidlo neexistuje")
+    return {"soil": name}
+
+
+def soil_sensor(name: str) -> bool:
+    s = registry.sensors.get(name)
+    return bool(s) and "soil" in {*s.measures, *s.data}
+
+
+async def water_ends(t: dict[str, Any]) -> None:
+    """Before its tile goes away: nobody else would close the valve."""
+    if t["id"] in irrigation.open:
+        try:
+            await irrigation.stop(t)
+        except Exception:
+            raise HTTPException(409, "Nejdřív zastav zalévání") from None
+    irrigation.forget(t["id"])
 
 
 def camera_body(body: dict[str, Any]) -> dict[str, Any]:
@@ -2015,12 +2062,16 @@ async def thing_add(body: dict[str, Any]) -> dict[str, Any]:
 @app.put("/api/things/{tid}", dependencies=[Depends(admin)])
 async def thing_edit(tid: str, body: dict[str, Any]) -> dict[str, Any]:
     t = thing(tid)
-    t.update(thing_body(body, t["kind"], True))
+    new = thing_body(body, t["kind"], True)
+    if t["kind"] == "irrigation" and new["device"] != t.get("device"):
+        await water_ends(t)
+    t.update(new)
     return await thing_ready(t)
 
 
 @app.delete("/api/things/{tid}", dependencies=[Depends(admin)])
 async def thing_delete(tid: str) -> dict[str, Any]:
+    await water_ends(thing(tid))
     store.data["things"].remove(thing(tid))
     buttons.forget("thing:" + tid)
     buttons.forget("ring:" + tid)
@@ -2034,8 +2085,9 @@ async def thing_go(tid: str, action: Any, value: Any = None) -> None:
     if not d:
         raise HTTPException(409, "Dlaždice zatím nemá zařízení")
     try:
-        can = things.ACTIONS["plug"] if d["kind"] == "plug" else (d.get("info") or {}).get("can") or []
-        value = things.command(d["kind"], can, action, value)
+        kind = "irrigation" if t["kind"] == "irrigation" else d["kind"]
+        can = things.ACTIONS[kind] if d["kind"] == "plug" else (d.get("info") or {}).get("can") or []
+        value = things.command(kind, can, action, value)
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
     shown = value
@@ -2050,7 +2102,9 @@ async def thing_go(tid: str, action: Any, value: Any = None) -> None:
         value, shown = {"url": x["url"], "name": x["name"]}, x["name"]
     before = dict(sink.things.get(d["id"], {}))
     try:
-        if d["kind"] == "plug":
+        if kind == "irrigation":
+            await (irrigation.start(t, round(value)) if action == "start" else irrigation.stop(t))
+        elif d["kind"] == "plug":
             await plugins.set_light(d, {"on": action == "on"})
         else:
             await plugins.set_thing(d, action, value)
@@ -2061,6 +2115,20 @@ async def thing_go(tid: str, action: Any, value: Any = None) -> None:
         goal = "open" if action == "open" else "closed"  # until it reports something itself
         if before.get("state") != goal:
             sink.thing_state(d["id"], {"state": "opening" if action == "open" else "closing"})
+
+
+@app.put("/api/things/{tid}/schedule", dependencies=[Depends(auth)])
+async def thing_schedule(tid: str, body: dict[str, Any]) -> dict[str, Any]:
+    """{schedule: [{id, enabled, days, at, minutes}], skip: {rain, soil}} of irrigation, see irrigation.py"""
+    t = thing(tid)
+    if t["kind"] != "irrigation":
+        raise HTTPException(404, "Dlaždice neexistuje")
+    try:
+        irrigation.planned(t, *irrigation_mod.plan(body, weather.location is not None))
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    store.save()
+    return thing_view(t)
 
 
 @app.post("/api/things/{tid}/control", dependencies=[Depends(auth)])

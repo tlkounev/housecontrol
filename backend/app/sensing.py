@@ -14,7 +14,7 @@ TILE_KINDS = {"contact": ("contact",), "smoke": ("smoke", "carbon_monoxide", "co
               "leak": ("leak",), "motion": ("occupancy",)}
 AIR = TILE_KINDS["air"]
 YES_NO = ("contact", "smoke", "carbon_monoxide", "leak", "occupancy")
-MEASURES = (*YES_NO, *AIR)
+MEASURES = (*YES_NO, *AIR, "soil")  # soil: moisture in %, for irrigation
 # up to the first number the air is good, up to the second one it is time to open a window, above it the air is bad
 # co2 [ppm]: hygienic guide values of the German Environment Agency; no2 [µg/m³]: WHO, 24 hours (2021) and 1 hour (2010);
 # co [ppm]: WHO, 8 hours (10 mg/m³) and 1 hour (35 mg/m³)

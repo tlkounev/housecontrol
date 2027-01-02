@@ -396,7 +396,12 @@
   "Chvilku…",
   "Zadej PIN",
   "Nakresli svoje gesto",
-  "Smazat: {0}"
+  "Smazat: {0}",
+  "Demo",
+  "Spustit demo",
+  "z ventilu",
+  "Minut",
+  "Vynechat"
  ],
  "not": [
   "#colSeg button",

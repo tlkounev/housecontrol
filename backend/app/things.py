@@ -99,6 +99,11 @@ def takes(kind: str) -> str | None:
     return kind if kind in custom.kinds else TILES.get(kind)
 
 
+def fits(kind: str, device: str) -> bool:
+    """A valve of irrigation is often just a switch or a relay; the backend then closes it in time (irrigation.py)."""
+    return device == takes(kind) or kind == "irrigation" and device == "plug"
+
+
 def actions(kind: str) -> tuple[str, ...]:
     return tuple(custom.kinds[kind]["actions"]) if kind in custom.kinds else ACTIONS.get(kind, ())
 
@@ -205,6 +210,9 @@ def view(t: dict[str, Any], d: dict[str, Any] | None, st: dict[str, Any], now: f
            "device": d["id"] if d else None, "online": None, "can": [], "model": ""}
     if not d:
         return out
+    if d["kind"] == "plug" and t["kind"] == "irrigation":
+        return out | {"online": st.get("online", bool(st)), "on": st.get("on"), "until": None, "soil": None, "next": None, "error": None,
+                      "battery": st.get("battery"), "can": list(ACTIONS["irrigation"]), "model": (d.get("info") or {}).get("model") or ""}
     if d["kind"] == "plug":  # a plug or a switch in the wall, its plugin knows it as such
         return out | {"online": st.get("online", bool(st)), "on": st.get("on"), "error": None, "can": ["on", "off"],
                       "model": (d.get("info") or {}).get("model") or ""}

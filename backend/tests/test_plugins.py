@@ -452,10 +452,10 @@ def test_zigbee_light(tmp_path):
 
     async def main():
         # the version without lights came with the backend: the new one is taken over without asking for approval
-        old = (FOLDER / "zigbee2mqtt.js").read_text(encoding="utf-8").replace('"version": "1.10.0"', '"version": "1.0.0"').replace('"light", ', "", 1)
+        old = (FOLDER / "zigbee2mqtt.js").read_text(encoding="utf-8").replace('"version": "1.11.0"', '"version": "1.0.0"').replace('"light", ', "", 1)
         await pl.install(old, "catalog")
         await pl.prepare("zigbee2mqtt")
-        assert pl.manifest("zigbee2mqtt")["version"] == "1.10.0" and "light" in pl.manifest("zigbee2mqtt")["kinds"]
+        assert pl.manifest("zigbee2mqtt")["version"] == "1.11.0" and "light" in pl.manifest("zigbee2mqtt")["kinds"]
         pl.set_settings("zigbee2mqtt", {"topic": "z"})
         task = asyncio.create_task(pl.loop())
         await until(lambda: "z/#" in mq.subscribed and (w := pl.workers.get("zigbee2mqtt")) and w.running)
@@ -1162,6 +1162,58 @@ def test_zigbee_valve(tmp_path):
         await until(lambda: pl.sink.things.get(b["id"], {}).get("temp") == 19)
         await pl.set_thing(b, "target", 7)
         assert [x for t, x in mq.sent if t == "z/Dvere/set"] == [{"preset": "manual"}, {"current_heating_setpoint": 7}]
+        task.cancel()
+        await pl.close()
+    asyncio.run(main())
+
+
+def test_zigbee_blinds_and_soil(tmp_path):
+    store, mq = Store(tmp_path / "c.json"), FakeMqtt()
+    pl = mq.pl = plugins(store, tmp_path, mq)
+
+    def cover(suffix="", position=True, tilt=False, stop=True):
+        f = [{"type": "enum", "name": "state", "property": "state" + suffix, "access": 3, "values": ["OPEN", "CLOSE", *(["STOP"] if stop else [])]}]
+        f += [{"type": "numeric", "name": "position", "property": "position" + suffix, "access": 7 if position else 1}]
+        f += [{"type": "numeric", "name": "tilt", "property": "tilt" + suffix, "access": 7}] if tilt else []
+        return {"type": "cover", "features": f}
+    two = z2m_device("Modul", "0x3", cover("_left"))
+    two["definition"]["exposes"].append(cover("_right"))
+    garage = z2m_device("Vrata", "0x4", cover())
+    garage["definition"]["description"] = "Garage door opener"
+
+    async def main():
+        await pl.install((FOLDER / "zigbee2mqtt.js").read_text(encoding="utf-8"), "catalog")
+        await pl.prepare("zigbee2mqtt")
+        pl.set_settings("zigbee2mqtt", {"topic": "z"})
+        task = asyncio.create_task(pl.loop())
+        await until(lambda: "z/#" in mq.subscribed and (w := pl.workers.get("zigbee2mqtt")) and w.running)
+        mq.say("z/bridge/devices", [z2m_device("Roleta", "0x1", cover(stop=False, position=False)), z2m_device("Žaluzie", "0x2", cover(tilt=True)), two, garage,
+                                    z2m_device("Záhon", "0x5", {"type": "numeric", "property": "soil_moisture", "access": 1})])
+        await until(lambda: len([d for d in pl.devices if d["kind"] == "cover"]) == 4)
+        by = {d["name"]: d for d in pl.devices if d["kind"] == "cover"}
+        assert set(by) == {"Roleta", "Žaluzie", "Modul left", "Modul right"}
+        assert by["Roleta"]["info"]["can"] == ["open", "close"] and by["Žaluzie"]["info"]["can"] == ["open", "close", "stop", "position", "tilt"]
+        assert {d["name"] for d in pl.devices if d["kind"] == "gate"} == {"Roleta", "Žaluzie", "Vrata"}  # whoever has a gate on it keeps it
+        st = lambda name: pl.sink.things.get(by[name]["id"], {})  # noqa: E731
+        mq.say("z/Žaluzie", {"state": "OPEN", "position": 40, "tilt": 30, "battery": 80})
+        await until(lambda: st("Žaluzie").get("position") == 40)
+        assert st("Žaluzie")["state"] == "open" and st("Žaluzie")["tilt"] == 30 and st("Žaluzie")["battery"] == 80
+        mq.say("z/Modul", {"state_left": "CLOSE", "position_left": 0})
+        await until(lambda: st("Modul left").get("state") == "closed")
+        assert "state" not in st("Modul right")
+        mq.sent.clear()
+        for name, action, value in (("Žaluzie", "close", None), ("Žaluzie", "position", 70), ("Žaluzie", "tilt", 10), ("Modul right", "open", None)):
+            await pl.set_thing(by[name], action, value)
+        assert mq.sent == [("z/Žaluzie/set", {"state": "CLOSE"}), ("z/Žaluzie/set", {"position": 70}), ("z/Žaluzie/set", {"tilt": 10}),
+                           ("z/Modul/set", {"state_right": "OPEN"})]
+        mq.say("z/Modul", {"position_right": 20})
+        await until(lambda: st("Modul right").get("position") == 20)
+        assert st("Modul right")["state"] == "opening"  # on its way
+        mq.say("z/Modul", {"position_right": 100})
+        await until(lambda: st("Modul right").get("state") == "open")
+        mq.say("z/Záhon", {"soil_moisture": 42, "battery": 70})
+        await until(lambda: pl.sink.reg.sensors["Záhon"].data.get("soil") == 42)
+        assert pl.sink.reg.sensors["Záhon"].to_dict()["measures"] == ["soil"]
         task.cancel()
         await pl.close()
     asyncio.run(main())

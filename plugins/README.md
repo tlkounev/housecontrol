@@ -401,7 +401,8 @@ the broker sends it the retained ones again. `{key}` in a topic is a setting of 
   `error: "what went wrong"` in the status
 - `hc.status(ok, text)` – shown in Administration → Status
 
-`zigbee2mqtt.js` is a complete example.
+`zigbee2mqtt.js` is a complete example. Its blinds (Zigbee2MQTT calls them *cover*) come as `cover` and as `gate`, because modules sold for
+blinds move gates as well; once one of the two has a tile, the other one is not offered any more.
 
 ## Blinds, garden, appliances, heating and meters
 

@@ -410,6 +410,7 @@
     ["PUT", /^stations$/, b => { S.stations = b.map((x, i) => ({...x, id: x.id || "n" + Date.now() + i})); O().stations = S.stations.map(({id, name}) => ({id, name})); return copy(S.stations); }],
     ["POST", /^things$/, b => { const t = {online: null, can: [], ...b, id: fresh(), device: null}; O().things.push(t); return thingSaved(t, b); }],
     ["PUT", /^things\/([^/]+)$/, (b, id) => thingSaved(by(O().things, id), b)],
+    ["PUT", /^things\/([^/]+)\/schedule$/, (b, id) => Object.assign(by(O().things, id), {schedule: b.schedule.map(e => ({...e, id: e.id || fresh()})), skip: b.skip})],
     ["DELETE", /^things\/([^/]+)$/, (b, id) => { O().things = O().things.filter(t => t.id !== id); return {ok: true}; }],
     ["POST", /^doors\/([^/]+)\/control$/, (b, id) => {
       const d = by(O().doors, id), a = b.action, p = b.proof || {};
@@ -514,22 +515,42 @@
     return new Response(JSON.stringify(r), {status, headers: {"Content-Type": "application/json"}});
   };
 
-  window.hcDemo = ({t, text, answers}) => {
+  window.hcDemo = ({t, text, answers, simple}) => {
     X = text;
     let old = null;
     try { old = JSON.parse(sessionStorage.getItem(KEY)); } catch (e) {}
     S = shift(answers, t, Math.round(now()) - t);
     if (old && old.lang === document.documentElement.lang) { S = old.S; alarm = old.alarm; }
     else if (old) Object.assign(S.overview.ui, {skin: old.S.overview.ui.skin, temp_unit: old.S.overview.ui.temp_unit});  // names are in the other language
+    S.other = S.other || simple;  // the layout that is not used now; S.plain: which one it is
     addEventListener("DOMContentLoaded", bar);
   };
   function bar() {
     const b = document.createElement("div"), st = document.createElement("style");
-    st.textContent = "#demoBar{display:flex;align-items:center;gap:8px;padding:8px 14px;font-size:14px}#demoBar b{flex:1}#demoBar button{border:0;border-radius:999px;padding:8px 13px;font:inherit;font-weight:600;background:color-mix(in srgb,var(--fg) 12%,transparent);color:var(--fg);cursor:pointer}#appCard,#lg_restore,[data-logout]{display:none!important}";
+    st.textContent = "#demoBar{display:flex;align-items:center;gap:8px;padding:8px 14px;font-size:14px}#demoBar i{flex:1}#demoBar button[hidden]{display:none}#demoBar .two{display:flex;border-radius:999px;background:color-mix(in srgb,var(--fg) 12%,transparent)}#demoBar .two button{background:none;padding:8px 11px}#demoBar .two button[aria-pressed=true]{background:var(--acc);color:#fff}#demoBar .hot{background:#e5383b;color:#fff}#demoBar button{border:0;border-radius:999px;padding:8px 13px;font:inherit;font-weight:600;background:color-mix(in srgb,var(--fg) 12%,transparent);color:var(--fg);cursor:pointer}#appCard,#demoCard,#lg_restore,[data-logout]{display:none!important}";
     b.id = "demoBar";
-    const name = document.createElement("b"), al = document.createElement("button"), bell = document.createElement("button"), end = document.createElement("button");
-    name.textContent = X.Demo; end.textContent = X.end;
-    const draw = () => { al.textContent = alarm ? X.calm : X.alarm; };
+    const name = document.createElement("i"), two = document.createElement("span"), al = document.createElement("button"), bell = document.createElement("button"), end = document.createElement("button");
+    end.textContent = X.end;
+    // two layouts of the same house, each keeps what was changed in it
+    const LAY = ["areas", "tile_area", "tile_order", "hidden_tiles"], pick = [false, true].map(plain => {
+      const p = document.createElement("button");
+      p.type = "button"; p.textContent = plain ? X.simple : X.full;
+      p.onclick = async () => {
+        if (!!S.plain === plain) return;
+        const ui = O().ui, known = new Set(ui.tile_order), to = S.other;
+        S.other = Object.fromEntries(LAY.map(k => [k, copy(ui[k])]));
+        for (const k of known) if (!to.tile_order.includes(k)) to.tile_order.push(k);
+        Object.assign(ui, to, {tile_order: to.tile_order.filter(k => known.has(k))});
+        S.plain = plain; save(); draw();
+        for (const d of document.querySelectorAll("dialog[open]")) d.close();
+        location.hash = ""; await load(); showArea(ui.areas[0].id); scrollTo(0, 0);
+      };
+      two.append(p);
+      return p;
+    }).reverse();
+    two.className = "two"; two.prepend(pick[0]);
+    al.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M12 3 2.500 20h19zM12 10v4M12 17v.01"/></svg>';
+    const draw = () => { const t = alarm ? X.calm : X.alarm; if (al.title !== t) { al.title = t; al.setAttribute("aria-label", t); } al.classList.toggle("hot", !!alarm); pick.forEach((p, i) => p.setAttribute("aria-pressed", String(!!S.plain === !i))); };
     draw();
     setInterval(draw, 1000);
     al.onclick = () => { ring(!alarm); save(); draw(); load(); if (alarm) hcOpen("sensors:s3"); };
@@ -537,7 +558,7 @@
     bell.title = X.ring; bell.setAttribute("aria-label", X.ring);
     bell.onclick = async () => { const t = O().things.find(x => x.kind === "doorbell"); if (!t) return; t.rang = now(); live(); save(); await load(); };
     end.onclick = () => { try { window.HCApp.keepOn && window.HCApp.keepOn(false); } catch (e) {} try { sessionStorage.removeItem(KEY); localStorage.clear(); } catch (e) {} if (APP && APP.demoEnd) APP.demoEnd(); else location.reload(); };
-    b.append(name, bell, al, end);
+    b.append(two, name, bell, al, end);
     document.head.append(st);
     document.body.prepend(b);
   }

@@ -318,7 +318,7 @@ class PluginDevices:
         for k in ("on", "online"):
             if isinstance(values.get(k), bool):
                 st[k] = values[k]
-        for k, (lo, hi) in (("brightness", (1, 100)), ("temp", WHITE)):
+        for k, (lo, hi) in (("brightness", (1, 100)), ("temp", WHITE), ("battery", (0, 100))):
             v = _int(values.get(k), lo, hi)
             if v is not None:
                 st[k] = v
@@ -355,6 +355,22 @@ class PluginDevices:
                 "can": {k: any(x["can"][k] for x in lights) for k in ("brightness", "temp")},
                 "temp_min": min((x["temp_min"] for x in white), default=WHITE_DEFAULT[0]),
                 "temp_max": max((x["temp_max"] for x in white), default=WHITE_DEFAULT[1])}
+
+    def twin(self, d: dict[str, Any]) -> str | None:
+        """Blinds of Zigbee are also offered as a gate: many a gate is moved by a module sold for blinds. Id of the other one."""
+        kind = {"cover": "gate", "gate": "cover"}.get(d["kind"])
+        other = device_id(d["plugin"], f"{kind}:{d['config'].get('uid')}") if kind and d.get("auto") else None
+        return other if any(x["id"] == other for x in self.store.data.get("devices", [])) else None
+
+    def spare(self, d: dict[str, Any]) -> bool:
+        """The other one is used, or this is a gate nobody has made a tile of: the device is offered only once."""
+        other = self.twin(d)
+        if not other:
+            return False
+        blinds = {t.get("device") for t in self.store.data.get("things", [])}
+        if d["kind"] == "cover":
+            return d["id"] not in blinds and any(x["id"] == other and x.get("tile") is True for x in self.store.data["devices"])
+        return d.get("tile") is not True and other in blinds
 
     # --- gates and locks -------------------------------------------------------------------------
     def _doors(self, pid: str, kind: str, raw: Any) -> None:

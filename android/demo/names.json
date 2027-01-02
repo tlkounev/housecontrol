@@ -10,7 +10,7 @@
   "alarm": "Vyzkoušet poplach",
   "calm": "Ukončit poplach",
   "ring": "Zazvonit",
-  "end": "Ukončit demo",
+  "end": "Ukončit",
   "no": "V demu to nejde vyzkoušet.",
   "Dobrou noc": "Dobrou noc",
   "Ráno": "Ráno",
@@ -33,7 +33,9 @@
   "Change water": "Vyměnit vodu",
   "Really start changing the water?": "Opravdu začít vyměňovat vodu?",
   "Tlačítko v autě": "Tlačítko v autě",
-  "Fotky": "Fotky"
+  "Fotky": "Fotky",
+  "simple": "Jednoduché",
+  "full": "Složitější"
  },
  "sk": {
   "Obývák": "Obývačka",
@@ -46,7 +48,7 @@
   "alarm": "Vyskúšať poplach",
   "calm": "Ukončiť poplach",
   "ring": "Zazvoniť",
-  "end": "Ukončiť demo",
+  "end": "Ukončiť",
   "no": "V deme sa to nedá vyskúšať.",
   "Dobrou noc": "Dobrú noc",
   "Ráno": "Ráno",
@@ -69,7 +71,9 @@
   "Change water": "Vymeniť vodu",
   "Really start changing the water?": "Naozaj začať vymieňať vodu?",
   "Tlačítko v autě": "Tlačidlo v aute",
-  "Fotky": "Fotky"
+  "Fotky": "Fotky",
+  "simple": "Jednoduché",
+  "full": "Zložitejšie"
  },
  "en": {
   "Obývák": "Living room",
@@ -82,7 +86,7 @@
   "alarm": "Try an alarm",
   "calm": "Stop the alarm",
   "ring": "Ring the bell",
-  "end": "Leave the demo",
+  "end": "End",
   "no": "This cannot be tried in the demo.",
   "Dobrou noc": "Good night",
   "Ráno": "Morning",
@@ -105,7 +109,9 @@
   "Change water": "Change water",
   "Really start changing the water?": "Really start changing the water?",
   "Tlačítko v autě": "Button in the car",
-  "Fotky": "Photos"
+  "Fotky": "Photos",
+  "simple": "Simple",
+  "full": "Full"
  },
  "uk": {
   "Obývák": "Вітальня",
@@ -118,7 +124,7 @@
   "alarm": "Спробувати тривогу",
   "calm": "Зупинити тривогу",
   "ring": "Подзвонити",
-  "end": "Вийти з демо",
+  "end": "Завершити",
   "no": "У демо це не можна спробувати.",
   "Dobrou noc": "На добраніч",
   "Ráno": "Ранок",
@@ -141,7 +147,9 @@
   "Change water": "Замінити воду",
   "Really start changing the water?": "Справді почати заміну води?",
   "Tlačítko v autě": "Кнопка в авто",
-  "Fotky": "Фото"
+  "Fotky": "Фото",
+  "simple": "Просто",
+  "full": "Детально"
  },
  "de": {
   "Obývák": "Wohnzimmer",
@@ -154,7 +162,7 @@
   "alarm": "Alarm ausprobieren",
   "calm": "Alarm beenden",
   "ring": "Klingeln",
-  "end": "Demo beenden",
+  "end": "Beenden",
   "no": "Das lässt sich in der Demo nicht ausprobieren.",
   "Dobrou noc": "Gute Nacht",
   "Ráno": "Morgen",
@@ -177,7 +185,9 @@
   "Change water": "Wasser wechseln",
   "Really start changing the water?": "Wirklich mit dem Wasserwechsel beginnen?",
   "Tlačítko v autě": "Taster im Auto",
-  "Fotky": "Fotos"
+  "Fotky": "Fotos",
+  "simple": "Einfach",
+  "full": "Ausführlich"
  },
  "fr": {
   "Obývák": "Salon",
@@ -190,7 +200,7 @@
   "alarm": "Essayer une alarme",
   "calm": "Arrêter l’alarme",
   "ring": "Sonner",
-  "end": "Quitter la démo",
+  "end": "Quitter",
   "no": "Impossible à essayer dans la démo.",
   "Dobrou noc": "Bonne nuit",
   "Ráno": "Matin",
@@ -213,7 +223,9 @@
   "Change water": "Changer l’eau",
   "Really start changing the water?": "Vraiment commencer à changer l’eau ?",
   "Tlačítko v autě": "Bouton dans la voiture",
-  "Fotky": "Photos"
+  "Fotky": "Photos",
+  "simple": "Simple",
+  "full": "Complet"
  },
  "es": {
   "Obývák": "Salón",
@@ -226,7 +238,7 @@
   "alarm": "Probar una alarma",
   "calm": "Detener la alarma",
   "ring": "Llamar al timbre",
-  "end": "Salir de la demo",
+  "end": "Salir",
   "no": "Esto no se puede probar en la demo.",
   "Dobrou noc": "Buenas noches",
   "Ráno": "Mañana",
@@ -249,7 +261,9 @@
   "Change water": "Cambiar el agua",
   "Really start changing the water?": "¿Empezar de verdad a cambiar el agua?",
   "Tlačítko v autě": "Botón del coche",
-  "Fotky": "Fotos"
+  "Fotky": "Fotos",
+  "simple": "Sencillo",
+  "full": "Completo"
  },
  "pt": {
   "Obývák": "Sala de estar",
@@ -262,7 +276,7 @@
   "alarm": "Experimentar um alarme",
   "calm": "Parar o alarme",
   "ring": "Tocar à campainha",
-  "end": "Sair da demo",
+  "end": "Sair",
   "no": "Isto não pode ser experimentado na demo.",
   "Dobrou noc": "Boa noite",
   "Ráno": "Manhã",
@@ -285,7 +299,9 @@
   "Change water": "Trocar a água",
   "Really start changing the water?": "Começar mesmo a trocar a água?",
   "Tlačítko v autě": "Botão no carro",
-  "Fotky": "Fotos"
+  "Fotky": "Fotos",
+  "simple": "Simples",
+  "full": "Completo"
  },
  "it": {
   "Obývák": "Soggiorno",
@@ -298,7 +314,7 @@
   "alarm": "Prova un allarme",
   "calm": "Ferma l’allarme",
   "ring": "Suonare",
-  "end": "Esci dalla demo",
+  "end": "Esci",
   "no": "Nella demo non si può provare.",
   "Dobrou noc": "Buonanotte",
   "Ráno": "Mattina",
@@ -321,7 +337,9 @@
   "Change water": "Cambia l’acqua",
   "Really start changing the water?": "Iniziare davvero a cambiare l’acqua?",
   "Tlačítko v autě": "Pulsante in auto",
-  "Fotky": "Foto"
+  "Fotky": "Foto",
+  "simple": "Semplice",
+  "full": "Completo"
  },
  "pl": {
   "Obývák": "Salon",
@@ -334,7 +352,7 @@
   "alarm": "Wypróbuj alarm",
   "calm": "Zakończ alarm",
   "ring": "Zadzwoń",
-  "end": "Zakończ demo",
+  "end": "Zakończ",
   "no": "W demo nie można tego wypróbować.",
   "Dobrou noc": "Dobranoc",
   "Ráno": "Rano",
@@ -357,7 +375,9 @@
   "Change water": "Wymień wodę",
   "Really start changing the water?": "Na pewno rozpocząć wymianę wody?",
   "Tlačítko v autě": "Przycisk w aucie",
-  "Fotky": "Zdjęcia"
+  "Fotky": "Zdjęcia",
+  "simple": "Prosty",
+  "full": "Rozbudowany"
  },
  "ru": {
   "Obývák": "Гостиная",
@@ -370,7 +390,7 @@
   "alarm": "Попробовать тревогу",
   "calm": "Остановить тревогу",
   "ring": "Позвонить",
-  "end": "Выйти из демо",
+  "end": "Завершить",
   "no": "В демо это попробовать нельзя.",
   "Dobrou noc": "Спокойной ночи",
   "Ráno": "Утро",
@@ -393,7 +413,9 @@
   "Change water": "Сменить воду",
   "Really start changing the water?": "Точно начать смену воды?",
   "Tlačítko v autě": "Кнопка в машине",
-  "Fotky": "Фото"
+  "Fotky": "Фото",
+  "simple": "Просто",
+  "full": "Подробно"
  },
  "tr": {
   "Obývák": "Oturma odası",
@@ -406,7 +428,7 @@
   "alarm": "Alarmı dene",
   "calm": "Alarmı durdur",
   "ring": "Zili çal",
-  "end": "Demodan çık",
+  "end": "Bitir",
   "no": "Bu, demoda denenemez.",
   "Dobrou noc": "İyi geceler",
   "Ráno": "Sabah",
@@ -429,7 +451,9 @@
   "Change water": "Suyu değiştir",
   "Really start changing the water?": "Su değişimi gerçekten başlasın mı?",
   "Tlačítko v autě": "Arabadaki düğme",
-  "Fotky": "Fotoğraflar"
+  "Fotky": "Fotoğraflar",
+  "simple": "Basit",
+  "full": "Ayrıntılı"
  },
  "ar": {
   "Obývák": "غرفة المعيشة",
@@ -442,7 +466,7 @@
   "alarm": "جرّب الإنذار",
   "calm": "أوقف الإنذار",
   "ring": "قرع الجرس",
-  "end": "إنهاء التجربة",
+  "end": "إنهاء",
   "no": "لا يمكن تجربة هذا هنا.",
   "Dobrou noc": "تصبح على خير",
   "Ráno": "الصباح",
@@ -465,7 +489,9 @@
   "Change water": "تغيير الماء",
   "Really start changing the water?": "هل تريد حقًا بدء تغيير الماء؟",
   "Tlačítko v autě": "زر في السيارة",
-  "Fotky": "صور"
+  "Fotky": "صور",
+  "simple": "بسيط",
+  "full": "مفصّل"
  },
  "hi": {
   "Obývák": "बैठक",
@@ -478,7 +504,7 @@
   "alarm": "अलार्म आज़माएँ",
   "calm": "अलार्म बंद करें",
   "ring": "घंटी बजाएँ",
-  "end": "डेमो छोड़ें",
+  "end": "समाप्त",
   "no": "यह डेमो में नहीं आज़माया जा सकता।",
   "Dobrou noc": "शुभ रात्रि",
   "Ráno": "सुबह",
@@ -501,7 +527,9 @@
   "Change water": "पानी बदलें",
   "Really start changing the water?": "क्या वाकई पानी बदलना शुरू करें?",
   "Tlačítko v autě": "कार में बटन",
-  "Fotky": "तस्वीरें"
+  "Fotky": "तस्वीरें",
+  "simple": "सरल",
+  "full": "विस्तृत"
  },
  "bn": {
   "Obývák": "বসার ঘর",
@@ -514,7 +542,7 @@
   "alarm": "অ্যালার্ম দেখুন",
   "calm": "অ্যালার্ম থামান",
   "ring": "বেল বাজান",
-  "end": "ডেমো শেষ করুন",
+  "end": "শেষ",
   "no": "ডেমোতে এটি করা যায় না।",
   "Dobrou noc": "শুভ রাত্রি",
   "Ráno": "সকাল",
@@ -537,7 +565,9 @@
   "Change water": "পানি বদলান",
   "Really start changing the water?": "সত্যিই পানি বদলানো শুরু করবেন?",
   "Tlačítko v autě": "গাড়ির বোতাম",
-  "Fotky": "ছবি"
+  "Fotky": "ছবি",
+  "simple": "সহজ",
+  "full": "বিস্তারিত"
  },
  "zh": {
   "Obývák": "客厅",
@@ -550,7 +580,7 @@
   "alarm": "试试警报",
   "calm": "停止警报",
   "ring": "按门铃",
-  "end": "退出演示",
+  "end": "结束",
   "no": "演示中无法试用此功能。",
   "Dobrou noc": "晚安",
   "Ráno": "早晨",
@@ -573,7 +603,9 @@
   "Change water": "换水",
   "Really start changing the water?": "确定要开始换水吗？",
   "Tlačítko v autě": "车内按钮",
-  "Fotky": "照片"
+  "Fotky": "照片",
+  "simple": "简洁",
+  "full": "完整"
  },
  "ja": {
   "Obývák": "リビング",
@@ -586,7 +618,7 @@
   "alarm": "警報を試す",
   "calm": "警報を止める",
   "ring": "ベルを鳴らす",
-  "end": "デモを終了",
+  "end": "終了",
   "no": "デモでは試せません。",
   "Dobrou noc": "おやすみ",
   "Ráno": "朝",
@@ -609,7 +641,9 @@
   "Change water": "水を替える",
   "Really start changing the water?": "本当に水替えを始めますか？",
   "Tlačítko v autě": "車内のボタン",
-  "Fotky": "写真"
+  "Fotky": "写真",
+  "simple": "シンプル",
+  "full": "フル"
  },
  "ko": {
   "Obývák": "거실",
@@ -622,7 +656,7 @@
   "alarm": "경보 체험",
   "calm": "경보 중지",
   "ring": "벨 누르기",
-  "end": "데모 종료",
+  "end": "종료",
   "no": "데모에서는 사용할 수 없습니다.",
   "Dobrou noc": "잘 자요",
   "Ráno": "아침",
@@ -645,7 +679,9 @@
   "Change water": "물 갈기",
   "Really start changing the water?": "정말 물갈이를 시작할까요?",
   "Tlačítko v autě": "차량용 버튼",
-  "Fotky": "사진"
+  "Fotky": "사진",
+  "simple": "간단히",
+  "full": "전체"
  },
  "vi": {
   "Obývák": "Phòng khách",
@@ -658,7 +694,7 @@
   "alarm": "Thử báo động",
   "calm": "Dừng báo động",
   "ring": "Bấm chuông",
-  "end": "Thoát bản thử",
+  "end": "Kết thúc",
   "no": "Không thể thử điều này trong bản thử.",
   "Dobrou noc": "Chúc ngủ ngon",
   "Ráno": "Buổi sáng",
@@ -681,7 +717,9 @@
   "Change water": "Thay nước",
   "Really start changing the water?": "Thật sự bắt đầu thay nước?",
   "Tlačítko v autě": "Nút trong xe",
-  "Fotky": "Ảnh"
+  "Fotky": "Ảnh",
+  "simple": "Đơn giản",
+  "full": "Đầy đủ"
  },
  "id": {
   "Obývák": "Ruang tamu",
@@ -694,7 +732,7 @@
   "alarm": "Coba alarm",
   "calm": "Hentikan alarm",
   "ring": "Bunyikan bel",
-  "end": "Keluar dari demo",
+  "end": "Akhiri",
   "no": "Ini tidak bisa dicoba di demo.",
   "Dobrou noc": "Selamat malam",
   "Ráno": "Pagi",
@@ -717,6 +755,8 @@
   "Change water": "Ganti air",
   "Really start changing the water?": "Benar-benar mulai mengganti air?",
   "Tlačítko v autě": "Tombol di mobil",
-  "Fotky": "Foto"
+  "Fotky": "Foto",
+  "simple": "Sederhana",
+  "full": "Lengkap"
  }
 }

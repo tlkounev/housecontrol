@@ -3,10 +3,10 @@
   "api": 1,
   "id": "zigbee2mqtt",
   "name": "Zigbee",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "author": "tlkounev",
   "description": "Zigbee čidla, zásuvky, světla a ovladače všech výrobců přes Zigbee2MQTT. Potřebuje Zigbee adaptér a běžící Zigbee2MQTT.",
-  "kinds": ["plug", "light", "sensor", "remote", "gate", "lock", "valve"],
+  "kinds": ["plug", "light", "sensor", "remote", "gate", "lock", "valve", "cover"],
   "pairing": true,
   "backup": true,
   "mqtt_topics": ["{topic}/#"],
@@ -54,10 +54,12 @@ const noTimer = new Set();   // plugs that cannot switch themselves off
 const asked = new Set();     // lights and plugs asked for their state (Zigbee2MQTT does not repeat it after our restart)
 let remotes = new Map();     // ieee -> {name, buttons: action -> button}
 let gates = new Map();       // ieee -> {name, open, close, stop, moving: {state, until}}: everything Zigbee2MQTT calls a cover
+// the same devices as blinds, without what says it is a garage door or a gate: the backend offers one of the two, the administrator decides
+let covers = new Map();      // ieee (and ":state_left" of a module for more blinds) -> {name, topic, model, state, position, tilt, stop, moving}
 let locks = new Map();       // ieee -> {name, lock, unlock}
 let valves = new Map();      // ieee -> {name, model, prop, min, max, step, mode, manual, preset, now}: heads of radiators and thermostats
 const MEASURES = {contact: "contact", smoke: "smoke", carbon_monoxide: "carbon_monoxide", co2: "co2", no2: "no2", co: "co", co_ppm: "co",
-  carbon_monoxide_value: "co", pm25: "pm25", voc: "voc", water_leak: "leak"};
+  carbon_monoxide_value: "co", pm25: "pm25", voc: "voc", water_leak: "leak", soil_moisture: "soil"};
 const lit = new Set();       // {name, resolve}: a light is to report its new state
 let join = {on: false, end: 0}, version = "";
 let reset = {busy: false, error: ""};  // lights being reset by their serial numbers
@@ -181,6 +183,27 @@ function announce() {
     const l = find("lock"), ls = l && (l.features || []).find(f => f.property === "state");
     if (ls) locks.set(d.ieee_address, {name: d.friendly_name, model: d.definition.model || "", lock: ls.value_on ?? "LOCK", unlock: ls.value_off ?? "UNLOCK"});
   }
+  const were = covers;
+  covers = new Map();
+  for (const d of devices) {
+    const def = d.definition || {}, all = (def.exposes || []).filter(e => e && e.type === "cover");
+    if (/garage|gate|barrier/i.test(def.description || "")) continue;
+    for (const c of all) {
+      const f = (name, set) => (c.features || []).find(x => (x.name === name || String(x.property || "").split("_")[0] === name) && (!set || x.access === undefined || x.access & 2));
+      const st = f("state"), pos = f("position", true), tilt = f("tilt", true);
+      if (!st || !st.property) continue;
+      const one = st.property === "state", uid = one ? d.ieee_address : `${d.ieee_address}:${st.property}`;
+      covers.set(uid, {name: one ? d.friendly_name : `${d.friendly_name} ${st.property.slice(6)}`, topic: d.friendly_name, model: def.model || "", state: st.property,
+        position: pos ? pos.property : null, tilt: tilt ? tilt.property : null, shows: (f("position") || {}).property, stop: (st.values || []).includes("STOP"),
+        moving: (were.get(uid) || {}).moving || null});
+    }
+  }
+  hc.things.replace("cover", [...covers].map(([uid, c]) => ({uid, name: c.name, model: c.model,
+    can: ["open", "close", ...(c.stop ? ["stop"] : []), ...(c.position ? ["position"] : []), ...(c.tilt ? ["tilt"] : [])]})));
+  for (const [uid, c] of covers) if (c.state !== "state" && !asked.has(uid)) {  // the others are asked as gates below
+    asked.add(uid);
+    hc.mqtt.publish(`${base}/${c.topic}/get`, {[c.state]: ""}).catch(() => asked.delete(uid));
+  }
   hc.gates.replace([...gates].map(([uid, g]) => ({uid, name: g.name, model: g.model, garage: g.garage, stop: g.stop})));
   hc.locks.replace([...locks].map(([uid, l]) => ({uid, name: l.name, model: l.model})));
   for (const [uid, x] of [...gates, ...locks]) if (!asked.has(uid)) {
@@ -221,7 +244,7 @@ function lightValues(name, data) {
 
 function plugValues(name, data) {
   if (data[TIMER] && typeof data[TIMER].onTime === "number") timers.set(name, data[TIMER].onTime);
-  for (const [uid, p] of plugs) if (p.topic === name && (data[p.prop] === p.on || data[p.prop] === p.off)) hc.plugs.update(uid, {on: data[p.prop] === p.on, online: true});
+  for (const [uid, p] of plugs) if (p.topic === name && (data[p.prop] === p.on || data[p.prop] === p.off)) hc.plugs.update(uid, {on: data[p.prop] === p.on, online: true, ...(typeof data.battery === "number" && {battery: data.battery})});
 }
 
 // Switches a plug on so that it goes off by itself; true only when its countdown really runs (Zigbee2MQTT does not say
@@ -249,19 +272,26 @@ async function timedOn(ctx, p, minutes) {
 // A gate: position 0 = closed, 100 = open. Some say they are moving, the others are believed to be on their way after a command
 // until they get there.
 function gateValues(name, data) {
-  for (const [uid, g] of gates) if (g.name === name) {
-    const v = {online: true}, pos = typeof data.position === "number" ? data.position : null;
-    if (pos != null) v.position = pos;
-    if (typeof data.battery === "number") v.battery = data.battery;
-    const says = {UP: "opening", OPENING: "opening", DOWN: "closing", CLOSING: "closing"}[String(data.moving || data.motor_state || "").toUpperCase()];
-    const rest = pos != null ? (pos > 0 ? "open" : "closed") : data.state === "OPEN" ? "open" : data.state === "CLOSE" ? "closed" : null;
-    const goes = g.moving && g.moving.until > Date.now() ? g.moving.state : null;
-    const there = goes === "opening" ? (pos != null ? pos >= 95 : rest === "open") : goes === "closing" ? rest === "closed" : true;
-    if (says) v.state = says;
-    else if (goes && !there) v.state = goes;
-    else if (rest) { v.state = rest; g.moving = null; }
-    hc.gates.update(uid, v);
+  for (const [uid, g] of gates) if (g.name === name) hc.gates.update(uid, moved(g, data, "state", "position"));
+  for (const [uid, c] of covers) if (c.topic === name) {
+    const v = moved(c, data, c.state, c.shows), side = c.state.slice(5);
+    if (c.tilt && typeof data[c.tilt] === "number") v.tilt = data[c.tilt];
+    if (side && !(c.state in data) && !(c.shows in data) && !(`moving${side}` in data)) continue;  // it was about the other blind
+    hc.things.update("cover", uid, v);
   }
+}
+function moved(g, data, state, position) {
+  const v = {online: true}, pos = typeof data[position] === "number" ? data[position] : null;
+  if (pos != null) v.position = pos;
+  if (typeof data.battery === "number") v.battery = data.battery;
+  const says = {UP: "opening", OPENING: "opening", DOWN: "closing", CLOSING: "closing"}[String(data["moving" + state.slice(5)] || data.moving || data.motor_state || "").toUpperCase()];
+  const rest = pos != null ? (pos > 0 ? "open" : "closed") : data[state] === "OPEN" ? "open" : data[state] === "CLOSE" ? "closed" : null;
+  const goes = g.moving && g.moving.until > Date.now() ? g.moving.state : null;
+  const there = goes === "opening" ? (pos != null ? pos >= 95 : rest === "open") : goes === "closing" ? rest === "closed" : true;
+  if (says) v.state = says;
+  else if (goes && !there) v.state = goes;
+  else if (rest) { v.state = rest; g.moving = null; }
+  return v;
 }
 
 function lockValues(name, data) {
@@ -414,6 +444,7 @@ definePlugin({
         for (const [uid, l] of lights) if (sub === l.name + "/availability") hc.lights.update(uid, {online});
         for (const [uid, p] of plugs) if (sub === p.topic + "/availability") hc.plugs.update(uid, {online});
         for (const [uid, g] of gates) if (sub === g.name + "/availability") hc.gates.update(uid, {online});
+        for (const [uid, c] of covers) if (sub === c.topic + "/availability") hc.things.update("cover", uid, {online});
         for (const [uid, l] of locks) if (sub === l.name + "/availability") hc.locks.update(uid, {online});
         for (const [uid, v] of valves) if (sub === v.name + "/availability") hc.things.update("valve", uid, {online});
         return;
@@ -501,6 +532,16 @@ definePlugin({
       if (!g) throw new Error("zařízení není v síti Zigbee");
       g.moving = action === "stop" ? null : {state: action === "open" ? "opening" : "closing", until: Date.now() + 90000};
       await hc.mqtt.publish(`${ctx.settings.topic}/${g.name}/set`, {state: action.toUpperCase()});
+    },
+  },
+  cover: {
+    // a battery one hears it when it wakes up, so no answer is waited for
+    async set(ctx, action, value) {
+      const c = covers.get(ctx.device.uid);
+      if (!c) throw new Error("zařízení není v síti Zigbee");
+      const way = {open: "opening", close: "closing"}[action];
+      if (action !== "tilt") c.moving = way ? {state: way, until: Date.now() + 90000} : null;
+      await hc.mqtt.publish(`${ctx.settings.topic}/${c.topic}/set`, action === "position" ? {[c.position]: value} : action === "tilt" ? {[c.tilt]: value} : {[c.state]: action.toUpperCase()});
     },
   },
   lock: {

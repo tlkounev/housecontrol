@@ -174,6 +174,10 @@ def build(lang: str) -> None:
               [{"id": "1", "enabled": True, "days": ALL_DAYS, "at": {"at": "time", "time": "22:30"}, "when": "home"}]),
         scene("sc_morning", "Ráno", "sun", [lit("l3", 90, 4000), move("shade", ["open", None]), move("blind", ["open", None]), move("coffee", ["on", None]), warm("living", 22.0),
                                             move("speaker", ["volume", 20], ["station", "jazz"])])]
+    water = {"id": "w1", "enabled": True, "days": [0, 2, 4, 6], "at": {"at": "sunrise", "offset": 0}, "minutes": 20}
+    for t in d["things"]:
+        if t["kind"] == "irrigation":
+            t |= {"schedule": [{**water, "minutes": 20 if t["id"] == "t_lawn" else 10}], "skip": {"rain": 3, "soil": 60}}
     d["stations"] = [{"id": x.lower(), "name": x, "url": f"https://radio.example.com/{x.lower()}"} for x in ("Jazz", "Rock", "Classic")]
     press = lambda remote, key, gesture, do, back=(): {"id": f"b_{remote}_{key}_{gesture}", "remote": remote, "key": key, "gesture": gesture,  # noqa: E731
                                                        "do": do, "back": list(back)}
@@ -271,6 +275,17 @@ def build(lang: str) -> None:
                    "dark": {"bg": "#c2513f", "bg2": "#2a1650", "card": "#5a2f5e", "fg": "#fff3ea", "acc": "#ff9d5c"}}]
 
 
+def simple(lang: str, ui: dict) -> dict:
+    """The other layout of the demo: a house with heating and lights only."""
+    n = lambda key: NAMES[lang].get(key) or (i18n.TABLES[lang]["ui"][key] if lang != i18n.SOURCE else key)  # noqa: E731
+    area = {"room": "heat", "light": "light"}
+    shown = [k for k in ui["tile_order"] if k.split(":")[0] in area or k in ("outdoor", "plans", "settings", "admin")]
+    return {"tile_order": [*shown, *(k for k in ui["tile_order"] if k not in shown)], "hidden_tiles": [k for k in ui["tile_order"] if k not in shown],
+            "areas": [{"id": "heat", "name": n("Topení")[:20], "icon": "heater"}, {"id": "light", "name": n("Světla")[:20], "icon": "bulb"},
+                      {"id": "setup", "name": n("Nastavení")[:20], "icon": "gear"}],
+            "tile_area": {k: area.get(k.split(":")[0], "heat" if k == "outdoor" or ":" in k else "setup") for k in ui["tile_order"]}}
+
+
 def landscape(sky: tuple[str, str], hills: tuple[str, str, str], sun: tuple[int, int, str], water: bool) -> str:
     """A photo for the screensaver, drawn so that it needs nobody's permission."""
     ridge = lambda base, rise, step: "M0 900V%d" % base + "".join(f"Q{x + step // 2} {base - rise * (1 + (x // step * 7) % 3)} {x + step} {base - (x // step * 37) % 50}" for x in range(0, 1600, step)) + "V900z"  # noqa: E731
@@ -327,6 +342,7 @@ def main_() -> None:
     for lang in i18n.ORDER:
         build(lang)
         got = {"t": T, "text": NAMES[lang], "answers": answers(client, lang)}
+        got["simple"] = simple(lang, got["answers"]["overview"]["ui"])
         html = i18n.page("index.html", lang)[0].decode()
         data = json.dumps(got, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
         # before anything of the page itself

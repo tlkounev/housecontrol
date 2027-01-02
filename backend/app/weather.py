@@ -17,6 +17,7 @@ log = logging.getLogger("weather")
 URL = os.environ.get("OPEN_METEO_URL", "https://api.open-meteo.com/v1/forecast")
 INTERVAL = 900
 FORECAST_DAYS = 14
+RAIN_TTL = 1800
 
 
 FORECAST_TTL = 1800
@@ -98,6 +99,7 @@ class Weather:
         self.error: str | None = None
         self.fc_cache: dict[tuple, dict[str, Any]] = {}
         self.fc_locks: dict[str, asyncio.Lock] = {}
+        self.rained: tuple[Any, float, float] | None = None  # place, when, mm
 
     @property
     def location(self) -> dict[str, Any] | None:
@@ -188,6 +190,28 @@ class Weather:
                 if hit:  # keep showing the last good forecast
                     return {**hit, "error": err}
                 return {"hourly": [], "error": err}
+
+    async def rain(self) -> float | None:
+        """mm in the last 24 and the next 12 hours; None = not known"""
+        loc = self.location
+        if not loc:
+            return None
+        key = (round(loc["lat"], 2), round(loc["lon"], 2))
+        if self.rained and self.rained[0] == key and time.time() - self.rained[1] < RAIN_TTL:
+            return self.rained[2]
+        try:
+            async with httpx.AsyncClient(timeout=15) as c:
+                r = await c.get(URL, params={"latitude": key[0], "longitude": key[1], "hourly": "precipitation", "past_days": 2,
+                                             "forecast_days": 2, "timezone": "UTC", "timeformat": "unixtime"})
+                r.raise_for_status()
+                h, now = r.json()["hourly"], time.time()
+            mm = sum(v for t, v in zip(h["time"], h["precipitation"], strict=False)
+                     if fnum(v) is not None and now - 86400 <= t <= now + 12 * 3600)
+        except Exception as e:
+            log.warning("Déšť: %s: %s", type(e).__name__, e)
+            return None
+        self.rained = (key, time.time(), round(mm, 1))
+        return self.rained[2]
 
     def public(self) -> dict[str, Any] | None:
         """Current weather at the house; when the current-conditions request fails, the hour from a cached forecast."""
