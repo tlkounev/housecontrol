@@ -365,7 +365,10 @@
   "Poplach",
   "poplach hned",
   "Vypnout alarm",
-  "Zapnuto –"
+  "Zapnuto –",
+  "Hlas",
+  "Mluvit",
+  "Co jsi myslel?"
  ],
  "not": [
   "#colSeg button",
@@ -464,7 +467,7 @@
   "NAS",
   "InvalidStateError",
   "QuotaExceededError",
-  "heater furnace floorheat heatpump boiler aircon fan recuperation purifier humidifier plug switch meter vacuum tv speaker washer dryer dishwasher fridge oven microwave hood coffee lock shield door window shade blind camera motion leak",
+  "heater furnace floorheat heatpump boiler aircon fan recuperation purifier humidifier plug switch meter vacuum tv speaker washer dryer dishwasher fridge oven microwave hood coffee lock shield door window shade blind camera mic motion leak",
   "climate furnace floor heatpump boiler air recuperation fan purifier humidifier",
   "light tv speaker scene",
   "Backspace",

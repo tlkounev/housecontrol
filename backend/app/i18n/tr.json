@@ -1404,7 +1404,16 @@
   "senzorů: {0}": "sensör: {0}",
   "Zapnout v režimu Doma": "Evde modunda aç",
   "Zapnout v režimu Pryč": "Dışarıda modunda aç",
-  "Zapnuto –": "Açıldı –"
+  "Zapnuto –": "Açıldı –",
+  "Hlas": "Ses",
+  "Mluvit": "Konuş",
+  "Co jsi myslel?": "Hangisini kastettin?",
+  "Poslouchám…": "Dinliyorum…",
+  "Povol aplikaci mikrofon v nastavení telefonu.": "Telefon ayarlarında uygulamaya mikrofon izni ver.",
+  "Nic jsem neslyšel.": "Hiçbir şey duymadım.",
+  "Rozpoznávání řeči teď nefunguje, zkontroluj připojení.": "Konuşma tanıma şu anda çalışmıyor, bağlantıyı kontrol et.",
+  "Tohle hlasem nejde, udělej to v aplikaci.": "Bu sesle yapılamaz, uygulamada yap.",
+  "Tomu nerozumím. Zkus třeba:": "Anlamadım. Örneğin şunu dene:"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Kullanıcı adı 1–40 karakter olmalı",

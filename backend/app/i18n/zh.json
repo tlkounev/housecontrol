@@ -1404,7 +1404,16 @@
   "senzorů: {0}": "传感器：{0}",
   "Zapnout v režimu Doma": "以在家模式开启",
   "Zapnout v režimu Pryč": "以外出模式开启",
-  "Zapnuto –": "已开启 –"
+  "Zapnuto –": "已开启 –",
+  "Hlas": "语音",
+  "Mluvit": "说话",
+  "Co jsi myslel?": "你指的是哪一个？",
+  "Poslouchám…": "正在聆听…",
+  "Povol aplikaci mikrofon v nastavení telefonu.": "请在手机设置中允许应用使用麦克风。",
+  "Nic jsem neslyšel.": "没有听到声音。",
+  "Rozpoznávání řeči teď nefunguje, zkontroluj připojení.": "语音识别暂时无法使用，请检查连接。",
+  "Tohle hlasem nejde, udělej to v aplikaci.": "此操作不能用语音完成，请在应用中操作。",
+  "Tomu nerozumím. Zkus třeba:": "没有听懂。可以试试："
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "用户名必须为 1–40 个字符",

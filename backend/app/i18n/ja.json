@@ -1404,7 +1404,16 @@
   "senzorů: {0}": "センサー: {0}",
   "Zapnout v režimu Doma": "在宅モードでオンにする",
   "Zapnout v režimu Pryč": "外出モードでオンにする",
-  "Zapnuto –": "オン –"
+  "Zapnuto –": "オン –",
+  "Hlas": "音声",
+  "Mluvit": "話す",
+  "Co jsi myslel?": "どれのことですか？",
+  "Poslouchám…": "聞いています…",
+  "Povol aplikaci mikrofon v nastavení telefonu.": "スマートフォンの設定でアプリにマイクを許可してください。",
+  "Nic jsem neslyšel.": "何も聞こえませんでした。",
+  "Rozpoznávání řeči teď nefunguje, zkontroluj připojení.": "音声認識が今は使えません。接続を確認してください。",
+  "Tohle hlasem nejde, udělej to v aplikaci.": "これは音声ではできません。アプリで操作してください。",
+  "Tomu nerozumím. Zkus třeba:": "わかりませんでした。たとえば:"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "ユーザー名は 1～40 文字にしてください",

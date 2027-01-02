@@ -1404,7 +1404,16 @@
   "senzorů: {0}": "cảm biến: {0}",
   "Zapnout v režimu Doma": "Bật ở chế độ Ở nhà",
   "Zapnout v režimu Pryč": "Bật ở chế độ Ra ngoài",
-  "Zapnuto –": "Đã bật –"
+  "Zapnuto –": "Đã bật –",
+  "Hlas": "Giọng nói",
+  "Mluvit": "Nói",
+  "Co jsi myslel?": "Bạn muốn nói đến cái nào?",
+  "Poslouchám…": "Đang nghe…",
+  "Povol aplikaci mikrofon v nastavení telefonu.": "Cho phép ứng dụng dùng micrô trong cài đặt điện thoại.",
+  "Nic jsem neslyšel.": "Tôi không nghe thấy gì.",
+  "Rozpoznávání řeči teď nefunguje, zkontroluj připojení.": "Nhận dạng giọng nói hiện không hoạt động, hãy kiểm tra kết nối.",
+  "Tohle hlasem nejde, udělej to v aplikaci.": "Việc này không làm được bằng giọng nói, hãy làm trong ứng dụng.",
+  "Tomu nerozumím. Zkus třeba:": "Tôi không hiểu. Thử ví dụ:"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Tên người dùng phải có 1–40 ký tự",

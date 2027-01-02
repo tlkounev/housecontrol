@@ -1404,7 +1404,16 @@
   "senzorů: {0}": "sensor: {0}",
   "Zapnout v režimu Doma": "Nyalakan dalam mode Di rumah",
   "Zapnout v režimu Pryč": "Nyalakan dalam mode Pergi",
-  "Zapnuto –": "Menyala –"
+  "Zapnuto –": "Menyala –",
+  "Hlas": "Suara",
+  "Mluvit": "Bicara",
+  "Co jsi myslel?": "Yang mana maksudmu?",
+  "Poslouchám…": "Mendengarkan…",
+  "Povol aplikaci mikrofon v nastavení telefonu.": "Izinkan mikrofon untuk aplikasi di pengaturan ponsel.",
+  "Nic jsem neslyšel.": "Saya tidak mendengar apa pun.",
+  "Rozpoznávání řeči teď nefunguje, zkontroluj připojení.": "Pengenalan suara sedang tidak berfungsi, periksa koneksi.",
+  "Tohle hlasem nejde, udělej to v aplikaci.": "Ini tidak bisa dengan suara, lakukan di aplikasi.",
+  "Tomu nerozumím. Zkus třeba:": "Saya tidak mengerti. Coba misalnya:"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Nama pengguna harus 1–40 karakter",

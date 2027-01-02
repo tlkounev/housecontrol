@@ -81,7 +81,7 @@ log = logging.getLogger("housecontrol")
 
 STATIC = Path(__file__).parent / "static"
 # an open page reloads itself when it changes
-UI_FILES = (STATIC / "index.html", STATIC / "skins.css", *sorted(i18n.HERE.glob("*.json")))
+UI_FILES = (STATIC / "index.html", STATIC / "skins.css", STATIC / "voice.js", *sorted(i18n.HERE.glob("*.json")))
 UI_BUILD = hashlib.md5(b"".join(f.read_bytes() for f in UI_FILES)).hexdigest()[:12]
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 MODES = {"off", "auto", "cool", "dry", "heat", "fan_only"}

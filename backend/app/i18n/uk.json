@@ -1404,7 +1404,16 @@
   "senzorů: {0}": "датчиків: {0}",
   "Zapnout v režimu Doma": "Увімкнути в режимі «Удома»",
   "Zapnout v režimu Pryč": "Увімкнути в режимі «Немає вдома»",
-  "Zapnuto –": "Увімкнено –"
+  "Zapnuto –": "Увімкнено –",
+  "Hlas": "Голос",
+  "Mluvit": "Говорити",
+  "Co jsi myslel?": "Що ти мав на увазі?",
+  "Poslouchám…": "Слухаю…",
+  "Povol aplikaci mikrofon v nastavení telefonu.": "Дозволь застосунку мікрофон у налаштуваннях телефону.",
+  "Nic jsem neslyšel.": "Я нічого не почув.",
+  "Rozpoznávání řeči teď nefunguje, zkontroluj připojení.": "Розпізнавання мовлення зараз не працює, перевір з’єднання.",
+  "Tohle hlasem nejde, udělej to v aplikaci.": "Цього не можна зробити голосом, зроби це в застосунку.",
+  "Tomu nerozumím. Zkus třeba:": "Не розумію. Спробуй, наприклад:"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Ім’я користувача має мати 1–40 символів",

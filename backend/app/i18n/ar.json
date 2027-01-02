@@ -1404,7 +1404,16 @@
   "senzorů: {0}": "المستشعرات: {0}",
   "Zapnout v režimu Doma": "التشغيل في وضع في المنزل",
   "Zapnout v režimu Pryč": "التشغيل في وضع خارج المنزل",
-  "Zapnuto –": "تم التشغيل –"
+  "Zapnuto –": "تم التشغيل –",
+  "Hlas": "الصوت",
+  "Mluvit": "تحدث",
+  "Co jsi myslel?": "ماذا قصدت؟",
+  "Poslouchám…": "أستمع…",
+  "Povol aplikaci mikrofon v nastavení telefonu.": "اسمح للتطبيق باستخدام الميكروفون في إعدادات الهاتف.",
+  "Nic jsem neslyšel.": "لم أسمع شيئًا.",
+  "Rozpoznávání řeči teď nefunguje, zkontroluj připojení.": "التعرف على الكلام لا يعمل الآن، تحقق من الاتصال.",
+  "Tohle hlasem nejde, udělej to v aplikaci.": "لا يمكن فعل ذلك بالصوت، افعله في التطبيق.",
+  "Tomu nerozumím. Zkus třeba:": "لم أفهم. جرّب مثلًا:"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "يجب أن يتكون اسم المستخدم من 1–40 حرفًا",

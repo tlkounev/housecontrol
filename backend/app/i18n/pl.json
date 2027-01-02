@@ -1404,7 +1404,16 @@
   "senzorů: {0}": "czujników: {0}",
   "Zapnout v režimu Doma": "Włącz w trybie W domu",
   "Zapnout v režimu Pryč": "Włącz w trybie Poza domem",
-  "Zapnuto –": "Włączono –"
+  "Zapnuto –": "Włączono –",
+  "Hlas": "Głos",
+  "Mluvit": "Mów",
+  "Co jsi myslel?": "Co miałeś na myśli?",
+  "Poslouchám…": "Słucham…",
+  "Povol aplikaci mikrofon v nastavení telefonu.": "Zezwól aplikacji na mikrofon w ustawieniach telefonu.",
+  "Nic jsem neslyšel.": "Nic nie usłyszałem.",
+  "Rozpoznávání řeči teď nefunguje, zkontroluj připojení.": "Rozpoznawanie mowy teraz nie działa, sprawdź połączenie.",
+  "Tohle hlasem nejde, udělej to v aplikaci.": "Tego nie da się zrobić głosem, zrób to w aplikacji.",
+  "Tomu nerozumím. Zkus třeba:": "Nie rozumiem. Spróbuj na przykład:"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Nazwa użytkownika musi mieć 1–40 znaków",

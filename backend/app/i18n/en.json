@@ -1404,7 +1404,16 @@
   "senzorů: {0}": "sensors: {0}",
   "Zapnout v režimu Doma": "Turn on in the mode Home",
   "Zapnout v režimu Pryč": "Turn on in the mode Away",
-  "Zapnuto –": "Turned on –"
+  "Zapnuto –": "Turned on –",
+  "Hlas": "Voice",
+  "Mluvit": "Speak",
+  "Co jsi myslel?": "Which one did you mean?",
+  "Poslouchám…": "Listening…",
+  "Povol aplikaci mikrofon v nastavení telefonu.": "Allow the microphone for the app in the settings of the phone.",
+  "Nic jsem neslyšel.": "I heard nothing.",
+  "Rozpoznávání řeči teď nefunguje, zkontroluj připojení.": "Speech recognition does not work now, check the connection.",
+  "Tohle hlasem nejde, udělej to v aplikaci.": "This cannot be done by voice, do it in the app.",
+  "Tomu nerozumím. Zkus třeba:": "I do not understand. Try for example:"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "The user name has to have 1–40 characters",

@@ -44,6 +44,8 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
@@ -248,6 +250,7 @@ open class WebActivity : Activity() {
     }
 
     override fun onPause() {
+        voice.stop()
         web.onPause()
         CookieManager.getInstance().flush()
         super.onPause()
@@ -558,7 +561,25 @@ open class WebActivity : Activity() {
                 refreshPresence()
             }
             REQ_NOTIFY -> refreshNotify()
+            REQ_VOICE -> if (granted) voice.start(voiceLang) else voiceSays("fail", "'perm'")
         }
+    }
+
+    // --- voice ------------------------------------------------------------------------------------
+    private val voice by lazy {
+        Voice(this, { voiceSays("part", JSONObject.quote(it)) }, { voiceSays("heard", JSONArray(it).toString()) }, { voiceSays("fail", "'$it'") })
+    }
+    private var voiceLang = ""          // waits for the permission
+
+    private fun voiceSays(what: String, arg: String) {
+        if (!isDestroyed && (pageTrusted || demo)) web.evaluateJavascript("window.hcVoice&&hcVoice.$what($arg)", null)
+    }
+
+    /** The system asks at most twice, then only its settings help and the page says so. */
+    private fun listen(lang: String) {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) return voice.start(lang)
+        voiceLang = lang
+        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_VOICE)
     }
 
     // --- permission for notifications --------------------------------------------------------
@@ -808,6 +829,20 @@ open class WebActivity : Activity() {
         fun deviceName(): String = if (!ok()) "" else listOf(Build.MANUFACTURER, Build.MODEL).filterNotNull().joinToString(" ")
             .split(" ").distinct().joinToString(" ").replaceFirstChar { it.uppercase() }
 
+        /** Can this phone turn speech into text? */
+        @JavascriptInterface
+        fun voice(): Boolean = (ok() || demo) && Voice.possible(this@WebActivity)
+
+        @JavascriptInterface
+        fun listen(lang: String) {
+            if ((ok() || demo) && lang in VOICE_LANGS) runOnUiThread { if (!isDestroyed) this@WebActivity.listen(lang) }
+        }
+
+        @JavascriptInterface
+        fun listenStop() {
+            runOnUiThread { voice.enough() }
+        }
+
         @JavascriptInterface
         fun presenceStatus(): String = if (ok()) Presence.status(this@WebActivity) else "{}"
 
@@ -904,6 +939,8 @@ open class WebActivity : Activity() {
         private const val REQ_FILE = 12
         private const val REQ_NOTIFY = 13
         private const val REQ_PHOTOS = 14
+        private const val REQ_VOICE = 15
+        private val VOICE_LANGS = setOf("cs-CZ", "en-US")
         private const val PHOTOS = "/__hc/photo/"
     }
 }

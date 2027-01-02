@@ -1404,7 +1404,16 @@
   "senzorů: {0}": "सेंसर: {0}",
   "Zapnout v režimu Doma": "घर पर मोड में चालू करें",
   "Zapnout v režimu Pryč": "बाहर मोड में चालू करें",
-  "Zapnuto –": "चालू –"
+  "Zapnuto –": "चालू –",
+  "Hlas": "आवाज़",
+  "Mluvit": "बोलें",
+  "Co jsi myslel?": "आपका मतलब क्या था?",
+  "Poslouchám…": "सुन रहा हूँ…",
+  "Povol aplikaci mikrofon v nastavení telefonu.": "फ़ोन की सेटिंग में ऐप को माइक्रोफ़ोन की अनुमति दें।",
+  "Nic jsem neslyšel.": "मुझे कुछ सुनाई नहीं दिया।",
+  "Rozpoznávání řeči teď nefunguje, zkontroluj připojení.": "बोली पहचान अभी काम नहीं कर रही, कनेक्शन जाँचें।",
+  "Tohle hlasem nejde, udělej to v aplikaci.": "यह आवाज़ से नहीं हो सकता, ऐप में करें।",
+  "Tomu nerozumím. Zkus třeba:": "समझ नहीं आया। उदाहरण के लिए कहें:"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "उपयोगकर्ता नाम में 1–40 अक्षर होने चाहिए",

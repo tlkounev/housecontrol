@@ -1404,7 +1404,16 @@
   "senzorů: {0}": "센서: {0}",
   "Zapnout v režimu Doma": "집에 있음 모드로 켜기",
   "Zapnout v režimu Pryč": "외출 모드로 켜기",
-  "Zapnuto –": "켜짐 –"
+  "Zapnuto –": "켜짐 –",
+  "Hlas": "음성",
+  "Mluvit": "말하기",
+  "Co jsi myslel?": "어떤 것을 말한 건가요?",
+  "Poslouchám…": "듣고 있어요…",
+  "Povol aplikaci mikrofon v nastavení telefonu.": "휴대폰 설정에서 앱의 마이크를 허용하세요.",
+  "Nic jsem neslyšel.": "아무것도 들리지 않았습니다.",
+  "Rozpoznávání řeči teď nefunguje, zkontroluj připojení.": "지금은 음성 인식이 작동하지 않습니다. 연결을 확인하세요.",
+  "Tohle hlasem nejde, udělej to v aplikaci.": "음성으로는 할 수 없습니다. 앱에서 하세요.",
+  "Tomu nerozumím. Zkus třeba:": "이해하지 못했습니다. 예를 들면:"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "사용자 이름은 1–40자여야 합니다",

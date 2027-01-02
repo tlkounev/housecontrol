@@ -221,7 +221,7 @@ when its switch is on.
 `boiler`, `bulb`, `camera`, `car`, `ceiling`, `cellar`, `charger`, `child`, `clock`, `coffee`, `desk`, `desklamp`,
 `dining`, `dishwasher`, `door`, `dryer`, `electronics`, `fan`, `fire`, `floorheat`, `floorlamp`, `flow`, `fridge`, `furnace`, `games`,
 `gate`, `gear`, `grid`, `grill`, `gym`, `heart`, `heater`, `heatpump`, `home`, `hood`, `hottub`, `houseplug`,
-`humidifier`, `kitchen`, `leak`, `lock`, `meter`, `microwave`, `moon`, `motion`, `movie`, `mower`, `music`, `oven`,
+`humidifier`, `kitchen`, `leak`, `lock`, `meter`, `mic`, `microwave`, `moon`, `motion`, `movie`, `mower`, `music`, `oven`,
 `party`, `person`, `plan`, `planclock`, `plant`, `plug`, `pool`, `purifier`, `recuperation`, `sauna`, `scene`, `shade`,
 `shapes`, `shield`, `shower`, `sliders`, `smarthome`, `sofa`, `solar`, `speaker`, `spot`, `sprinkler`, `stairs`, `star`, `strip`, `sun`,
 `switch`, `tank`, `terrace`, `thermo`, `toilet`, `tree`, `tv`, `vacuum`, `walllamp`, `wardrobe`, `washer`, `water`,

@@ -5,6 +5,7 @@
   // the app offers its functions only to a real backend; the demo needs just the colour of the bars and the way out
   window.HCApp = {version: () => "", server: () => "", pref: () => "", setPref: () => {}, checkUpdate: () => {},
     setBars: (a, b) => { try { APP && APP.setBars(a, b); } catch (e) {} }, saver: on => { try { APP && APP.saver(on); } catch (e) {} }};
+  if (APP && APP.listen) Object.assign(window.HCApp, {voice: () => APP.voice(), listen: l => APP.listen(l), listenStop: () => APP.listenStop()});
   if (APP && APP.keepOn) window.HCApp.keepOn = on => APP.keepOn(on);
   try { if (!localStorage.getItem("hcSaver")) localStorage.setItem("hcSaver", JSON.stringify({on: true, every: 10, tiles: ["room:living", "light:lt_1", "gate:garage", "thing:t_washer", "thing:t_solar", "car:car"]})); } catch (e) {}
   delete window.HCApp.checkUpdate;
