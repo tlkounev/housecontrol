@@ -1531,7 +1531,11 @@
   "Počítá se déšť za posledních 24 hodin a předpověď na dalších 12.": "গত ২৪ ঘণ্টার বৃষ্টি ও পরের ১২ ঘণ্টার পূর্বাভাস ধরা হয়।",
   "podle vlhkosti půdy nevynechávat": "মাটির আর্দ্রতা অনুযায়ী বাদ দেবেন না",
   "Vlhkost půdy": "মাটির আর্দ্রতা",
-  "Demo se spouští v aplikaci pro Android.": "ডেমো Android অ্যাপে শুরু হয়।"
+  "Demo se spouští v aplikaci pro Android.": "ডেমো Android অ্যাপে শুরু হয়।",
+  "Auto větrá": "গাড়িতে বাতাস চলছে",
+  "Větrání zastaveno": "বাতাস চলাচল বন্ধ হয়েছে",
+  "Zastavit větrání": "বাতাস চলাচল বন্ধ করুন",
+  "Větrat auto": "গাড়িতে বাতাস চালান"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "ব্যবহারকারীর নামে 1–40 অক্ষর থাকতে হবে",
@@ -2189,6 +2193,14 @@
   "vynecháno – déšť {0} mm": "বাদ – বৃষ্টি {0} মিমি",
   "vynecháno – už se zalévá": "বাদ – ইতিমধ্যে সেচ চলছে",
   "Zalévání nejde vypnout, zavři ventil ručně": "সেচ বন্ধ করা যাচ্ছে না, হাতে ভালভ বন্ধ করুন",
-  "Nejdřív zastav zalévání": "আগে সেচ থামান"
+  "Nejdřív zastav zalévání": "আগে সেচ থামান",
+  "Otevřené nebo se nehlásí": "খোলা বা সাড়া দিচ্ছে না",
+  "Klepni znovu a zapne se bez nich.": "আবার ট্যাপ করুন, সেগুলো ছাড়াই চালু হবে।",
+  "Pryč": "বাইরে",
+  "Doma": "বাড়িতে",
+  "Zadej kód": "কোড দিন",
+  "Odejdi": "এখন বেরোন",
+  "Dveře, okna a bezpečí": "দরজা, জানালা ও নিরাপত্তা",
+  "POPLACH": "অ্যালার্ম"
  }
 }

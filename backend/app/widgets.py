@@ -396,6 +396,9 @@ class Widgets:
             if kind in self.s["ui"].get("denied", []):
                 return None
             return {"k": k, "kind": kind, **self.outdoor()}
+        if k == "alarm":
+            a = self.s.get("alarm")
+            return {"k": k, "kind": kind, "name": tr("Alarm"), "look": "", **self._alarm(a)} if a else None
         got = next(
             (x for x in self.s.get(LISTS.get(kind, ""), []) if x["id"] == i),
             None,
@@ -581,6 +584,14 @@ class Widgets:
             "air": (value, " ".join(z for z in (unit, name) if z), word),
             "mark": word,
         }
+
+    def _alarm(self, a: dict[str, Any]) -> dict[str, Any]:
+        """Turned on from a widget and a display; turned off only with a code, in the window of the tile."""
+        off, mode = a["mode"] == "off", {"off": tr("Vypnuto"), "home": tr("Doma"), "away": tr("Pryč")}[a["mode"]]
+        on = "alarm" if a.get("alarm") else "warn" if a.get("entry") or a.get("exit") else None if off else "good"
+        word = tr("POPLACH") if a.get("alarm") else tr("Zadej kód") if a.get("entry") else tr("Odejdi") if a.get("exit") else mode
+        return {"on": on, "state": word, "icon": "a:shield", "can": off and bool(a.get("codes")), "off": off,
+                "sensor": (a.get("alarm") or {}).get("sensor"), "moves": bool(a.get("entry") or a.get("exit"))}
 
     def _gate(self, d: dict[str, Any], k: str) -> dict[str, Any]:
         d = self._patched(k, d)
@@ -825,6 +836,8 @@ class Widgets:
 
     @staticmethod
     def _toggle(v: dict[str, Any]) -> dict[str, Any] | None:
+        if v["kind"] == "alarm":
+            return {"open": v["k"]}
         if v["kind"] in ("gate", "lock") and v.get("can"):
             if v["shut"] and v["verify"]:  # a PIN or a finger is asked for by the window of the tile
                 return {"open": v["k"]}
@@ -898,6 +911,11 @@ class Widgets:
                 sw = 2 * sd + 10
                 b.stepper(right - sw, cy - sd / 2, sw, sd, "", v["k"])
                 right -= sw + 6
+            elif kind == "alarm" and v["can"] and w >= 310:
+                sd = min(44, h - 16)
+                for a, t in (("away", tr("Pryč")), ("home", tr("Doma"))):
+                    b.pill(right - 66, cy - sd / 2, 66, sd, {"do": {"k": v["k"], "a": a}}, t)
+                    right -= 72
             value = self.deg(v["t"]) if room else v["state"]
             p.text(tx, cy - 9, right - tx, 20 if big or not steps else 16, value, self._tcolor(b, v) if room else b.fg, 700)
             p.text(tx, cy + 12, right - tx, 13 if big or not steps else 11.5, v["name"], b.mut)
@@ -907,7 +925,7 @@ class Widgets:
         wide = w >= 200
         bottom = min(44.0, h * 0.24)
         p.text(x + m, y + m + d / 2, w - 2 * m - d - 6, 15 if not wide else 17, v["name"], b.fg, 600)
-        if v["can"]:
+        if v["can"] and kind != "alarm":
             b.circle(x + w - m - d / 2, y + m + d / 2, d, v["icon"], on, self._toggle(v), lit)
         mid = y + m + d + (h - 2 * m - d - bottom) / 2
         cx, fw = x + w / 2, w - 2 * m
@@ -954,6 +972,17 @@ class Widgets:
             else:
                 opens, closes = (tr("Otevřít"), tr("Zavřít")) if kind == "gate" else (tr("Odemknout"), tr("Zamknout"))
                 b.pill(x + m, by, fw, bottom, self._toggle(v), opens if v["shut"] else closes)
+            return None
+        if kind == "alarm":
+            size = min(84, h * 0.25, w * 0.4)
+            p.icon(v["icon"], cx, mid - 13, size, b.accent)
+            p.text(x + m, mid + size / 2 + 1, fw, 17, v["state"], b.fg, 600, "c")
+            hw, by = (fw - 8) / 2, y + h - m - bottom
+            if v["can"]:
+                for i, (a, t) in enumerate((("home", tr("Doma")), ("away", tr("Pryč")))):
+                    b.pill(x + m + i * (hw + 8), by, hw, bottom, {"do": {"k": v["k"], "a": a}}, t)
+            elif not v["off"]:
+                b.pill(x + m, by, fw, bottom, {"open": v["k"]}, tr("Vypnout"))
             return None
         run = kind == "vacuum" and v["can"]
         size = min(84, h * (0.25 if run else 0.32), w * 0.4)
@@ -1352,13 +1381,14 @@ class Widgets:
         doors = [(f"{x['kind']}:{x['id']}", x["name"], tr("Brány a zámky")) for x in s["doors"]]
         doors += [("thing:" + x["id"], x["name"], tr("Zařízení")) for x in s.get("things", [])]
         doors += [("scene:" + x["id"], x["name"], tr("Scény")) for x in s.get("scenes", [])]
+        guard = [("alarm", tr("Alarm"), tr("Dveře, okna a bezpečí"))] if s.get("alarm") else []
         got = {
-            "device": rooms + lights + vacuums + tvs + doors + safe,
+            "device": rooms + lights + vacuums + tvs + doors + safe + guard,
             "tv": tvs,
             "car": cars,
             "carmap": cars,
             "tiles": rooms + lights + vacuums + tvs + cars + doors + safe
-            + [("outdoor", tr("Venkovní teplota"), tr("Dům"))] * ("outdoor" not in s["ui"].get("denied", [])),
+            + guard + [("outdoor", tr("Venkovní teplota"), tr("Dům"))] * ("outdoor" not in s["ui"].get("denied", [])),
         }.get(kind, [])
         none = (
             tr("Mapu auta vidí jen administrátor a jen u auta, které posílá svou polohu.")
@@ -1387,6 +1417,9 @@ class Widgets:
         kind, _, i = k.partition(":")
         if v is None or kind not in self.do:
             raise LookupError("Zařízení už tu není")
+        if kind == "alarm" and a in ("home", "away"):
+            await self.do[kind](user, a)
+            return
         cmd: dict[str, Any] | None = None
         shown: dict[str, Any] = {}
         if kind == "room" and a == "toggle" and v["can"]:

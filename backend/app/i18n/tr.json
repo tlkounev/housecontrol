@@ -1531,7 +1531,11 @@
   "Počítá se déšť za posledních 24 hodin a předpověď na dalších 12.": "Son 24 saatin yağmuru ve sonraki 12 saatin tahmini sayılır.",
   "podle vlhkosti půdy nevynechávat": "toprak nemine göre atlama",
   "Vlhkost půdy": "Toprak nemi",
-  "Demo se spouští v aplikaci pro Android.": "Demo, Android uygulamasında başlatılır."
+  "Demo se spouští v aplikaci pro Android.": "Demo, Android uygulamasında başlatılır.",
+  "Auto větrá": "Araç havalandırılıyor",
+  "Větrání zastaveno": "Havalandırma durduruldu",
+  "Zastavit větrání": "Havalandırmayı durdur",
+  "Větrat auto": "Aracı havalandır"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Kullanıcı adı 1–40 karakter olmalı",
@@ -2189,6 +2193,14 @@
   "vynecháno – déšť {0} mm": "atlandı – yağmur {0} mm",
   "vynecháno – už se zalévá": "atlandı – zaten sulanıyor",
   "Zalévání nejde vypnout, zavři ventil ručně": "Sulama kapatılamıyor, vanayı elle kapat",
-  "Nejdřív zastav zalévání": "Önce sulamayı durdur"
+  "Nejdřív zastav zalévání": "Önce sulamayı durdur",
+  "Otevřené nebo se nehlásí": "Açık veya yanıt vermiyor",
+  "Klepni znovu a zapne se bez nich.": "Yeniden dokun, onlar olmadan açılır.",
+  "Pryč": "Dışarıda",
+  "Doma": "Evde",
+  "Zadej kód": "Kodu gir",
+  "Odejdi": "Şimdi çık",
+  "Dveře, okna a bezpečí": "Kapılar, pencereler ve güvenlik",
+  "POPLACH": "ALARM"
  }
 }

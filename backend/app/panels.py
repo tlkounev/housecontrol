@@ -90,8 +90,8 @@ class Panels:
             raise ValueError("Neplatné dlaždice")
         if not isinstance(doors, bool) or not isinstance(voice, bool):
             raise ValueError("Neplatné nastavení")
-        return {"name": name, "tiles": [k for k in dict.fromkeys(tiles) if k == "outdoor" or k.partition(":")[0] in LISTS], "doors": doors,
-                "voice": voice}
+        tiles = [k for k in dict.fromkeys(tiles) if k in ("outdoor", "alarm") or k.partition(":")[0] in LISTS]
+        return {"name": name, "tiles": tiles, "doors": doors, "voice": voice}
 
     def add(self, body: Any) -> str:
         new = self.check(body)
@@ -153,8 +153,11 @@ class Panels:
                 v["can"] = False
         one = next((v for v in items if v["k"] == room and v["kind"] == "room"), None)
         gate = next((v for v in items if v["k"] == room and v.get("can") and v.get("verify") and v["shut"]), None)
+        guard = next((v for v in items if v["k"] == room == "alarm"), None)
         if one:
             out = self._room(one)
+        elif guard:
+            out = self._alarm(guard)
         elif gate:
             out = self._door(gate)
         else:
@@ -163,7 +166,7 @@ class Panels:
                 out += f'<p class="none">{esc(tr("Vyber dlaždice v Housecontrolu: Administrace → Externí zobrazovače."))}</p>'
         out = out.replace("\u202f", "&nbsp;")  # not in the fonts of old readers
         return {"html": out, "v": hashlib.md5(out.encode(), usedforsecurity=False).hexdigest(), "time": self.now().strftime("%H:%M"),
-                "room": room if one or gate else "", "build": BUILD,
+                "room": room if one or gate or guard else "", "build": BUILD,
                 "voice": bool(p.get("voice"))}
 
     @staticmethod
@@ -195,7 +198,9 @@ class Panels:
             middle, state = f'<div class="v s">{esc(value)}<small>{esc(unit)}</small></div>', word
         elif kind == "car":
             state = " · ".join(x for x in (state, self.widgets.km(v["range"]) if v.get("range") is not None else "") if x)
-        if v.get("ask"):
+        if kind == "alarm":
+            attr = ' data-room="alarm"'
+        elif v.get("ask"):
             yes, no = (f'<span class="q" data-k="{esc(k)}" data-a="{a}">{esc(tr(x))}</span>' for a, x in (("yes", "Ano"), ("no", "Ne")))
             middle = f'<div class="ask">{yes}{no}</div>'
         elif v.get("can") and kind != "room":
@@ -206,21 +211,34 @@ class Panels:
             attr = f' data-k="{esc(k)}" data-a="{act}"'
         return f'<div class="{cls}"{attr}><div class="n">{esc(v["name"])}</div>{middle}<div class="s">{esc(state)}</div></div>'
 
+    def _alarm(self, v: dict[str, Any]) -> str:
+        head = f'<div class="h r" data-room=""><span class="back"><i></i></span><b>{esc(v["name"])}</b></div>'
+        state = f'<div class="big al">{esc(v["state"])}</div>' + (f'<div class="hum">{esc(v["sensor"])}</div>' if v.get("sensor") else "")
+        if v["off"]:
+            hint = "" if v["can"] else f'<p class="none">{esc(tr("Nejdřív si nastav kód, jinak by alarm nešel vypnout"))}</p>'
+            modes = "".join(f'<span class="m" data-k="alarm" data-a="{a}">{esc(t)}</span>'
+                            for a, t in (("home", tr("Doma")), ("away", tr("Pryč"))))
+            return head + state + (hint or f'<div class="ms ms2">{modes}</div>')
+        return head + state + self._pad("alarm", ["pin"], tr("Zadej kód"))
+
     def _door(self, v: dict[str, Any]) -> str:
         """A PIN pad, dots of a pattern, and a button for a finger where the display can do it (panel.js shows it)."""
-        ways, k = v["verify"], esc(v["k"])
+        return (f'<div class="h r" data-room=""><span class="back"><i></i></span><b>{esc(v["name"])}</b></div>'
+                + self._pad(esc(v["k"]), v["verify"], tr("Zadej PIN")))
+
+    @staticmethod
+    def _pad(k: str, ways: list[str], ask: str) -> str:
         digits = [*((str(n), str(n)) for n in range(1, 10)), ("del", "⌫"), ("0", "0"), ("ok", "OK")]
         keys = "".join(f'<span class="k" data-n="{n}">{t}</span>' for n, t in digits)
         dots = "".join(f'<span class="k d" data-d="{n}"><i></i></span>' for n in range(1, 10))
         names = {"pin": "PIN", "pattern": tr("Gesto")}
         tabs = "".join(f'<span class="m{" on" if w == "pin" else ""}" data-w="{w}">{esc(t)}</span>' for w, t in names.items()) \
             if "pin" in ways and "pattern" in ways else ""
-        first = tr("Zadej PIN") if "pin" in ways else tr("Spoj body svého gesta") if "pattern" in ways else ""
+        first = ask if "pin" in ways else tr("Spoj body svého gesta") if "pattern" in ways else ""
         pin, pat = ("" if yes else ' style="display:none"' for yes in ("pin" in ways, "pin" not in ways and "pattern" in ways))
         learn, no = tr("Zadej PIN, pak si displej zapamatuje tvůj otisk nebo obličej"), tr("Ověření se nepovedlo")
-        return (f'<div class="h r" data-room=""><span class="back"><i></i></span><b>{esc(v["name"])}</b></div>'
-                f'<div id="lk" data-k="{k}" data-ways="{" ".join(ways)}" data-learn="{esc(learn)}" data-no="{esc(no)}">'
-                f'<div id="lt" class="ms ms2">{tabs}</div><div id="ln" data-pin="{esc(tr("Zadej PIN"))}"'
+        return (f'<div id="lk" data-k="{k}" data-ways="{" ".join(ways)}" data-learn="{esc(learn)}" data-no="{esc(no)}">'
+                f'<div id="lt" class="ms ms2">{tabs}</div><div id="ln" data-pin="{esc(ask)}"'
                 f' data-pattern="{esc(tr("Spoj body svého gesta"))}">{esc(first)}</div>'
                 f'<div id="lp" class="pad"{pin}>{keys}</div>'
                 f'<div id="lg" class="pad"{pat}>{dots}<span class="k w" data-d="ok">OK</span></div>'

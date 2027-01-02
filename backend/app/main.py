@@ -843,7 +843,8 @@ widgets = Widgets(store, widget_state, {"room": lambda i, c: room_control(i, c),
                                         "gate": lambda i, c: door_go(*c, i),
                                         "lock": lambda i, c: door_go(*c, i),
                                         "thing": lambda i, c: thing_go(i, *c),
-                                        "scene": lambda i, c: scene_run(i)},
+                                        "scene": lambda i, c: scene_run(i),
+                                        "alarm": lambda user, mode: alarm_on(user, mode)},
                   notify.knock, widget_role)
 
 
@@ -885,6 +886,9 @@ async def panel_view(request: Request, body: dict[str, Any]) -> Response:
         try:
             if isinstance(body["do"], dict) and ("say" in body["do"] or "cmd" in body["do"]):
                 more = {"heard": await panel_said(got[1], body["do"])}
+            elif isinstance(body["do"], dict) and body["do"].get("k") == "alarm" and "alarm" in got[1]["tiles"]:
+                more = await panel_alarm(*got, body["do"])
+                room = "" if more.get("opened") else room
             elif panels.confirms(got[1], body["do"]):
                 more = await panel_door(got[0], got[1], body["do"], page_origins(request))
                 room = "" if more.get("opened") else room
@@ -1657,6 +1661,23 @@ async def vacuum_schedule(did: str, body: dict[str, Any]) -> dict[str, Any]:
     clear_done(d, old, scheduler.now())
     store.save()
     return sink.vacuum_view(d)
+
+
+# --- cars -------------------------------------------------------------------------------
+@app.post("/api/cars/{did}/control", dependencies=[Depends(auth)])
+async def car_control(did: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+    """{vent: true | false}: ventilation of a parked car, when it can be started from afar"""
+    d = plugins.device(did)
+    if not d or d["kind"] != "car":
+        raise HTTPException(404, "Zařízení nenalezeno")
+    if not isinstance(body.get("vent"), bool) or sink.car_view(d).get("vent") is None:
+        raise HTTPException(400, "Neplatný příkaz")
+    try:
+        await plugins.car_vent(d, body["vent"])
+    except PluginError as e:
+        raise plugin_errors(e) from None
+    log.info("%s: větrání %s (%s)", d["name"], "zapnuto" if body["vent"] else "vypnuto", request.state.user)
+    return sink.car_view(d, request.state.role == "admin")
 
 
 # --- televisions ------------------------------------------------------------------------
@@ -2799,6 +2820,34 @@ async def door_sure(d: dict[str, Any], who: str, users: list[str], proof: Any, o
         return await confirm.check(who, users, d["id"], d["verify"], proof, d.get("label") or d["name"], origins, panel)
     except confirm_mod.ConfirmError as e:
         raise confirm_error(e) from None
+
+
+_alarm_warned: dict[tuple[str, str], float] = {}  # who was told what is open, and when
+
+
+async def alarm_on(who: str, mode: str) -> None:
+    """From a widget or a display. What is open is said first, the same tap within 20 s turns it on without that."""
+    sure = time.time() - _alarm_warned.pop((who, mode), 0) < 20
+    try:
+        alarm.arm(mode, who, sure)
+    except alarm_mod.AlarmError as e:
+        if not e.problems:
+            raise ValueError(str(e)) from None
+        _alarm_warned[who, mode] = time.time()
+        names = ", ".join(x["name"] for x in e.problems)
+        raise ValueError(f"{i18n.tr('Otevřené nebo se nehlásí')}: {names}. {i18n.tr('Klepni znovu a zapne se bez nich.')}") from None
+
+
+async def panel_alarm(pid: str, p: dict[str, Any], what: dict[str, Any]) -> dict[str, Any]:
+    """{a: "home" | "away"}, or {a: "open", pin}: a code turns it off and says whose it is"""
+    if what.get("a") in ("home", "away"):
+        await alarm_on(p["name"], what["a"])
+        return {}
+    try:
+        await alarm.disarm(p["name"], what.get("pin"))
+    except alarm_mod.AlarmError as e:
+        raise ValueError(str(e)) from None
+    return {"opened": True}
 
 
 async def panel_said(p: dict[str, Any], what: dict[str, Any]) -> dict[str, Any]:

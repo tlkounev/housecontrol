@@ -1531,7 +1531,11 @@
   "Počítá se déšť za posledních 24 hodin a předpověď na dalších 12.": "पिछले 24 घंटों की बारिश और अगले 12 घंटों का पूर्वानुमान गिना जाता है।",
   "podle vlhkosti půdy nevynechávat": "मिट्टी की नमी से न छोड़ें",
   "Vlhkost půdy": "मिट्टी की नमी",
-  "Demo se spouští v aplikaci pro Android.": "डेमो Android ऐप में शुरू होता है।"
+  "Demo se spouští v aplikaci pro Android.": "डेमो Android ऐप में शुरू होता है।",
+  "Auto větrá": "कार हवादार हो रही है",
+  "Větrání zastaveno": "वेंटिलेशन रोका गया",
+  "Zastavit větrání": "वेंटिलेशन रोकें",
+  "Větrat auto": "कार को हवादार करें"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "उपयोगकर्ता नाम में 1–40 अक्षर होने चाहिए",
@@ -2189,6 +2193,14 @@
   "vynecháno – déšť {0} mm": "छोड़ा गया – बारिश {0} मिमी",
   "vynecháno – už se zalévá": "छोड़ा गया – पहले से सिंचाई हो रही है",
   "Zalévání nejde vypnout, zavři ventil ručně": "सिंचाई बंद नहीं हो रही, वाल्व हाथ से बंद करें",
-  "Nejdřív zastav zalévání": "पहले सिंचाई रोकें"
+  "Nejdřív zastav zalévání": "पहले सिंचाई रोकें",
+  "Otevřené nebo se nehlásí": "खुला है या जवाब नहीं दे रहा",
+  "Klepni znovu a zapne se bez nich.": "फिर से टैप करें, यह उनके बिना चालू हो जाएगा।",
+  "Pryč": "बाहर",
+  "Doma": "घर पर",
+  "Zadej kód": "कोड डालें",
+  "Odejdi": "अब निकलें",
+  "Dveře, okna a bezpečí": "दरवाज़े, खिड़कियाँ और सुरक्षा",
+  "POPLACH": "अलार्म"
  }
 }

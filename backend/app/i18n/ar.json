@@ -1531,7 +1531,11 @@
   "Počítá se déšť za posledních 24 hodin a předpověď na dalších 12.": "يُحتسب مطر آخر 24 ساعة وتوقع الـ 12 ساعة القادمة.",
   "podle vlhkosti půdy nevynechávat": "عدم التخطي حسب رطوبة التربة",
   "Vlhkost půdy": "رطوبة التربة",
-  "Demo se spouští v aplikaci pro Android.": "يبدأ العرض التجريبي في تطبيق Android."
+  "Demo se spouští v aplikaci pro Android.": "يبدأ العرض التجريبي في تطبيق Android.",
+  "Auto větrá": "السيارة تتهوّى",
+  "Větrání zastaveno": "توقفت التهوية",
+  "Zastavit větrání": "إيقاف التهوية",
+  "Větrat auto": "تهوية السيارة"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "يجب أن يتكون اسم المستخدم من 1–40 حرفًا",
@@ -2189,6 +2193,14 @@
   "vynecháno – déšť {0} mm": "تم التخطي – مطر {0} مم",
   "vynecháno – už se zalévá": "تم التخطي – الري جارٍ بالفعل",
   "Zalévání nejde vypnout, zavři ventil ručně": "لا يمكن إيقاف الري، أغلق الصمام يدويًا",
-  "Nejdřív zastav zalévání": "أوقف الري أولًا"
+  "Nejdřív zastav zalévání": "أوقف الري أولًا",
+  "Otevřené nebo se nehlásí": "مفتوح أو لا يستجيب",
+  "Klepni znovu a zapne se bez nich.": "انقر مرة أخرى فيعمل من دونها.",
+  "Pryč": "خارج المنزل",
+  "Doma": "في المنزل",
+  "Zadej kód": "أدخل الرمز",
+  "Odejdi": "غادر الآن",
+  "Dveře, okna a bezpečí": "الأبواب والنوافذ والأمان",
+  "POPLACH": "إنذار"
  }
 }

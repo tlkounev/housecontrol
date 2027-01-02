@@ -1531,7 +1531,11 @@
   "Počítá se déšť za posledních 24 hodin a předpověď na dalších 12.": "過去 24 時間の雨と今後 12 時間の予報を合計します。",
   "podle vlhkosti půdy nevynechávat": "土壌水分ではスキップしない",
   "Vlhkost půdy": "土壌水分",
-  "Demo se spouští v aplikaci pro Android.": "デモは Android アプリで開始します。"
+  "Demo se spouští v aplikaci pro Android.": "デモは Android アプリで開始します。",
+  "Auto větrá": "車を換気中",
+  "Větrání zastaveno": "換気を停止しました",
+  "Zastavit větrání": "換気を停止",
+  "Větrat auto": "車を換気"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "ユーザー名は 1～40 文字にしてください",
@@ -2189,6 +2193,14 @@
   "vynecháno – déšť {0} mm": "スキップ – 雨 {0} mm",
   "vynecháno – už se zalévá": "スキップ – すでに散水中です",
   "Zalévání nejde vypnout, zavři ventil ručně": "散水を止められません。手でバルブを閉じてください",
-  "Nejdřív zastav zalévání": "先に散水を止めてください"
+  "Nejdřív zastav zalévání": "先に散水を止めてください",
+  "Otevřené nebo se nehlásí": "開いているか応答なし",
+  "Klepni znovu a zapne se bez nich.": "もう一度タップすると、それらを除いてオンになります。",
+  "Pryč": "外出",
+  "Doma": "在宅",
+  "Zadej kód": "コードを入力",
+  "Odejdi": "外へ出てください",
+  "Dveře, okna a bezpečí": "ドア・窓・安全",
+  "POPLACH": "警報"
  }
 }

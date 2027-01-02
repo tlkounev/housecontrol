@@ -1531,7 +1531,11 @@
   "Počítá se déšť za posledních 24 hodin a předpověď na dalších 12.": "Počíta sa dážď za posledných 24 hodín a predpoveď na ďalších 12.",
   "podle vlhkosti půdy nevynechávat": "podľa vlhkosti pôdy nevynechávať",
   "Vlhkost půdy": "Vlhkosť pôdy",
-  "Demo se spouští v aplikaci pro Android.": "Demo sa spúšťa v aplikácii pre Android."
+  "Demo se spouští v aplikaci pro Android.": "Demo sa spúšťa v aplikácii pre Android.",
+  "Auto větrá": "Auto vetrá",
+  "Větrání zastaveno": "Vetranie zastavené",
+  "Zastavit větrání": "Zastaviť vetranie",
+  "Větrat auto": "Vetrať auto"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Používateľské meno musí mať 1–40 znakov",
@@ -2189,6 +2193,14 @@
   "vynecháno – déšť {0} mm": "vynechané – dážď {0} mm",
   "vynecháno – už se zalévá": "vynechané – už sa polieva",
   "Zalévání nejde vypnout, zavři ventil ručně": "Polievanie sa nedá vypnúť, zavri ventil ručne",
-  "Nejdřív zastav zalévání": "Najprv zastav polievanie"
+  "Nejdřív zastav zalévání": "Najprv zastav polievanie",
+  "Otevřené nebo se nehlásí": "Otvorené alebo sa nehlási",
+  "Klepni znovu a zapne se bez nich.": "Ťukni znova a zapne sa bez nich.",
+  "Pryč": "Preč",
+  "Doma": "Doma",
+  "Zadej kód": "Zadaj kód",
+  "Odejdi": "Odíď",
+  "Dveře, okna a bezpečí": "Dvere, okná a bezpečie",
+  "POPLACH": "POPLACH"
  }
 }

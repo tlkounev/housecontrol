@@ -3,11 +3,11 @@
     {
       "id": "camera",
       "name": "Kamery",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "api": 1,
       "description": "Kamery a videozvonky v domácí síti, které umí RTSP nebo ONVIF – to je většina značek. Obraz jde z kamery rovnou do Housecontrolu a nikam jinam.",
       "file": "camera.js",
-      "sha256": "a757afcb277ed1abeef40141433b9d60309edf42dcf47a7dec999b880ec96233"
+      "sha256": "e89b2cff00e5e4d0997b7840083b8804bab377e565426c5728f22a94607b461b"
     },
     {
       "id": "homemote",
@@ -21,11 +21,11 @@
     {
       "id": "myskoda",
       "name": "MyŠkoda",
-      "version": "1.0.2",
+      "version": "1.1.0",
       "api": 1,
       "description": "Údaje o autě z oficiálního rozhraní Škody: zámek, dveře a okna, palivo, dojezd, stav tachometru a místo parkování. Rozhraní je jen pro osobní použití.",
       "file": "myskoda.js",
-      "sha256": "9a3f7b9f14a23c592e0ab6648f4c50817154b4b8157c6c421659f98f08ea4d76"
+      "sha256": "ee7ae83ceaae9c2cb11208c84231f159723e142eee35f32219372c8c37f7d232"
     },
     {
       "id": "roborock",

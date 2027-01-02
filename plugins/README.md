@@ -449,6 +449,9 @@ A `camera` also has `camera.source(ctx)` → `{stream: "rtsp://…", snapshot: "
 lead to the address the administrator entered for the camera (any port). The backend takes the picture from there itself, the plugin never gets it. Video
 is H.264 or H.265. `ring` in `hc.things.update` is a ring every time; in the answer of `camera.state` only when it changes to `true`.
 
+With `"events": true` in the manifest and `camera.events(ctx)` (backend 1.0.31+) the plugin waits for a ring or motion itself: the backend calls it again
+and again for every camera that has a tile. One call waits at most 20 s and returns what has changed, e.g. `{ring: true}` or `{motion: false}`, or `{}`.
+
 `programs` and `zones` are lists `[{value, name}]`; the tile, scenes, automations and buttons then offer them and `start` gets the chosen
 `value` (for zones a list). Without them `start` comes with no value.
 
@@ -490,6 +493,7 @@ Throw an error when the television refuses something; the user sees the text. Th
 
 ## Cars
 
+- `car.vent(ctx, on)` – ventilation of a parked car; the window has its button when the state has `vent` (`true` or `false`, `null` = cannot)
 - `car.state(ctx)` → `{locked, open, lights, moving, fuel, battery, range, mileage, position, time, expires}`, everything optional (`null` = not known)
 
 `locked`, `lights` and `moving` are booleans, `open` is a list of the names of what is open (empty = all closed), `fuel` and `battery` are in %, `range` and

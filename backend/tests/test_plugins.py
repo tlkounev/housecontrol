@@ -1030,7 +1030,7 @@ VIN = "TMBJR7NX0P0000001"
 class FakeSkoda:
     """The MyŠkoda Public API: one car, one key."""
     def __init__(self):
-        self.status, self.type, self.calls = 200, None, 0
+        self.status, self.type, self.calls, self.sent, self.accepts = 200, None, 0, [], True
         self.vehicle = {
             "vin": VIN, "name": "Octavia", "licensePlate": "1AB 2345", "odometer": {"mileageInKm": 45210},
             "status": {"overall": {"doorsLocked": "NO", "locked": "NO", "doors": "CLOSED", "windows": "OPEN", "lights": "OFF"},
@@ -1041,8 +1041,14 @@ class FakeSkoda:
                            "primaryEngineRange": {"engineType": "GASOLINE", "currentFuelLevelInPercent": 62, "remainingRangeInKm": 540}}}
 
     async def answer(self, pid, arg):
-        assert arg["url"] == f"https://public.api.connect.skoda-auto.cz/api/v1/vehicles/{VIN}"
+        base = f"https://public.api.connect.skoda-auto.cz/api/v1/vehicles/{VIN}"
         self.calls += 1
+        if arg["method"] == "POST":
+            assert arg["url"] in (base + "/active-ventilation/start", base + "/active-ventilation/stop") and arg["headers"]["X-API-Key"] == "klic"
+            self.sent.append(arg["url"].rpartition("/")[2])
+            return {"status": 202, "headers": {}, "body": ""} if self.accepts else {
+                "status": 429, "headers": {}, "body": json.dumps({"type": "x/vehicle-not-accepting-requests"}).encode().hex()}
+        assert arg["url"] == base
         ok = self.status == 200 and arg["headers"]["X-API-Key"] == "klic"
         body = {"vehicle": self.vehicle, "errors": []} if ok else {"type": self.type or "x/api-key-not-authorized"}
         return {"status": 200 if ok else self.status if self.status != 200 else 403,
@@ -1070,6 +1076,19 @@ def test_myskoda_plugin(tmp_path, monkeypatch):
         assert (v["fuel"], v["battery"], v["range"], v["mileage"], v["moving"]) == (62, None, 540, 45210, False)
         assert v["time"] == pytest.approx(1798482600.123) and v["key_days"] > 10000
         assert v["position"] == {"lat": 50.1, "lon": 14.4, "address": "Ulice 1, Praha"} and pl.sink.car_view(d)["position"] is None
+        assert v["vent"] is None  # this one cannot be ventilated from afar
+        fake.vehicle |= {"operations": [{"name": "startActiveVentilation"}, {"name": "stopActiveVentilation"}], "activeVentilation": {"state": "OFF"}}
+        await pl._ask_car(d)
+        assert pl.sink.car_view(d)["vent"] is False
+        await pl.car_vent(d, True)
+        assert fake.sent == ["start"] and pl.sink.car_view(d)["vent"] is True and time.time() - pl.asked[d["id"]] < 300 - 60  # asked again, but not at once
+        fake.accepts = False
+        with pytest.raises(PluginError, match="zkus to za chvíli"):
+            await pl.car_vent(d, False)
+        assert pl.sink.car_view(d)["vent"] is True
+        fake.vehicle["activeVentilation"] = {"state": "VENTILATION"}
+        await pl._ask_car(d)
+        assert pl.sink.car_view(d)["vent"] is True
         fake.status, fake.type = 401, "https://x/api-key-expired"
         await pl._ask_car(d)
         assert pl.sink.car_view(d)["online"]

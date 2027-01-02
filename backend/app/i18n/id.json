@@ -1531,7 +1531,11 @@
   "Počítá se déšť za posledních 24 hodin a předpověď na dalších 12.": "Dihitung hujan 24 jam terakhir dan prakiraan 12 jam berikutnya.",
   "podle vlhkosti půdy nevynechávat": "jangan lewati menurut kelembapan tanah",
   "Vlhkost půdy": "Kelembapan tanah",
-  "Demo se spouští v aplikaci pro Android.": "Demo dijalankan di aplikasi Android."
+  "Demo se spouští v aplikaci pro Android.": "Demo dijalankan di aplikasi Android.",
+  "Auto větrá": "Mobil sedang diberi ventilasi",
+  "Větrání zastaveno": "Ventilasi dihentikan",
+  "Zastavit větrání": "Hentikan ventilasi",
+  "Větrat auto": "Ventilasi mobil"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Nama pengguna harus 1–40 karakter",
@@ -2189,6 +2193,14 @@
   "vynecháno – déšť {0} mm": "dilewati – hujan {0} mm",
   "vynecháno – už se zalévá": "dilewati – sudah disiram",
   "Zalévání nejde vypnout, zavři ventil ručně": "Penyiraman tidak bisa dimatikan, tutup katup dengan tangan",
-  "Nejdřív zastav zalévání": "Hentikan penyiraman dulu"
+  "Nejdřív zastav zalévání": "Hentikan penyiraman dulu",
+  "Otevřené nebo se nehlásí": "Terbuka atau tidak merespons",
+  "Klepni znovu a zapne se bez nich.": "Ketuk lagi dan akan aktif tanpa sensor itu.",
+  "Pryč": "Pergi",
+  "Doma": "Di rumah",
+  "Zadej kód": "Masukkan kode",
+  "Odejdi": "Keluar sekarang",
+  "Dveře, okna a bezpečí": "Pintu, jendela, dan keamanan",
+  "POPLACH": "ALARM"
  }
 }

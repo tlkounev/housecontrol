@@ -345,3 +345,90 @@ def test_the_plugin_finds_the_picture_by_onvif(tmp_path, monkeypatch):
         finally:
             await pl.close()
     asyncio.run(go())
+
+
+def test_a_camera_tells_motion_and_a_ring(tmp_path, monkeypatch):
+    """The events of ONVIF: kept by the camera, fetched by us"""
+    import re
+    from pathlib import Path
+
+    from app.plugin_devices import PluginDevices
+    from app.plugins import Plugins
+    from app.registry import Registry
+    from app.store import Store
+    store = Store(tmp_path / "c.json")
+    pl = Plugins(store, tmp_path, "http://127.0.0.1:1/c.json", PluginDevices(store, Registry()), None)
+    asked, waiting, rings = [], asyncio.Queue(), []
+    pl.sink.on_ring = rings.append
+
+    def message(topic, name, value, how="Changed"):
+        return (f'<n:NotificationMessage><n:Topic Dialect="x">tns1:{topic}</n:Topic><n:Message><tt:Message UtcTime="x" PropertyOperation="{how}">'
+                f'<tt:Source><tt:SimpleItem Name="Token" Value="1"/></tt:Source><tt:Data><tt:SimpleItem Name="{name}" Value="{value}"/></tt:Data></tt:Message>'
+                "</n:Message></n:NotificationMessage>")
+
+    async def request(pid, arg):
+        b = bytes.fromhex(arg["body"]).decode()
+        name = re.search(r"<s:Body><(\w+)", b)[1]
+        asked.append((name, arg["url"]))
+
+        def answer(x, status=200):
+            return {"status": status, "headers": {}, "body": f'<e:Envelope xmlns:e="e"><e:Body>{x}</e:Body></e:Envelope>'.encode().hex()}
+        if name == "GetCapabilities" and "Events" in b:
+            return answer("<tt:Events><tt:XAddr>http://10.1.1.1/onvif/events</tt:XAddr></tt:Events>")
+        if name == "CreatePullPointSubscription":
+            assert "CreatePullPointSubscriptionRequest</Action>" in b
+            return answer("<t:SubscriptionReference><a:Address>http://10.1.1.1/onvif/sub?id=1&amp;x=2</a:Address></t:SubscriptionReference>")
+        if name == "PullMessages":
+            x = await waiting.get()
+            return answer(x) if x is not None else answer("<e:Fault><e:Reason/></e:Fault>", 400)
+        return answer("<x/>")
+
+    async def until(f):
+        for _ in range(200):
+            if f():
+                return
+            await asyncio.sleep(0.02)
+        raise AssertionError("nothing")
+
+    async def go():
+        await pl.install((Path(__file__).parents[2] / "plugins/camera.js").read_text(encoding="utf-8"), "catalog")
+        monkeypatch.setattr(pl, "request", request)
+        d = pl.save_device("camera", "camera", "Zvonek", {"host": "192.168.1.60"})
+        d = pl.devices[0]
+        st = lambda: pl.sink.things.get(d["id"], {})  # noqa: E731
+        waiting.put_nowait(message("RuleEngine/CellMotionDetector/Motion", "IsMotion", "false", "Initialized") + message(
+            "RuleEngine/MyRuleDetector/Visitor", "State", "true", "Initialized"))
+        pl.asked[d["id"]] = time.time() + 1000
+        task = asyncio.create_task(pl.poll())
+        try:
+            await asyncio.sleep(0.3)
+            assert not asked  # nobody has a tile for it
+            store.data["things"] = [{"id": "t", "kind": "doorbell", "name": "Zvonek", "device": d["id"]}]
+            await until(lambda: st().get("motion") is False)
+            assert not rings and ("PullMessages", "http://192.168.1.60:80/onvif/sub?id=1&x=2") in asked
+            waiting.put_nowait(message("RuleEngine/CellMotionDetector/Motion", "IsMotion", "true"))
+            await until(lambda: st().get("motion") is True)
+            for n in (1, 2):
+                waiting.put_nowait(message("RuleEngine/MyRuleDetector/Visitor", "State", "true"))
+                await until(lambda n=n: len(rings) == n)
+            waiting.put_nowait(message("RuleEngine/MyRuleDetector/Visitor", "State", "false") + message("Device/Trigger/DigitalInput", "LogicalState", "true"))
+            waiting.put_nowait(message("VideoSource/MotionAlarm", "State", "0"))
+            await until(lambda: st().get("motion") is False)
+            assert len(rings) == 2 and [n for n, _ in asked].count("CreatePullPointSubscription") == 1
+            # the button of the doorbell is wired to an input of the camera
+            store.data["devices"][0]["config"]["input"] = "yes"
+            await asyncio.sleep(1.2)
+            waiting.put_nowait(message("Device/Trigger/DigitalInput", "LogicalState", "true"))
+            waiting.put_nowait(message("Device/Trigger/DigitalInput", "LogicalState", "true"))
+            await until(lambda: len(rings) >= 3)
+            store.data["things"] = []
+            await asyncio.sleep(1.2)
+            n = len(asked)
+            waiting.put_nowait("")
+            waiting.put_nowait("")
+            await asyncio.sleep(0.3)
+            assert len(asked) <= n + 1
+        finally:
+            task.cancel()
+            await pl.close()
+    asyncio.run(go())

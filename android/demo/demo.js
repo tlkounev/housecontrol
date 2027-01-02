@@ -437,6 +437,7 @@
       relays();
       return {ok: true, id};
     }],
+    ["POST", /^cars\/([^/]+)\/control$/, (b, id) => Object.assign(by(O().cars, id), {vent: b.vent})],
     ["DELETE", /^gates\/([^/]+)$/, (b, id) => { dropDevice(id); return {ok: true}; }],
     ["POST", /^devices\/test$/, () => ({ok: true, on: true, auto_off: true, text: "OK"})],
     ["POST", /^devices$/, b => {

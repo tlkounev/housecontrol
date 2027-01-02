@@ -1531,7 +1531,11 @@
   "Počítá se déšť za posledních 24 hodin a předpověď na dalších 12.": "Рахується дощ за останні 24 години та прогноз на наступні 12.",
   "podle vlhkosti půdy nevynechávat": "не пропускати за вологістю ґрунту",
   "Vlhkost půdy": "Вологість ґрунту",
-  "Demo se spouští v aplikaci pro Android.": "Демо запускається в застосунку для Android."
+  "Demo se spouští v aplikaci pro Android.": "Демо запускається в застосунку для Android.",
+  "Auto větrá": "Авто провітрюється",
+  "Větrání zastaveno": "Провітрювання зупинено",
+  "Zastavit větrání": "Зупинити провітрювання",
+  "Větrat auto": "Провітрити авто"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Ім’я користувача має мати 1–40 символів",
@@ -2189,6 +2193,14 @@
   "vynecháno – déšť {0} mm": "пропущено – дощ {0} мм",
   "vynecháno – už se zalévá": "пропущено – уже поливається",
   "Zalévání nejde vypnout, zavři ventil ručně": "Полив не вимикається, закрий клапан вручну",
-  "Nejdřív zastav zalévání": "Спершу зупини полив"
+  "Nejdřív zastav zalévání": "Спершу зупини полив",
+  "Otevřené nebo se nehlásí": "Відчинено або не відповідає",
+  "Klepni znovu a zapne se bez nich.": "Торкнися ще раз, і ввімкнеться без них.",
+  "Pryč": "Немає вдома",
+  "Doma": "Удома",
+  "Zadej kód": "Введи код",
+  "Odejdi": "Виходь",
+  "Dveře, okna a bezpečí": "Двері, вікна й безпека",
+  "POPLACH": "ТРИВОГА"
  }
 }

@@ -1531,7 +1531,11 @@
   "Počítá se déšť za posledních 24 hodin a předpověď na dalších 12.": "Tính lượng mưa 24 giờ qua và dự báo 12 giờ tới.",
   "podle vlhkosti půdy nevynechávat": "không bỏ qua theo độ ẩm đất",
   "Vlhkost půdy": "Độ ẩm đất",
-  "Demo se spouští v aplikaci pro Android.": "Bản thử chạy trong ứng dụng Android."
+  "Demo se spouští v aplikaci pro Android.": "Bản thử chạy trong ứng dụng Android.",
+  "Auto větrá": "Xe đang thông gió",
+  "Větrání zastaveno": "Đã dừng thông gió",
+  "Zastavit větrání": "Dừng thông gió",
+  "Větrat auto": "Thông gió xe"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Tên người dùng phải có 1–40 ký tự",
@@ -2189,6 +2193,14 @@
   "vynecháno – déšť {0} mm": "bỏ qua – mưa {0} mm",
   "vynecháno – už se zalévá": "bỏ qua – đang tưới rồi",
   "Zalévání nejde vypnout, zavři ventil ručně": "Không tắt được tưới, hãy đóng van bằng tay",
-  "Nejdřív zastav zalévání": "Hãy dừng tưới trước"
+  "Nejdřív zastav zalévání": "Hãy dừng tưới trước",
+  "Otevřené nebo se nehlásí": "Đang mở hoặc không phản hồi",
+  "Klepni znovu a zapne se bez nich.": "Chạm lần nữa để bật mà không có chúng.",
+  "Pryč": "Ra ngoài",
+  "Doma": "Ở nhà",
+  "Zadej kód": "Nhập mã",
+  "Odejdi": "Hãy ra ngoài",
+  "Dveře, okna a bezpečí": "Cửa, cửa sổ và an toàn",
+  "POPLACH": "BÁO ĐỘNG"
  }
 }

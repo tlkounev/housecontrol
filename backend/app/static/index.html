@@ -410,6 +410,7 @@ input[type=range]{width:100%;accent-color:var(--mc,var(--acc));height:28px}
  <div class="row" id="car_top" style="margin-top:10px"></div>
  <div id="car_bar"></div>
  <div class="cst" id="car_st"></div>
+ <div class="xbt" id="car_vent" style="display:none"><button type="button"></button></div>
  <div id="car_map" style="display:none"></div>
  <div id="car_addr" style="margin-top:8px"></div>
  <div class="row" style="margin-top:8px"><span class="hint sp" id="car_time"></span><span class="hint" id="car_km"></span></div>
@@ -889,6 +890,7 @@ async function carMap(p){const B=$("car_map");B.style.display=p?"":"none";if(!p)
   cmark=L.marker([p.lat,p.lon],{keyboard:false,icon:L.divIcon({className:"cpin",iconSize:[44,54],iconAnchor:[22,52],html:`<svg viewBox="0 0 44 54"><path d="M22 52C9 35 3 28 3 21a19 19 0 0 1 38 0c0 7-6 14-19 31z" fill="currentColor" stroke="#fff" stroke-width="2.500"/><g transform="translate(10.500 9.500) scale(.96)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${AICONS.car[1]}</g></svg>`})}).addTo(cmap)}
  cmark.setLatLng([p.lat,p.lon]);cmap.invalidateSize();cmap.setView([p.lat,p.lon],16)}
 $("cDlg").addEventListener("close",()=>{cpos=""});
+let cVent=false;$("car_vent").firstElementChild.onclick=async()=>{const c=carOf(cCur);if(!c||cVent)return;cVent=true;renderCar();try{const n=await api(`/api/cars/${encodeURIComponent(c.id)}/control`,"POST",{vent:!c.vent});ov.cars=ov.cars.map(x=>x.id===n.id?n:x);msg(n.vent?"Auto větrá":"Větrání zastaveno")}catch(e){msg("Chyba: "+e.message,7000)}cVent=false;if($("cDlg").open)renderCar()};
 function renderCar(){const c=carOf(cCur);if(!c){$("cDlg").close();return}headName("car_name",c);$("car_err").textContent=c.error||"";
  const km=v=>v.toLocaleString(LOCALE)+" km",p=c.position,w=c.windows||[],names=win=>(c.open||[]).filter((x,i)=>w.includes(i)===win).join(", "),dr=names(false),wn=names(true);
  // a petrol car reports the same number as its fuel and its battery; two are shown only when they differ
@@ -899,6 +901,7 @@ function renderCar(){const c=carOf(cCur);if(!c){$("cDlg").close();return}headNam
  const S=(ok,i,t,tip)=>`<div class="${ok==null?"":ok?"ok":"bad"}" title="${esc(tip||"")}">${AI(i)}<small>${esc(t)}</small></div>`;
  $("car_st").style.display=any?"":"none";
  $("car_st").innerHTML=S(c.locked,c.locked===false?CICO.unlock:CICO.lock,c.locked==null?"Zámek":c.locked?"Zamčené":"Odemčené")+S(c.open?!dr:null,CICO.door,dr||"Dveře",c.open?dr?"Otevřené":"Zavřené":"")+S(c.open?!wn:null,wn?CICO.winO:CICO.win,wn||"Okna",c.open?wn?"Otevřené":"Zavřené":"")+S(c.lights==null?null:!c.lights,CICO.lamp,"Světla",c.lights==null?"":c.lights?"Svítí":"Nesvítí");
+ {const v=$("car_vent"),b=v.firstElementChild;v.style.display=c.vent==null?"none":"";b.textContent=cVent?"Chvilku…":c.vent?"Zastavit větrání":"Větrat auto";b.disabled=cVent||c.online===false;b.className=c.vent?"":"p"}
  carMap(p);$("car_addr").innerHTML=p?`<a href="https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lon}#map=17/${p.lat}/${p.lon}" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:none">${esc(p.address||p.lat.toFixed(5)+", "+p.lon.toFixed(5))}</a>`:"";
  $("car_km").innerHTML=c.mileage!=null?`<span>Najeto</span> ${km(c.mileage)}`:"";
  $("car_time").textContent=c.time?`Údaje z auta před ${ago(Math.max(0,Date.now()/1000-c.time))}`:any?"":c.online===false?"":"Zatím žádná data."}

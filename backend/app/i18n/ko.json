@@ -1531,7 +1531,11 @@
   "Počítá se déšť za posledních 24 hodin a předpověď na dalších 12.": "지난 24시간의 비와 앞으로 12시간의 예보를 계산합니다.",
   "podle vlhkosti půdy nevynechávat": "토양 수분으로 건너뛰지 않음",
   "Vlhkost půdy": "토양 수분",
-  "Demo se spouští v aplikaci pro Android.": "데모는 Android 앱에서 시작합니다."
+  "Demo se spouští v aplikaci pro Android.": "데모는 Android 앱에서 시작합니다.",
+  "Auto větrá": "차량 환기 중",
+  "Větrání zastaveno": "환기 중지됨",
+  "Zastavit větrání": "환기 중지",
+  "Větrat auto": "차량 환기"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "사용자 이름은 1–40자여야 합니다",
@@ -2189,6 +2193,14 @@
   "vynecháno – déšť {0} mm": "건너뜀 – 비 {0} mm",
   "vynecháno – už se zalévá": "건너뜀 – 이미 물을 주는 중",
   "Zalévání nejde vypnout, zavři ventil ručně": "물 주기를 끌 수 없습니다. 밸브를 손으로 닫으세요",
-  "Nejdřív zastav zalévání": "먼저 물 주기를 멈추세요"
+  "Nejdřív zastav zalévání": "먼저 물 주기를 멈추세요",
+  "Otevřené nebo se nehlásí": "열려 있거나 응답 없음",
+  "Klepni znovu a zapne se bez nich.": "다시 탭하면 해당 센서를 빼고 켜집니다.",
+  "Pryč": "외출",
+  "Doma": "집에 있음",
+  "Zadej kód": "코드 입력",
+  "Odejdi": "지금 나가세요",
+  "Dveře, okna a bezpečí": "문, 창문 및 안전",
+  "POPLACH": "경보"
  }
 }

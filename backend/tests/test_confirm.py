@@ -220,3 +220,33 @@ async def test_widgets_and_buttons(home):
     assert not sent
     await main.door_go("open", "Hue", True, "g", True)  # a button an administrator has set
     assert sent == [("open", "Hue")]
+
+
+def test_the_alarm_on_a_display_and_in_a_widget(home, monkeypatch):
+    s, ask, _ = home
+    for k, v in {"alarm": {"exit": 0, "entry": 30, "siren": 60, "auto": False, "sirens": [], "lights": [], "sensors": {"Okno": {"home": True, "delay": False}}},
+                 "alarm_codes": {}, "alarm_log": [], "alarm_state": {"mode": "off"}}.items():
+        monkeypatch.setitem(s, k, v)
+    monkeypatch.setattr(main.alarm, "sensors", {})
+    monkeypatch.setattr(main.alarm, "fails", {})
+    code, token = main.panels.code(None, "10.0.0.7")
+    main.panels.add({"code": code, "name": "Chodba", "tiles": ["alarm"]})
+    web = TestClient(main.app, base_url="https://dum.example", cookies={main.panels_mod.COOKIE: token}, headers={"X-Housecontrol": "panel"})
+
+    def do(room="alarm", **x):
+        return web.post("/panel/view", json={"room": room, "do": {"k": "alarm", **x} if x else None}).json()
+    assert 'data-room="alarm"' in do("")["html"] and "data-a=" not in do()["html"]  # nobody has a code yet
+    main.alarm.set_code("eva", "2580")
+    assert 'data-a="away"' in do()["html"]
+    assert "Okno" in do(a="away")["failed"] and main.alarm.st["mode"] == "off"  # the sensor is silent: said first
+    assert "failed" not in do(a="away") and main.alarm.st["mode"] == "away" and main.alarm.st["by"] == "Chodba"
+    assert 'data-n="1"' in do()["html"] and do(a="open", pin="1111")["failed"] and do(a="off")["failed"] and main.alarm.st["mode"] == "away"
+    w = main.widgets
+    body = {"widgets": [{"n": 1, "type": "device", "items": ["alarm"], "sizes": [[150, 200]], "night": [False]}]}
+    taps = lambda: [t[4] for t in w.paint("eva", False, body)["widgets"][0]["views"][0]["taps"]]  # noqa: E731
+    assert {"open": "alarm"} in taps() and not [t for t in taps() if "do" in t]
+    r = do(a="open", pin="2580")
+    assert r["opened"] and r["room"] == "" and main.alarm.st["mode"] == "off" and s["alarm_log"][-1]["who"] == "eva"
+    assert {"do": {"k": "alarm", "a": "home"}} in taps() and ("alarm" in [x["id"] for x in w.choices("eva", False, "tiles")["items"]])
+    monkeypatch.setitem(s, "alarm", None)
+    assert w.choices("eva", False, "device")["items"][-1]["id"] != "alarm" and "POPLACH" not in do("")["html"]

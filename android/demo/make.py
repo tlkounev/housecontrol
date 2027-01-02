@@ -230,7 +230,7 @@ def build(lang: str) -> None:
     sink.vacuum("vac", {"state": "docked", "battery": 86, "suction": "2",
                         "suctions": [{"value": str(i), "name": x} for i, x in enumerate(("Quiet", "Balanced", "Turbo", "Max"), 1)]})
     sink.tv("tv", {"on": False})
-    sink.car("car", {"locked": True, "lights": False, "moving": False, "open": [], "fuel": 62, "battery": None, "range": 540, "mileage": 45210,
+    sink.car("car", {"vent": False, "locked": True, "lights": False, "moving": False, "open": [], "fuel": 62, "battery": None, "range": 540, "mileage": 45210,
                      "time": (T - 720) * 1000, "position": {"lat": 50.0865, "lon": 14.4114, "address": ""}})
     sink.gates.update(gate={"state": "closed", "at": T, "position": 0}, garage={"state": "closed", "at": T, "position": 0})
     sink.locks.update(lock={"locked": True, "door": False, "battery": 76})

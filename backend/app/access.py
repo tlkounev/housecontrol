@@ -16,7 +16,8 @@ LISTS = {"rooms": "room", "light_tiles": "light", "tvs": "tv", "vacuums": "vacuu
          "things": "thing", "scenes": "scene"}
 # the beginning of an address with the id of a tile -> its kind; "" = a device, "ac" = an air conditioner
 PATHS = {"/api/rooms/{room_id}": "room", "/api/light-tiles/{tid}": "light", "/api/sensor-tiles/{tid}": "sensors",
-         "/api/things/{tid}": "thing", "/api/scenes/{sid}": "scene", "/api/vacuums/{did}": "vacuum", "/api/tvs/{did}": "tv",
+         "/api/things/{tid}": "thing", "/api/scenes/{sid}": "scene", "/api/vacuums/{did}": "vacuum",
+         "/api/tvs/{did}": "tv", "/api/cars/{did}": "car",
          "/api/doors/{did}": "door", "/api/lights/{did}": "", "/api/acs/{ac_id:path}": "ac"}
 PAGE_PATHS = {"/api/outdoor/history": "outdoor", "/api/weather/forecast": "outdoor", "/api/notify": "notify",
               **{"/api/alarm" + x: "alarm" for x in ("", "/arm", "/disarm", "/code")}}

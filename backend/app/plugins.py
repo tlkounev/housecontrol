@@ -45,12 +45,13 @@ MAX_BODY = 1 << 20          # one HTTP answer for a plugin
 MAX_LINE = 4 << 20          # one message from the worker
 BUSY_LIMIT = 5.0            # s of computing without a break, then the plugin is killed
 CALL_TIMEOUT = 40.0
-MAX_REQUESTS = 8            # at a time, per plugin
+MAX_REQUESTS = 24           # at a time, per plugin
 MAX_SOCKETS = 8             # open TCP connections, per plugin
 MAX_JOBS = 100              # everything a plugin waits for, sleeping included
 MAX_WAITING = 1000          # messages a plugin has not handled yet; more are dropped
 POLL_BUSY, POLL_IDLE = 10.0, 30.0  # s between two questions about the state of a vacuum cleaner
 POLL_TV = 10.0
+NO_EVENTS = 6 * 3600       # s before a camera without events is asked about them again
 POLL_CAR = 300.0            # makers allow only a few questions an hour
 FIND_NETWORK = 24           # the part of the home network searched for a device
 RESTART_AFTER = 30.0        # s before a plugin that ended is started again
@@ -146,7 +147,8 @@ def parse_manifest(source: str) -> dict[str, Any]:
             "device_ports": sorted(set(ports)),
             "internet_hosts": sorted({h.lower() for h in hosts}), "settings": settings, "mqtt_topics": topics,
             "mqtt_skip": skip, "mqtt_publish": pub, "setup": _text(m, "setup", 500, False),
-            "pairing": m.get("pairing") is True, "backup": m.get("backup") is True, "i18n": _i18n(m.get("i18n")),
+            "pairing": m.get("pairing") is True, "backup": m.get("backup") is True,
+            "events": m.get("events") is True, "i18n": _i18n(m.get("i18n")),
             "login": _text(m, "login", 80, False),
             "device": _fields(m.get("device", []), "device"), "signin": _fields(m.get("signin", []), "signin")}
 
@@ -884,6 +886,24 @@ class Plugins:
         except Exception:
             log.exception("%s", d["name"])
 
+    async def listen(self, d: dict[str, Any]) -> None:
+        """What a camera says by itself: motion and a ring. The question waits at the camera, so a ring comes at once."""
+        fails = 0
+        while self.device(d["id"]) is not None and d["plugin"] in self.manifests:
+            try:
+                got = await self.call(d["plugin"], "camera.events", self._full(d))
+                fails = 0
+                if got is None:  # it has nothing like that; maybe after its update
+                    await asyncio.sleep(NO_EVENTS)
+                elif got:
+                    self.sink.things.get(d["id"], {}).pop("ring", None)  # every time it is a new ring
+                    self.sink.thing_state(d["id"], {"online": True, **things.clean("camera", got)})
+            except PluginError as e:
+                fails += 1
+                if fails == 3:
+                    log.info("%s: události kamery: %s", d["name"], e)
+                await asyncio.sleep(min(600, 5 * 2 ** min(fails, 7)))
+
     async def move_light(self, d: dict[str, Any], direction: int) -> None:
         """Brightness changes smoothly up (1) or down (-1) until it is stopped (0)."""
         await self.call(d["plugin"], "light.move", self._full(d), direction)
@@ -985,7 +1005,28 @@ class Plugins:
     async def poll(self) -> None:
         """Vacuum cleaners, televisions and cars do not report by themselves; a vacuum cleaner is asked more often while it is moving."""
         running: dict[str, asyncio.Task] = {}
+        ears: dict[str, tuple[asyncio.Task, str]] = {}  # cameras that are listened to; again when the settings change
+        try:
+            await self._poll(running, ears)
+        finally:
+            for t, _ in ears.values():
+                t.cancel()
+
+    def _listen(self, ears: dict[str, tuple[asyncio.Task, str]]) -> None:
+        used = {t.get("device") for t in self.store.data.get("things", [])}
+        want = {d["id"]: d for d in self.devices if d["kind"] == "camera" and d["id"] in used and not d.get("auto")
+                and self.manifests.get(d["plugin"], {}).get("events")}
+        for did, (t, was) in list(ears.items()):
+            if did not in want or was != json.dumps(want[did]["config"], sort_keys=True) or t.done():
+                t.cancel()
+                del ears[did]
+        for did, d in want.items():
+            if did not in ears:
+                ears[did] = asyncio.create_task(self.listen(d)), json.dumps(d["config"], sort_keys=True)
+
+    async def _poll(self, running: dict[str, asyncio.Task], ears: dict[str, tuple[asyncio.Task, str]]) -> None:
         while True:
+            self._listen(ears)
             for d in self.devices:
                 kind = d["kind"]
                 if (kind in custom.kinds or kind in things.DEVICE_KINDS) and not d.get("auto"):
@@ -1036,6 +1077,12 @@ class Plugins:
                 log.warning("%s: %s", d["name"], e)
         except Exception:
             log.exception("%s", d["name"])
+
+    async def car_vent(self, d: dict[str, Any], on: bool) -> None:
+        """Ventilation of a parked car. It takes a while until its maker knows about it, so the car is not asked at once."""
+        await self.call(d["plugin"], "car.vent", self._full(d), on)
+        self.sink.cars.setdefault(d["id"], {})["vent"] = on
+        self.asked[d["id"]] = time.time() - POLL_CAR + 90
 
     async def tv_key(self, d: dict[str, Any], key: str, how: str) -> None:
         """how: press, or down and up for a button that is held"""

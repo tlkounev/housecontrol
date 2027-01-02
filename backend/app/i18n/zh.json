@@ -1531,7 +1531,11 @@
   "Počítá se déšť za posledních 24 hodin a předpověď na dalších 12.": "计入过去 24 小时的降雨和未来 12 小时的预报。",
   "podle vlhkosti půdy nevynechávat": "不按土壤湿度跳过",
   "Vlhkost půdy": "土壤湿度",
-  "Demo se spouští v aplikaci pro Android.": "演示在 Android 应用中启动。"
+  "Demo se spouští v aplikaci pro Android.": "演示在 Android 应用中启动。",
+  "Auto větrá": "车辆正在通风",
+  "Větrání zastaveno": "通风已停止",
+  "Zastavit větrání": "停止通风",
+  "Větrat auto": "给车辆通风"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "用户名必须为 1–40 个字符",
@@ -2189,6 +2193,14 @@
   "vynecháno – déšť {0} mm": "已跳过 – 降雨 {0} 毫米",
   "vynecháno – už se zalévá": "已跳过 – 正在浇水",
   "Zalévání nejde vypnout, zavři ventil ručně": "无法停止浇水，请手动关闭阀门",
-  "Nejdřív zastav zalévání": "请先停止浇水"
+  "Nejdřív zastav zalévání": "请先停止浇水",
+  "Otevřené nebo se nehlásí": "已打开或无响应",
+  "Klepni znovu a zapne se bez nich.": "再点一次，将忽略它们并开启。",
+  "Pryč": "外出",
+  "Doma": "在家",
+  "Zadej kód": "输入密码",
+  "Odejdi": "请离开",
+  "Dveře, okna a bezpečí": "门窗与安全",
+  "POPLACH": "警报"
  }
 }

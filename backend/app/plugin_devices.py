@@ -529,7 +529,7 @@ class PluginDevices:
         def when(k: str) -> float | None:  # ms -> s
             v = raw.get(k)
             return v / 1000 if isinstance(v, (int, float)) and not isinstance(v, bool) and 1e12 < v < 1e13 else None
-        out: dict[str, Any] = {k: raw[k] if isinstance(raw.get(k), bool) else None for k in ("locked", "lights", "moving")}
+        out: dict[str, Any] = {k: raw[k] if isinstance(raw.get(k), bool) else None for k in ("locked", "lights", "moving", "vent")}
         opened = raw.get("open")
         out["open"] = [x for x in (_str(v, 30) for v in opened[:12]) if x] if isinstance(opened, list) else None
         out |= {"fuel": _int(raw.get("fuel"), 0, 100), "battery": _int(raw.get("battery"), 0, 100),
@@ -554,7 +554,7 @@ class PluginDevices:
         exp = v.get("expires")
         return {"id": d["id"], "name": d["name"], "model": (d.get("info") or {}).get("model") or "", "icon": d.get("icon", ""),
                 "show": d.get("show", "text"), "online": v.get("online"), "error": v.get("error"),
-                **{k: v.get(k) for k in ("locked", "lights", "moving", "open", "fuel", "battery", "range", "mileage", "time")},
+                **{k: v.get(k) for k in ("locked", "lights", "moving", "vent", "open", "fuel", "battery", "range", "mileage", "time")},
                 "closed": None if v.get("open") is None else not v["open"],
                 # before the names are translated: which of them are windows
                 "windows": None if v.get("open") is None else [i for i, x in enumerate(v["open"]) if "okn" in x.lower()],

@@ -1531,7 +1531,11 @@
   "Počítá se déšť za posledních 24 hodin a předpověď na dalších 12.": "Contam a chuva das últimas 24 horas e a previsão das próximas 12.",
   "podle vlhkosti půdy nevynechávat": "não saltar pela humidade do solo",
   "Vlhkost půdy": "Humidade do solo",
-  "Demo se spouští v aplikaci pro Android.": "A demo inicia-se na aplicação para Android."
+  "Demo se spouští v aplikaci pro Android.": "A demo inicia-se na aplicação para Android.",
+  "Auto větrá": "O carro está a ventilar",
+  "Větrání zastaveno": "Ventilação parada",
+  "Zastavit větrání": "Parar a ventilação",
+  "Větrat auto": "Ventilar o carro"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "O nome de utilizador tem de ter 1–40 caracteres",
@@ -2189,6 +2193,14 @@
   "vynecháno – déšť {0} mm": "saltado – chuva {0} mm",
   "vynecháno – už se zalévá": "saltado – já está a regar",
   "Zalévání nejde vypnout, zavři ventil ručně": "A rega não se desliga, fecha a válvula à mão",
-  "Nejdřív zastav zalévání": "Pára primeiro a rega"
+  "Nejdřív zastav zalévání": "Pára primeiro a rega",
+  "Otevřené nebo se nehlásí": "Aberto ou sem resposta",
+  "Klepni znovu a zapne se bez nich.": "Toca outra vez e liga-se sem eles.",
+  "Pryč": "Fora",
+  "Doma": "Em casa",
+  "Zadej kód": "Introduz o código",
+  "Odejdi": "Sai agora",
+  "Dveře, okna a bezpečí": "Portas, janelas e segurança",
+  "POPLACH": "ALARME"
  }
 }
