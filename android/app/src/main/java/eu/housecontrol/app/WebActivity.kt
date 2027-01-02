@@ -584,6 +584,13 @@ open class WebActivity : Activity() {
         requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_VOICE)
     }
 
+    // --- a finger or a face, see Bio ----------------------------------------------------------------
+    private val bio by lazy {
+        Bio(this) { key, value ->
+            if (!isDestroyed && (pageTrusted || demo)) web.evaluateJavascript("window.hcBio&&hcBio(${JSONObject().put(key, value)})", null)
+        }
+    }
+
     // --- permission for notifications --------------------------------------------------------
     /** The system asks at most twice, then only its settings help. */
     private fun askNotify(settings: Boolean) {
@@ -845,6 +852,31 @@ open class WebActivity : Activity() {
             runOnUiThread { voice.enough() }
         }
 
+        /** "" = nothing here recognises its owner, "none" = not set up in the phone yet, "ok" */
+        @JavascriptInterface
+        fun bioState(): String = if (ok() || demo) bio.state() else ""
+
+        /** Ids of the keys this phone has, separated by commas. */
+        @JavascriptInterface
+        fun bioKeys(): String = if (ok() || demo) bio.keys().joinToString(",") else ""
+
+        /** A new key; hcBio({pub}) or hcBio({error}) */
+        @JavascriptInterface
+        fun bioMake(id: String) {
+            if ((ok() || demo) && BIO_ID.matches(id)) runOnUiThread { bio.make(id) }
+        }
+
+        /** Asks for a finger or a face and signs; hcBio({sig}) or hcBio({error: "stop" | "changed" | "failed"}) */
+        @JavascriptInterface
+        fun bioSign(id: String, challenge: String, title: String) {
+            if ((ok() || demo) && BIO_ID.matches(id)) runOnUiThread { if (!isDestroyed) bio.sign(id, challenge, title.take(60)) }
+        }
+
+        @JavascriptInterface
+        fun bioDrop(id: String) {
+            if ((ok() || demo) && BIO_ID.matches(id)) bio.drop(id)
+        }
+
         @JavascriptInterface
         fun presenceStatus(): String = if (ok()) Presence.status(this@WebActivity) else "{}"
 
@@ -949,6 +981,7 @@ open class WebActivity : Activity() {
         private const val REQ_PHOTOS = 14
         private const val REQ_VOICE = 15
         private val VOICE_LANGS = setOf("cs-CZ", "en-US")
+        private val BIO_ID = Regex("[a-z0-9]{8,64}")
         private const val PHOTOS = "/__hc/photo/"
     }
 }

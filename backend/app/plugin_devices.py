@@ -401,7 +401,7 @@ class PluginDevices:
         st = (self.gates if gate else self.locks).get(d["id"], {})
         out = {"id": d["id"], "name": d.get("label") or d["name"], "model": info.get("model") or "", "icon": d.get("icon", ""),
                "show": d.get("show", "text"), "tile": d.get("tile") is True, "online": st.get("online", True), "battery": st.get("battery"),
-               "may": is_admin or user in d.get("allowed", [])}
+               "may": is_admin or user in d.get("allowed", []), "verify": d.get("verify", [])}
         if is_admin:
             if d.get("relays"):
                 out |= {k: d[k] for k in ("relays", "sensor", "time")}

@@ -390,7 +390,13 @@
   "Nastavit…",
   "· {0} min",
   "nic",
-  "Zobrazit heslo"
+  "Zobrazit heslo",
+  "PIN, gesto a otisk",
+  "Gesto",
+  "Chvilku…",
+  "Zadej PIN",
+  "Nakresli svoje gesto",
+  "Smazat: {0}"
  ],
  "not": [
   "#colSeg button",
@@ -501,7 +507,13 @@
   "DETAILS",
   ".hint,.hint *",
   ".hlp,table,.ord,#locCard label[for=loc_r],#areaList,#sysStatus,#beInfo",
-  "BUTTON"
+  "BUTTON",
+  "PIN",
+  "NotAllowedError",
+  "\"gst keep\"",
+  "Android",
+  "Housecontrol",
+  "Web"
  ],
  "backend": [
   "Klimatizace nenalezena",
@@ -581,7 +593,9 @@
   "Alarm",
   "Alarm se nezapnul",
   "Poplach",
-  "Zvonek"
+  "Zvonek",
+  "Gesto",
+  "Zadej PIN"
  ],
  "backend_not": [
   "Europe/Prague",

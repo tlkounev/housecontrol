@@ -412,18 +412,23 @@
     ["PUT", /^things\/([^/]+)$/, (b, id) => thingSaved(by(O().things, id), b)],
     ["DELETE", /^things\/([^/]+)$/, (b, id) => { O().things = O().things.filter(t => t.id !== id); return {ok: true}; }],
     ["POST", /^doors\/([^/]+)\/control$/, (b, id) => {
-      const d = by(O().doors, id), a = b.action;
+      const d = by(O().doors, id), a = b.action, p = b.proof || {};
+      if (["open", "unlock"].includes(a) && d.verify.length && b.proof && !(p.bio || /^\d{4,8}$/.test(p.pin || "") || /^\d{4,9}$/.test(p.pattern || ""))) return null;
       if (d.kind === "lock") { d.locked = a === "lock"; d.since = Math.round(now()); log("doors/" + id, {value: d.locked ? "locked" : "unlocked", who}); }
       else if (a === "stop") Object.assign(d, {state: "stopped", _end: 0});
       else { const part = (d.position || 0) / 100; if (a === "open" && d.state === "closed") log("doors/" + id, {value: "open", who}); Object.assign(d, {state: a === "open" ? "opening" : "closing", _end: now() + (d.time || 12) * (a === "open" ? 1 - part : part), _who: who}); }
       return d;
     }],
-    ["PUT", /^doors\/([^/]+)$/, (b, id) => { const d = by(O().doors, id); for (const u of S[`doors/${id}/allowed`].users) u.allowed = b.allowed.includes(u.name); return Object.assign(d, {name: b.name, icon: b.icon, show: b.show, tile: b.tile, buttons: b.buttons || d.buttons}); }],
+    ["POST", /^doors\/([^/]+)\/challenge$/, () => ({challenge: "ZGVtb2RlbW9kZW1vZGVtb2RlbW9kZW1vZGVtb2RlbW8"})],
+    ["PUT", /^confirm$/, b => { S.confirm[b.way] = b.code !== null; return S.confirm; }],
+    ["POST", /^confirm\/keys$/, b => { S.confirm.keys.push({id: b.id, name: b.name, kind: b.kind, rp: location.hostname, panel: null, at: now()}); return S.confirm; }],
+    ["DELETE", /^confirm\/keys\/([^/]+)$/, (b, id) => { S.confirm.keys = S.confirm.keys.filter(k => k.id !== id); return S.confirm; }],
+    ["PUT", /^doors\/([^/]+)$/, (b, id) => { const d = by(O().doors, id); for (const u of S[`doors/${id}/allowed`].users) u.allowed = b.allowed.includes(u.name); return Object.assign(d, {name: b.name, icon: b.icon, show: b.show, tile: b.tile, verify: b.verify || d.verify}); }],
     ["PUT", /^gates\/([^/]+)$/, (b, id) => { if (gateError(b, id)) return null; Object.assign(by(O().doors, id), gate(b)); relays(); return {ok: true, id}; }],
     ["POST", /^gates$/, b => {
       if (gateError(b)) return null;
       const id = fresh();
-      O().doors.push({...copy(O().doors.find(d => d.relays)), ...gate(b), id, name: b.name, icon: "", show: "text", tile: false, buttons: [], garage: b.garage, state: "closed", position: 0, since: Math.round(now()), _end: 0});
+      O().doors.push({...copy(O().doors.find(d => d.relays)), ...gate(b), id, name: b.name, icon: "", show: "text", tile: false, verify: [], garage: b.garage, state: "closed", position: 0, since: Math.round(now()), _end: 0});
       O().devices.push({id, kind: "gate", name: b.name, plugin: "", light: null, uid: null, buttons: null});
       S.plugins.devices.push({id, kind: "gate", name: b.name, plugin: "", info: {}, auto: null, config: {}});
       S[`doors/${id}/log`] = {events: []};

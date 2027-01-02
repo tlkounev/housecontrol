@@ -149,7 +149,7 @@ def build(lang: str) -> None:
         dev("bed_button", "remote", n("Ložnice"), info={"buttons": ["one", "two", "long"]}), dev("dimmer", "remote", n("Obývák")),
         dev("hue", "remote", "Hue", info={"keys": [{"id": k, "native": ["click", "hold", "release"]} for k in ("power", "up", "down", "white")]}),
         dev("wash", "remote", n("Pračka"), info={"keys": [{"id": str(k), "native": ["click", "hold", "release"]} for k in range(1, 5)]}),
-        dev("lock", "lock", n("Zámek"), **where),
+        dev("lock", "lock", n("Zámek"), verify=["pin", "pattern", "bio"], **where),
         dev("switch", "plug", n("Spínač"), auto=True), dev("furnace", "plug", n("Kotel"), auto=True),
         *(dev("v_" + i, "valve", f"{n('Hlavice topení')} – {n(r)}", auto=True) for i, r in VALVES),
         *(dev(i, k, called[i], info={"can": list(main.things.actions(k))}) for i, k, _ in THINGS),
@@ -184,6 +184,7 @@ def build(lang: str) -> None:
         press("wash", "1", "click", [move("washer", ["start", "Eco 40-60"])]), press("wash", "2", "click", [move("washer", ["start", "60 °C"])]),
         press("wash", "3", "click", [move("mower", ["start", ["Bazén"]])], [move("mower", ["dock", None])]),
         press("wash", "4", "hold", [{"k": "tv:tv", "set": {"key": "vol_up"}}])]
+    d["secrets"] = {"demo": {"pin": {}, "pattern": {}, "keys": []}}
     d["remote_for"] = {"hue": "tv:tv"}
     hold = lambda i, name, when, do, end=(), **x: {"id": i, "name": n(name), "enabled": True, "match": "any", "when": when, "do": do, "end": list(end),  # noqa: E731
                                                    "only": {"who": "always", "days": ALL_DAYS, "from": None, "to": None}, "for": 5, "end_for": 5,
@@ -282,7 +283,7 @@ def landscape(sky: tuple[str, str], hills: tuple[str, str, str], sun: tuple[int,
 SCENERY = [landscape(("#2b1a5a", "#ff9a6b"), ("#7a3b6e", "#4b2358", "#1d0f2e"), (1120, 430, "#ffe2b0"), True), landscape(("#4aa3e0", "#d9f0fb"), ("#8fb6c9", "#5f9a6b", "#2f6b3f"), (380, 190, "#fff6cf"), False),
            landscape(("#0a1230", "#35508f"), ("#25386e", "#172650", "#0a1128"), (1240, 180, "#eef3ff"), True), landscape(("#f4a259", "#fbe3b5"), ("#d98c5f", "#a85d48", "#5d3038"), (700, 330, "#fff3d6"), False)]
 NAS = {"host": "192.168.1.10", "user": "housecontrol", "password_set": True}
-ASK = ["overview", "panels", "auth/status", "users", "users/Anna/sees", "users/Tom/sees", "notify", "rules", "buttons", "alarm", "presence", "location", "updates", "backend", "plugins", "plugins/catalog", "discovery",
+ASK = ["overview", "panels", "auth/status", "users", "users/Anna/sees", "users/Tom/sees", "notify", "rules", "buttons", "confirm", "alarm", "presence", "location", "updates", "backend", "plugins", "plugins/catalog", "discovery",
        "mqtt-accounts", "firmware", "stations", "weather/forecast", *(f"sensor-tiles/s{i}/log" for i in range(1, 9)),
        *(f"doors/{i}/{x}" for i in ("gate", "garage", "lock") for x in ("log", "allowed"))]
 

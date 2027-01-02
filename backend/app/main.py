@@ -41,6 +41,7 @@ from . import backup as backup_mod
 from . import stack
 from . import i18n
 from . import invite as invite_mod
+from . import confirm as confirm_mod
 from . import panels as panels_mod
 from .lanaddr import LanAddress
 from .nas import Nas, NasError, folder as nas_folder
@@ -156,8 +157,8 @@ scenes = scenes_mod.Scenes(store, scheduler, presence, light_plan, lambda kind, 
 rules = rules_mod.Rules(store, scheduler, presence, light_plan, lambda: notify_mod.facts(notify_state()),
                         lambda kind, i: rule_target(kind, i),
                         {**scenes.do, "scene": lambda i, x: rule_scene(i), "vacuum": lambda i, x: vacuum_control(i, x),
-                         "gate": lambda i, x: door_go(x["action"], "Automatizace", True, i),
-                         "lock": lambda i, x: door_go(x["action"], "Automatizace", True, i), "notify": lambda i, x: rule_notify(x)})
+                         "gate": lambda i, x: door_go(x["action"], "Automatizace", True, i, True),
+                         "lock": lambda i, x: door_go(x["action"], "Automatizace", True, i, True), "notify": lambda i, x: rule_notify(x)})
 nas = Nas(store)
 photos = Photos(store, cfg.data_dir / "photos", nas)
 autobackup = AutoBackup(store, cfg.data_dir / "backups", nas, scheduler.now, lambda password: make_backup(password),
@@ -173,8 +174,8 @@ sink.on_ring = doorbells.camera
 buttons = buttons_mod.Buttons(
     store, plugins.device, lambda kind, i: button_target(kind, i),
     {**rules.do, "light": lambda i, x: button_light(i, x), "tv": lambda i, x: button_tv(i, x), "thing": lambda i, x: button_thing(i, x),
-     "room": lambda i, x: button_room(i, x), "gate": lambda i, x: door_go(x["action"], buttons_mod.WHO.get(), True, i),
-     "lock": lambda i, x: door_go(x["action"], buttons_mod.WHO.get(), True, i), "ring": lambda i, x: button_ring(i)},
+     "room": lambda i, x: button_room(i, x), "gate": lambda i, x: door_go(x["action"], buttons_mod.WHO.get(), True, i, True),
+     "lock": lambda i, x: door_go(x["action"], buttons_mod.WHO.get(), True, i, True), "ring": lambda i, x: button_ring(i)},
     remotes.press, lambda did, way: button_move(did, way))
 sink.on_remote = buttons.press
 history.heater_state, history.valve_temp = control.heat.heats, control.heat.temp
@@ -854,10 +855,14 @@ async def panel_view(request: Request, body: dict[str, Any]) -> Response:
     got = panels.find(token)
     if not got:  # waits for its code to be typed in; without a valid one the page is loaded again and shows a new one
         return JSONResponse({"code": True} if panels.waits(token) else {"reload": True})
-    failed = None
+    failed, more, room = None, {}, str(body.get("room") or "")
     if body.get("do") is not None:
         try:
-            await panels.act(got[1], body["do"])
+            if panels.confirms(got[1], body["do"]):
+                more = await panel_door(got[0], got[1], body["do"], page_origins(request))
+                room = "" if more.get("opened") else room
+            else:
+                await panels.act(got[1], body["do"])
         except (LookupError, ValueError, PermissionError) as e:
             failed = str(e.args[0] if e.args else e)
         except HTTPException as e:
@@ -865,8 +870,8 @@ async def panel_view(request: Request, body: dict[str, Any]) -> Response:
         except Exception:
             log.exception("Panel %s", got[1]["name"])
             failed = "Nepovedlo se"
-    out = panels.view(*got, str(body.get("room") or ""))
-    return JSONResponse({**out, **({"failed": html.escape(i18n.tr(failed))} if failed else {})})
+    out = panels.view(*got, room)
+    return JSONResponse({**out, **more, **({"failed": html.escape(i18n.tr(failed))} if failed else {})})
 
 
 @app.get("/api/panels", dependencies=[Depends(admin)])
@@ -899,6 +904,8 @@ async def panel_edit(pid: str, body: dict[str, Any]) -> dict[str, Any]:
 @app.delete("/api/panels/{pid}", dependencies=[Depends(admin)])
 async def panel_remove(pid: str) -> dict[str, Any]:
     panel_errors(lambda: panels.remove(pid))
+    confirm.forget_panel(pid)
+    store.save()
     return {"ok": True}
 
 
@@ -2637,12 +2644,131 @@ def door_view(d: dict[str, Any], request: Request) -> dict[str, Any]:
     return next(x for x in doors(request.state.user, request.state.role == "admin", True) if x["id"] == d["id"])
 
 
-async def door_go(action: Any, user: str | None, is_admin: bool, did: str) -> None:
+def confirm_tell(name: str, who: str) -> None:
+    """Somebody is guessing."""
+    who = (panels.all.get(who[6:]) or {}).get("name", "") if who.startswith("panel:") else who
+    tell_phones(f"{name} ({who})" if who else name, "Pětkrát po sobě neplatné ověření", True)
+
+
+confirm = confirm_mod.Confirm(store, confirm_tell)
+
+
+def confirm_error(e: confirm_mod.ConfirmError) -> HTTPException:
+    return HTTPException(403 if e.need else 400, str(e))
+
+
+def page_origins(request: Request) -> set[str]:
+    """Where a passkey of this page may have been used; a proxy in front speaks http to us, browsers allow it on https only."""
+    host = request.headers.get("host", "")
+    return {f"https://{host}"} | ({f"http://{host}"} if host.split(":")[0] == "localhost" else set())
+
+
+async def own_password(user: str, password: Any) -> None:
+    """Before changes of what opens the house: a borrowed phone is not enough."""
+    if not authm.enabled or user in ("api", "local"):
+        return
+    who = "password:" + user
+    try:
+        confirm.count(who)
+    except confirm_mod.ConfirmError as e:
+        raise HTTPException(429, str(e)) from None
+    if not await check_password(user, str(password or "")[:200]):
+        raise HTTPException(400, "Špatné heslo")
+    confirm.good(who)
+
+
+@app.get("/api/confirm", dependencies=[Depends(auth)])
+async def confirm_get(request: Request) -> dict[str, Any]:
+    """What the user can confirm an opening with: {pin, pattern, keys: [{id, name, kind, rp, panel, at}], wait}"""
+    return confirm.view(request.state.user)
+
+
+@app.put("/api/confirm", dependencies=[Depends(auth)])
+async def confirm_put(body: dict[str, Any], request: Request) -> dict[str, Any]:
+    """{way: "pin" | "pattern", code or null, password}"""
+    if body.get("way") not in confirm_mod.GOOD:
+        raise HTTPException(400, "Neplatné nastavení")
+    await own_password(request.state.user, body.get("password"))
+    try:
+        await asyncio.to_thread(confirm.set, request.state.user, body["way"], body.get("code"))
+    except confirm_mod.ConfirmError as e:
+        raise confirm_error(e) from None
+    return confirm.view(request.state.user)
+
+
+@app.post("/api/confirm/keys", dependencies=[Depends(auth)])
+async def confirm_key(body: dict[str, Any], request: Request) -> dict[str, Any]:
+    """{id, name, kind: "app" | "web", pub, password}: a phone or a browser that recognises a finger or a face"""
+    await own_password(request.state.user, body.get("password"))
+    try:
+        confirm.add_key(request.state.user, body, rp=request.headers.get("host", "").split(":")[0])
+    except confirm_mod.ConfirmError as e:
+        raise confirm_error(e) from None
+    return confirm.view(request.state.user)
+
+
+@app.delete("/api/confirm/keys/{kid}", dependencies=[Depends(auth)])
+async def confirm_key_delete(kid: str, request: Request) -> dict[str, Any]:
+    try:
+        confirm.drop_key(request.state.user, kid)
+    except KeyError:
+        raise HTTPException(404, "Zařízení nenalezeno") from None
+    return confirm.view(request.state.user)
+
+
+@app.post("/api/doors/{did}/challenge", dependencies=[Depends(auth)])
+async def door_challenge(did: str, request: Request) -> dict[str, Any]:
+    """Something to sign by a finger or a face, for one opening"""
+    door(did)
+    return {"challenge": confirm.challenge(request.state.user, did)}
+
+
+async def door_sure(d: dict[str, Any], who: str, users: list[str], proof: Any, origins: set[str], panel: str | None = None) -> str:
+    try:
+        return await confirm.check(who, users, d["id"], d["verify"], proof, d.get("label") or d["name"], origins, panel)
+    except confirm_mod.ConfirmError as e:
+        raise confirm_error(e) from None
+
+
+async def panel_door(pid: str, p: dict[str, Any], what: dict[str, Any], origins: set[str]) -> dict[str, Any]:
+    """A gate or a lock with a confirmation, opened from a display: whoever knows a PIN and may open it.
+    {k, a: "open", pin | pattern | bio} or {a: "challenge"}; {a: "learn", pin}, then {a: "key", challenge, id, pub}:
+    the display remembers a finger"""
+    did, a = what["k"].split(":", 1)[1], what.get("a")
+    d, who = door(did), f"panel:{pid}"
+    users = [u["username"] for u in authm.public_users() if u["role"] == "admin" or u["username"] in d.get("allowed", [])] \
+        if authm.enabled else ["local"]
+    if a == "challenge":
+        ids = [k["id"] for u in users for k in confirm.all.get(u, {}).get("keys", []) if k.get("panel") == pid]
+        return {"challenge": confirm.challenge(who, did), "ids": ids}
+    if a == "learn":
+        if "bio" not in d["verify"]:
+            raise ValueError("Neplatný příkaz")
+        try:
+            user = await confirm.check(who, users, did, ["pin"], what, d.get("label") or d["name"])
+        except confirm_mod.ConfirmError as e:
+            raise confirm_error(e) from None
+        return {"learn": confirm.challenge(who, "key:" + user), "user": user}
+    if a == "key":
+        asked = confirm.asked.pop(str(what.get("challenge")), None)
+        if not asked or asked[0] != who or not asked[1].startswith("key:") or asked[2] < time.time():
+            raise ValueError("Ověření se nepovedlo")
+        confirm.add_key(asked[1][4:], {**what, "kind": "web", "name": p["name"]}, next(iter(origins)).split("//")[1].split(":")[0], pid)
+        return {"learnt": True}
+    user = await door_sure(d, who, users, what, origins, pid)
+    await door_go("open" if d["kind"] == "gate" else "unlock", f"{user} ({p['name']})", True, did, free=True)
+    return {"opened": True}
+
+
+async def door_go(action: Any, user: str | None, is_admin: bool, did: str, free: bool = False) -> None:
+    """`free`: confirmed already, or something that is not confirmed (a button an administrator has set)"""
     d = door(did)
     if not is_admin and (d.get("tile") is not True or user not in d.get("allowed", [])):
         raise HTTPException(403, "Ovládání ti musí povolit administrátor")
     if action not in (("open", "close", "stop") if d["kind"] == "gate" else ("lock", "unlock")):
         raise HTTPException(400, "Neplatný příkaz")
+    if action in confirm_mod.OPENS and d.get("verify") and not free:
+        raise HTTPException(403, "Otevření je potřeba potvrdit")
     before = sink.gates.get(did, {}).get("state")
     sink.asked[did] = (action, user, time.time())
     try:
@@ -2661,8 +2787,14 @@ async def door_go(action: Any, user: str | None, is_admin: bool, did: str) -> No
 
 @app.post("/api/doors/{did}/control", dependencies=[Depends(auth)])
 async def door_control(did: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
-    """{action: open | close | stop} for a gate, {action: lock | unlock} for a lock"""
-    await door_go(body.get("action"), request.state.user, request.state.role == "admin", did)
+    """{action: open | close | stop} for a gate, {action: lock | unlock} for a lock; where an opening is confirmed also
+    {proof: {pin} | {pattern} | {bio: {id, challenge, sig, client, auth}}}"""
+    d, user, boss = door(did), request.state.user, request.state.role == "admin"
+    may = boss or d.get("tile") is True and user in d.get("allowed", [])
+    sure = may and body.get("action") in confirm_mod.OPENS and bool(d.get("verify"))
+    if sure:
+        await door_sure(d, user, [user], body.get("proof"), page_origins(request))
+    await door_go(body.get("action"), user, boss, did, free=sure)
     return door_view(door(did), request)
 
 
@@ -2680,14 +2812,17 @@ async def door_allowed(did: str) -> dict[str, Any]:
 
 @app.put("/api/doors/{did}", dependencies=[Depends(admin)])
 async def door_edit(did: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
-    """{name, icon, show, tile, allowed: [users who may control it; administrators always can]}"""
+    """{name, icon, show, tile, allowed: [users who may control it; administrators always can], verify: how an opening is confirmed}"""
     d, name, allowed = door(did), str(body.get("name") or "").strip(), body.get("allowed", [])
+    verify = body.get("verify", d.get("verify", []))
     if not 1 <= len(name) <= 40:
         raise HTTPException(400, "Název musí mít 1–40 znaků")
     known = isinstance(allowed, list) and all(isinstance(u, str) and u in authm.users for u in allowed)
+    known = known and isinstance(verify, list) and all(w in confirm_mod.WAYS for w in verify)
     if not isinstance(body.get("tile"), bool) or not known:
         raise HTTPException(400, "Neplatné nastavení")
-    d.update(label=name, tile=body["tile"], allowed=sorted(set(allowed)), **tile_look(body))
+    d.update(label=name, tile=body["tile"], allowed=sorted(set(allowed)), verify=[w for w in confirm_mod.WAYS if w in verify],
+             **tile_look(body))
     store.save()
     return door_view(d, request)
 
@@ -3179,6 +3314,7 @@ async def users_delete(name: str, request: Request) -> list[dict[str, Any]]:
         raise HTTPException(400, str(e)) from None
     presence.remove_user(name)
     alarm.forget(user or name)
+    confirm.forget(user or name)
     for d in plugins.devices:  # a new account of the same name must not inherit the right to open
         if d.get("allowed"):
             d["allowed"] = [x for x in d["allowed"] if x != (user or name)]

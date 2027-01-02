@@ -600,6 +600,7 @@ class Widgets:
             "can": up and bool(d.get("may")),
             "bad": not up,
             "ask": ask,
+            "verify": d.get("verify") or [],
             "shut": shut is not False if not gate else d.get("state") not in ("open", "opening"),
             "moves": gate and d.get("state") in ("opening", "closing"),
             "icon": "a:" + icon if "a:" + icon in ICONS else pic,
@@ -825,6 +826,8 @@ class Widgets:
     @staticmethod
     def _toggle(v: dict[str, Any]) -> dict[str, Any] | None:
         if v["kind"] in ("gate", "lock") and v.get("can"):
+            if v["shut"] and v["verify"]:  # a PIN or a finger is asked for by the window of the tile
+                return {"open": v["k"]}
             return {"do": {"k": v["k"], "a": "yes" if v["ask"] else "ask" if v["shut"] else "shut"}}
         return {"do": {"k": v["k"], "a": "toggle"}} if v.get("can") else None
 
@@ -950,7 +953,7 @@ class Widgets:
                 b.pill(x + m + hw + 8, by, hw, bottom, do("yes"), tr("Ano"), sel=True)
             else:
                 opens, closes = (tr("Otevřít"), tr("Zavřít")) if kind == "gate" else (tr("Odemknout"), tr("Zamknout"))
-                b.pill(x + m, by, fw, bottom, do("ask" if v["shut"] else "shut"), opens if v["shut"] else closes)
+                b.pill(x + m, by, fw, bottom, self._toggle(v), opens if v["shut"] else closes)
             return None
         run = kind == "vacuum" and v["can"]
         size = min(84, h * (0.25 if run else 0.32), w * 0.4)
