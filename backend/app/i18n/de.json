@@ -1429,7 +1429,14 @@
   "Tlačítko, které zvoní": "Taste, die klingelt",
   "Zvonek, který umí při zazvonění otevřít adresu (HTTP, webhook), nastav na tuhle. Je tajná, nikomu ji nedávej.": "Wenn deine Klingel beim Klingeln eine Adresse aufrufen kann (HTTP, Webhook), trag diese ein. Sie ist geheim, gib sie niemandem.",
   "Ukáže se tu, až dlaždici uložíš.": "Erscheint hier, sobald du die Kachel speicherst.",
-  "kamery": "Kameras"
+  "kamery": "Kameras",
+  "Hlas a hledání": "Sprache und Suche",
+  "Ikony dole na plochách": "Symbole unten auf den Bereichen",
+  "Ovládání hlasem": "Sprachsteuerung",
+  "Ovládání hlasem funguje v aplikaci pro Android v češtině a angličtině.": "Die Sprachsteuerung funktioniert in der Android-App auf Tschechisch und Englisch.",
+  "skrytá": "ausgeblendet",
+  "Dlaždice, plocha nebo nastavení": "Kachel, Bereich oder Einstellung",
+  "Nic jsem nenašel.": "Nichts gefunden."
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Der Benutzername muss 1–40 Zeichen haben",
@@ -2035,6 +2042,7 @@
   "nezvoní": "klingelt nicht",
   "Zvonek u dveří": "Türklingel",
   "Zvoní": "Es klingelt",
-  "Zvonek": "Klingel"
+  "Zvonek": "Klingel",
+  "Neplatná strana": "Ungültige Seite"
  }
 }

@@ -54,6 +54,7 @@
     <string name="w_car">Carro</string>
     <string name="w_carmap">Carro com mapa</string>
     <string name="w_weather">Tempo</string>
+    <string name="w_voice">Voz</string>
     <string name="w_signin">Inicie sessão na aplicação</string>
     <string name="w_offline">O servidor não está disponível</string>
     <string name="demo">Experimentar a demo</string>

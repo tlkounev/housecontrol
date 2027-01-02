@@ -54,6 +54,7 @@
     <string name="w_car">Araç</string>
     <string name="w_carmap">Haritalı araç</string>
     <string name="w_weather">Hava durumu</string>
+    <string name="w_voice">Ses</string>
     <string name="w_signin">Uygulamada oturum açın</string>
     <string name="w_offline">Sunucuya ulaşılamıyor</string>
     <string name="demo">Demoyu dene</string>

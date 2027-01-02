@@ -1429,7 +1429,14 @@
   "Tlačítko, které zvoní": "Кнопка, которая звонит",
   "Zvonek, který umí při zazvonění otevřít adresu (HTTP, webhook), nastav na tuhle. Je tajná, nikomu ji nedávej.": "Если звонок умеет открыть адрес, когда звонят (HTTP, webhook), укажи ему этот. Он секретный, никому его не давай.",
   "Ukáže se tu, až dlaždici uložíš.": "Появится здесь, когда сохранишь плитку.",
-  "kamery": "камеры"
+  "kamery": "камеры",
+  "Hlas a hledání": "Голос и поиск",
+  "Ikony dole na plochách": "Значки внизу на экранах",
+  "Ovládání hlasem": "Управление голосом",
+  "Ovládání hlasem funguje v aplikaci pro Android v češtině a angličtině.": "Управление голосом работает в приложении для Android на чешском и английском.",
+  "skrytá": "скрыта",
+  "Dlaždice, plocha nebo nastavení": "Плитка, экран или настройка",
+  "Nic jsem nenašel.": "Ничего не найдено."
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Имя пользователя должно иметь 1–40 символов",
@@ -2035,6 +2042,7 @@
   "nezvoní": "не звонят",
   "Zvonek u dveří": "Звонок у двери",
   "Zvoní": "Звонят",
-  "Zvonek": "Дверной звонок"
+  "Zvonek": "Дверной звонок",
+  "Neplatná strana": "Недопустимая сторона"
  }
 }

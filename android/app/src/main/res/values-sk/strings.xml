@@ -54,6 +54,7 @@
     <string name="w_car">Auto</string>
     <string name="w_carmap">Auto s mapou</string>
     <string name="w_weather">Počasie</string>
+    <string name="w_voice">Hlas</string>
     <string name="w_signin">Prihlás sa v aplikácii</string>
     <string name="w_offline">Server je nedostupný</string>
     <string name="demo">Vyskúšať demo</string>

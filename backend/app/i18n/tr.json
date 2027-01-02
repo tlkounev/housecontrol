@@ -1429,7 +1429,14 @@
   "Tlačítko, které zvoní": "Zili çalan düğme",
   "Zvonek, který umí při zazvonění otevřít adresu (HTTP, webhook), nastav na tuhle. Je tajná, nikomu ji nedávej.": "Zilin, çalındığında bir adres açabiliyorsa (HTTP, webhook), ona bunu ayarla. Gizlidir, kimseye verme.",
   "Ukáže se tu, až dlaždici uložíš.": "Kutucuğu kaydedince burada görünür.",
-  "kamery": "kameralar"
+  "kamery": "kameralar",
+  "Hlas a hledání": "Ses ve arama",
+  "Ikony dole na plochách": "Alanların altındaki simgeler",
+  "Ovládání hlasem": "Sesle kumanda",
+  "Ovládání hlasem funguje v aplikaci pro Android v češtině a angličtině.": "Sesle kumanda, Android uygulamasında Çekçe ve İngilizce çalışır.",
+  "skrytá": "gizli",
+  "Dlaždice, plocha nebo nastavení": "Kutucuk, alan veya ayar",
+  "Nic jsem nenašel.": "Hiçbir şey bulunamadı."
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Kullanıcı adı 1–40 karakter olmalı",
@@ -2035,6 +2042,7 @@
   "nezvoní": "çalmıyor",
   "Zvonek u dveří": "Kapıdaki zil",
   "Zvoní": "Çalıyor",
-  "Zvonek": "Kapı zili"
+  "Zvonek": "Kapı zili",
+  "Neplatná strana": "Geçersiz taraf"
  }
 }

@@ -469,3 +469,12 @@ class TvWidget : HomeWidget()
 class CarWidget : HomeWidget()
 class CarMapWidget : HomeWidget()
 class WeatherWidget : HomeWidget()
+
+/** A button that opens the app already listening. It shows nothing of the house, so nobody has to sign in for it or paint it again. */
+class VoiceWidget : AppWidgetProvider() {
+    override fun onUpdate(ctx: Context, manager: AppWidgetManager, ids: IntArray) {
+        val tap = PendingIntent.getActivity(ctx, 7000, Intent(ctx, WebActivity::class.java).putExtra(WebActivity.EXTRA_OPEN, "voice")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        for (id in ids) manager.updateAppWidget(id, RemoteViews(ctx.packageName, R.layout.widget_voice).apply { setOnClickPendingIntent(R.id.voice, tap) })
+    }
+}

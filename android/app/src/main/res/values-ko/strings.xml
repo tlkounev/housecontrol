@@ -54,6 +54,7 @@
     <string name="w_car">자동차</string>
     <string name="w_carmap">지도가 있는 자동차</string>
     <string name="w_weather">날씨</string>
+    <string name="w_voice">음성</string>
     <string name="w_signin">앱에서 로그인하세요</string>
     <string name="w_offline">서버에 연결할 수 없습니다</string>
     <string name="demo">데모 체험</string>

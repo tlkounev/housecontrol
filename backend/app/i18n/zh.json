@@ -1429,7 +1429,14 @@
   "Tlačítko, které zvoní": "按响门铃的按钮",
   "Zvonek, který umí při zazvonění otevřít adresu (HTTP, webhook), nastav na tuhle. Je tajná, nikomu ji nedávej.": "如果你的门铃在响铃时能打开一个地址（HTTP、webhook），请设为这个地址。它是保密的，不要告诉任何人。",
   "Ukáže se tu, až dlaždici uložíš.": "保存磁贴后会显示在这里。",
-  "kamery": "摄像头"
+  "kamery": "摄像头",
+  "Hlas a hledání": "语音与搜索",
+  "Ikony dole na plochách": "区域底部的图标",
+  "Ovládání hlasem": "语音控制",
+  "Ovládání hlasem funguje v aplikaci pro Android v češtině a angličtině.": "语音控制可在 Android 应用中以捷克语和英语使用。",
+  "skrytá": "已隐藏",
+  "Dlaždice, plocha nebo nastavení": "磁贴、区域或设置",
+  "Nic jsem nenašel.": "没有找到。"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "用户名必须为 1–40 个字符",
@@ -2035,6 +2042,7 @@
   "nezvoní": "未响铃",
   "Zvonek u dveří": "门口的门铃",
   "Zvoní": "正在响铃",
-  "Zvonek": "门铃"
+  "Zvonek": "门铃",
+  "Neplatná strana": "无效的一侧"
  }
 }

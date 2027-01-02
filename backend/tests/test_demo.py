@@ -21,7 +21,7 @@ def test_demo_is_made(tmp_path):
         over, text = data["answers"]["overview"], data["text"]
         assert [r["name"] for r in over["rooms"]][0] == text["Obývák"] and over["ui"]["skin"] == "glass" and len(over["ui"]["areas"]) == 7
         tiles = {k.split(":")[0] for k in over["ui"]["tile_order"]}
-        assert tiles == {"room", "scene", "thing", "light", "tv", "vacuum", "car", "sensors", "gate", "lock", "outdoor", "plans", "scenes", "rules", "alarm", "voice", "notify", "settings", "admin"}
+        assert tiles == {"room", "scene", "thing", "light", "tv", "vacuum", "car", "sensors", "gate", "lock", "outdoor", "plans", "scenes", "rules", "alarm", "notify", "settings", "admin"}
         assert {d["state"] for d in over["doors"] if d["kind"] == "gate"} == {"closed"} and {t["kind"] for t in over["sensor_tiles"]} == set(sensing.TILE_KINDS)
         have = {f"{k}:{x['id']}" for k, xs in (("room", over["rooms"]), ("light", over["light_tiles"]), ("tv", over["tvs"]), ("car", over["cars"]),
                                               ("vacuum", over["vacuums"]), ("sensors", over["sensor_tiles"]), ("thing", over["things"]), ("scene", over["scenes"])) for x in xs}

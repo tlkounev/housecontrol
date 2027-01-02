@@ -99,6 +99,8 @@ def test_users_admin(srv):
     assert j.post("/api/light-tiles/x/control", json={"on": True}).status_code == 404
     assert httpx.post(base + "/api/lights/x/control", json={"on": True}).status_code == 401
     # everybody has an own layout of the main page, the units are common
+    assert a.put("/api/ui", json={"hand": "left"}).json()["hand"] == "left" and a.put("/api/ui", json={"hand": "up"}).status_code == 400
+    assert j.put("/api/ui", json={}).json()["hand"] == "right"  # everybody has his own side
     assert a.put("/api/ui", json={"hidden_tiles": ["plans"]}).status_code == 200
     assert j.get("/api/overview").json()["ui"]["hidden_tiles"] == []
     j.put("/api/ui", json={"tile_order": ["settings", "plans"], "temp_unit": "F"})

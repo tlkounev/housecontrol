@@ -54,6 +54,7 @@
     <string name="w_car">Mobil</string>
     <string name="w_carmap">Mobil dengan peta</string>
     <string name="w_weather">Cuaca</string>
+    <string name="w_voice">Suara</string>
     <string name="w_signin">Masuk di aplikasi</string>
     <string name="w_offline">Server tidak dapat dijangkau</string>
     <string name="demo">Coba demo</string>

@@ -1429,7 +1429,14 @@
   "Tlačítko, které zvoní": "Botão que toca",
   "Zvonek, který umí při zazvonění otevřít adresu (HTTP, webhook), nastav na tuhle. Je tajná, nikomu ji nedávej.": "Se a tua campainha conseguir abrir um endereço quando toca (HTTP, webhook), define este. É secreto, não o dês a ninguém.",
   "Ukáže se tu, až dlaždici uložíš.": "Aparece aqui quando guardares o mosaico.",
-  "kamery": "câmaras"
+  "kamery": "câmaras",
+  "Hlas a hledání": "Voz e pesquisa",
+  "Ikony dole na plochách": "Ícones em baixo nas áreas",
+  "Ovládání hlasem": "Controlo por voz",
+  "Ovládání hlasem funguje v aplikaci pro Android v češtině a angličtině.": "O controlo por voz funciona na aplicação para Android em checo e inglês.",
+  "skrytá": "oculto",
+  "Dlaždice, plocha nebo nastavení": "Mosaico, área ou definição",
+  "Nic jsem nenašel.": "Não encontrei nada."
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "O nome de utilizador tem de ter 1–40 caracteres",
@@ -2035,6 +2042,7 @@
   "nezvoní": "não toca",
   "Zvonek u dveří": "Campainha da porta",
   "Zvoní": "Está a tocar",
-  "Zvonek": "Campainha"
+  "Zvonek": "Campainha",
+  "Neplatná strana": "Lado inválido"
  }
 }

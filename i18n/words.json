@@ -478,7 +478,15 @@
   "Backspace",
   "data-force=\"1\" data-arm=\"",
   "heater furnace floorheat heatpump boiler aircon fan recuperation purifier humidifier plug switch meter vacuum tv speaker camera doorbell washer dryer dishwasher fridge oven microwave hood coffee lock shield door window shade blind mic motion leak",
-  "alarm camera doorbell window door gate garage lock smoke leak motion"
+  "alarm camera doorbell window door gate garage lock smoke leak motion",
+  "#handSeg button",
+  "NFD",
+  ".hlp .hint,:scope>.hint",
+  "SECTION",
+  "DETAILS",
+  ".hint,.hint *",
+  ".hlp,table,.ord,#locCard label[for=loc_r],#areaList,#sysStatus,#beInfo",
+  "BUTTON"
  ],
  "backend": [
   "Klimatizace nenalezena",

@@ -1429,7 +1429,14 @@
   "Tlačítko, které zvoní": "घंटी बजाने वाला बटन",
   "Zvonek, který umí při zazvonění otevřít adresu (HTTP, webhook), nastav na tuhle. Je tajná, nikomu ji nedávej.": "अगर आपकी घंटी बजने पर कोई पता खोल सकती है (HTTP, webhook), तो उसमें यह पता डालें। यह गुप्त है, किसी को न दें।",
   "Ukáže se tu, až dlaždici uložíš.": "टाइल सहेजने के बाद यहाँ दिखेगा।",
-  "kamery": "कैमरे"
+  "kamery": "कैमरे",
+  "Hlas a hledání": "आवाज़ और खोज",
+  "Ikony dole na plochách": "क्षेत्रों पर नीचे के आइकन",
+  "Ovládání hlasem": "आवाज़ से नियंत्रण",
+  "Ovládání hlasem funguje v aplikaci pro Android v češtině a angličtině.": "आवाज़ से नियंत्रण Android ऐप में चेक और अंग्रेज़ी में काम करता है।",
+  "skrytá": "छिपी हुई",
+  "Dlaždice, plocha nebo nastavení": "टाइल, क्षेत्र या सेटिंग",
+  "Nic jsem nenašel.": "कुछ नहीं मिला।"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "उपयोगकर्ता नाम में 1–40 अक्षर होने चाहिए",
@@ -2035,6 +2042,7 @@
   "nezvoní": "नहीं बज रही",
   "Zvonek u dveří": "दरवाज़े पर घंटी",
   "Zvoní": "बज रही है",
-  "Zvonek": "दरवाज़े की घंटी"
+  "Zvonek": "दरवाज़े की घंटी",
+  "Neplatná strana": "अमान्य ओर"
  }
 }

@@ -54,6 +54,7 @@
     <string name="w_car">車</string>
     <string name="w_carmap">車と地図</string>
     <string name="w_weather">天気</string>
+    <string name="w_voice">音声</string>
     <string name="w_signin">アプリでログインしてください</string>
     <string name="w_offline">サーバーに接続できません</string>
     <string name="demo">デモを試す</string>

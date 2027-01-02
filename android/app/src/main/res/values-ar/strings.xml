@@ -54,6 +54,7 @@
     <string name="w_car">السيارة</string>
     <string name="w_carmap">السيارة مع الخريطة</string>
     <string name="w_weather">الطقس</string>
+    <string name="w_voice">الصوت</string>
     <string name="w_signin">سجّل الدخول في التطبيق</string>
     <string name="w_offline">تعذّر الوصول إلى الخادم</string>
     <string name="demo">جرّب النسخة التجريبية</string>

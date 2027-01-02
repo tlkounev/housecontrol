@@ -1429,7 +1429,14 @@
   "Tlačítko, které zvoní": "Nút bấm chuông",
   "Zvonek, který umí při zazvonění otevřít adresu (HTTP, webhook), nastav na tuhle. Je tajná, nikomu ji nedávej.": "Nếu chuông của bạn có thể mở một địa chỉ khi có người bấm (HTTP, webhook), hãy đặt địa chỉ này. Đây là địa chỉ bí mật, đừng đưa cho ai.",
   "Ukáže se tu, až dlaždici uložíš.": "Sẽ hiện ở đây sau khi bạn lưu ô.",
-  "kamery": "camera"
+  "kamery": "camera",
+  "Hlas a hledání": "Giọng nói và tìm kiếm",
+  "Ikony dole na plochách": "Biểu tượng phía dưới các khu vực",
+  "Ovládání hlasem": "Điều khiển bằng giọng nói",
+  "Ovládání hlasem funguje v aplikaci pro Android v češtině a angličtině.": "Điều khiển bằng giọng nói hoạt động trong ứng dụng Android bằng tiếng Séc và tiếng Anh.",
+  "skrytá": "đã ẩn",
+  "Dlaždice, plocha nebo nastavení": "Ô, khu vực hoặc cài đặt",
+  "Nic jsem nenašel.": "Không tìm thấy gì."
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Tên người dùng phải có 1–40 ký tự",
@@ -2035,6 +2042,7 @@
   "nezvoní": "không reo",
   "Zvonek u dveří": "Chuông ở cửa",
   "Zvoní": "Đang reo",
-  "Zvonek": "Chuông cửa"
+  "Zvonek": "Chuông cửa",
+  "Neplatná strana": "Bên không hợp lệ"
  }
 }

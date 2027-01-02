@@ -1429,7 +1429,14 @@
   "Tlačítko, které zvoní": "Botón que llama",
   "Zvonek, který umí při zazvonění otevřít adresu (HTTP, webhook), nastav na tuhle. Je tajná, nikomu ji nedávej.": "Si tu timbre puede abrir una dirección al llamar (HTTP, webhook), ponle esta. Es secreta, no se la des a nadie.",
   "Ukáže se tu, až dlaždici uložíš.": "Aparecerá aquí cuando guardes el mosaico.",
-  "kamery": "cámaras"
+  "kamery": "cámaras",
+  "Hlas a hledání": "Voz y búsqueda",
+  "Ikony dole na plochách": "Iconos en la parte inferior de las áreas",
+  "Ovládání hlasem": "Control por voz",
+  "Ovládání hlasem funguje v aplikaci pro Android v češtině a angličtině.": "El control por voz funciona en la aplicación para Android en checo e inglés.",
+  "skrytá": "oculto",
+  "Dlaždice, plocha nebo nastavení": "Mosaico, área o ajuste",
+  "Nic jsem nenašel.": "No he encontrado nada."
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "El nombre de usuario debe tener 1–40 caracteres",
@@ -2035,6 +2042,7 @@
   "nezvoní": "no llaman",
   "Zvonek u dveří": "Timbre de la puerta",
   "Zvoní": "Llaman",
-  "Zvonek": "Timbre"
+  "Zvonek": "Timbre",
+  "Neplatná strana": "Lado no válido"
  }
 }

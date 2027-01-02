@@ -54,6 +54,7 @@
     <string name="w_car">গাড়ি</string>
     <string name="w_carmap">মানচিত্রসহ গাড়ি</string>
     <string name="w_weather">আবহাওয়া</string>
+    <string name="w_voice">কণ্ঠ</string>
     <string name="w_signin">অ্যাপে সাইন ইন করুন</string>
     <string name="w_offline">সার্ভারে পৌঁছানো যাচ্ছে না</string>
     <string name="demo">ডেমো দেখুন</string>

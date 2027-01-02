@@ -1429,7 +1429,14 @@
   "Tlačítko, které zvoní": "Tombol yang membunyikan bel",
   "Zvonek, který umí při zazvonění otevřít adresu (HTTP, webhook), nastav na tuhle. Je tajná, nikomu ji nedávej.": "Jika belmu dapat membuka alamat saat berbunyi (HTTP, webhook), atur ke alamat ini. Alamat ini rahasia, jangan berikan kepada siapa pun.",
   "Ukáže se tu, až dlaždici uložíš.": "Akan tampil di sini setelah ubin disimpan.",
-  "kamery": "kamera"
+  "kamery": "kamera",
+  "Hlas a hledání": "Suara dan pencarian",
+  "Ikony dole na plochách": "Ikon di bawah area",
+  "Ovládání hlasem": "Kendali suara",
+  "Ovládání hlasem funguje v aplikaci pro Android v češtině a angličtině.": "Kendali suara berfungsi di aplikasi Android dalam bahasa Ceko dan Inggris.",
+  "skrytá": "tersembunyi",
+  "Dlaždice, plocha nebo nastavení": "Ubin, area, atau pengaturan",
+  "Nic jsem nenašel.": "Tidak ada yang ditemukan."
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Nama pengguna harus 1–40 karakter",
@@ -2035,6 +2042,7 @@
   "nezvoní": "tidak berbunyi",
   "Zvonek u dveří": "Bel di pintu",
   "Zvoní": "Berbunyi",
-  "Zvonek": "Bel pintu"
+  "Zvonek": "Bel pintu",
+  "Neplatná strana": "Sisi tidak valid"
  }
 }

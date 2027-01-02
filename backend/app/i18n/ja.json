@@ -1429,7 +1429,14 @@
   "Tlačítko, které zvoní": "ベルを鳴らすボタン",
   "Zvonek, který umí při zazvonění otevřít adresu (HTTP, webhook), nastav na tuhle. Je tajná, nikomu ji nedávej.": "ベルが鳴ったときにアドレスを開けるドアベル（HTTP、webhook）には、これを設定してください。秘密のアドレスなので誰にも教えないでください。",
   "Ukáže se tu, až dlaždici uložíš.": "タイルを保存するとここに表示されます。",
-  "kamery": "カメラ"
+  "kamery": "カメラ",
+  "Hlas a hledání": "音声と検索",
+  "Ikony dole na plochách": "エリア下部のアイコン",
+  "Ovládání hlasem": "音声操作",
+  "Ovládání hlasem funguje v aplikaci pro Android v češtině a angličtině.": "音声操作は Android アプリでチェコ語と英語で使えます。",
+  "skrytá": "非表示",
+  "Dlaždice, plocha nebo nastavení": "タイル、エリア、設定",
+  "Nic jsem nenašel.": "見つかりませんでした。"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "ユーザー名は 1～40 文字にしてください",
@@ -2035,6 +2042,7 @@
   "nezvoní": "鳴っていない",
   "Zvonek u dveří": "玄関のベル",
   "Zvoní": "鳴っています",
-  "Zvonek": "ドアベル"
+  "Zvonek": "ドアベル",
+  "Neplatná strana": "無効な側です"
  }
 }

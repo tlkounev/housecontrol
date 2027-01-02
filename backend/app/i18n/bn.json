@@ -1429,7 +1429,14 @@
   "Tlačítko, které zvoní": "যে বোতাম বেল বাজায়",
   "Zvonek, který umí při zazvonění otevřít adresu (HTTP, webhook), nastav na tuhle. Je tajná, nikomu ji nedávej.": "আপনার বেল বাজলে যদি কোনো ঠিকানা খুলতে পারে (HTTP, webhook), তাতে এটি দিন। এটি গোপন, কাউকে দেবেন না।",
   "Ukáže se tu, až dlaždici uložíš.": "টাইল সংরক্ষণ করলে এখানে দেখা যাবে।",
-  "kamery": "ক্যামেরা"
+  "kamery": "ক্যামেরা",
+  "Hlas a hledání": "কণ্ঠ ও অনুসন্ধান",
+  "Ikony dole na plochách": "এলাকার নিচের আইকন",
+  "Ovládání hlasem": "কণ্ঠে নিয়ন্ত্রণ",
+  "Ovládání hlasem funguje v aplikaci pro Android v češtině a angličtině.": "কণ্ঠে নিয়ন্ত্রণ Android অ্যাপে চেক ও ইংরেজিতে কাজ করে।",
+  "skrytá": "লুকানো",
+  "Dlaždice, plocha nebo nastavení": "টাইল, এলাকা বা সেটিং",
+  "Nic jsem nenašel.": "কিছু পাওয়া যায়নি।"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "ব্যবহারকারীর নামে 1–40 অক্ষর থাকতে হবে",
@@ -2035,6 +2042,7 @@
   "nezvoní": "বাজছে না",
   "Zvonek u dveří": "দরজায় বেল",
   "Zvoní": "বাজছে",
-  "Zvonek": "দরজার বেল"
+  "Zvonek": "দরজার বেল",
+  "Neplatná strana": "অবৈধ দিক"
  }
 }

@@ -1429,7 +1429,14 @@
   "Tlačítko, které zvoní": "Button that rings",
   "Zvonek, který umí při zazvonění otevřít adresu (HTTP, webhook), nastav na tuhle. Je tajná, nikomu ji nedávej.": "If your doorbell can open an address when it rings (HTTP, webhook), set it to this one. It is secret, do not give it to anybody.",
   "Ukáže se tu, až dlaždici uložíš.": "It will show here once you save the tile.",
-  "kamery": "cameras"
+  "kamery": "cameras",
+  "Hlas a hledání": "Voice and search",
+  "Ikony dole na plochách": "Icons at the bottom of areas",
+  "Ovládání hlasem": "Voice control",
+  "Ovládání hlasem funguje v aplikaci pro Android v češtině a angličtině.": "Voice control works in the Android app in Czech and English.",
+  "skrytá": "hidden",
+  "Dlaždice, plocha nebo nastavení": "Tile, area or setting",
+  "Nic jsem nenašel.": "Nothing found."
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "The user name has to have 1–40 characters",
@@ -2035,6 +2042,7 @@
   "nezvoní": "not ringing",
   "Zvonek u dveří": "Doorbell",
   "Zvoní": "Ringing",
-  "Zvonek": "Doorbell"
+  "Zvonek": "Doorbell",
+  "Neplatná strana": "Invalid side"
  }
 }

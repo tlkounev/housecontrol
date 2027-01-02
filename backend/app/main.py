@@ -82,7 +82,7 @@ log = logging.getLogger("housecontrol")
 
 STATIC = Path(__file__).parent / "static"
 # an open page reloads itself when it changes
-UI_FILES = (STATIC / "index.html", STATIC / "skins.css", STATIC / "voice.js", *sorted(i18n.HERE.glob("*.json")))
+UI_FILES = (STATIC / "index.html", STATIC / "skins.css", STATIC / "voice.js", STATIC / "camera.js", *sorted(i18n.HERE.glob("*.json")))
 UI_BUILD = hashlib.md5(b"".join(f.read_bytes() for f in UI_FILES)).hexdigest()[:12]
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 MODES = {"off", "auto", "cool", "dry", "heat", "fan_only"}
@@ -327,7 +327,8 @@ def keep_layouts() -> None:
 
 def user_ui(user: str) -> dict[str, Any]:
     return {**access.ui(user, {**ui_settings(), **user_layout(user)}), "lang": store.data.get("langs", {}).get(user),
-            "skin": known_skin(store.data.get("skins", {}).get(user, SKIN))}
+            "skin": known_skin(store.data.get("skins", {}).get(user, SKIN)),
+            "hand": "left" if user in store.data.get("lefties", []) else "right"}
 
 
 def known_skin(k: str) -> str:
@@ -2596,6 +2597,10 @@ async def ui_put(body: dict[str, Any], request: Request) -> dict[str, Any]:
         if not isinstance(body["skin"], str) or known_skin(body["skin"]) != body["skin"]:
             raise HTTPException(400, "Neznámý vzhled")
         store.data.setdefault("skins", {})[user] = body["skin"]
+    if "hand" in body:  # the side with the icons of voice and search
+        if body["hand"] not in ("left", "right"):
+            raise HTTPException(400, "Neplatná strana")
+        store.data["lefties"] = [x for x in store.data.get("lefties", []) if x != user] + ([user] if body["hand"] == "left" else [])
     if "temp_unit" in body:
         if body["temp_unit"] not in ("C", "F"):
             raise HTTPException(400, "Jednotka musí být C nebo F")
@@ -3020,6 +3025,7 @@ async def users_delete(name: str, request: Request) -> list[dict[str, Any]]:
             d["allowed"] = [x for x in d["allowed"] if x != (user or name)]
     store.data["langs"].pop(user or name, None)
     store.data.get("skins", {}).pop(user or name, None)
+    store.data["lefties"] = [x for x in store.data.get("lefties", []) if x != (user or name)]
     access.forget(user or name)
     notify.remove_user(user or name)
     screens.remove_user(user or name)

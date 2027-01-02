@@ -1429,7 +1429,14 @@
   "Tlačítko, které zvoní": "الزر الذي يرن",
   "Zvonek, který umí při zazvonění otevřít adresu (HTTP, webhook), nastav na tuhle. Je tajná, nikomu ji nedávej.": "إذا كان جرسك يستطيع فتح عنوان عند الرنين (HTTP، ‏webhook)، فاضبطه على هذا العنوان. إنه سري، لا تعطه لأحد.",
   "Ukáže se tu, až dlaždici uložíš.": "سيظهر هنا بعد حفظ المربع.",
-  "kamery": "الكاميرات"
+  "kamery": "الكاميرات",
+  "Hlas a hledání": "الصوت والبحث",
+  "Ikony dole na plochách": "الأيقونات أسفل المساحات",
+  "Ovládání hlasem": "التحكم الصوتي",
+  "Ovládání hlasem funguje v aplikaci pro Android v češtině a angličtině.": "يعمل التحكم الصوتي في تطبيق Android بالتشيكية والإنجليزية.",
+  "skrytá": "مخفي",
+  "Dlaždice, plocha nebo nastavení": "مربع أو مساحة أو إعداد",
+  "Nic jsem nenašel.": "لم أجد شيئًا."
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "يجب أن يتكون اسم المستخدم من 1–40 حرفًا",
@@ -2035,6 +2042,7 @@
   "nezvoní": "لا يرن",
   "Zvonek u dveří": "جرس الباب",
   "Zvoní": "يرن",
-  "Zvonek": "الجرس"
+  "Zvonek": "الجرس",
+  "Neplatná strana": "جانب غير صالح"
  }
 }

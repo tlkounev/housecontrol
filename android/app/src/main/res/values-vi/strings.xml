@@ -54,6 +54,7 @@
     <string name="w_car">Ô tô</string>
     <string name="w_carmap">Ô tô kèm bản đồ</string>
     <string name="w_weather">Thời tiết</string>
+    <string name="w_voice">Giọng nói</string>
     <string name="w_signin">Đăng nhập trong ứng dụng</string>
     <string name="w_offline">Không kết nối được máy chủ</string>
     <string name="demo">Dùng thử</string>

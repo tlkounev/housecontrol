@@ -1429,7 +1429,14 @@
   "Tlačítko, které zvoní": "Pulsante che suona",
   "Zvonek, který umí při zazvonění otevřít adresu (HTTP, webhook), nastav na tuhle. Je tajná, nikomu ji nedávej.": "Se il tuo campanello può aprire un indirizzo quando suonano (HTTP, webhook), impostagli questo. È segreto, non darlo a nessuno.",
   "Ukáže se tu, až dlaždici uložíš.": "Comparirà qui quando salvi il riquadro.",
-  "kamery": "telecamere"
+  "kamery": "telecamere",
+  "Hlas a hledání": "Voce e ricerca",
+  "Ikony dole na plochách": "Icone in basso nelle aree",
+  "Ovládání hlasem": "Comandi vocali",
+  "Ovládání hlasem funguje v aplikaci pro Android v češtině a angličtině.": "I comandi vocali funzionano nell’app per Android in ceco e inglese.",
+  "skrytá": "nascosto",
+  "Dlaždice, plocha nebo nastavení": "Riquadro, area o impostazione",
+  "Nic jsem nenašel.": "Non ho trovato nulla."
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Il nome utente deve avere 1–40 caratteri",
@@ -2035,6 +2042,7 @@
   "nezvoní": "non suona",
   "Zvonek u dveří": "Campanello della porta",
   "Zvoní": "Suonano",
-  "Zvonek": "Campanello"
+  "Zvonek": "Campanello",
+  "Neplatná strana": "Lato non valido"
  }
 }

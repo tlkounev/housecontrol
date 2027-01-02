@@ -223,6 +223,17 @@
                 android:resource="@xml/widget_weather" />
         </receiver>
         <receiver
+            android:name=".VoiceWidget"
+            android:exported="true"
+            android:label="@string/w_voice">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_voice" />
+        </receiver>
+        <receiver
             android:name=".WidgetTap"
             android:exported="false" />
         <service

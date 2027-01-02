@@ -1429,7 +1429,14 @@
   "Tlačítko, které zvoní": "Bouton qui sonne",
   "Zvonek, který umí při zazvonění otevřít adresu (HTTP, webhook), nastav na tuhle. Je tajná, nikomu ji nedávej.": "Si ta sonnette peut ouvrir une adresse quand on sonne (HTTP, webhook), indique-lui celle-ci. Elle est secrète, ne la donne à personne.",
   "Ukáže se tu, až dlaždici uložíš.": "S’affichera ici une fois la tuile enregistrée.",
-  "kamery": "caméras"
+  "kamery": "caméras",
+  "Hlas a hledání": "Voix et recherche",
+  "Ikony dole na plochách": "Icônes en bas des espaces",
+  "Ovládání hlasem": "Commande vocale",
+  "Ovládání hlasem funguje v aplikaci pro Android v češtině a angličtině.": "La commande vocale fonctionne dans l’application Android, en tchèque et en anglais.",
+  "skrytá": "masquée",
+  "Dlaždice, plocha nebo nastavení": "Tuile, espace ou réglage",
+  "Nic jsem nenašel.": "Rien trouvé."
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Le nom d’utilisateur doit avoir 1–40 caractères",
@@ -2035,6 +2042,7 @@
   "nezvoní": "ne sonne pas",
   "Zvonek u dveří": "Sonnette de la porte",
   "Zvoní": "Ça sonne",
-  "Zvonek": "Sonnette"
+  "Zvonek": "Sonnette",
+  "Neplatná strana": "Côté non valide"
  }
 }

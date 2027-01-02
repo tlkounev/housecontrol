@@ -54,6 +54,7 @@
     <string name="w_car">Авто</string>
     <string name="w_carmap">Авто з картою</string>
     <string name="w_weather">Погода</string>
+    <string name="w_voice">Голос</string>
     <string name="w_signin">Увійдіть у застосунку</string>
     <string name="w_offline">Сервер недоступний</string>
     <string name="demo">Спробувати демо</string>
