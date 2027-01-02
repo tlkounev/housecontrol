@@ -226,7 +226,8 @@ def build(lang: str) -> None:
         {"id": "s3", "name": n("Kouř"), "kind": "smoke", "sensors": names(*(f"{n('Kouř')} – {n(r)}" for r in ("Chodba", "Garáž")))},
         *({"id": f"s{4 + i}", "name": n(r), "kind": "air", "sensors": [f"{n('Vzduch')} – {n(r)}"]} for i, r in enumerate(("Obývák", "Ložnice", "Garáž"))),
         {"id": "s7", "name": n("Únik vody"), "kind": "leak", "sensors": [f"{n('Voda')} – {n(r)}" for r in ("Koupelna", "Kuchyň")]},
-        {"id": "s8", "name": n("Pohyb"), "kind": "motion", "sensors": [f"{n('Pohyb')} – {n('Chodba')}"]}]
+        {"id": "s8", "name": n("Pohyb"), "kind": "motion", "sensors": [f"{n('Pohyb')} – {n('Chodba')}"]},
+        *({"id": f"s{9 + i}", "name": window(n(r)), "kind": "contact", "icon": "window", "sensors": [window(n(r))]} for i, r in enumerate(("Kuchyň", "Ložnice")))]
     sink.vacuum("vac", {"state": "docked", "battery": 86, "suction": "2",
                         "suctions": [{"value": str(i), "name": x} for i, x in enumerate(("Quiet", "Balanced", "Turbo", "Max"), 1)]})
     sink.tv("tv", {"on": False})
@@ -255,13 +256,14 @@ def build(lang: str) -> None:
     areas = [("home", n("Dům"), "home"), ("safe", n("Bezpečí"), "lock"), ("air", n("Vzduch"), "fan"), ("out", n("Venku"), "tree"), ("gear", n("Spotřebiče"), "appliances"),
              ("energy", n("Energie a voda"), "meter"),
              ("setup", n("Nastavení"), "gear")]
+    single = ["sensors:s9", "sensors:s10"]  # one window on a tile, for the simple layout
     order = {"home": ["room:living", "room:bedroom", "room:child", "room:bath", "scene:sc_film", "scene:sc_night", "scene:sc_morning", "thing:t_speaker", "light:lt_1", "light:lt_2", "light:lt_3", "thing:t_shade", "thing:t_blind", "thing:t_floor", "thing:t_switch", "thing:t_fish", "tv:tv", "vacuum:vac"],
-             "safe": ["alarm", "thing:t_bell", "thing:t_yard", "sensors:s3", "lock:lock", "sensors:s1", "sensors:s2", "sensors:s7", "sensors:s8"], "air": ["sensors:s4", "sensors:s5", "sensors:s6", "thing:t_recuperation", "thing:t_purifier", "thing:t_humidifier", "thing:t_fan", "outdoor"],
+             "safe": ["alarm", "thing:t_bell", "thing:t_yard", "sensors:s3", "lock:lock", "sensors:s1", "sensors:s2", *single, "sensors:s7", "sensors:s8"], "air": ["sensors:s4", "sensors:s5", "sensors:s6", "thing:t_recuperation", "thing:t_purifier", "thing:t_humidifier", "thing:t_fan", "outdoor"],
              "out": ["gate:gate", "gate:garage", "thing:t_later", "car:car", "thing:t_awning", "thing:t_mower", "thing:t_lawn", "thing:t_bed", "thing:t_pool", "thing:t_hottub", "thing:t_sauna", "light:lt_4"],
              "gear": ["thing:t_" + i for i in ("washer", "dryer", "dishwasher", "fridge", "oven", "microwave", "hood", "coffee")],
              "energy": ["thing:t_" + i for i in ("furnace", "solar", "electricity", "charger", "heatpump", "boiler", "water", "gas", "tank")],
              "setup": ["plans", "scenes", "rules", "notify", "settings", "admin"]}
-    d["layouts"] = {"demo": {"tile_order": [k for a in order.values() for k in a], "hidden_tiles": [],
+    d["layouts"] = {"demo": {"tile_order": [k for a in order.values() for k in a], "hidden_tiles": single,
                              "areas": [{"id": i, "name": name[:20], "icon": icon} for i, name, icon in areas],
                              "tile_area": {k: a for a, ks in order.items() for k in ks}}}
     # what the child does not see, and a display on a wall
@@ -276,14 +278,13 @@ def build(lang: str) -> None:
 
 
 def simple(lang: str, ui: dict) -> dict:
-    """The other layout of the demo: a house with heating and lights only."""
-    n = lambda key: NAMES[lang].get(key) or (i18n.TABLES[lang]["ui"][key] if lang != i18n.SOURCE else key)  # noqa: E731
+    """The other layout of the demo: a house with a few devices, its areas are only icons."""
     area = {"room": "heat", "light": "light"}
-    shown = [k for k in ui["tile_order"] if k.split(":")[0] in area or k in ("outdoor", "plans", "settings", "admin")]
+    house = ["tv:tv", "vacuum:vac", "thing:t_washer", "sensors:s1", "sensors:s9", "sensors:s10"]
+    shown = [k for k in ui["tile_order"] if k.split(":")[0] in area or k in ("outdoor", "plans", "settings", "admin")] + house
     return {"tile_order": [*shown, *(k for k in ui["tile_order"] if k not in shown)], "hidden_tiles": [k for k in ui["tile_order"] if k not in shown],
-            "areas": [{"id": "heat", "name": n("Topení")[:20], "icon": "heater"}, {"id": "light", "name": n("Světla")[:20], "icon": "bulb"},
-                      {"id": "setup", "name": n("Nastavení")[:20], "icon": "gear"}],
-            "tile_area": {k: area.get(k.split(":")[0], "heat" if k == "outdoor" or ":" in k else "setup") for k in ui["tile_order"]}}
+            "areas": [{"id": i, "name": "", "icon": icon} for i, icon in (("heat", "heater"), ("light", "bulb"), ("house", "smarthome"), ("setup", "gear"))],
+            "tile_area": {k: "house" if k in house else area.get(k.split(":")[0], "heat" if k == "outdoor" or ":" in k else "setup") for k in ui["tile_order"]}}
 
 
 def landscape(sky: tuple[str, str], hills: tuple[str, str, str], sun: tuple[int, int, str], water: bool) -> str:
@@ -299,7 +300,7 @@ SCENERY = [landscape(("#2b1a5a", "#ff9a6b"), ("#7a3b6e", "#4b2358", "#1d0f2e"), 
            landscape(("#0a1230", "#35508f"), ("#25386e", "#172650", "#0a1128"), (1240, 180, "#eef3ff"), True), landscape(("#f4a259", "#fbe3b5"), ("#d98c5f", "#a85d48", "#5d3038"), (700, 330, "#fff3d6"), False)]
 NAS = {"host": "192.168.1.10", "user": "housecontrol", "password_set": True}
 ASK = ["overview", "panels", "auth/status", "users", "users/Anna/sees", "users/Tom/sees", "notify", "rules", "buttons", "confirm", "alarm", "presence", "location", "updates", "backend", "plugins", "plugins/catalog", "discovery",
-       "mqtt-accounts", "firmware", "stations", "weather/forecast", *(f"sensor-tiles/s{i}/log" for i in range(1, 9)),
+       "mqtt-accounts", "firmware", "stations", "weather/forecast", *(f"sensor-tiles/s{i}/log" for i in range(1, 11)),
        *(f"doors/{i}/{x}" for i in ("gate", "garage", "lock") for x in ("log", "allowed"))]
 
 
