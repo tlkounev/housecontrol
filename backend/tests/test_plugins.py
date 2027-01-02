@@ -452,10 +452,10 @@ def test_zigbee_light(tmp_path):
 
     async def main():
         # the version without lights came with the backend: the new one is taken over without asking for approval
-        old = (FOLDER / "zigbee2mqtt.js").read_text(encoding="utf-8").replace('"version": "1.8.0"', '"version": "1.0.0"').replace('"light", ', "", 1)
+        old = (FOLDER / "zigbee2mqtt.js").read_text(encoding="utf-8").replace('"version": "1.9.0"', '"version": "1.0.0"').replace('"light", ', "", 1)
         await pl.install(old, "catalog")
         await pl.prepare("zigbee2mqtt")
-        assert pl.manifest("zigbee2mqtt")["version"] == "1.8.0" and "light" in pl.manifest("zigbee2mqtt")["kinds"]
+        assert pl.manifest("zigbee2mqtt")["version"] == "1.9.0" and "light" in pl.manifest("zigbee2mqtt")["kinds"]
         pl.set_settings("zigbee2mqtt", {"topic": "z"})
         task = asyncio.create_task(pl.loop())
         await until(lambda: "z/#" in mq.subscribed and (w := pl.workers.get("zigbee2mqtt")) and w.running)
@@ -1119,6 +1119,47 @@ def test_zigbee_relay_with_two_channels_and_a_small_button(tmp_path):
         mq.say("z/Car", {"action": "double"})
         await until(lambda: pressed)
         assert pressed == ["two"]
+        task.cancel()
+        await pl.close()
+    asyncio.run(main())
+
+
+def test_zigbee_valve(tmp_path):
+    """Heads of radiators of different makers; an air conditioner is not one of them."""
+    store, mq = Store(tmp_path / "c.json"), FakeMqtt()
+    pl = mq.pl = plugins(store, tmp_path, mq)
+
+    def climate(setpoint, modes, preset=None):
+        f = [{"type": "numeric", "property": setpoint, "access": 7, "value_min": 5, "value_max": 30, "value_step": 0.5},
+             {"type": "numeric", "property": "local_temperature", "access": 5},
+             {"type": "enum", "property": "system_mode", "access": 7, "values": modes}]
+        return {"type": "climate", "features": f + ([{"type": "enum", "property": "preset", "access": 7, "values": preset}] if preset else [])}
+
+    async def main():
+        await pl.install((FOLDER / "zigbee2mqtt.js").read_text(encoding="utf-8"), "catalog")
+        pl.set_settings("zigbee2mqtt", {"topic": "z"})
+        task = asyncio.create_task(pl.loop())
+        await until(lambda: "z/#" in mq.subscribed and (w := pl.workers.get("zigbee2mqtt")) and w.running)
+        mq.say("z/bridge/devices", [z2m_device("Okno", "0x1", climate("occupied_heating_setpoint", ["off", "auto", "heat"])),
+                                    z2m_device("Dvere", "0x2", climate("current_heating_setpoint", ["heat"], ["schedule", "manual"])),
+                                    z2m_device("Klima", "0x3", climate("occupied_heating_setpoint", ["off", "heat", "cool"]))])
+        await until(lambda: len(pl.devices) == 2)
+        a, b = (next(d for d in pl.devices if d["name"] == n) for n in ("Okno", "Dvere"))
+        assert a["kind"] == "valve" and a["info"] == {"model": a["info"]["model"], "can": ["target"], "min": 5.0, "max": 30.0, "step": 0.5}
+        mq.say("z/Okno", {"local_temperature": 21.5, "occupied_heating_setpoint": 22, "system_mode": "auto", "running_state": "heat",
+                          "pi_heating_demand": 40, "battery": 80})
+        await until(lambda: pl.sink.things.get(a["id"], {}).get("temp") == 21.5)
+        assert {k: pl.sink.things[a["id"]][k] for k in ("target", "heats", "position", "battery", "online")} == {
+            "target": 22, "heats": True, "position": 40, "battery": 80, "online": True}
+        mq.say("z/Okno", {"system_mode": "off"})
+        await until(lambda: pl.sink.things[a["id"]]["heats"] is False)
+        await pl.set_thing(a, "target", 20.5)
+        sets = [x for t, x in mq.sent if t == "z/Okno/set"]
+        assert sets == [{"system_mode": "heat"}, {"occupied_heating_setpoint": 20.5}]
+        mq.say("z/Dvere", {"preset": "schedule", "system_mode": "heat", "local_temperature": 19})
+        await until(lambda: pl.sink.things.get(b["id"], {}).get("temp") == 19)
+        await pl.set_thing(b, "target", 7)
+        assert [x for t, x in mq.sent if t == "z/Dvere/set"] == [{"preset": "manual"}, {"current_heating_setpoint": 7}]
         task.cancel()
         await pl.close()
     asyncio.run(main())

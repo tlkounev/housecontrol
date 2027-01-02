@@ -8,6 +8,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+from .heating import valves_of
 from .store import Store
 
 PAGES = ("outdoor", "plans", "scenes", "notify")  # tiles of the web UI that can be hidden too
@@ -82,7 +83,8 @@ class Access:
             key = "room:" + r["id"]
             add("ac", r.get("ac"), key)
             add("sensor", r.get("sensor"), key)
-            add("device", (r.get("heater") or {}).get("device"), key)
+            for i in ((r.get("heater") or {}).get("device"), *valves_of(r)):
+                add("device", i, key)
         d = self.store.data
         for t in d.get("light_tiles", []):
             key = "light:" + t["id"]

@@ -340,7 +340,10 @@
   "Fotek na NASu: {0}",
   "Smazat fotku?",
   "Fotek: {0}",
-  "Vybrat fotky"
+  "Vybrat fotky",
+  "Teplota pro regulaci",
+  "Kotel",
+  "chyba hlavice:"
  ],
  "not": [
   "#colSeg button",
@@ -413,14 +416,12 @@
   "CO!",
   "checked disabled",
   "home tree terrace balcony car gate pool grill mower awning sprinkler plant tank solar charger sauna hottub",
-  "heater floorheat heatpump boiler aircon fan recuperation purifier humidifier plug switch meter vacuum tv washer dryer dishwasher fridge oven microwave hood coffee lock door window shade blind camera motion leak",
   "window door gate garage lock smoke leak motion",
   "shade blind awning",
   "mower irrigation tank pool hottub sauna",
   "scene movie music party plan planclock clock bell bellring gear wrench sliders flow thermo water fire sun moon star heart person animal",
   "on m-good",
   "on m-bad",
-  "climate floor heatpump boiler air recuperation fan purifier humidifier",
   "light tv scene",
   "vacuum washer dryer dishwasher fridge oven microwave hood coffee switch",
   "car charger",
@@ -441,7 +442,9 @@
   "NAS {0}",
   "NAS",
   "InvalidStateError",
-  "QuotaExceededError"
+  "QuotaExceededError",
+  "heater furnace floorheat heatpump boiler aircon fan recuperation purifier humidifier plug switch meter vacuum tv washer dryer dishwasher fridge oven microwave hood coffee lock door window shade blind camera motion leak",
+  "climate furnace floor heatpump boiler air recuperation fan purifier humidifier"
  ],
  "backend": [
   "Klimatizace nenalezena",
@@ -514,7 +517,8 @@
   "Popis pluginu: chyba v „{0}“",
   "Vzhled neexistuje",
   "Fotka neexistuje",
-  "Chyba NASu: {0}"
+  "Chyba NASu: {0}",
+  "Hlavice neexistuje"
  ],
  "backend_not": [
   "Europe/Prague",

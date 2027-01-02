@@ -75,7 +75,8 @@ LISTS = {
 THING: dict[str, str] = {  # kind of a tile -> its icon
     "shade": "a:shade", "blind": "a:blind", "mower": "a:mower", "irrigation": "a:sprinkler", "solar": "a:solar", "floor": "a:floorheat",
     "sauna": "a:sauna", "hottub": "a:hottub", "fridge": "a:fridge", "washer": "a:washer", "oven": "a:oven", "microwave": "a:microwave",
-    "coffee": "a:coffee", "awning": "a:awning", "switch": "a:switch", "dishwasher": "a:dishwasher", "dryer": "a:dryer", "hood": "a:hood",
+    "coffee": "a:coffee", "awning": "a:awning", "switch": "a:switch", "furnace": "a:furnace",
+    "dishwasher": "a:dishwasher", "dryer": "a:dryer", "hood": "a:hood",
     "fan": "a:fan", "recuperation": "a:recuperation", "purifier": "a:purifier", "humidifier": "a:humidifier", "boiler": "a:boiler",
     "heatpump": "a:heatpump", "pool": "a:pool", "charger": "a:charger", "electricity": "a:meter", "water": "a:water", "gas": "a:fire",
     "tank": "a:tank", "tv": "a:tv", "vacuum": "a:vacuum", "car": "a:car", "gate": "a:gate", "garage": "x:garage", "lock": "a:lock",
@@ -452,6 +453,7 @@ class Widgets:
             "can": bool(ac or heater),
             "ac": bool(ac),
             "heat": bool(heater),
+            "heat_first": bool(heater) and (not ac or bool(r.get("heater_first"))),
             "heater_on": p["heater"] and not p["power"],
             "warm": self._warm(t, p["target"]),
         }
@@ -648,8 +650,8 @@ class Widgets:
             state = tr({"opening": "Vysouvá se", "closing": "Zasouvá se"}[t["state"]] if moves else "Zasunutá" if shut
                        else "Vysunutá" if p is not None or t["state"] else "Zjišťuji stav") + part
             do = "stop" if moves else "open" if shut else "close"
-        elif kind in ("switch", "fan", "hood", "recuperation", "purifier", "humidifier"):
-            on = None if not t["on"] else "light" if kind == "switch" else "move"
+        elif kind in ("switch", "furnace", "fan", "hood", "recuperation", "purifier", "humidifier"):
+            on = None if not t["on"] else "light" if kind == "switch" else "heat" if kind == "furnace" else "move"
             state = f"{t['speed']:g} %" if t["on"] and t.get("speed") is not None else tr("Zapnuto" if t["on"] else "Vypnuto")
             do = "off" if t["on"] else "on"
         elif kind in ("electricity", "water", "gas", "tank"):
@@ -1374,9 +1376,9 @@ class Widgets:
         cmd: dict[str, Any] | None = None
         shown: dict[str, Any] = {}
         if kind == "room" and a == "toggle" and v["can"]:
-            key = "power" if v["ac"] else "heater"
-            cmd = {key: not v["on"]}
-            shown = {"power": cmd[key] and v["ac"], "heater": cmd[key] and not v["ac"]}
+            key = "heater" if v["heat_first"] else "power"
+            cmd = {"power": False, "heater": False} if v["on"] and v["ac"] and v["heat"] else {key: not v["on"]}
+            shown = {"power": False, "heater": False, **cmd}
         elif kind == "room" and a in ("up", "down") and v["target"] is not None:
             step = 5 / 9 if self.s["ui"].get("temp_unit") == "F" else 0.5
             t = max(16.0, min(30.0, round((v["target"] + (step if a == "up" else -step)) * 2) / 2))

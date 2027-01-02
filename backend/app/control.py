@@ -8,7 +8,8 @@ Room fields used here:
                          AC's own sensor under the ceiling no longer decides when to stop
               "ir"     – Follow Me over IR (needs the soldered FOLLOW ME pad); the AC gets the desired target as is
               "ac"     – the AC regulates by its own sensor; desired target is sent as is
-  heater      {"device": "<dev_…>", "enabled": bool} – plug (any plugin) switching a heater by the room sensor
+  heater      {"device": "<dev_…>" | None, "valves": [...], "enabled": bool} – plug (any plugin) switching a heater by the room
+              sensor and radiator valves; valves, the order of the sources of heat and their help: see heating.py
 """
 import asyncio
 import math
@@ -18,6 +19,7 @@ from typing import Any
 
 from .automation import Scheduler, clean_control
 from .config import Config
+from .heating import Heating
 from .registry import Registry
 from .remote import RemoteWatch, off_hours
 from .store import Store
@@ -54,7 +56,7 @@ def regulation_of(room: dict[str, Any]) -> str:
     r = room.get("regulation")
     if r in REGULATIONS:
         return r
-    if not room.get("sensor") or room.get("temp_source") == "ac":
+    if not room.get("sensor") and room.get("temp_from") != "valves" or room.get("temp_source") == "ac":
         return "ac"
     return "offset"
 
@@ -96,8 +98,9 @@ def clamp_for(ac, t: float, mode: str | None = None, known: dict[str, Any] | Non
 
 
 class RoomControl:
-    def __init__(self, cfg: Config, reg: Registry, store: Store, units: Any, plugs=None, modules=None, presence=None) -> None:
-        self.cfg, self.reg, self.store, self.units = cfg, reg, store  , units
+    def __init__(self, cfg: Config, reg: Registry, store: Store, units: Any, plugs=None, modules=None, presence=None,
+                 sink=None) -> None:
+        self.cfg, self.reg, self.store, self.units = cfg, reg, store, units
         self.presence = presence    # Presence: lower heated rooms while nobody is home
         self.away_applied: dict[str, bool] = {}
         self.plugs = plugs          # Plugins
@@ -115,6 +118,7 @@ class RoomControl:
         self._tasks: set[asyncio.Task] = set()
         self.started = time.time()
         self.remote = RemoteWatch()
+        self.heat = Heating(self, sink)
         self.scheduler: Scheduler | None = None  # set in main (the current plan segment)
 
     def _later(self, delay: float, coro) -> None:
@@ -185,6 +189,12 @@ class RoomControl:
         s = self.reg.sensors.get(room.get("sensor") or "")
         if s and s.temperature is not None and (s.age() or 1e9) <= self.cfg.sensor_max_age:
             return s.temperature
+        if room.get("sensor"):
+            return None
+        if room.get("temp_from") == "valves":
+            return self.heat.temp(room)
+        if room.get("temp_from") == "ac" and (ac := self.ac_of(room)) and _num(ac.state.get("indoor")):
+            return float(ac.state["indoor"])
         return None
 
     def ac_of(self, room: dict[str, Any]):
@@ -310,13 +320,13 @@ class RoomControl:
         if self.idle(room):
             out["idle"], out["working"] = True, False
         if room.get("heater"):
-            out["heater"] = self.heater.get(room["id"], {})
+            out["heater"] = {**self.heater.get(room["id"], {}), **self.heat.view(room)}
         return out
 
     # --- commands from the UI and schedules ---------------------------------------------
     async def apply(self, room: dict[str, Any], cmd: dict[str, Any]) -> dict[str, Any]:
         """power/mode/fan/... go to the AC, target is the desired ROOM temperature, heater switches the thermostat."""
-        changed = False
+        changed, cmd = False, self.heat.commanded(room, cmd)
         if "target" in cmd and cmd["target"] is not None:
             t = max(TARGET_MIN, min(TARGET_MAX, half(float(cmd["target"]))))
             if room.get("target") != t:
@@ -348,6 +358,7 @@ class RoomControl:
             self._later(3, self.tick_room(room))
         if room.get("heater"):
             await self.tick_heater(room, force=True)
+            await self.heat.tick_valves(room, force=True)
         return {"target": room.get("target"), "ac": ac_cmd}
 
     async def on_ac(self, ac_id: str) -> None:
@@ -534,7 +545,8 @@ class RoomControl:
             return
         st = self.heater.setdefault(room["id"], {"on": None, "ts": 0.0, "error": None})
         r, d = self.room_temp(room), self.effective_target(room, True)
-        if not h.get("enabled") or d is None:
+        enabled = "plug" in self.heat.active(room)
+        if not enabled or d is None:
             want = False
         elif r is None:
             want = False  # no fresh room temperature -> safe state
@@ -545,7 +557,7 @@ class RoomControl:
         else:
             want = bool(st["on"])  # inside the hysteresis band: keep
         now = time.time()
-        if not h.get("enabled") and st["on"] is False and not force:
+        if not enabled and st["on"] is False and not force:
             return  # thermostat off: switched off once, a manual switch-on elsewhere is left alone
         # the plug's own auto-off has just switched it off while it should heat: on again right away
         expired = bool(want and st["on"] and st.get("off_at") and now >= st["off_at"])
@@ -556,7 +568,7 @@ class RoomControl:
         try:
             # with the thermostat on, the plug switches itself off after HEATER_AUTO_OFF minutes unless renewed;
             # with the thermostat off, a manual switch-on elsewhere stays on
-            res = await self.plugs.set(ref, want, HEATER_AUTO_OFF if h.get("enabled") else None) or {}
+            res = await self.plugs.set(ref, want, HEATER_AUTO_OFF if enabled else None) or {}
             if st["on"] != want:
                 log.info("%s: topení %s (místnost %s °C, chci %s °C)", room["name"], "ZAP" if want else "VYP", r, d)
             if res.get("auto_off") is False and st.get("auto_off") is not False:
@@ -575,10 +587,12 @@ class RoomControl:
                     ac = self.ac_of(room)
                     if ac:
                         await self.refresh_limits(ac)
+                    await self.heat.tick_help(room)
                     await self.tick_room(room)
                     await self.tick_away(room)
                     await self.sync_followme(room)
                     await self.tick_heater(room)
+                    await self.heat.tick_valves(room)
                 except Exception:
                     log.exception("control %s", room.get("id"))
             # rooms in parallel: a slow or unreachable heater plug does not delay the others

@@ -42,6 +42,7 @@ FIELDS: dict[str, dict[str, Any]] = {  # bool, a range of numbers, or the allowe
     "recuperation": {"on": bool, "speed": PERCENT, "temp": (-50, 60), "co2": (0, 1e5)},  # temp = of the air blown in
     "purifier": {"on": bool, "speed": PERCENT, "pm25": (0, 1e4), "filter": PERCENT},
     "humidifier": {"on": bool, "speed": PERCENT, "humidity": PERCENT, "target": (30, 80), "water": PERCENT},
+    "valve": {"heats": bool, "temp": (-50, 100), "target": (0, 40), "position": PERCENT, "battery": PERCENT},  # of a radiator, in a room
     "boiler": {"on": bool, "heats": bool, "temp": (-50, 100), "target": (30, 80)},
     "heatpump": {"on": bool, "heats": bool, "temp": (-50, 100), "target": (20, 65), "power": (0, 1e6)},
     "pool": {"on": bool, "temp": (-50, 60), "target": (10, 40), "heats": bool},  # on = the filter runs
@@ -53,6 +54,7 @@ FIELDS: dict[str, dict[str, Any]] = {  # bool, a range of numbers, or the allowe
 }
 NUMBER: dict[tuple[str, str], tuple[float, float]] = {
     ("cover", "position"): PERCENT, ("cover", "tilt"): PERCENT, ("irrigation", "start"): (1, 240), ("floor", "target"): (5, 35),
+    ("valve", "target"): (4, 35),
     ("sauna", "target"): (40, 110), ("hottub", "target"): (10, 42), ("hottub", "bubbles"): (0, 1),
     ("fridge", "target"): (1, 12), ("oven", "start"): (30, 300),
     ("humidifier", "target"): (30, 80), ("boiler", "target"): (30, 80), ("heatpump", "target"): (20, 65), ("pool", "target"): (10, 40),
@@ -60,7 +62,7 @@ NUMBER: dict[tuple[str, str], tuple[float, float]] = {
 ACTIONS: dict[str, tuple[str, ...]] = {
     "plug": ("on", "off"), "cover": ("open", "close", "stop", "position", "tilt"),
     "mower": ("start", "pause", "dock"), "irrigation": ("start", "stop"), "solar": (),
-    "floor": ("on", "off", "target"), "sauna": ("on", "off", "target"), "fridge": ("target",),
+    "floor": ("on", "off", "target"), "valve": ("target",), "sauna": ("on", "off", "target"), "fridge": ("target",),
     "hottub": ("on", "off", "target", "bubbles"), "washer": ("start", "pause"),
     "oven": ("start", "off"), "microwave": ("off",), "coffee": ("on", "off"),
     "dishwasher": ("start", "pause"), "dryer": ("start", "pause"), "charger": ("start", "stop"), "electricity": (), "water": (), "gas": (),
@@ -68,8 +70,10 @@ ACTIONS: dict[str, tuple[str, ...]] = {
     "humidifier": ("on", "off", "speed", "target"), **{k: ("on", "off", "target") for k in ("boiler", "heatpump", "pool")}}
 DEVICE_KINDS = tuple(FIELDS)
 # kind of a tile -> kind of the device it takes
-TILES = {"shade": "cover", "blind": "cover", "awning": "cover", "switch": "plug", **{k: k for k in DEVICE_KINDS if k != "cover"},
+TILES = {"shade": "cover", "blind": "cover", "awning": "cover", "switch": "plug", "furnace": "plug",  # a relay of a boiler
+         **{k: k for k in DEVICE_KINDS if k not in ("cover", "valve")},
          "gate": "gate", "garage": "gate", "lock": "lock", "tv": "tv", "vacuum": "vacuum", "car": "car"}
+PLUGS = ("switch", "furnace")
 # these devices have a tile of their own; what was prepared for them only waits and then gives it its name and place
 WAITING = ("gate", "garage", "lock", "tv", "vacuum", "car")
 MOVING = 120  # s: a blind that says nothing for so long after "opening" does not move any more

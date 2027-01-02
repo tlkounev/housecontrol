@@ -58,6 +58,7 @@ PROPS: dict[str, tuple[str, Any]] = {
     "motion": ("Pohyb", ("pohyb", "klid")), "running": ("Běží", ("ano", "ne")), "done": ("Hotovo", ("ano", "ne")),
     "position": ("Poloha", "%"), "power": ("Výkon", "W"), "surplus": ("Přebytek", "W"), "storage": ("Nabití baterie domu", "%"),
     "today": ("Dnes", "kWh"), "soil": ("Vlhkost půdy", "%"), "level": ("Hladina", "%"), "water": ("Voda", "%"), "filter": ("Filtr", "%"),
+    "demand": ("Potřeba tepla", ("ano", "ne")),
     "key_days": ("Klíč k datům platí ještě", "dní"),
 }
 GROUPS = {
@@ -164,6 +165,8 @@ def facts(s: dict[str, Any]) -> list[dict[str, Any]]:
     for x in s.get("things", []):
         if x["device"]:
             add("thing", x["id"], x["name"], thing_facts(x))
+    if s.get("valves"):
+        out.append({"id": "valves:all", "kind": "valves", "name": "Hlavice topení", "props": {"demand": s["valves"]["wants"]}})
     out.append({"id": "home", "kind": "home", "name": HOME, "props": {"anyone": s["anyone"]}})
     if s.get("outdoor") is not None:
         add("outdoor", "temp", OUTDOOR, {"temp": _num(s["outdoor"])})

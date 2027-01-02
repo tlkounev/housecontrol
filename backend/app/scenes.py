@@ -28,7 +28,7 @@ PATIENCE = 20       # s for one device
 MAX_DO = 8
 MAX_STEPS, MAX_PLANS, MAX_SCENES = 60, 20, 60
 MODES = ("heat", "cool", "heater", "off")
-THINGS = ("shade", "blind", "awning", "switch", "fan", "hood", "recuperation", "purifier", "humidifier", "floor", "coffee")
+THINGS = ("shade", "blind", "awning", "switch", "furnace", "fan", "hood", "recuperation", "purifier", "humidifier", "floor", "coffee")
 BUTTONS = ("power", "on", "off", "up", "down", "white", "one", "two", "three", "long")
 
 

@@ -54,6 +54,7 @@ from .selfupdate import SelfUpdate
 from .screens import Screens
 from . import sensing
 from . import custom
+from . import heating
 from . import looks
 from . import notify as notify_mod
 from . import rules as rules_mod
@@ -136,7 +137,7 @@ remotes = Remotes(store, sink, plugins, lambda ids: lights_by_hand(ids))
 followme = FollowMe(cfg, registry, store, plugins)
 presence = Presence(store)
 screens = Screens(store, authm)
-control = RoomControl(cfg, registry, store, plugins, plugins, discovery, presence)
+control = RoomControl(cfg, registry, store, plugins, plugins, discovery, presence, sink)
 scheduler = Scheduler(cfg, store, plugins, apply=control.apply, reg=registry)
 control.scheduler = scheduler
 vacuum_plan = VacuumPlan(store, sink, plugins, presence, scheduler)
@@ -159,7 +160,7 @@ autobackup = AutoBackup(store, cfg.data_dir / "backups", nas, scheduler.now, lam
                         lambda title, text: tell_admins(title, text))
 gates = Gates(store, sink, plugins, lambda action, who, did: door_go(action, who, True, did))
 sink.on_remote = lambda did, button: gates.press(did, button) or scenes.press(did, button) or remotes.press(did, button)
-history.heater_state = lambda rid: control.heater.get(rid, {}).get("on")
+history.heater_state, history.valve_temp = control.heat.heats, control.heat.temp
 
 
 def house_event(key: str, value: str, who: str | None) -> None:
@@ -222,7 +223,8 @@ def notify_state() -> dict[str, Any]:
         "doors": [{**x, "who": next((e["who"] for e in events.of([f"{x['kind']}:{x['id']}"], 1)), None)}
                   for x in doors(None, False)],
         "sensor_max_age": cfg.sensor_max_age, "outdoor": (weather.public() or {}).get("temp"),
-        "things": thing_views(), "anyone": presence.anyone(time.time()), "temp_unit": ui_settings()["temp_unit"],
+        "things": thing_views(), "valves": control.heat.demand(), "anyone": presence.anyone(time.time()),
+        "temp_unit": ui_settings()["temp_unit"],
     }
 
 
@@ -414,7 +416,7 @@ async def housekeeping() -> None:
     n = 0
     while True:
         await asyncio.sleep(60)
-        for d in [plugins.device(t["device"]) for t in store.data.get("things", []) if t["kind"] == "switch" and t.get("device")]:
+        for d in [plugins.device(t["device"]) for t in store.data.get("things", []) if t["kind"] in things.PLUGS and t.get("device")]:
             if d and not d.get("auto"):  # a plug with an address does not report by itself
                 await plugins.ask_plug(d)
         try:
@@ -574,14 +576,25 @@ def login_response(request: Request, user: str, remember: bool) -> JSONResponse:
 
 
 # --- helpers ------------------------------------------------------------------
+def valve_sensor(room: dict[str, Any]) -> dict[str, Any] | None:
+    """The valves stand in for the sensor of a room that has none."""
+    if room.get("sensor") or room.get("temp_from") != "valves":
+        return None
+    t = control.heat.temp(room)
+    return {"name": "", "values": {} if t is None else {"temperature": t}, "age": 0}
+
+
 def room_view(room: dict[str, Any]) -> dict[str, Any]:
     ac = registry.acs.get(room.get("ac") or "")
     sensor = registry.sensors.get(room.get("sensor") or "")
+    plug = (room.get("heater") or {}).get("device")
     return {
         **room,
-        "heater_name": (plugins.device(room["heater"].get("device") or "") or {}).get("name", "neznámá") if room.get("heater") else None,
+        "sources": heating.sources(room),
+        "heater_first": heating.heater_first(room),
+        "heater_name": (plugins.device(plug) or {}).get("name", "neznámá") if plug else None,
         "ac_state": ac.to_dict() if ac else None,
-        "sensor_state": sensor.to_dict() if sensor else None,
+        "sensor_state": sensor.to_dict() if sensor else valve_sensor(room),
         "followme_status": followme.status(room["id"]),
         "control": control.status(room),
         "plan": plan_view(room),
@@ -602,7 +615,20 @@ def plan_view(room: dict[str, Any]) -> dict[str, Any] | None:
             "hold": ({"forever": True} if h.get("forever") else {"until": h.get("until"), "minutes": h.get("minutes")}) if held else None}
 
 
-def validate_room(body: dict[str, Any]) -> dict[str, Any]:
+def room_valves(raw: Any, room_id: str | None) -> list[str]:
+    out = list(dict.fromkeys(str(x) for x in raw)) if isinstance(raw, list) else []
+    if len(out) > 20:
+        raise HTTPException(400, "V jedné dlaždici může být nejvíc 20 hlavic")
+    for did in out:
+        d = plugins.device(did)
+        if not d or d["kind"] != "valve":
+            raise HTTPException(400, "Hlavice neexistuje")
+        if other := next((r for r in store.rooms if r["id"] != room_id and did in heating.valves_of(r)), None):
+            raise HTTPException(400, f"Hlavice {d['name']} už je v dlaždici {other['name']}")
+    return out
+
+
+def validate_room(body: dict[str, Any], room_id: str | None = None) -> dict[str, Any]:
     name = str(body.get("name", "")).strip()
     if not name or len(name) > 40:
         raise HTTPException(400, "Název místnosti musí mít 1–40 znaků")
@@ -610,21 +636,26 @@ def validate_room(body: dict[str, Any]) -> dict[str, Any]:
     regulation = body.get("regulation")
     if regulation not in REGULATIONS:  # older clients
         regulation = "ac" if body.get("temp_source") == "ac" else ("ir" if body.get("followme") else "offset")
-    if not sensor:
+    heater = body.get("heater") if isinstance(body.get("heater"), dict) else {}
+    valves = room_valves(heater.get("valves"), room_id)
+    source = None if sensor else "ac" if body.get("temp_from") == "ac" and body.get("ac") else "valves" if valves else None
+    if not sensor and source != "valves":
         regulation = "ac"
     out = {
         "name": name,
         **tile_look(body),
         "ac": (body.get("ac") or None),
         "sensor": sensor,
+        "temp_from": source,
+        "sources": heating.clean_sources(body.get("sources")),
         "regulation": regulation,
         "followme": regulation == "ir",
         "temp_source": "ac" if regulation == "ac" else "sensor",
     }
     if "warm_off" in body:
         out["warm_off"] = bool(body["warm_off"])
-    heater = body.get("heater")
-    if isinstance(heater, dict) and heater.get("device"):
+    out["heater"] = {"device": None, "valves": valves, "enabled": bool(heater.get("enabled", True))} if valves else None
+    if heater.get("device"):
         d = plugins.device(str(heater["device"]))
         if not d or d["kind"] != "plug":
             raise HTTPException(400, "Zásuvka neexistuje")
@@ -632,9 +663,7 @@ def validate_room(body: dict[str, Any]) -> dict[str, Any]:
             raise HTTPException(400, "Tenhle spínač ovládá světlo, nemůže být topením")
         if sink.in_gate(d["id"]):
             raise HTTPException(400, "Tohle relé ovládá bránu")
-        out["heater"] = {"device": d["id"], "enabled": bool(heater.get("enabled", True))}
-    else:
-        out["heater"] = None
+        out["heater"] = {"device": d["id"], "valves": valves, "enabled": bool(heater.get("enabled", True))}
     away = body.get("away_temp")  # own temperature while nobody is home; None = the house-wide one
     if away in (None, ""):
         out["away_temp"] = None
@@ -915,13 +944,25 @@ async def room_create(body: dict[str, Any]) -> dict[str, Any]:
 async def room_update(room_id: str, body: dict[str, Any]) -> dict[str, Any]:
     if not store.room(room_id):
         raise HTTPException(404, "Místnost nenalezena")
-    room = store.upsert_room({**validate_room(body), "id": room_id})
+    new = validate_room(body, room_id)
+    await help_over(store.room(room_id))
+    room = store.upsert_room({**new, "id": room_id})
     await followme.send(room)
     return room_view(room)
 
 
+async def help_over(room: dict[str, Any] | None) -> None:
+    """Before a room changes: the air conditioner that was turned on to help must not stay on."""
+    if room and room.get("helping"):
+        try:
+            await control.heat.end(room)
+        except Exception as e:
+            log.warning("%s: %s", room["name"], e)
+
+
 @app.delete("/api/rooms/{room_id}", dependencies=[Depends(admin)])
 async def room_delete(room_id: str) -> dict[str, Any]:
+    await help_over(store.room(room_id))
     if not store.delete_room(room_id):
         raise HTTPException(404, "Místnost nenalezena")
     return {"ok": True}
@@ -1403,7 +1444,7 @@ async def plugins_settings(pid: str, body: dict[str, Any]) -> dict[str, Any]:
 
 
 def rooms_with(devices: set[str]) -> list[str]:
-    return [r["name"] for r in store.rooms if (r.get("heater") or {}).get("device") in devices]
+    return [r["name"] for r in store.rooms if devices & {(r.get("heater") or {}).get("device"), *heating.valves_of(r)}]
 
 
 @app.delete("/api/plugins/{pid}", dependencies=[Depends(admin)])

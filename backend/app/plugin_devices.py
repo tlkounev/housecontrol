@@ -14,6 +14,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from . import things
+from .heating import valves_of
 from .registry import Registry
 from .sensing import MEASURES, YES_NO
 from .store import Store
@@ -28,6 +29,7 @@ BUTTONS = {"power", "on", "off", "up", "down", "up_hold", "down_hold", "release"
 GATE_STATES = {"open", "closed", "opening", "closing", "stopped"}
 MOVING = 90                 # s, a gate that does not say it has arrived is not moving any more
 VACUUM_STATES = {"docked", "cleaning", "paused", "returning", "idle", "error"}
+VALVE = {"min": (0, 15), "max": (20, 40), "step": (0.1, 1)}  # °C, what a radiator valve takes
 LOST_AFTER = 2              # unanswered questions in a row, then a vacuum cleaner is shown as unavailable
 AC_ID_RE = re.compile(r"[A-Za-z0-9_.-]{1,64}(/[A-Za-z0-9_.-]{1,64})?")
 FIELD_KEYS = {"property", "name", "label", "type", "unit", "value_min", "value_max", "value_step", "values", "value_on", "value_off",
@@ -66,6 +68,10 @@ def _values(raw: Any) -> dict[str, Any]:
 
 def _int(v: Any, lo: int, hi: int) -> int | None:
     return max(lo, min(hi, round(v))) if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) < 1e9 else None
+
+
+def _range(v: Any, lo: float, hi: float) -> float | None:
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi else None
 
 
 def device_id(pid: str, uid: str) -> str:
@@ -256,7 +262,7 @@ class PluginDevices:
 
     # --- plugs and lights a plugin finds by itself ------------------------------------------------
     def used(self, did: str, gates: bool = True) -> bool:
-        return gates and self.in_gate(did) or any((r.get("heater") or {}).get("device") == did for r in self.store.rooms) \
+        return gates and self.in_gate(did) or any(did in ((r.get("heater") or {}).get("device"), *valves_of(r)) for r in self.store.rooms) \
             or any(t.get("device") == did for t in self.store.data.get("things", []))
 
     def in_gate(self, did: str) -> bool:
@@ -406,7 +412,8 @@ class PluginDevices:
     def _things(self, pid: str, kind: str, raw: Any) -> None:
         def can(d: dict[str, Any]) -> dict[str, Any]:
             own = d.get("can")
-            return {"can": [a for a in things.actions(kind) if not isinstance(own, list) or a in own]}
+            lim = {k: _range(d.get(k), *v) for k, v in VALVE.items()} if kind == "valve" else {}
+            return {"can": [a for a in things.actions(kind) if not isinstance(own, list) or a in own], **lim}
         self._found(pid, kind, raw, can)
         known = {d["id"] for d in self.store.data["devices"]}
         self.things = {k: v for k, v in self.things.items() if k in known}
@@ -417,6 +424,8 @@ class PluginDevices:
 
     def thing_state(self, did: str, values: dict[str, Any]) -> None:
         st = self.things.setdefault(did, {})
+        if values.get("online") is not False:
+            st["ts"] = time.time()
         if "state" in values and values["state"] != st.get("state"):
             st["at"] = time.time()
         if "values" in values:  # of a tile described by a plugin

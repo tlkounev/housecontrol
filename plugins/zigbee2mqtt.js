@@ -3,10 +3,10 @@
   "api": 1,
   "id": "zigbee2mqtt",
   "name": "Zigbee",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "author": "tlkounev",
   "description": "Zigbee čidla, zásuvky, světla a ovladače všech výrobců přes Zigbee2MQTT. Potřebuje Zigbee adaptér a běžící Zigbee2MQTT.",
-  "kinds": ["plug", "light", "sensor", "remote", "gate", "lock"],
+  "kinds": ["plug", "light", "sensor", "remote", "gate", "lock", "valve"],
   "pairing": true,
   "backup": true,
   "mqtt_topics": ["{topic}/#"],
@@ -55,6 +55,7 @@ const asked = new Set();     // lights and plugs asked for their state (Zigbee2M
 let remotes = new Map();     // ieee -> {name, buttons: action -> button}
 let gates = new Map();       // ieee -> {name, open, close, stop, moving: {state, until}}: everything Zigbee2MQTT calls a cover
 let locks = new Map();       // ieee -> {name, lock, unlock}
+let valves = new Map();      // ieee -> {name, model, prop, min, max, step, mode, manual, preset, now}: heads of radiators and thermostats
 const MEASURES = {contact: "contact", smoke: "smoke", carbon_monoxide: "carbon_monoxide", co2: "co2", no2: "no2", co: "co", co_ppm: "co",
   carbon_monoxide_value: "co", pm25: "pm25", voc: "voc", water_leak: "leak"};
 const lit = new Set();       // {name, resolve}: a light is to report its new state
@@ -147,6 +148,14 @@ function announce() {
     asked.add(uid);
     hc.mqtt.publish(`${base}/${x.name}/get`, {state: ""}).catch(() => asked.delete(uid));
   }
+  const old = valves;
+  valves = new Map(devices.map(d => [d.ieee_address, valve(d)]).filter(([, v]) => v));
+  for (const [uid, v] of valves) if (old.has(uid)) v.now = old.get(uid).now;
+  hc.things.replace("valve", [...valves].map(([uid, v]) => ({uid, name: v.name, model: v.model, can: ["target"], min: v.min, max: v.max, step: v.step})));
+  for (const [uid, v] of valves) if (!asked.has(uid)) {  // one that sleeps answers when it wakes up
+    asked.add(uid);
+    hc.mqtt.publish(`${base}/${v.name}/get`, {[v.prop]: "", local_temperature: ""}).catch(() => asked.delete(uid));
+  }
   remotes = new Map();
   for (const d of devices) {
     const b = buttons(d.definition || {});
@@ -227,6 +236,30 @@ function lockValues(name, data) {
   }
 }
 
+// What heats only: an air conditioner is "climate", too, but it can cool.
+function valve(d) {
+  const ex = ((d.definition || {}).exposes || []).filter(Boolean), c = ex.find(e => e.type === "climate"), f = p => c && (c.features || []).find(x => x.property === p);
+  const t = f("occupied_heating_setpoint") || f("current_heating_setpoint"), mode = f("system_mode"), preset = f("preset") || ex.find(e => e.property === "preset");
+  if (!t || f("occupied_cooling_setpoint") || mode && (mode.values || []).some(v => /cool|dry|fan/.test(v))) return null;
+  return {name: d.friendly_name, model: d.definition.model || "", prop: t.property, min: t.value_min, max: t.value_max, step: t.value_step,
+    mode: !!mode && (mode.values || []).includes("heat"), manual: !!preset && (preset.values || []).includes("manual"), now: {}};
+}
+
+function valveValues(name, data) {
+  for (const [uid, x] of valves) if (x.name === name) {
+    const v = {}, num = k => typeof data[k] === "number";
+    for (const k of ["system_mode", "preset"]) if (k in data) x.now[k] = data[k];
+    if (num("local_temperature")) v.temp = data.local_temperature;
+    if (num(x.prop)) v.target = data[x.prop];
+    if (num("battery")) v.battery = data.battery;
+    const open = ["pi_heating_demand", "valve_position", "position"].find(num);
+    if (open) v.position = Math.max(0, Math.min(100, data[open]));
+    if (typeof data.running_state === "string") v.heats = data.running_state === "heat";
+    if (x.now.system_mode === "off") v.heats = false;
+    if (Object.keys(v).length) hc.things.update("valve", uid, v);
+  }
+}
+
 function pressed(name, action) {
   for (const [uid, r] of remotes) if (r.name === name) {
     const b = Object.hasOwn(r.buttons, action) ? r.buttons[action] : null;
@@ -238,7 +271,7 @@ function pressed(name, action) {
 
 function heard(name, data) {
   hc.sensors.update(name, measured(name, data));
-  for (const f of [lightValues, plugValues, gateValues, lockValues]) f(name, data);
+  for (const f of [lightValues, plugValues, gateValues, lockValues, valveValues]) f(name, data);
 }
 
 function pairing() {
@@ -336,6 +369,7 @@ definePlugin({
         for (const [uid, p] of plugs) if (sub === p.topic + "/availability") hc.plugs.update(uid, {online});
         for (const [uid, g] of gates) if (sub === g.name + "/availability") hc.gates.update(uid, {online});
         for (const [uid, l] of locks) if (sub === l.name + "/availability") hc.locks.update(uid, {online});
+        for (const [uid, v] of valves) if (sub === v.name + "/availability") hc.things.update("valve", uid, {online});
         return;
       }
       if (/\/(set|get)$/.test(sub) || !data || typeof data !== "object" || Array.isArray(data)) return;
@@ -434,6 +468,17 @@ definePlugin({
         await hc.mqtt.publish(`${ctx.settings.topic}/${l.name}/set`, {state: w.value});
         if (!await Promise.race([done, hc.sleep(20000)])) throw new Error("zámek neodpověděl");
       } finally { waiting.delete(w); }
+    },
+  },
+  valve: {
+    // no answer is waited for: a head of a radiator sleeps and hears it when it wakes up
+    async set(ctx, action, value) {
+      const v = valves.get(ctx.device.uid);
+      if (!v) throw new Error("zařízení není v síti Zigbee");
+      // its own timetable would change the temperature back
+      const first = {...(v.mode && v.now.system_mode !== "heat" && {system_mode: "heat"}), ...(v.manual && v.now.preset !== "manual" && {preset: "manual"})};
+      if (Object.keys(first).length) await hc.mqtt.publish(`${ctx.settings.topic}/${v.name}/set`, first);
+      await hc.mqtt.publish(`${ctx.settings.topic}/${v.name}/set`, {[v.prop]: value});
     },
   },
   plug: {

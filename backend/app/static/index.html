@@ -17,7 +17,7 @@ main{max-width:960px;margin:auto;padding:16px 16px 40px}
 #loc_map{isolation:isolate;z-index:0}
 #errBar{max-width:960px;margin:10px auto 0;padding:0 16px;display:none}#errBar div{background:color-mix(in srgb,var(--err) 15%,var(--card));color:var(--err);border-radius:10px;padding:9px 12px}
 .ticon{width:34px;height:34px;margin-top:8px;color:var(--acc)}.tsub{color:var(--mut);font-size:12px;margin-top:4px}
-.ord{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}.ord:last-child{border:0}
+.ord{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}.ord:last-child{border:0}.rvl{display:flex;gap:10px;padding:3px 0;text-align:start}
 #histDlg{width:min(820px,96vw)}
 .hchart{position:relative;margin-top:10px;touch-action:pan-y}.hchart svg{display:block;width:100%;overflow:visible}
 .hchart .ax{font-size:11px;fill:var(--mut)}.hchart .grid{stroke:var(--line);stroke-width:1}
@@ -431,7 +431,10 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
  <h2 id="dlgTitle"></h2>
  <label>Název</label><input type="text" id="r_name" maxlength="40" required><div id="r_look" class="look"></div>
  <label>Klimatizace</label><select id="r_ac"></select>
- <label>Teplotní čidlo</label><select id="r_sensor"></select>
+ <div class="lbl" style="margin-top:14px">Hlavice topení</div><div id="r_valves"></div>
+ <label>Topení (zásuvka s přímotopem)</label><select id="r_heater"></select>
+ <div class="hint" id="r_plugHint">Zásuvka se zapíná a vypíná podle čidla v místnosti (±0,2° kolem požadované teploty). Bez aktuální teploty z čidla zůstane vypnutá. Pojistka: zásuvka, která to umí, má nastavené automatické vypnutí po 60 minutách, které backend průběžně obnovuje – kdyby backend přestal fungovat, přímotop se sám vypne. S vypnutým termostatem se automatické vypnutí ruší.</div>
+ <label>Teplota pro regulaci</label><select id="r_sensor"></select>
  <div id="r_regBox"><label>Klimatizace řídí teplotu podle</label><select id="r_reg">
   <option value="offset">čidla v místnosti (doporučeno)</option>
   <option value="ir">čidla v místnosti – Follow Me přes IR</option>
@@ -439,8 +442,8 @@ body[data-view=admin] #updBe{display:none!important}  /* the same button is in t
   <div class="hint" id="r_regHint"></div>
   <div id="r_owBox"><label style="margin-top:10px"><input type="checkbox" id="r_ow"> Po natopení klimatizaci vypnout</label>
   <div class="hint">Klimatizace pak nefouká nepřihřátý vzduch. Zapne se sama, až místnost vychladne o 0,2°. Bez zaškrtnutí zůstane zapnutá a jen přestane topit.</div></div></div>
- <label>Topení (zásuvka s přímotopem)</label><select id="r_heater"></select>
- <div class="hint">Zásuvka se zapíná a vypíná podle čidla v místnosti (±0,2° kolem požadované teploty). Bez aktuální teploty z čidla zůstane vypnutá. Pojistka: zásuvka, která to umí, má nastavené automatické vypnutí po 60 minutách, které backend průběžně obnovuje – kdyby backend přestal fungovat, přímotop se sám vypne. S vypnutým termostatem se automatické vypnutí ruší.</div>
+ <div id="r_srcBox"><div class="lbl" style="margin-top:14px">Čím se topí</div><div id="r_src"></div>
+ <div class="hint">První v pořadí topí primárně, pořadí změníš přetažením. Zdroj, který pomáhá, se přidá, když chybí víc než 1° a teplota půl hodiny nestoupá. Po natopení se zase vypne.</div></div>
  <label>Teplota, když nikdo není doma</label><input type="number" id="r_away" step="0.5" min="5" max="30" inputmode="decimal">
  <div class="hint" id="r_awayHint"></div>
  <div class="row" style="margin-top:16px"><button class="b p" value="save" id="r_save">Uložit</button><button class="b" value="cancel" formnovalidate>Zrušit</button><span class="sp"></span><button class="b" type="button" id="r_hist">Graf</button><button class="b d" type="button" id="r_delete">Smazat</button></div>
@@ -639,6 +642,7 @@ function roomTemp(r){const s=r.sensor_state&&r.sensor_state.values||{};const a=r
  return {t:useSensor?s.temperature:(a&&a.state.indoor),h:s.humidity,src:useSensor?"čidlo":(a?"jednotka":"")}}
 let localT={};
 function dispTarget(r){const l=localT[r.id];if(l&&l.until>Date.now())return l.v;if(r.control&&r.control.effective_target!=null)return r.control.effective_target;if(r.target!=null)return r.target;const a=r.ac&&acState(r.ac);return a?a.state.target:null}
+const rValves=r=>r.heater&&r.heater.valves||[];
 function heaterOn(r){return !!(r.heater&&r.control&&r.control.heater&&r.control.heater.on)}
 // ---------- tiles ----------
 const ICONS={rules:'<svg class="ticon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.500" cy="12" r="2.500"/><circle cx="18.500" cy="5.500" r="2.500"/><circle cx="18.500" cy="18.500" r="2.500"/><path d="M8 12h3.500M16 5.500h-1.500a3 3 0 0 0-3 3v7a3 3 0 0 0 3 3H16"/></svg>',admin:'<svg class="ticon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.700 6.300a1 1 0 0 0 0 1.400l1.600 1.600a1 1 0 0 0 1.400 0l3.770-3.770a6 6 0 0 1-7.940 7.940l-6.910 6.910a2.120 2.120 0 0 1-3-3l6.910-6.910a6 6 0 0 1 7.940-7.940l-3.760 3.760z"/></svg>',scenes:'<svg class="ticon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 3.5l1.9 5.1 5.1 1.9-5.1 1.9-1.9 5.1-1.9-5.1-5.1-1.9 5.1-1.9zM18.5 14.500l.9 2.600 2.600.9-2.600.9-.9 2.600-.9-2.600-2.600-.9 2.600-.9zM19 3v4M17 5h4"/></svg>',plans:'<svg class="ticon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h3M8 17h6"/></svg>',
@@ -690,6 +694,7 @@ const AICONS={wrench:["Administrace",'<path d="M14.700 6.300a1 1 0 0 0 0 1.400l1
  purifier:["Čistička vzduchu",'<rect x="6" y="3" width="12" height="18" rx="3"/><path d="M9 6.500h6M9.500 12h5M9.500 14.500h5M9.500 17h5M3 9.500v5M21 9.500v5"/>'],
  humidifier:["Zvlhčovač",'<path d="M6 12h12l-1 7.200a2 2 0 0 1-2 1.800H9a2 2 0 0 1-2-1.800zM6.700 16h10.600M12 12V9.500M12 7c-1.300-1.400 1.300-2.600 0-4.500M8 7.500C6.700 6.100 9.300 4.900 8 3M16 7.500c-1.300-1.400 1.300-2.600 0-4.500"/>'],
  recuperation:["Rekuperace",'<rect x="6" y="5" width="12" height="14" rx="2"/><path d="M2 9h5c4 0 5 6 10 6h5M19.500 12.500 22 15l-2.500 2.500M22 9h-5c-4 0-5 6-10 6H2M4.500 12.500 2 15l2.500 2.500"/>'],
+ furnace:["Kotel",'<rect x="5" y="2.500" width="14" height="14.500" rx="2"/><path d="M12 5q.600 1.700 1.800 2.800t.900 2.300a2.700 2.700 0 0 1-5.400 0q0-1.300 1-2.200Q11.700 6.800 12 5z"/><path d="M8 17v4.500M12 17v4.500M16 17v4.500M9 14.800h6"/>'],
  boiler:["Bojler",'<rect x="6" y="2.500" width="12" height="16" rx="4"/><path d="M9.500 18.500V22M14.500 18.500V22"/><path d="M12 7q.700 2 2 3.200t1 2.700a3 3 0 0 1-6 0q0-1.500 1.200-2.600Q11.700 9 12 7z"/>'],
  heatpump:["Tepelné čerpadlo",'<rect x="2" y="4" width="20" height="15" rx="2"/><circle cx="9" cy="11.500" r="4.500"/><path d="M9 11.500V7M9 11.500l3.900 2.200M9 11.500l-3.900 2.200M17 8v7M19.500 8v7M5 19v2M19 19v2"/>'],
  charger:["Nabíječka auta",'<path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M2.500 21h13M9.700 7 7.500 11h3.200l-1.500 4M14 12h1.500a1.500 1.500 0 0 1 1.500 1.500V17a2 2 0 0 0 4 0V9.500L18 6.500M21 10h-2"/>'],
@@ -701,7 +706,7 @@ const AICONS={wrench:["Administrace",'<path d="M14.700 6.300a1 1 0 0 0 0 1.400l1
  awning:["Markýza",'<path d="M3 4h18v3l-2 6.500H5L3 7zM3 7h18M9 7l-.700 6.500M15 7l.700 6.500M5 13.500a2.300 2.300 0 0 0 4.700 0 2.300 2.300 0 0 0 4.600 0 2.300 2.300 0 0 0 4.700 0M6.500 17v4M17.500 17v4"/>'],
  scene:["Scéna",'<path d="M10.500 3.500l1.900 5.100 5.100 1.900-5.100 1.900-1.900 5.100-1.900-5.100-5.100-1.900 5.100-1.900zM18.500 14.500l.900 2.600 2.600.900-2.600.900-.900 2.600-.900-2.600-2.600-.900 2.600-.900zM19 3v4M17 5h4"/>'],movie:["Film",'<rect x="3" y="9" width="18" height="11.500" rx="1.500"/><path d="M3 9l.500-4.200L20.300 3l.500 4.200L3 9M7.800 4.400l3 3.800M13.300 3.800l3 3.800"/>'],music:["Hudba",'<circle cx="6.500" cy="17.500" r="3"/><circle cx="17" cy="15.500" r="3"/><path d="M9.500 17.500V6L20 4v11.500M9.500 9.500l10.500-2"/>'],party:["Oslava",'<path d="M3 21l5-13 8 8zM6.200 12.800l5 5M14 9c0-2 1-3 3-3 1.500 0 2-1 2-3M16.500 12.500c1.500-1 3-1 4.500 0M12 3.500v.01M20.500 8.500v.01M9 4.500v.01"/>'],
  shapes:["Různé",'<path d="M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z"/><rect x="3" y="14" width="7" height="7" rx="1"/><circle cx="17.5" cy="17.5" r="3.5"/>']};
-const AIGROUPS=[["Místnosti","sofa bed beddouble child kitchen dining bath shower toilet desk stairs wardrobe cellar attic workshop gym games"],["Venku","home tree terrace balcony car gate pool grill mower awning sprinkler plant tank solar charger sauna hottub"],["Světla","bulb ceiling desklamp floorlamp spot strip walllamp"],["Zařízení","heater floorheat heatpump boiler aircon fan recuperation purifier humidifier plug switch meter vacuum tv washer dryer dishwasher fridge oven microwave hood coffee lock door window shade blind camera motion leak"],["Více zařízení","appliances whitegoods electronics houseplug smarthome grid shapes"],["Obecné","scene movie music party plan planclock clock bell bellring gear wrench sliders flow thermo water fire sun moon star heart person animal"]];
+const AIGROUPS=[["Místnosti","sofa bed beddouble child kitchen dining bath shower toilet desk stairs wardrobe cellar attic workshop gym games"],["Venku","home tree terrace balcony car gate pool grill mower awning sprinkler plant tank solar charger sauna hottub"],["Světla","bulb ceiling desklamp floorlamp spot strip walllamp"],["Zařízení","heater furnace floorheat heatpump boiler aircon fan recuperation purifier humidifier plug switch meter vacuum tv washer dryer dishwasher fridge oven microwave hood coffee lock door window shade blind camera motion leak"],["Více zařízení","appliances whitegoods electronics houseplug smarthome grid shapes"],["Obecné","scene movie music party plan planclock clock bell bellring gear wrench sliders flow thermo water fire sun moon star heart person animal"]];
 // the picker of an icon: el gets the grid, cb(icon) is called on a choice
 function iconPick(el,icon,cb,open){const one=k=>`<button type="button" data-ic="${k}" title="${AICONS[k][0]}" aria-label="${AICONS[k][0]}">${AI(AICONS[k][1])}</button>`;
  el.innerHTML=`<details class="icsel" ${open?"open":""}><summary></summary><div class="icgrid"><div class="aicons"><button type="button" data-ic="">Bez</button></div>${AIGROUPS.map(([g,l])=>`<div class="lbl">${g}</div><div class="aicons">${l.split(" ").map(one).join("")}</div>`).join("")}</div></details>`;
@@ -956,11 +961,11 @@ $("x_body").addEventListener("click",async e=>{const a=e.target.closest("[data-x
 const THK={climate:["Topení a klimatizace","heater"],light:["Světla","bulb"],tv:["Televize","tv","tv"],scene:["Scéna","scene"],vacuum:["Vysavač","vacuum","vacuum"],car:["Auto","car","car"],
  window:["Okno","window"],door:["Dveře","door"],gate:["Brána","gate","gate"],garage:["Vrata",,"gate"],lock:["Zámek","lock","lock"],smoke:["Kouř a oxid uhelnatý"],leak:["Únik vody","leak"],motion:["Pohyb","motion"],
  shade:["Rolety","shade","cover"],blind:["Žaluzie","blind","cover"],awning:["Markýza","awning","cover"],
- floor:["Podlahové topení","floorheat","floor"],heatpump:["Tepelné čerpadlo","heatpump","heatpump"],boiler:["Bojler","boiler","boiler"],air:["Kvalita vzduchu"],recuperation:["Rekuperace","recuperation","recuperation"],fan:["Ventilátor","fan","fan"],purifier:["Čistička vzduchu","purifier","purifier"],humidifier:["Zvlhčovač","humidifier","humidifier"],
+ floor:["Podlahové topení","floorheat","floor"],heatpump:["Tepelné čerpadlo","heatpump","heatpump"],boiler:["Bojler","boiler","boiler"],furnace:["Kotel","furnace","plug"],air:["Kvalita vzduchu"],recuperation:["Rekuperace","recuperation","recuperation"],fan:["Ventilátor","fan","fan"],purifier:["Čistička vzduchu","purifier","purifier"],humidifier:["Zvlhčovač","humidifier","humidifier"],
  washer:["Pračka","washer","washer"],dryer:["Sušička","dryer","dryer"],dishwasher:["Myčka","dishwasher","dishwasher"],fridge:["Lednice","fridge","fridge"],oven:["Trouba","oven","oven"],microwave:["Mikrovlnka","microwave","microwave"],hood:["Digestoř","hood","hood"],coffee:["Kávovar","coffee","coffee"],switch:["Spínač nebo zásuvka","switch","plug"],
  mower:["Sekačka","mower","mower"],irrigation:["Zavlažování","sprinkler","irrigation"],tank:["Nádrž na vodu","tank","tank"],pool:["Bazén","pool","pool"],hottub:["Vířivka","hottub","hottub"],sauna:["Sauna","sauna","sauna"],
  solar:["Solár","solar","solar"],electricity:["Elektroměr","meter","electricity"],charger:["Nabíječka auta","charger","charger"],water:["Vodoměr","water","water"],gas:["Plynoměr","fire","gas"]};
-const THG=[["Topení a vzduch","climate floor heatpump boiler air recuperation fan purifier humidifier"],["Světla a zábava","light tv scene"],["Dveře, okna a bezpečí","window door gate garage lock smoke leak motion"],["Stínění","shade blind awning"],["Spotřebiče","vacuum washer dryer dishwasher fridge oven microwave hood coffee switch"],["Zahrada a relax","mower irrigation tank pool hottub sauna"],["Auto","car charger"],["Energie a voda","solar electricity water gas"]];
+const THG=[["Topení a vzduch","climate furnace floor heatpump boiler air recuperation fan purifier humidifier"],["Světla a zábava","light tv scene"],["Dveře, okna a bezpečí","window door gate garage lock smoke leak motion"],["Stínění","shade blind awning"],["Spotřebiče","vacuum washer dryer dishwasher fridge oven microwave hood coffee switch"],["Zahrada a relax","mower irrigation tank pool hottub sauna"],["Auto","car charger"],["Energie a voda","solar electricity water gas"]];
 // tiles described by plugins (backend: custom.py): what they know, can do and how they look are data, never code or HTML
 const OT=k=>(ov.tile_kinds||{})[k],thName=k=>THK[k]?THK[k][0]:(OT(k)||{}).name||"Dlaždice pluginu",thDk=k=>THK[k]?THK[k][2]:k;
 const thChart=t=>t&&(t.kind==="solar"||t.kind==="electricity"||(OT(t.kind)?Object.values(OT(t.kind).values).some(v=>v.chart):false));
@@ -978,6 +983,7 @@ function thLook(t){if(t.error)return ["bad","Porucha","",null];const c=t.positio
  switch(t.kind){
   case "shade":case "blind":return t.state==="opening"?["move","Otevírají se"]:t.state==="closing"?["move","Zavírají se"]:c===0||c==null&&t.state==="closed"?["light","Zatažené"]:c>0&&c<100?["light","Zatažené",100-c+" %"]:c==null&&!t.state?["","Zjišťuji stav"]:["","Otevřené"];
   case "awning":return t.state==="opening"?["move","Vysouvá se"]:t.state==="closing"?["move","Zasouvá se"]:c===0||c==null&&t.state==="closed"?["","Zasunutá"]:c>0&&c<100?["light","Vysunutá",c+" %"]:c==null&&!t.state?["","Zjišťuji stav"]:["light","Vysunutá"];
+  case "furnace":return t.on==null?["","Zjišťuji stav"]:[t.on?"heat":"",t.on?"Zapnuto":"Vypnuto"];
   case "switch":return t.on==null?["","Zjišťuji stav"]:[t.on?"light":"",t.on?"Zapnuto":"Vypnuto"];
   case "fan":case "hood":return [t.on?"move":"",sp];
   case "recuperation":return [t.on?"move":"",sp,t.co2!=null?Math.round(t.co2)+" ppm":t.temp!=null?thT(t.temp):""];
@@ -1054,7 +1060,7 @@ function thView(t){if(OT(t.kind))return oView(t);const [c,x]=thLook(t),off=t.onl
  switch(t.kind){
   case "shade":case "blind":if(t.position!=null&&can("position"))mid=slide("position",100-t.position,"Zatažení");if(t.kind==="blind"&&can("tilt")&&t.tilt!=null)mid+=slide("tilt",t.tilt,"Náklon lamel");b=row(B("open","Otevřít"),B("stop","Stop"),B("close","Zavřít"));break;
   case "awning":if(t.position!=null&&can("position"))mid=slide("position",t.position,"Vysunutí");b=row(B("open","Vysunout"),B("stop","Stop"),B("close","Zasunout"));break;
-  case "switch":case "fan":case "hood":speed();b=onOff();break;
+  case "switch":case "furnace":case "fan":case "hood":speed();b=onOff();break;
   case "recuperation":if(t.temp!=null)sub.push(`přiváděný vzduch ${thT(t.temp)}`);if(t.co2!=null)sub.push(`CO₂ ${Math.round(t.co2)} ppm`);speed();b=onOff();break;
   case "purifier":if(t.pm25!=null)sub.push(`PM2.5 ${Math.round(t.pm25)} µg/m³`);if(t.filter!=null)sub.push(`filtr ${t.filter} %`);speed();b=onOff();break;
   case "humidifier":if(t.humidity!=null)big=Math.round(t.humidity)+" %";sub.push(t.on?"Zapnuto":"Vypnuto");if(t.water!=null)sub.push(`voda ${t.water} %`);if(can("target")&&t.target!=null)mid=step(t.target,"Cílová vlhkost");speed();b=onOff();break;
@@ -1097,7 +1103,7 @@ $("x_body").addEventListener("change",e=>{const i=e.target.closest("[data-tr]");
 // administration: new tiles, their devices
 const cntKind=t=>t.kind!=="contact"?t.kind:t.icon==="window"?"window":"door";
 function tileList(){const D=id=>((ov.devices||[]).find(d=>d.id===id)||{}).name,row=(key,kind,x,dev)=>({key,kind,x,dev:[...new Set(dev.filter(Boolean))]});
- return [...ov.rooms.map(r=>row("room:"+r.id,"climate",r,[r.ac&&(ov.acs.find(a=>a.id===r.ac)||{name:r.ac}).name,r.heater&&(r.heater_name||D(r.heater.device)),r.sensor])),
+ return [...ov.rooms.map(r=>row("room:"+r.id,"climate",r,[r.ac&&(ov.acs.find(a=>a.id===r.ac)||{name:r.ac}).name,r.heater&&r.heater.device&&(r.heater_name||D(r.heater.device)),...rValves(r).map(D),r.sensor])),
   ...(ov.light_tiles||[]).map(t=>row("light:"+t.id,"light",t,[...t.lights.map(l=>l.name),...t.remotes.map(D),t.motion&&t.motion.sensor])),
   ...(ov.tvs||[]).map(t=>row("tv:"+t.id,"tv",t,[D(t.id)])),...(ov.vacuums||[]).map(t=>row("vacuum:"+t.id,"vacuum",t,[D(t.id)])),...(ov.cars||[]).map(t=>row("car:"+t.id,"car",t,[D(t.id)])),
   ...(ov.sensor_tiles||[]).map(t=>row("sensors:"+t.id,cntKind(t),t,t.sensors.map(s=>s.name))),...(ov.doors||[]).filter(d=>d.tile).map(d=>row(d.kind+":"+d.id,d.kind==="lock"?"lock":d.garage?"garage":"gate",d,[D(d.id)])),
@@ -1156,7 +1162,7 @@ async function runScene(id){if(scNow[id]==="run")return;const s=scOf(id);if(!s)r
  try{const r=await api(`/api/scenes/${encodeURIComponent(id)}/run`,"POST",{});show(r.failed.length?"bad":"ok");if(r.failed.length)msg(`Scéna ${s.name}: `+r.failed.map(f=>`${f.name} – ${f.error}`).join(", "),8000)}catch(e){show("bad");msg("Chyba: "+e.message,6000)}
  setTimeout(load,800);setTimeout(()=>show(null),4000)}
 // what a scene can set: [group, key, name, what the device does now]
-const SCTH=["shade","blind","awning","switch","fan","hood","recuperation","purifier","humidifier","floor","coffee"];
+const SCTH=["shade","blind","awning","switch","furnace","fan","hood","recuperation","purifier","humidifier","floor","coffee"];
 const scCan=t=>SCTH.includes(t.kind)||!!OT(t.kind)&&oAuto(t).length>0;
 function scThing(t){if(OT(t.kind))return oDo(t);const can=a=>!t.device||t.can.includes(a),c=THK[t.kind][2]==="cover";
  if(c){const p=t.position!=null?Math.round(t.position/10)*10:t.state==="open"?100:0,d=[can("position")&&p>0&&p<100?["position",p]:[p>0?"open":"close",null]];if(t.kind==="blind"&&can("tilt")&&t.tilt!=null)d.push(["tilt",t.tilt]);return {do:d}}
@@ -1619,10 +1625,10 @@ function renderCtl(){const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r){$("ctl").cl
  $("c_ac").style.display=a||heaterOnly?"":"none";$("c_fanB").style.display=$("c_swB").style.display=a?"":"none";
  $("c_noac").textContent=r.ac&&!a?"Klimatizace zatím neposlala stav.":a&&!a.online?"Klimatizace je offline.":!r.ac&&!r.heater?"Tahle dlaždice nemá klimatizaci ani topení.":"";
  if(heaterOnly){const on=!!r.heater.enabled;$("c_pw").classList.toggle("on",on);
-  $("c_modeB").className="acb m-heat"+(on?" sel":"");$("c_modeB").innerHTML=MICON.heat+"<small>Topení</small>";$("c_modeB").title="Topení zásuvkou";
+  $("c_modeB").className="acb m-heat"+(on?" sel":"");$("c_modeB").innerHTML=MICON.heat+"<small>Topení</small>";$("c_modeB").title="Topení";
   const why=heaterReason(r,rt,hs),work=on&&hs.on;
   $("c_act").innerHTML=on?`<span class="acact ${work?"on":""}" style="margin:0">${work?MICON.heat:PAUSE}${esc(why)}${dispTarget(r)!=null?" · "+fmtT(dispTarget(r),1):""}</span>`:"";
-  const away=r.control&&r.control.effective_target!=null?`Nikdo doma, sníženo na ${fmtT(r.control.effective_target,1)}`:"";$("c_info").innerHTML=away?`<div>${esc(away)}</div>`:"";return}
+  const away=r.control&&r.control.effective_target!=null?`Nikdo doma, sníženo na ${fmtT(r.control.effective_target,1)}`:"";$("c_info").innerHTML=(away?`<div>${esc(away)}</div>`:"")+heatLines(r);return}
  if(!a){$("c_info").textContent="";$("c_act").innerHTML="";return}
  $("c_pw").classList.toggle("on",!!st.power);
  const md=st.mode&&MODES[st.mode]?st.mode:"auto";
@@ -1635,8 +1641,14 @@ function renderCtl(){const r=ov.rooms.find(x=>x.id===ctlRoom);if(!r){$("ctl").cl
  if($("c_pop").classList.contains("open"))renderPop(st);
  const act=a.online&&acActivity(r,a);
  $("c_act").innerHTML=act?`<span class="acact ${act.work!==false?"on":""}" style="margin:0" title="Teplota nastavená na klimatizaci">${act.icon}${esc(act.txt)}</span>`:"";
- const rem=remoteTill(r);$("c_info").innerHTML=(away?`<div>${esc(away.slice(3))}</div>`:"")+(rem!=null?`<div>${esc("Nastaveno ovladačem"+(rem?`, platí do ${rem}`:"")+(rem&&r.plan.remote.until&&!r.plan.has_plan?", pak se vypne":""))}</div>`:"");return}
-function heaterReason(r,rt,h){return h.error?"chyba zásuvky: "+h.error:!r.heater.enabled?"vypnuto":rt.t==null||rt.src!=="čidlo"?"čeká na teplotu z čidla":dispTarget(r)==null?"nastav teplotu":h.on?"topí":"netopí"}
+ const rem=remoteTill(r);$("c_info").innerHTML=(away?`<div>${esc(away.slice(3))}</div>`:"")+(rem!=null?`<div>${esc("Nastaveno ovladačem"+(rem?`, platí do ${rem}`:"")+(rem&&r.plan.remote.until&&!r.plan.has_plan?", pak se vypne":""))}</div>`:"")+heatLines(r);return}
+// what the heads of radiators in the room do, and what helps the first source of heat
+function heatLines(r){const h=(r.control||{}).heater||{},N={ac:"Přitápí i klimatizace",valves:"Přitápí i hlavice topení",plug:"Přitápí i přímotop"};
+ return (h.helping||[]).map(k=>`<div>${N[k]}</div>`).join("")+(h.valves||[]).map(v=>`<div class="rvl"><span class="sp">${esc(v.name)}</span><span>${v.online?[v.temp!=null?fmtT(v.temp,1):"",v.wants==null?"":v.wants?"topí":"netopí",v.battery!=null&&v.battery<=15?"slabá baterie":""].filter(Boolean).join(" · "):"nehlásí se"}</span></div>`).join("")}
+function heaterReason(r,rt,h){const vs=rValves(r).length&&(r.sources||[]).find(s=>s.k!=="ac"),v=vs&&vs.k==="valves";
+ if(!r.heater.enabled&&(h.helping||[]).some(k=>k!=="ac"))return "přitápí";
+ if(v&&!h.error&&r.heater.enabled)return dispTarget(r)==null?"nastav teplotu":h.on==null?"čeká na hlavice":h.on?"topí":"netopí";
+ return h.error?(v?"chyba hlavice: ":"chyba zásuvky: ")+h.error:!r.heater.enabled?"vypnuto":rt.t==null||rt.src!=="čidlo"&&r.temp_from!=="ac"?"čeká na teplotu z čidla":dispTarget(r)==null?"nastav teplotu":h.on?"topí":"netopí"}
 // mode: one icon with the current mode, a tap opens the choice
 function renderModePop(st){const caps=(st.caps&&st.caps.modes)||Object.keys(MODES);
  $("c_mpop").innerHTML=Object.keys(MODES).filter(m=>caps.includes(m)).map(m=>`<button class="m-${m} ${st.power&&st.mode===m?"sel":""}" data-mode="${m}">${MICON[m]}${esc(MODES[m])}</button>`).join("")}
@@ -1690,7 +1702,18 @@ let vsKeyT=null;
 // ---------- settings: rooms ----------
 function opts(list,cur,empty){return `<option value="">${empty}</option>`+list.map(x=>`<option value="${esc(x.v)}" ${x.v===cur?"selected":""}>${esc(x.t)}</option>`).join("")}
 const REGHINT={offset:"Funguje bez úprav hardwaru: backend jako termostat podle čidla v místnosti nastavuje klimatizaci vysokou cílovou teplotu (topí) nebo nízkou (odpočívá).",ir:"Jen s připájeným padem FOLLOW ME na modulu. Backend Follow Me v modulu zapne sám.",ac:"Zobrazuje se teplota z čidla klimatizace (u jednotky bývá vyšší než v místnosti)."};
-let rLook=null;
+let rLook=null,rSrc=[];
+const SRCN={valves:"Hlavice topení",ac:"Klimatizace",plug:"Zásuvka s přímotopem"},rValvesOn=()=>[...$("r_valves").querySelectorAll("input:checked")].map(x=>x.value);
+function drawSrc(){$("r_plugHint").style.display=$("r_heater").value?"":"none";const have={valves:rValvesOn().length,ac:$("r_ac").value,plug:$("r_heater").value};
+ rSrc=[...rSrc.filter(s=>have[s.k]),...["valves","ac","plug"].filter(k=>have[k]&&!rSrc.some(s=>s.k===k)).map(k=>({k,help:false}))];
+ const warm=(rSrc.find(s=>s.k!=="ac")||{}).k;$("r_srcBox").style.display=rSrc.length>1?"":"none";
+ $("r_src").innerHTML=rSrc.map((s,i)=>`<div class="ord" data-key="${s.k}"><span class="grip">${GRIP}</span><span class="sp">${SRCN[s.k]}</span>${i?`<select data-nd data-shelp="${s.k}" aria-label="${SRCN[s.k]}"><option value="1" ${s.help?"selected":""}>pomáhá</option><option value="" ${s.help?"":"selected"}>${s.k==="ac"||s.k===warm?"jen ručně":"nepoužívat"}</option></select>`:'<span class="chip">primárně</span>'}</div>`).join("")}
+function drawTemp(cur){const a=$("r_ac").value,l=ov.sensors.filter(s=>s.values.temperature!=null||s.name===cur).map(s=>({v:s.name,t:s.name+(s.values.temperature!=null?" · "+fmtT(s.values.temperature):"")}));
+ const own=[...(rValvesOn().length?[["@valves","Hlavice topení"]]:[]),...(a?[["@ac","Klimatizace (vlastní čidlo)"]]:[])];
+ $("r_sensor").innerHTML=opts([...own.map(([v,t])=>({v,t})),...l],cur||(rValvesOn().length?"@valves":""),"— bez čidla —")}
+$("r_src").addEventListener("change",e=>{const s=rSrc.find(x=>x.k===e.target.dataset.shelp);if(s)s.help=!!e.target.value});
+$("r_valves").onchange=()=>{drawTemp($("r_sensor").value);srcVis()};$("r_heater").onchange=()=>drawSrc();
+setTimeout(()=>makeSortable($("r_src"),keys=>{rSrc.sort((x,y)=>keys.indexOf(x.k)-keys.indexOf(y.k));drawSrc()}));
 function openRoom(id){editId=id||null;const r=id?ov.rooms.find(x=>x.id===id):{};$("dlgTitle").textContent=id?r.name:THK.climate[0];
  rLook=lookPick($("r_look"),r);$("r_name").value=r.name||"";$("r_reg").value=r.regulation||"offset";$("r_ow").checked=r.warm_off===true;const hd=r.heater&&r.heater.device;
  $("r_heater").innerHTML=opts((ov.devices||[]).filter(d=>d.kind==="plug"&&!d.light&&!d.gate).map(d=>({v:d.id,t:d.name})),hd,"— bez topení —");
@@ -1698,16 +1721,17 @@ function openRoom(id){editId=id||null;const r=id?ov.rooms.find(x=>x.id===id):{};
  $("r_away").placeholder=gA!=null?`výchozí ${fmtNum(gA,1)}°`:"výchozí";$("r_awayHint").textContent=`Prázdné = výchozí teplota z Administrace → Nepřítomnost${gA!=null?` (${fmtT(gA,1)})`:""}. Platí jen při topení.`;
  $("r_delete").style.display=id?"":"none";$("r_hist").style.display=id?"":"none";
  $("r_ac").innerHTML=opts(ov.acs.map(a=>({v:a.id,t:a.name+" ("+a.id+")"})),r.ac,"— bez klimatizace —");
- $("r_sensor").innerHTML=opts(ov.sensors.filter(s=>s.values.temperature!=null||s.name===r.sensor).map(s=>({v:s.name,t:s.name+(s.values.temperature!=null?" · "+fmtT(s.values.temperature):"")})),r.sensor,"— bez čidla —");
+ const vl=ov.devices.filter(d=>d.kind==="valve"),at=d=>ov.rooms.find(x=>x.id!==id&&rValves(x).includes(d.id));rSrc=(r.sources||[]).map(s=>({...s}));
+ $("r_valves").innerHTML=vl.map(d=>{const o=at(d);return `<label class="ck" style="margin:0;padding:6px 0"><input type="checkbox" value="${esc(d.id)}" ${rValves(r).includes(d.id)?"checked":""} ${o?"disabled":""}><span class="sp">${esc(d.name)}${o?` <span class="hint">· ${esc(o.name)}</span>`:""}</span></label>`}).join("")||'<div class="hint">Hlavice se tady objeví, až je přidáš přes plugin, třeba Zigbee.</div>';
+ drawTemp(r.sensor||(r.temp_from?"@"+r.temp_from:""));
  srcVis();$("dlg").showModal()}
-function srcVis(){$("r_regBox").style.display=$("r_sensor").value&&$("r_ac").value?"":"none";$("r_regHint").textContent=REGHINT[$("r_reg").value]||"";$("r_owBox").style.display=$("r_reg").value==="offset"?"":"none"}
-$("r_sensor").onchange=srcVis;$("r_ac").onchange=srcVis;$("r_reg").onchange=srcVis;
+function srcVis(){const t=$("r_sensor").value;drawSrc();$("r_regBox").style.display=t&&t!=="@ac"&&$("r_ac").value?"":"none";const ir=$("r_reg").querySelector("[value=ir]");ir.disabled=t[0]==="@";if(t[0]==="@"&&$("r_reg").value==="ir")$("r_reg").value="offset";$("r_regHint").textContent=REGHINT[$("r_reg").value]||"";$("r_owBox").style.display=$("r_reg").value==="offset"?"":"none"}
+$("r_sensor").onchange=srcVis;$("r_ac").onchange=()=>{drawTemp($("r_sensor").value);srcVis()};$("r_reg").onchange=srcVis;
 $("roomForm").addEventListener("submit",async e=>{if(e.submitter&&e.submitter.value!=="save")return;e.preventDefault();
- const old=editId?ov.rooms.find(x=>x.id===editId):null,hh=$("r_heater").value;
- const body={name:$("r_name").value,...rLook(),ac:$("r_ac").value||null,sensor:$("r_sensor").value||null,regulation:$("r_sensor").value&&$("r_ac").value?$("r_reg").value:"ac",warm_off:$("r_ow").checked,
-  heater:hh?{device:hh,enabled:old&&old.heater?old.heater.enabled:true}:null,
+ const old=editId?ov.rooms.find(x=>x.id===editId):null,hh=$("r_heater").value,vs=rValvesOn(),ts=$("r_sensor").value,own=ts[0]==="@";
+ const body={name:$("r_name").value,...rLook(),ac:$("r_ac").value||null,sensor:own?null:ts||null,temp_from:own?ts.slice(1):null,sources:rSrc,regulation:ts&&ts!=="@ac"&&$("r_ac").value?$("r_reg").value:"ac",warm_off:$("r_ow").checked,
+  heater:hh||vs.length?{device:hh||null,valves:vs,enabled:old&&old.heater?old.heater.enabled:true}:null,
   away_temp:$("r_away").value===""?null:fromU(+String($("r_away").value).replace(",","."))};
- if(!body.sensor)body.regulation="ac";
  try{await api(editId?`/api/rooms/${editId}`:"/api/rooms",editId?"PUT":"POST",body);$("dlg").close();msg("Uloženo");load()}catch(err){msg("Chyba: "+err.message,5000)}});
 $("r_delete").onclick=async()=>{if(!confirm("Smazat dlaždici včetně jejího plánu?"))return;try{await api(`/api/rooms/${editId}`,"DELETE");$("dlg").close();load()}catch(e){msg("Chyba: "+e.message)}};
 function renderSettings(){
@@ -2115,11 +2139,11 @@ $("loc_save").onclick=async()=>{try{if(locPos&&locEdit())await api("/api/locatio
  if(locR.dirty){await api("/api/presence","PUT",{my_radius:locR.v});locR.dirty=false}msg("Uloženo");loadLoc();loadPres();setTimeout(load,1500)}catch(e){msg("Chyba: "+e.message,6000)}};
 // ---------- devices and plugins ----------
 let plug={plugins:[],devices:[]},cat=[];
-const KINDN={plug:"zásuvky",light:"světla",sensor:"čidla",ac:"klimatizace",vacuum:"vysavače",tv:"televize",remote:"ovladače",car:"auta",gate:"brány a vrata",lock:"zámky",cover:"rolety a žaluzie"},plugOf=id=>plug.plugins.find(p=>p.id===id),plugName=id=>{const p=plugOf(id);return p&&p.manifest?p.manifest.name:id};
+const KINDN={valve:"hlavice topení",plug:"zásuvky",light:"světla",sensor:"čidla",ac:"klimatizace",vacuum:"vysavače",tv:"televize",remote:"ovladače",car:"auta",gate:"brány a vrata",lock:"zámky",cover:"rolety a žaluzie"},plugOf=id=>plug.plugins.find(p=>p.id===id),plugName=id=>{const p=plugOf(id);return p&&p.manifest?p.manifest.name:id};
 async function loadPlugins(){if(!isAdmin())return;try{plug=await api("/api/plugins");renderPlugins()}catch(e){return}
  if(plug.plugins.length)try{cat=await api("/api/plugins/catalog");renderPlugins()}catch(e){}}
 function renderPlugins(){$("devSum").textContent=`Ostatní zařízení (${plug.devices.length})`;$("plugSum").textContent=`Pluginy (${plug.plugins.length})`;
- const rooms=id=>{const t=tileList(),n=new Set([...ov.rooms.filter(r=>r.heater&&r.heater.device===id).map(r=>r.name),...(ov.light_tiles||[]).filter(l=>l.lights.some(x=>x.id===id)||l.remotes.includes(id)).map(l=>l.name),...(ov.things||[]).filter(x=>x.device===id).map(x=>x.name),...t.filter(x=>x.key.endsWith(":"+id)).map(x=>x.x.name)]);return [...n].join(", ")};
+ const rooms=id=>{const t=tileList(),n=new Set([...ov.rooms.filter(r=>r.heater&&(r.heater.device===id||rValves(r).includes(id))).map(r=>r.name),...(ov.light_tiles||[]).filter(l=>l.lights.some(x=>x.id===id)||l.remotes.includes(id)).map(l=>l.name),...(ov.things||[]).filter(x=>x.device===id).map(x=>x.name),...t.filter(x=>x.key.endsWith(":"+id)).map(x=>x.x.name)]);return [...n].join(", ")};
  $("devTable").innerHTML=plug.devices.length?"<tr><th>Zařízení</th><th>Dlaždice</th><th></th></tr>"+plug.devices.map(d=>`<tr><td>${esc(d.name)}<div class="hint">${esc([d.plugin?plugName(d.plugin):"Brána z relé",d.info&&d.info.model].filter(Boolean).join(" · "))}</div></td><td>${esc(rooms(d.id)||"–")}</td><td style="text-align:end">${d.auto&&d.kind!=="light"?"":`<button class="b sm" data-dev="${esc(d.id)}">Upravit</button>`}</td></tr>`).join(""):'<tr><td class="hint">Zatím žádné zařízení.</td></tr>';
  $("plugTable").innerHTML=plug.plugins.map(p=>{const c=cat.find(x=>x.id===p.id),up=c&&p.source==="catalog"&&vcmp(p.version,c.version)<0,has=p.manifest&&p.manifest.settings.length;
   return `<tr><td>${esc(plugName(p.id))} <span class="hint">${esc(p.version)}${p.source==="upload"?" · vlastní soubor":""}</span>${p.error?`<div class="err">${esc(p.error)}</div>`:""}</td><td style="text-align:end;white-space:nowrap">${up?`<button class="b sm p" data-pup="${esc(p.id)}">Aktualizovat</button> `:""}${has?`<button class="b sm" data-pset="${esc(p.id)}">Nastavení</button> `:""}<button class="b sm d" data-pdel="${esc(p.id)}">Odebrat</button></td></tr>`}).join("");
@@ -2275,7 +2299,7 @@ function editNt(r){const o=r?{...r}:{enabled:true,subject:(nt.subjects[0]||{}).i
  pShow(r?"Upravit notifikaci":"Nová notifikace",'<form id="ne_f"></form>');const F=$("ne_f");
  const draw=()=>{const s=nt.subjects.find(x=>x.id===o.subject),ps=s?Object.keys(s.props):[];if(!ps.includes(o.prop)&&s){o.prop=ps[0];delete o.op}const p=nt.props[o.prop],st=p&&p.states;
   if(st&&o.op!=="is"){o.op="is";o.value=true}if(p&&!st&&!["below","above"].includes(o.op)){o.op="below";o.value=s&&s.props[o.prop]!=null?s.props[o.prop]:0}
-  const kinds={thing:"Zařízení",room:"Topení a klimatizace",light:"Světla",tv:"Televize",vacuum:"Vysavače",car:"Auta",sensor:"Čidla",gate:"Brány a zámky",lock:"Brány a zámky"},by={};for(const x of nt.subjects)(by[kinds[x.kind]||"Dům"]??=[]).push(x);
+  const kinds={valves:"Topení a klimatizace",thing:"Zařízení",room:"Topení a klimatizace",light:"Světla",tv:"Televize",vacuum:"Vysavače",car:"Auta",sensor:"Čidla",gate:"Brány a zámky",lock:"Brány a zámky"},by={};for(const x of nt.subjects)(by[kinds[x.kind]||"Dům"]??=[]).push(x);
   F.innerHTML=`<label>Dlaždice nebo zařízení</label><select id="ne_s">${s?"":'<option value="">–</option>'}${Object.entries(by).map(([g,l])=>`<optgroup label="${g}">${sel(l.map(x=>[x.id,x.name]),o.subject)}</optgroup>`).join("")}</select>
   ${p?`<label>Co hlídat</label><select id="ne_p">${sel(ps.length?ps.map(k=>[k,nt.props[k].name]):[[o.prop,p.name]],o.prop)}</select><label>Upozornit, když</label>${st?`<select id="ne_v">${sel([[true,st[0]],[false,st[1]]],o.value)}</select>`:`<div class="row" style="flex-wrap:nowrap"><select id="ne_o">${sel([["below","klesne pod"],["above","stoupne nad"]],o.op)}</select><input type="number" id="ne_n" step="any" required inputmode="decimal" value="${ntNum(o.prop,o.value)}" style="width:110px"><span>${esc(ntUnit(o.prop,o.value))}</span></div>`}`:""}
   <label>A trvá to</label><select id="ne_for">${sel([[0,"hned"],[1,"1 minutu"],[5,"5 minut"],[10,"10 minut"],[15,"15 minut"],[30,"30 minut"],[60,"1 hodinu"],[120,"2 hodiny"],[240,"4 hodiny"]].concat([0,1,5,10,15,30,60,120,240].includes(o.for)?[]:[[o.for,o.for+" min"]]),o.for)}</select>
@@ -2291,7 +2315,7 @@ function editNt(r){const o=r?{...r}:{enabled:true,subject:(nt.subjects[0]||{}).i
  F.onsubmit=async e=>{e.preventDefault();read();if(o.op!=="is"&&!Number.isFinite(o.value))return msg("Zadej hodnotu");if(await saveNt({rules:r?nt.rules.map(x=>x.id===r.id?o:x):[...nt.rules,o]}))$("pDlg").close()}}
 // ---------- automations (backend: rules.py) ----------
 let au=null,auT=0;async function loadRules(){clearTimeout(auT);if(!isAdmin()){location.hash="";return}try{au=await api("/api/rules");renderRules()}catch(e){}if(view==="rules")auT=setTimeout(loadRules,5000)}
-const AUK={thing:"Zařízení",room:"Topení a klimatizace",light:"Světla",tv:"Televize",vacuum:"Vysavače",car:"Auta",sensor:"Čidla",gate:"Brány a zámky",lock:"Brány a zámky"};
+const AUK={valves:"Topení a klimatizace",thing:"Zařízení",room:"Topení a klimatizace",light:"Světla",tv:"Televize",vacuum:"Vysavače",car:"Auta",sensor:"Čidla",gate:"Brány a zámky",lock:"Brány a zámky"};
 const auUnit=p=>p==="temp"?LR(isF()?"°F":"°C"):au.props[p].unit,auVal=(p,v)=>String(p==="temp"?Math.round(toU(v)*10)/10:v).replace(".",DEC)+" "+auUnit(p),auMin=v=>v>=60&&!(v%60)?v/60+" h":v+" min";
 const auCond=c=>{const s=au.subjects.find(x=>x.id===c.subject),p=au.props[c.prop];return (s?s.name:"Zařízení už neexistuje")+" – "+(c.op==="is"?`${p.name}: ${p.states[c.value?0:1]}`:c.op==="below"?`${p.name} pod ${auVal(c.prop,c.value)}`:`${p.name} nad ${auVal(c.prop,c.value)}`)};
 const auAt=e=>e.at==="time"?e.time:(e.at==="sunrise"?"východ slunce":"západ slunce")+(e.offset?` ${e.offset>0?"+":"−"}${Math.abs(e.offset)} min`:"");
@@ -2324,6 +2348,7 @@ $("ruleList").addEventListener("change",async e=>{const id=e.target.dataset.ron;
 const AUNEW=()=>({name:"",enabled:true,match:"any",when:[],only:{who:"always",days:[0,1,2,3,4,5,6],from:null,to:null},for:0,end_for:0,min_on:0,min_off:0,lost:30,do:[],end:[]});
 // ready to be finished: only those the house has the devices for
 function auTemplates(){const T=k=>(ov.things||[]).find(t=>t.kind===k&&t.device),S=(kind,p)=>au.subjects.filter(s=>s.kind===kind&&p in s.props),c=(s,prop,op,value,until)=>({subject:s.id,prop,op,value,until:until??null}),is=(s,p,v)=>c(s,p,"is",v),run=(t,a)=>({k:"thing:"+t.id,set:{do:[[a,null]]}}),out=[];
+ const vd=S("valves","demand")[0],fu=T("furnace")||T("boiler");if(vd&&fu)out.push(["furnace","Kotel podle hlavic topení",{when:[is(vd,"demand",true)],for:1,end_for:5,min_on:10,min_off:5,do:[run(fu,"on")],end:[run(fu,"off")]}]);
  const sol=S("thing","surplus")[0],ch=T("charger");if(sol&&ch)out.push(["solar","Nabíjet auto z přebytku soláru",{when:[c(sol,"surplus","above",1500,-300)],for:5,end_for:5,min_on:15,min_off:10,do:[run(ch,"start")],end:[run(ch,"stop")]}]);
  const ap=T("dishwasher")||T("washer")||T("dryer");if(ap)out.push([THK[ap.kind][1],"Spustit spotřebič, když nikdo není doma",{only:{...AUNEW().only,who:"away"},for:10,do:[run(ap,"start")]}]);
  const sm=S("sensor","smoke"),off=(ov.things||[]).filter(t=>["recuperation","hood","fan"].includes(t.kind)&&t.device);if(sm.length)out.push(["fire","Při kouři vypnout větrání a rozsvítit",{when:sm.map(s=>is(s,"smoke",true)),do:[...off.map(t=>run(t,"off")),...ov.lights.slice(0,10).map(l=>({k:"light:"+l.id,set:{on:true}}))]}]);

@@ -219,7 +219,7 @@ when its switch is on.
 
 `aircon`, `animal`, `appliances`, `attic`, `awning`, `balcony`, `bath`, `bed`, `beddouble`, `bell`, `bellring`, `blind`,
 `boiler`, `bulb`, `camera`, `car`, `ceiling`, `cellar`, `charger`, `child`, `clock`, `coffee`, `desk`, `desklamp`,
-`dining`, `dishwasher`, `door`, `dryer`, `electronics`, `fan`, `fire`, `floorheat`, `floorlamp`, `flow`, `fridge`, `games`,
+`dining`, `dishwasher`, `door`, `dryer`, `electronics`, `fan`, `fire`, `floorheat`, `floorlamp`, `flow`, `fridge`, `furnace`, `games`,
 `gate`, `gear`, `grid`, `grill`, `gym`, `heart`, `heater`, `heatpump`, `home`, `hood`, `hottub`, `houseplug`,
 `humidifier`, `kitchen`, `leak`, `lock`, `meter`, `microwave`, `moon`, `motion`, `movie`, `mower`, `music`, `oven`,
 `party`, `person`, `plan`, `planclock`, `plant`, `plug`, `pool`, `purifier`, `recuperation`, `sauna`, `scene`, `shade`,
@@ -414,6 +414,7 @@ People can prepare the tile first and choose its device when a plugin adds it. A
 |---|---|---|
 | `cover` – shades, blinds, awnings | `state`: `open`, `closed`, `opening`, `closing`, `stopped`; `position` 0 closed – 100 open (an awning: 100 = extended); `tilt` | `open`, `close`, `stop`, `position` (%), `tilt` (%) |
 | `floor`, `boiler`, `heatpump` | `on`, `heats`, `temp`, `target`; `heatpump` also `power` (W) | `on`, `off`, `target` (°C) |
+| `valve` – of a radiator, belongs to a room and has no tile | `temp` (its own reading), `target`, `heats`, `position` (0 closed – 100 open), `battery`; `hc.things.replace` also takes `min`, `max` and `step` of the temperature | `target` (°C); the valve may sleep, do not wait for its answer |
 | `sauna` | `on`, `temp`, `target` | `on`, `off`, `target` (°C) |
 | `hottub` | `on`, `heats`, `temp`, `target`, `bubbles` | `on`, `off`, `target` (°C), `bubbles` (0/1) |
 | `pool` | `on` (the filter), `heats`, `temp`, `target` | `on`, `off`, `target` (°C) |

@@ -41,6 +41,16 @@
 
   // --- what goes on by itself, computed when the page asks ---
   let last = now();
+  // heads of radiators in a room: they want heat until the room is warm, the ones that only help rest
+  function valves(r) {
+    const o = O(), s = o.sensors.find(x => x.name === r.sensor), t = s ? s.values.temperature : Math.min(r.target, 21) - 0.5;
+    const on = r.heater.enabled && ((r.sources || []).find(x => x.k !== "ac") || {}).k === "valves";
+    (r.control = r.control || {}).heater = {...r.control.heater, enabled: r.heater.enabled, valves: r.heater.valves.map(id => {
+      const d = by(o.devices, id), wants = on && t < r.target;
+      return {id, name: d ? d.name : id, online: true, wants, temp: Math.round((t + (wants ? 3.2 : 1.1)) * 10) / 10, target: on ? r.target : 7, position: null, battery: 86};
+    })};
+    r.control.heater.on = r.control.heater.valves.some(x => x.wants);
+  }
   function live() {
     const o = O(), dt = Math.min(600, now() - last), sen = n => o.sensors.find(s => s.name === n);
     last = now();
@@ -52,12 +62,20 @@
         r.ac_state = copy(a);
       }
       if (!a) r.ac_state = null;
-      if (!s) { r.sensor_state = null; plan(r); continue; }
+      if (r.heater && (r.heater.valves || []).length) valves(r);
+      if (!s) { r.sensor_state = r.temp_from === "valves" ? {name: "", age: 0, values: {temperature: Math.min(r.target, 21)}} : null; plan(r); continue; }
       const v = s.values, to = on ? r.target : Math.min(r.target, 18.5);  // about 1 °C in 5 minutes
       v.temperature = Math.round((v.temperature + Math.sign(to - v.temperature) * Math.min(Math.abs(to - v.temperature), dt / 300)) * 100) / 100;
       r.sensor_state = copy(s);
-      if (r.heater) (r.control = r.control || {}).heater = {on: on && v.temperature < r.target, enabled: on};
+      if (r.heater) { const h = (r.control = r.control || {}).heater || {}; r.control.heater = {...h, on: h.valves ? h.valves.some(x => x.wants) : on && v.temperature < r.target, enabled: on}; }
       plan(r);
+    }
+    // the boiler follows the heads of radiators, as its automation says; here without waiting
+    const boiler = S.rules && S.rules.rules.find(r => r.id === "au_4"), relay = o.things.find(t => t.id === "t_furnace");
+    if (boiler && boiler.enabled && relay) {
+      const wants = o.rooms.some(r => r.heater && r.control && r.control.heater && (r.control.heater.valves || []).some(x => x.wants));
+      if (boiler.active !== wants) Object.assign(boiler, {active: wants, at: now()});
+      if (relay.device) relay.on = wants;
     }
     for (const t of o.light_tiles) lightPlan(t);
     for (const v of o.vacuums) {
@@ -222,8 +240,10 @@
     return Object.assign(t, {open: t.sensors.filter(s => s.open).length});
   }
   function room(r, b) {
-    for (const k of ["name", "icon", "show", "ac", "sensor", "regulation", "away_temp", "warm_off"]) if (k in b) r[k] = b[k];
-    r.heater = b.heater && b.heater.device ? {...b.heater} : null;
+    for (const k of ["name", "icon", "show", "ac", "sensor", "regulation", "away_temp", "warm_off", "temp_from", "sources"]) if (k in b) r[k] = b[k];
+    r.heater = b.heater && (b.heater.device || (b.heater.valves || []).length) ? {...b.heater} : null;
+    if (r.heater && !r.sensor && !r.temp_from && (r.heater.valves || []).length) r.temp_from = "valves";
+    r.control = {};
     live();
     return r;
   }

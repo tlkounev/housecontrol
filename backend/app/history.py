@@ -24,7 +24,8 @@ GAP = 600  # longer pause between samples (backend stopped) breaks lines and int
 class History:
     def __init__(self, path: Path, reg: Registry, store: Store, sensor_max_age: int = 1800, weather=None) -> None:
         self.reg, self.store, self.sensor_max_age, self.weather = reg, store, sensor_max_age, weather
-        self.heater_state = None  # callable(room_id) -> bool | None
+        self.heater_state = None  # callable(room) -> bool | None
+        self.valve_temp = None    # callable(room) -> °C | None
         path.parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(str(path), check_same_thread=False)
         self.lock = threading.Lock()
@@ -51,16 +52,18 @@ class History:
         st = ac.state if ac else {}
         online = bool(ac and (ac.online if ac.online is not None else ac.last_seen))
         t_sensor = s.temperature if s and s.temperature is not None and (s.age() or 1e9) <= self.sensor_max_age else None
+        if not room.get("sensor") and room.get("temp_from") == "valves" and self.valve_temp:
+            t_sensor = self.valve_temp(room)
         hum = s.data.get("humidity") if s and t_sensor is not None else None
         t_ac = st.get("indoor") if online and isinstance(st.get("indoor"), (int, float)) else None
-        if room.get("sensor") and room.get("temp_source") != "ac":
+        if (room.get("sensor") or room.get("temp_from") == "valves") and room.get("temp_source") != "ac":
             temp = t_sensor  # never mix in the AC's own sensor (it reads several °C warmer when heating)
         else:
             temp = t_ac if t_ac is not None else t_sensor
         power = bool(st.get("power")) if online else None
         mode = st.get("mode") if power else None
         if not ac and room.get("heater") and self.heater_state:  # room heated only by a plug
-            on = self.heater_state(room["id"])
+            on = self.heater_state(room)
             power, mode = (None, None) if on is None else (on, "heat" if on else None)
         # the desired temperature still applies although nothing heats right now
         waits = isinstance(room.get("idle"), dict) and room["idle"].get("ac") == room.get("ac")
