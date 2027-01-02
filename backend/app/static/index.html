@@ -749,7 +749,9 @@ const areas=()=>(ov&&ov.ui&&ov.ui.areas)||[],curArea=()=>{const a=areas();return
 const areaOf=k=>{const a=areas(),id=(ov.ui.tile_area||{})[k];return a.some(x=>x.id===id)?id:a.length?a[0].id:null};
 const areaLabel=a=>a.name||(AICONS[a.icon]||["Plocha"])[0],areaIcon=a=>AICONS[a.icon]?AI(AICONS[a.icon][1]):"";
 function renderAreaBar(){const a=areas(),c=curArea();$("areaBar").classList.toggle("on",a.length>1);
- const B=$("areaBar"),h=a.length>1?a.map(x=>`<button role="tab" data-area="${esc(x.id)}" class="${x.id===c?"sel":""}" aria-selected="${x.id===c}" aria-label="${esc(areaLabel(x))}" title="${esc(areaLabel(x))}">${areaIcon(x)}${x.name?`<span>${esc(x.name)}</span>`:""}</button>`).join("")+"<em></em>":"";if(h!==B._h){const old=B.querySelector("em"),sel=B._sel===c;B.innerHTML=B._h=h;if(old&&a.length>1)B.lastChild.replaceWith(old);if(!sel)B._sel=c}areaMark();$("big_home").textContent=a.length>1?(a.find(x=>x.id===c)||{}).name||"":""}
+ const B=$("areaBar"),h=a.length>1?a.map(x=>`<button role="tab" data-area="${esc(x.id)}" class="${x.id===c?"sel":""}" aria-selected="${x.id===c}" aria-label="${esc(areaLabel(x))}" title="${esc(areaLabel(x))}">${areaIcon(x)}${x.name?`<span>${esc(x.name)}</span>`:""}</button>`).join("")+"<em></em>":"";if(h!==B._h){const n=B.children.length,x=B.scrollLeft,old=B.querySelector("em"),sel=B._sel===c;B.innerHTML=B._h=h;if(old&&a.length>1&&n===B.children.length)B.lastChild.replaceWith(old);if(!sel)B._sel=c;areaMark();
+  // the rim moved by the old scroll would keep a shorter bar scrolled
+  B.style.setProperty("--sx","0px");B.scrollLeft=x;B.style.setProperty("--sx",B.scrollLeft+"px")}areaMark();$("big_home").textContent=a.length>1?(a.find(x=>x.id===c)||{}).name||"":""}
 // looks with a sliding mark of the current area
 $("areaBar").addEventListener("scroll",e=>e.target.style.setProperty("--sx",e.target.scrollLeft+"px"),{passive:true});  // the rim of the glass stays
 function areaMark(){const B=$("areaBar"),b=B.querySelector(".sel"),m=B.querySelector("em");if(SKIN&&b&&m){m.style.left=b.offsetLeft+"px";m.style.width=b.offsetWidth+"px"}}

@@ -73,7 +73,7 @@ open class WebActivity : Activity() {
     private var pageReady = false                // it has loaded
     private var openKey: String? = null          // a tile to open then
     @Volatile private var demo = false           // the invented house from the assets is shown, see android/demo
-    private var demoFresh = false                // it has just been started: nothing to go back to
+    private var fresh = false                    // another address is being opened: nothing to go back to once it is there
     @Volatile private var pageTrusted = false  // the main frame shows the backend (not e.g. the Cloudflare Access login)
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -174,8 +174,9 @@ open class WebActivity : Activity() {
             override fun onPageFinished(view: WebView, url: String?) {
                 pageTrusted = ownOrigin(url)
                 pageReady = true
-                if (demo && demoFresh) {
-                    demoFresh = false
+                // clearHistory() keeps the page that is shown, so it has to wait for the new one: back would end on an empty page
+                if (fresh && active.isNotEmpty() && url.orEmpty().startsWith(active.trimEnd('/'))) {
+                    fresh = false
                     web.clearHistory()
                 }
                 openTile()
@@ -317,7 +318,7 @@ open class WebActivity : Activity() {
                     ServerAddr.carryLogin(this, chosen)
                     errorBox.visibility = View.GONE
                     if (tv) web.requestFocus()
-                    web.clearHistory()
+                    fresh = true
                     web.loadUrl(chosen)
                 }
             }
@@ -333,7 +334,7 @@ open class WebActivity : Activity() {
         if (!hasDemo) return
         serverDlg?.dismiss()
         demo = true
-        demoFresh = true
+        fresh = true
         active = DEMO
         errorBox.visibility = View.GONE
         if (tv) web.requestFocus()
@@ -343,7 +344,8 @@ open class WebActivity : Activity() {
     private fun endDemo() {
         CookieManager.getInstance().setCookie(DEMO, "hc_lang=; Max-Age=0; Path=/")
         active = ""
-        web.loadUrl("about:blank")
+        // the demo stays on the screen until the real page comes, finding the backend may take seconds
+        if (localUrl().isEmpty() && publicUrl().isEmpty()) web.loadUrl("about:blank")
         prefs.getString(barsKey(), null)?.split(",")?.let { if (it.size == 2) paintBars(it[0], it[1]) }
         pickAndLoad(force = true)
     }
