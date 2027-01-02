@@ -76,6 +76,7 @@ THING: dict[str, str] = {  # kind of a tile -> its icon
     "shade": "a:shade", "blind": "a:blind", "mower": "a:mower", "irrigation": "a:sprinkler", "solar": "a:solar", "floor": "a:floorheat",
     "sauna": "a:sauna", "hottub": "a:hottub", "fridge": "a:fridge", "washer": "a:washer", "oven": "a:oven", "microwave": "a:microwave",
     "coffee": "a:coffee", "awning": "a:awning", "switch": "a:switch", "furnace": "a:furnace", "speaker": "a:speaker",
+    "camera": "a:camera", "doorbell": "a:doorbell",
     "dishwasher": "a:dishwasher", "dryer": "a:dryer", "hood": "a:hood",
     "fan": "a:fan", "recuperation": "a:recuperation", "purifier": "a:purifier", "humidifier": "a:humidifier", "boiler": "a:boiler",
     "heatpump": "a:heatpump", "pool": "a:pool", "charger": "a:charger", "electricity": "a:meter", "water": "a:water", "gas": "a:fire",
@@ -619,6 +620,8 @@ class Widgets:
         own = custom.kinds.get(kind)
         icon = icon if icon in ICONS else THING.get(kind) or (kind if kind in custom.icons else "a:" + own["icon"] if own else "a:shapes")
         out: dict[str, Any] = {"on": None, "can": False, "bad": False, "icon": icon, "state": "", "do": None}
+        if kind == "doorbell" and (t["ring"] or not t["device"]):  # a button alone can ring as well
+            return {**out, "on": "bad" if t["ring"] else None, "state": tr("Zvoní") if t["ring"] else ""}
         if not t["device"] or not t["online"] or t["error"]:
             text = "Bez zařízení" if not t["device"] else "Nedostupné" if not t["online"] else "Porucha"
             return {**out, "state": tr(text), "bad": bool(t["device"]), "on": "bad" if t["device"] and t["online"] else None}
@@ -687,6 +690,8 @@ class Widgets:
             state = tr("Hraje") + vol if s == "playing" else tr(
                 {"paused": "Pozastaveno", "stopped": "Nehraje", "off": "Vypnuto"}.get(s, "Zjišťuji stav"))
             do = "pause" if s == "playing" else "play"
+        elif kind in ("camera", "doorbell"):
+            on, state = ("move", tr("Pohyb")) if t["motion"] else (None, "")
         elif kind == "mower":
             on, text = THING_STATE.get((kind, t["state"] or "")) or (None, "Zjišťuji stav")
             state, do = tr(text), "dock" if t["state"] == "mowing" else "start"

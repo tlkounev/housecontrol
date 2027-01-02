@@ -219,7 +219,7 @@ when its switch is on.
 
 `aircon`, `animal`, `appliances`, `attic`, `awning`, `balcony`, `bath`, `bed`, `beddouble`, `bell`, `bellring`, `blind`,
 `boiler`, `bulb`, `camera`, `car`, `ceiling`, `cellar`, `charger`, `child`, `clock`, `coffee`, `desk`, `desklamp`,
-`dining`, `dishwasher`, `door`, `dryer`, `electronics`, `fan`, `fire`, `floorheat`, `floorlamp`, `flow`, `fridge`, `furnace`, `games`,
+`dining`, `dishwasher`, `door`, `doorbell`, `dryer`, `electronics`, `fan`, `fire`, `floorheat`, `floorlamp`, `flow`, `fridge`, `furnace`, `games`,
 `gate`, `gear`, `grid`, `grill`, `gym`, `heart`, `heater`, `heatpump`, `home`, `hood`, `hottub`, `houseplug`,
 `humidifier`, `kitchen`, `leak`, `lock`, `meter`, `mic`, `microwave`, `moon`, `motion`, `movie`, `mower`, `music`, `oven`,
 `party`, `person`, `plan`, `planclock`, `plant`, `plug`, `pool`, `purifier`, `recuperation`, `sauna`, `scene`, `shade`,
@@ -264,6 +264,7 @@ A list of up to 30 parts from top to bottom. Without it everything the tile know
 - [`zigbee2mqtt.js`](zigbee2mqtt.js) – sensors, plugs and lights with pairing, renaming and their own settings
 - [`slwf01pro.js`](slwf01pro.js) – air conditioners
 - [`homemote.js`](homemote.js) – televisions behind a server in the home network
+- [`camera.js`](camera.js) – cameras and doorbells by the standards ONVIF and RTSP
 - [`roborock.js`](roborock.js) – vacuum cleaners over TCP, with a sign-in to the vendor's account
 
 The files in `examples` can be uploaded as they are. The Shelly one and the aquarium were tested against simulated devices, not real hardware.
@@ -436,6 +437,11 @@ People can prepare the tile first and choose its device when a plugin adds it. A
 | `gas` | `today`, `month` (m³) | – |
 | `tank` | `level` (%), `litres` | – |
 | `speaker` – anything that plays music: a speaker, a soundbar, an amplifier, a television | `state`: `off`, `stopped`, `paused`, `playing`; `title`, `artist`, `volume`, `muted`, `source`; the lists `sources` and `favorites` as `[{value, name}]` | `on`, `off`, `play`, `pause`, `next`, `previous`, `volume` (%), `mute` (0/1), `source` and `favorite` (a `value` from the list), `station` (`{url, name}` of an internet radio) |
+| `camera` – also of a doorbell | `motion`, `ring` (somebody rings right now), `battery` (%) | – |
+
+A `camera` also has `camera.source(ctx)` → `{stream: "rtsp://…", snapshot: "http://…", user, password}`; one of the two addresses is enough and both must
+lead to the address the administrator entered for the camera (any port). The backend takes the picture from there itself, the plugin never gets it. Video
+is H.264 or H.265. `ring` in `hc.things.update` is a ring every time; in the answer of `camera.state` only when it changes to `true`.
 
 For a `speaker` leave out of `can` what the player does not know; the window then shows no buttons for it. `favorites` are what is saved in the
 player itself (its stations, playlists). `station` is for players that can play an address: the administrator keeps the list of internet radios in

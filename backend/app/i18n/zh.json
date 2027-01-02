@@ -1413,7 +1413,23 @@
   "Nic jsem neslyšel.": "没有听到声音。",
   "Rozpoznávání řeči teď nefunguje, zkontroluj připojení.": "语音识别暂时无法使用，请检查连接。",
   "Tohle hlasem nejde, udělej to v aplikaci.": "此操作不能用语音完成，请在应用中操作。",
-  "Tomu nerozumím. Zkus třeba:": "没有听懂。可以试试："
+  "Tomu nerozumím. Zkus třeba:": "没有听懂。可以试试：",
+  "Zvuk": "声音",
+  "Na celou obrazovku": "全屏",
+  "naposledy zvonil {0}": "上次按铃 {0}",
+  "Zkusit zazvonit": "试按门铃",
+  "Adresa pro zvonek": "门铃用的地址",
+  "Bez kamery": "无摄像头",
+  "Zvoní": "正在响铃",
+  "Někdo zvoní": "有人按门铃",
+  "zatím nikdo nezvonil": "还没有人按过",
+  "{0}: někdo zvoní": "{0}：有人按门铃",
+  "Otevřít od obrazu": "从画面开门",
+  "Brána nebo zámek s tlačítkem pod obrazem. Otevře jen ten, kdo ho smí ovládat.": "画面下方带按钮的大门或门锁。只有获准控制的人才能打开。",
+  "Tlačítko, které zvoní": "按响门铃的按钮",
+  "Zvonek, který umí při zazvonění otevřít adresu (HTTP, webhook), nastav na tuhle. Je tajná, nikomu ji nedávej.": "如果你的门铃在响铃时能打开一个地址（HTTP、webhook），请设为这个地址。它是保密的，不要告诉任何人。",
+  "Ukáže se tu, až dlaždici uložíš.": "保存磁贴后会显示在这里。",
+  "kamery": "摄像头"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "用户名必须为 1–40 个字符",
@@ -2005,6 +2021,20 @@
   "Hlídání": "布防",
   "Alarm": "警报",
   "Poplach": "已触发警报",
-  "Špatný kód": "密码错误"
+  "Špatný kód": "密码错误",
+  "Kamera neodpovídá": "摄像头没有响应",
+  "Kamera odmítla jméno nebo heslo": "摄像头拒绝了用户名或密码",
+  "Kamera posílá obraz ve formátu, který neumím přehrát": "摄像头发送的画面格式无法播放",
+  "Plugin vrátil neplatnou adresu kamery": "插件返回了无效的摄像头地址",
+  "Kamera umí jen jednotlivé obrázky": "摄像头只能提供单张图片",
+  "Najednou se dívá příliš mnoho lidí": "同时观看的人太多",
+  "Vyber bránu nebo zámek": "请选择大门或门锁",
+  "Někdo zvoní": "有人按门铃",
+  "Obrázek už není": "图片已不存在",
+  "zvoní": "响铃",
+  "nezvoní": "未响铃",
+  "Zvonek u dveří": "门口的门铃",
+  "Zvoní": "正在响铃",
+  "Zvonek": "门铃"
  }
 }

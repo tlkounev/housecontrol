@@ -14,6 +14,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Build
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
@@ -136,8 +139,13 @@ object Notify {
                 if (p.getString("token", null) != token) return true  // turned off meanwhile
                 for (i in 0 until items.length()) {
                     val m = items.getJSONObject(i)
-                    show(ctx, m)
+                    show(ctx, m, null)
                     p.edit().putLong("ack", m.getLong("id")).commit()
+                }
+                // somebody rings: the message does not wait for the picture, it comes into it
+                for (i in 0 until items.length()) {
+                    val m = items.getJSONObject(i)
+                    if (m.optString("picture").isNotEmpty()) picture(base, token, m.getString("picture"))?.let { show(ctx, m, it) }
                 }
                 return true
             } catch (_: Exception) {
@@ -153,11 +161,34 @@ object Notify {
         ))
     }
 
-    private fun show(ctx: Context, m: JSONObject) {
+    private fun picture(base: String, token: String, key: String): Bitmap? = try {
+        val c = Presence.open(base, "/api/notify/picture/" + Uri.encode(key), token)
+        c.readTimeout = 12_000  // the camera may be just taking it
+        val bytes = if (c.responseCode == 200) c.inputStream.use { it.readBytes() } else null
+        c.disconnect()
+        bytes?.let {
+            val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(it, 0, it.size, size)
+            var step = 1
+            while (size.outWidth / step > 1440) step *= 2
+            BitmapFactory.decodeByteArray(it, 0, it.size, BitmapFactory.Options().apply { inSampleSize = step })
+        }
+    } catch (_: Exception) {
+        null
+    }
+
+    /** With a picture it replaces the same message without it, silently. */
+    private fun show(ctx: Context, m: JSONObject, picture: Bitmap?) {
         if (!allowed(ctx)) return
+        val manager = ctx.getSystemService(NotificationManager::class.java) ?: return
         channels(ctx)
         val id = (m.getLong("id") % 1_000_000_000L).toInt()
-        val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, WebActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        if (picture != null) Thread.sleep(400)  // until the system shows the first one
+        if (picture != null && manager.activeNotifications.none { it.id == id }) return  // dismissed meanwhile
+        val tile = m.optString("open")
+        val what = Intent(ctx, WebActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (tile.isNotEmpty()) what.putExtra(WebActivity.EXTRA_OPEN, tile)
+        val open = PendingIntent.getActivity(ctx, if (tile.isEmpty()) 0 else id, what,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val text = m.getString("text")
         val n = Notification.Builder(ctx, if (m.optBoolean("quiet")) CH_QUIET else CH_NORMAL)
@@ -165,13 +196,16 @@ object Notify {
             .setColor(ctx.getColor(R.color.accent))
             .setContentTitle(m.getString("title"))
             .setContentText(text)
-            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setStyle(if (picture == null) Notification.BigTextStyle().bigText(text)
+                else Notification.BigPictureStyle().bigPicture(picture).bigLargeIcon(null as Bitmap?).setSummaryText(text))
+            .setLargeIcon(picture)
+            .setOnlyAlertOnce(picture != null)
             .setWhen((m.getDouble("ts") * 1000).toLong())
             .setShowWhen(true)
             .setAutoCancel(true)
             .setContentIntent(open)
             .build()
-        ctx.getSystemService(NotificationManager::class.java)?.notify(id, n)
+        manager.notify(id, n)
     }
 }
 

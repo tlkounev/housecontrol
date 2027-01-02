@@ -368,7 +368,14 @@
   "Zapnuto –",
   "Hlas",
   "Mluvit",
-  "Co jsi myslel?"
+  "Co jsi myslel?",
+  "Zvuk",
+  "Na celou obrazovku",
+  "naposledy zvonil {0}",
+  "Zkusit zazvonit",
+  "Adresa pro zvonek",
+  "Bez kamery",
+  "kamery"
  ],
  "not": [
   "#colSeg button",
@@ -441,7 +448,6 @@
   "CO!",
   "checked disabled",
   "home tree terrace balcony car gate pool grill mower awning sprinkler plant tank solar charger sauna hottub",
-  "alarm window door gate garage lock smoke leak motion",
   "shade blind awning",
   "mower irrigation tank pool hottub sauna",
   "scene movie music party plan planclock clock bell bellring gear wrench sliders flow thermo water fire sun moon star heart person animal",
@@ -467,11 +473,12 @@
   "NAS",
   "InvalidStateError",
   "QuotaExceededError",
-  "heater furnace floorheat heatpump boiler aircon fan recuperation purifier humidifier plug switch meter vacuum tv speaker washer dryer dishwasher fridge oven microwave hood coffee lock shield door window shade blind camera mic motion leak",
   "climate furnace floor heatpump boiler air recuperation fan purifier humidifier",
   "light tv speaker scene",
   "Backspace",
-  "data-force=\"1\" data-arm=\""
+  "data-force=\"1\" data-arm=\"",
+  "heater furnace floorheat heatpump boiler aircon fan recuperation purifier humidifier plug switch meter vacuum tv speaker camera doorbell washer dryer dishwasher fridge oven microwave hood coffee lock shield door window shade blind mic motion leak",
+  "alarm camera doorbell window door gate garage lock smoke leak motion"
  ],
  "backend": [
   "Klimatizace nenalezena",
@@ -550,7 +557,8 @@
   "Nehraje",
   "Alarm",
   "Alarm se nezapnul",
-  "Poplach"
+  "Poplach",
+  "Zvonek"
  ],
  "backend_not": [
   "Europe/Prague",
@@ -595,7 +603,10 @@
   "persistence true",
   "Yr.no",
   "t on",
-  "Zz"
+  "Zz",
+  "bad box",
+  "no picture",
+  "Ff"
  ],
  "plugins": [
   "Startuje",
@@ -618,7 +629,11 @@
   "chyba",
   "Mimo dok",
   "Uklízí",
-  "Zaseknutý mop"
+  "Zaseknutý mop",
+  "Kamery",
+  "Adresa kamery",
+  "Heslo",
+  "Kvalita"
  ],
  "plugins_not": [
   "Bearer {0}",
@@ -627,6 +642,29 @@
   "Hawk id=\"{0}\",s=\"{1}\",ts=\"{2}\",nonce=\"{3}\",mac=\"{4}\"",
   "Coordinator",
   "Zigbee2MQTT:",
-  "verze podmínek:"
+  "verze podmínek:",
+  "<s:Header><Security s:mustUnderstand=\"1\" xmlns=\"{0}wssecurity-secext-1.0.xsd\"><UsernameToken><Username>{1}</Username>",
+  "{0}</Nonce><Created xmlns=\"{1}wssecurity-utility-1.0.xsd\">{2}</Created></UsernameToken></Security></s:Header>",
+  "<?xml version=\"1.0\" encoding=\"UTF-8\"?><s:Envelope xmlns:s=\"http://www.w3.org/2003/05/soap-envelope\">{0}<s:Body>{1}</s:Body></s:Envelope>",
+  "<GetSystemDateAndTime xmlns=\"{0}\"/>",
+  "Year",
+  "Month",
+  "Day",
+  "Hour",
+  "Minute",
+  "Second",
+  "<GetCapabilities xmlns=\"{0}\"><Category>Media</Category></GetCapabilities>",
+  "Media",
+  "<GetProfiles xmlns=\"{0}\"/>",
+  "Profiles",
+  "VideoEncoderConfiguration",
+  "Resolution",
+  "Encoding",
+  "Width",
+  "GetStreamUri",
+  "<StreamSetup><Stream xmlns=\"http://www.onvif.org/ver10/schema\">RTP-Unicast</Stream>",
+  "<Transport xmlns=\"http://www.onvif.org/ver10/schema\"><Protocol>RTSP</Protocol></Transport></StreamSetup>",
+  "Uri",
+  "GetSnapshotUri"
  ]
 }

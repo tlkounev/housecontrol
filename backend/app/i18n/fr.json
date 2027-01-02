@@ -1413,7 +1413,23 @@
   "Nic jsem neslyšel.": "Je n’ai rien entendu.",
   "Rozpoznávání řeči teď nefunguje, zkontroluj připojení.": "La reconnaissance vocale ne fonctionne pas, vérifie la connexion.",
   "Tohle hlasem nejde, udělej to v aplikaci.": "Impossible à la voix, fais-le dans l’application.",
-  "Tomu nerozumím. Zkus třeba:": "Je ne comprends pas. Essaie par exemple :"
+  "Tomu nerozumím. Zkus třeba:": "Je ne comprends pas. Essaie par exemple :",
+  "Zvuk": "Son",
+  "Na celou obrazovku": "Plein écran",
+  "naposledy zvonil {0}": "dernière sonnerie {0}",
+  "Zkusit zazvonit": "Essayer de sonner",
+  "Adresa pro zvonek": "Adresse pour la sonnette",
+  "Bez kamery": "Sans caméra",
+  "Zvoní": "Ça sonne",
+  "Někdo zvoní": "Quelqu’un sonne",
+  "zatím nikdo nezvonil": "personne n’a encore sonné",
+  "{0}: někdo zvoní": "{0} : quelqu’un sonne",
+  "Otevřít od obrazu": "Ouvrir depuis l’image",
+  "Brána nebo zámek s tlačítkem pod obrazem. Otevře jen ten, kdo ho smí ovládat.": "Un portail ou une serrure avec un bouton sous l’image. Seuls ceux qui peuvent le commander l’ouvriront.",
+  "Tlačítko, které zvoní": "Bouton qui sonne",
+  "Zvonek, který umí při zazvonění otevřít adresu (HTTP, webhook), nastav na tuhle. Je tajná, nikomu ji nedávej.": "Si ta sonnette peut ouvrir une adresse quand on sonne (HTTP, webhook), indique-lui celle-ci. Elle est secrète, ne la donne à personne.",
+  "Ukáže se tu, až dlaždici uložíš.": "S’affichera ici une fois la tuile enregistrée.",
+  "kamery": "caméras"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Le nom d’utilisateur doit avoir 1–40 caractères",
@@ -2005,6 +2021,20 @@
   "Hlídání": "Surveillance",
   "Alarm": "Alarme",
   "Poplach": "Alarme déclenchée",
-  "Špatný kód": "Code incorrect"
+  "Špatný kód": "Code incorrect",
+  "Kamera neodpovídá": "La caméra ne répond pas",
+  "Kamera odmítla jméno nebo heslo": "La caméra a refusé le nom ou le mot de passe",
+  "Kamera posílá obraz ve formátu, který neumím přehrát": "La caméra envoie l’image dans un format que je ne sais pas lire",
+  "Plugin vrátil neplatnou adresu kamery": "Le plugin a renvoyé une adresse de caméra non valide",
+  "Kamera umí jen jednotlivé obrázky": "La caméra ne fournit que des images isolées",
+  "Najednou se dívá příliš mnoho lidí": "Trop de personnes regardent en même temps",
+  "Vyber bránu nebo zámek": "Choisis un portail ou une serrure",
+  "Někdo zvoní": "Quelqu’un sonne",
+  "Obrázek už není": "L’image n’est plus là",
+  "zvoní": "sonne",
+  "nezvoní": "ne sonne pas",
+  "Zvonek u dveří": "Sonnette de la porte",
+  "Zvoní": "Ça sonne",
+  "Zvonek": "Sonnette"
  }
 }

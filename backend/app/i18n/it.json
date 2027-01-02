@@ -1413,7 +1413,23 @@
   "Nic jsem neslyšel.": "Non ho sentito nulla.",
   "Rozpoznávání řeči teď nefunguje, zkontroluj připojení.": "Il riconoscimento vocale ora non funziona, controlla la connessione.",
   "Tohle hlasem nejde, udělej to v aplikaci.": "Non si può fare con la voce, fallo nell’app.",
-  "Tomu nerozumím. Zkus třeba:": "Non capisco. Prova per esempio:"
+  "Tomu nerozumím. Zkus třeba:": "Non capisco. Prova per esempio:",
+  "Zvuk": "Audio",
+  "Na celou obrazovku": "Schermo intero",
+  "naposledy zvonil {0}": "ultima suonata {0}",
+  "Zkusit zazvonit": "Prova a suonare",
+  "Adresa pro zvonek": "Indirizzo per il campanello",
+  "Bez kamery": "Senza telecamera",
+  "Zvoní": "Suonano",
+  "Někdo zvoní": "Qualcuno suona",
+  "zatím nikdo nezvonil": "nessuno ha ancora suonato",
+  "{0}: někdo zvoní": "{0}: qualcuno suona",
+  "Otevřít od obrazu": "Apri dall’immagine",
+  "Brána nebo zámek s tlačítkem pod obrazem. Otevře jen ten, kdo ho smí ovládat.": "Un cancello o una serratura con un pulsante sotto l’immagine. Lo apre solo chi può comandarlo.",
+  "Tlačítko, které zvoní": "Pulsante che suona",
+  "Zvonek, který umí při zazvonění otevřít adresu (HTTP, webhook), nastav na tuhle. Je tajná, nikomu ji nedávej.": "Se il tuo campanello può aprire un indirizzo quando suonano (HTTP, webhook), impostagli questo. È segreto, non darlo a nessuno.",
+  "Ukáže se tu, až dlaždici uložíš.": "Comparirà qui quando salvi il riquadro.",
+  "kamery": "telecamere"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Il nome utente deve avere 1–40 caratteri",
@@ -2005,6 +2021,20 @@
   "Hlídání": "Sorveglianza",
   "Alarm": "Allarme",
   "Poplach": "Allarme scattato",
-  "Špatný kód": "Codice errato"
+  "Špatný kód": "Codice errato",
+  "Kamera neodpovídá": "La telecamera non risponde",
+  "Kamera odmítla jméno nebo heslo": "La telecamera ha rifiutato il nome o la password",
+  "Kamera posílá obraz ve formátu, který neumím přehrát": "La telecamera invia l’immagine in un formato che non so riprodurre",
+  "Plugin vrátil neplatnou adresu kamery": "Il plugin ha restituito un indirizzo della telecamera non valido",
+  "Kamera umí jen jednotlivé obrázky": "La telecamera offre solo immagini singole",
+  "Najednou se dívá příliš mnoho lidí": "Troppe persone stanno guardando contemporaneamente",
+  "Vyber bránu nebo zámek": "Scegli un cancello o una serratura",
+  "Někdo zvoní": "Qualcuno suona",
+  "Obrázek už není": "L’immagine non c’è più",
+  "zvoní": "suona",
+  "nezvoní": "non suona",
+  "Zvonek u dveří": "Campanello della porta",
+  "Zvoní": "Suonano",
+  "Zvonek": "Campanello"
  }
 }

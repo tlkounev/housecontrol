@@ -92,7 +92,15 @@
     for (const c of o.cars) c.time = Math.max(c.time, now() - 900);
   }
   const near = (v, to, step) => Math.round((v + Math.sign(to - v) * Math.min(Math.abs(to - v), step)) * 10) / 10;
-  function thing(t, dt) {  // blinds move, water warms, a wash ends: faster than at home
+  function thing(t, dt) {
+    if (t.kind === "camera" || t.kind === "doorbell") {
+      const x = (now() * 46) % 2100 - 200;
+      if (t.kind === "camera") t.motion = x > -60 && x < 1340; else Object.assign(t, {ring: !!t.rang && now() - t.rang < 30, ago: t.rang ? Math.round(now() - t.rang) : null});
+      return;
+    }
+    thing2(t, dt);
+  }
+  function thing2(t, dt) {  // blinds move, water warms, a wash ends: faster than at home
     if (t.values) { const v = t.values; if (v.water != null) v.water = near(v.water, v.goal, dt / 60); return; }  // a tile described by a plugin
     const over = t.until && now() > t.until;
     if (["shade", "blind", "awning"].includes(t.kind)) {
@@ -120,6 +128,19 @@
     else if (t.kind === "solar") {
       t.power = Math.round(3240 + 380 * wave(now(), 40, 2)); t.load = Math.round(1340 + 300 * wave(now(), 25, 5)); t.grid = t.load - t.power;
     }
+  }
+  // --- cameras: a drawn yard with a gate, where somebody walks from time to time ---
+  function scenery(t) {
+    const s = now(), d = new Date(), h = d.getHours() + d.getMinutes() / 60, dark = h < 7 || h > 17.5, bell = t.kind === "doorbell", two = n => String(n).padStart(2, "0");
+    const sky = dark ? "#16213d" : "#a9cdea", wall = dark ? "#3a3f52" : "#d8cdbd", grass = dark ? "#1d3327" : "#7fa868", road = dark ? "#2b2f3b" : "#a5a5a3";
+    const g = O().doors.find(x => x.id === (t.gate || "gate")), open = g ? (g.position || 0) / 100 : 0, x = ((s * 46) % 2100) - 200, blink = t.ring ? 1 : 0;
+    const man = (px, py, k, c) => `<g transform="translate(${px} ${py}) scale(${k})"><circle cy="-118" r="21" fill="#e3b792"/><path d="M-27 -92h54l8 92h-70z" fill="${c}"/><path d="M-22 0v72M22 0v72" stroke="#26303f" stroke-width="22" stroke-linecap="round"/></g>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><path d="M0 0h1280v720H0z" fill="${sky}"/><circle cx="1090" cy="120" r="46" fill="${dark ? "#e8ecf7" : "#fff3c4"}"/>` +
+      `<path d="M0 330q200-90 420-30t460-40 400 50v410H0z" fill="${dark ? "#14281f" : "#5f8a55"}"/><path d="M0 470h1280v250H0z" fill="${grass}"/><path d="M470 470h340l240 250H230z" fill="${road}"/>` +
+      `<path d="M0 300h450v180H0zM830 300h450v180H830z" fill="${wall}"/><path d="M430 270h34v215h-34zM816 270h34v215h-34z" fill="${dark ? "#555b70" : "#b9ab96"}"/>` +
+      `<g transform="translate(${-330 * open} 0)">${Array.from({length: 9}, (_, i) => `<path d="M${476 + i * 41} 300v176" stroke="${dark ? "#8e96ad" : "#4a4f58"}" stroke-width="12"/>`).join("")}<path d="M466 318h350M466 458h350" stroke="${dark ? "#8e96ad" : "#4a4f58"}" stroke-width="12"/></g>` +
+      (bell ? blink || t.rang && s - t.rang < 60 ? man(640, 560, 2.3, "#3d6fb6") : "" : x > -60 && x < 1340 ? man(x, 560 + 8 * Math.sin(s * 6), 1.1, "#a8483c") : "") +
+      `<text x="12" y="30" font-family="monospace" font-size="20" fill="#fff" stroke="#000" stroke-width="4" paint-order="stroke">${d.toLocaleDateString(document.documentElement.lang)} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}</text></svg>`;
   }
   const TRACKS = ["Morning Coffee", "Evening Walk", "Rainy Window"];
   function thingDo(t, a, v) {
@@ -243,7 +264,7 @@
   }
   function thingSaved(t, b) {  // a gate that has got its relays is from now on a tile of its own
     const d = b.device && by(O().doors, b.device);
-    if (!d) { Object.assign(t, {name: b.name, icon: b.icon, show: b.show}); return {ok: true, key: "thing:" + t.id}; }
+    if (!d) { Object.assign(t, {name: b.name, icon: b.icon, show: b.show}, "gate" in b ? {gate: b.gate} : {}, "button" in b ? {button: b.button} : {}); return {ok: true, key: "thing:" + t.id}; }
     const old = "thing:" + t.id, key = d.kind + ":" + d.id, ui = O().ui;
     Object.assign(d, {name: b.name, icon: b.icon, show: b.show, tile: true});
     O().things = O().things.filter(x => x.id !== t.id);
@@ -310,6 +331,8 @@
     }],
     ["POST", /^tvs\/([^/]+)\/control$/, (b, id) => { const t = by(O().tvs, id); if (b.key === "power") t.on = !t.on; return {ok: true}; }],
     ["POST", /^things\/([^/]+)\/control$/, (b, id) => { const t = by(O().things, id); thingDo(t, b.action, b.value); return t; }],
+    ["GET", /^things\/([^/]+)\/ring$/, () => ({path: "/api/ring/demo", url: "http://192.168.1.20:8000/api/ring/demo"})],
+    ["POST", /^things\/([^/]+)\/ring$/, (b, id) => { const t = by(O().things, id); t.rang = now(); live(); return t; }],
     ["GET", /^things\/([^/]+)\/log$/, (b, id) => power(by(O().things, id))],
     ["POST", /^scenes\/([^/]+)\/run$/, (b, id) => {
       for (const {k, set} of by(O().scenes, id).steps) {
@@ -449,6 +472,8 @@
     let body = {};
     if (o.body instanceof Blob) body = await new Promise(r => { const f = new FileReader(); f.onload = () => r({data: f.result}); f.readAsDataURL(o.body); });
     else try { body = JSON.parse(o.body); } catch (e) {}
+    const cam = url.pathname.match(/^\/api\/things\/([^/]+)\/picture$/), shown = cam && by(O().things, decodeURIComponent(cam[1]));
+    if (shown && shown.device) { live(); return new Response(scenery(shown), {status: 200, headers: {"Content-Type": "image/svg+xml"}}); }
     const [status, r] = answer(o.method || "GET", url, body);
     return new Response(JSON.stringify(r), {status, headers: {"Content-Type": "application/json"}});
   };
@@ -466,14 +491,17 @@
     const b = document.createElement("div"), st = document.createElement("style");
     st.textContent = "#demoBar{display:flex;align-items:center;gap:8px;padding:8px 14px;font-size:14px}#demoBar b{flex:1}#demoBar button{border:0;border-radius:999px;padding:8px 13px;font:inherit;font-weight:600;background:color-mix(in srgb,var(--fg) 12%,transparent);color:var(--fg);cursor:pointer}#appCard,#lg_restore,[data-logout]{display:none!important}";
     b.id = "demoBar";
-    const name = document.createElement("b"), al = document.createElement("button"), end = document.createElement("button");
+    const name = document.createElement("b"), al = document.createElement("button"), bell = document.createElement("button"), end = document.createElement("button");
     name.textContent = X.Demo; end.textContent = X.end;
     const draw = () => { al.textContent = alarm ? X.calm : X.alarm; };
     draw();
     setInterval(draw, 1000);
     al.onclick = () => { ring(!alarm); save(); draw(); load(); if (alarm) hcOpen("sensors:s3"); };
+    bell.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="display:block"><path d="M10.3 21a2 2 0 0 0 3.4 0M18 8A6 6 0 0 0 6 8c0 4.500-1.400 6-2.700 7.300A1 1 0 0 0 4 17h16a1 1 0 0 0 .7-1.700C19.400 14 18 12.500 18 8"/></svg>';
+    bell.title = X.ring; bell.setAttribute("aria-label", X.ring);
+    bell.onclick = async () => { const t = O().things.find(x => x.kind === "doorbell"); if (!t) return; t.rang = now(); live(); save(); await load(); };
     end.onclick = () => { try { window.HCApp.keepOn && window.HCApp.keepOn(false); } catch (e) {} try { sessionStorage.removeItem(KEY); localStorage.clear(); } catch (e) {} if (APP && APP.demoEnd) APP.demoEnd(); else location.reload(); };
-    b.append(name, al, end);
+    b.append(name, bell, al, end);
     document.head.append(st);
     document.body.prepend(b);
   }

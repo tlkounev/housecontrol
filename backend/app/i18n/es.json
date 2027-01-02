@@ -1413,7 +1413,23 @@
   "Nic jsem neslyšel.": "No he oído nada.",
   "Rozpoznávání řeči teď nefunguje, zkontroluj připojení.": "El reconocimiento de voz no funciona ahora, comprueba la conexión.",
   "Tohle hlasem nejde, udělej to v aplikaci.": "Esto no se puede hacer por voz, hazlo en la aplicación.",
-  "Tomu nerozumím. Zkus třeba:": "No lo entiendo. Prueba por ejemplo:"
+  "Tomu nerozumím. Zkus třeba:": "No lo entiendo. Prueba por ejemplo:",
+  "Zvuk": "Sonido",
+  "Na celou obrazovku": "Pantalla completa",
+  "naposledy zvonil {0}": "última llamada {0}",
+  "Zkusit zazvonit": "Probar a llamar",
+  "Adresa pro zvonek": "Dirección para el timbre",
+  "Bez kamery": "Sin cámara",
+  "Zvoní": "Llaman",
+  "Někdo zvoní": "Alguien llama",
+  "zatím nikdo nezvonil": "todavía no ha llamado nadie",
+  "{0}: někdo zvoní": "{0}: alguien llama",
+  "Otevřít od obrazu": "Abrir desde la imagen",
+  "Brána nebo zámek s tlačítkem pod obrazem. Otevře jen ten, kdo ho smí ovládat.": "Una puerta exterior o una cerradura con un botón bajo la imagen. Solo la abre quien puede controlarla.",
+  "Tlačítko, které zvoní": "Botón que llama",
+  "Zvonek, který umí při zazvonění otevřít adresu (HTTP, webhook), nastav na tuhle. Je tajná, nikomu ji nedávej.": "Si tu timbre puede abrir una dirección al llamar (HTTP, webhook), ponle esta. Es secreta, no se la des a nadie.",
+  "Ukáže se tu, až dlaždici uložíš.": "Aparecerá aquí cuando guardes el mosaico.",
+  "kamery": "cámaras"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "El nombre de usuario debe tener 1–40 caracteres",
@@ -2005,6 +2021,20 @@
   "Hlídání": "Vigilancia",
   "Alarm": "Alarma",
   "Poplach": "Alarma disparada",
-  "Špatný kód": "Código incorrecto"
+  "Špatný kód": "Código incorrecto",
+  "Kamera neodpovídá": "La cámara no responde",
+  "Kamera odmítla jméno nebo heslo": "La cámara rechazó el nombre o la contraseña",
+  "Kamera posílá obraz ve formátu, který neumím přehrát": "La cámara envía la imagen en un formato que no sé reproducir",
+  "Plugin vrátil neplatnou adresu kamery": "El plugin devolvió una dirección de la cámara no válida",
+  "Kamera umí jen jednotlivé obrázky": "La cámara solo tiene imágenes sueltas",
+  "Najednou se dívá příliš mnoho lidí": "Hay demasiada gente mirando a la vez",
+  "Vyber bránu nebo zámek": "Elige una puerta exterior o una cerradura",
+  "Někdo zvoní": "Alguien llama",
+  "Obrázek už není": "La imagen ya no está",
+  "zvoní": "llaman",
+  "nezvoní": "no llaman",
+  "Zvonek u dveří": "Timbre de la puerta",
+  "Zvoní": "Llaman",
+  "Zvonek": "Timbre"
  }
 }

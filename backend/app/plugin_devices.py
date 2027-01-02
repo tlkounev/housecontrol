@@ -107,6 +107,7 @@ class PluginDevices:
         self.on_motion: Callable[[str, bool], None] | None = None  # (sensor, motion)
         self.on_light: Callable[[str, bool], None] | None = None  # (device id, on)
         self.on_remote: Callable[[str, str], None] | None = None  # (device id, button)
+        self.on_ring: Callable[[str], None] | None = None  # (device id of a camera)
 
         self._events: deque[tuple[Callable[[str], Awaitable[None]], str]] = deque()
         self._runner: asyncio.Task | None = None
@@ -421,6 +422,7 @@ class PluginDevices:
 
     def _thing(self, pid: str, kind: str, did: str, values: Any) -> None:
         if any(d["id"] == did and d["plugin"] == pid for d in self.store.data.get("devices", [])):
+            self.things.get(did, {}).pop("ring", None)  # said by the plugin itself: every time it is a new ring
             self.thing_state(did, {"online": True, **things.clean(kind, values)})
 
     def thing_state(self, did: str, values: dict[str, Any]) -> None:
@@ -431,6 +433,8 @@ class PluginDevices:
             st["at"] = time.time()
         if "values" in values:  # of a tile described by a plugin
             values = {**values, "values": {**(st.get("values") or {}), **values["values"]}}
+        if values.get("ring") is True and st.get("ring") is not True and self.on_ring:
+            self.on_ring(did)
         st.update(values)
 
     # --- vacuum cleaners -------------------------------------------------------------------------

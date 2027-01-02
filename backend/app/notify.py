@@ -56,7 +56,7 @@ PROPS: dict[str, tuple[str, Any]] = {
     "leak": ("Únik vody", ("teče", "sucho")),
     "co2": ("CO₂", "ppm"), "no2": ("NO₂", "µg/m³"), "co": ("CO", "ppm"),
     "motion": ("Pohyb", ("pohyb", "klid")), "running": ("Běží", ("ano", "ne")), "done": ("Hotovo", ("ano", "ne")),
-    "playing": ("Hraje", ("ano", "ne")),
+    "playing": ("Hraje", ("ano", "ne")), "ring": ("Zvonek", ("zvoní", "nezvoní")),
     "position": ("Poloha", "%"), "power": ("Výkon", "W"), "surplus": ("Přebytek", "W"), "storage": ("Nabití baterie domu", "%"),
     "today": ("Dnes", "kWh"), "soil": ("Vlhkost půdy", "%"), "level": ("Hladina", "%"), "water": ("Voda", "%"), "filter": ("Filtr", "%"),
     "guard": ("Hlídání", ("zapnuté", "vypnuté")), "intruder": ("Poplach", ("ano", "ne")),
@@ -67,7 +67,9 @@ GROUPS = {
     "climate": "Klimatizace a topení", "light": "Světla", "tv": "Televize", "vacuum": "Vysavač", "presence": "Odchod a návrat",
     "car": "Auto", "alarm": "Kouř, oxid uhelnatý a únik vody", "opening": "Dveře, okna, brány a zámky", "air": "Špatný vzduch",
     "offline": "Nedostupné zařízení", "battery": "Slabá baterie",
+    "doorbell": "Zvonek u dveří",
 }
+ALWAYS = ("alarm", "doorbell")  # on until the user turns them off
 
 
 def _num(v: Any) -> float | None:
@@ -82,6 +84,13 @@ def thing_facts(x: dict[str, Any]) -> dict[str, Any]:
     live, kind, state = bool(x["online"]), x["kind"], x.get("state")
     if kind in custom.kinds:
         return {"online": x["online"], **custom.facts(kind, x.get("values") or {}, live), "error": bool(x["error"]) if live else None}
+    if kind in ("camera", "doorbell"):
+        out = {"online": x["online"]} if x["device"] else {}
+        if x.get("motion") is not None:
+            out["motion"] = x["motion"] if live else None
+        if x.get("battery") is not None:
+            out["battery"] = _num(x["battery"]) if live else None
+        return out | ({"ring": x.get("ring") is True} if kind == "doorbell" else {})
     p: dict[str, Any] = {"online": x["online"]}
     if "on" in x:
         p["on"] = x["on"]
@@ -167,7 +176,7 @@ def facts(s: dict[str, Any]) -> list[dict[str, Any]]:
             {**({"closed": None if st is None else st == "closed"} if x["kind"] == "gate" else {"locked": x.get("locked")}),
              "online": x.get("online"), **({"battery": x["battery"]} if x.get("battery") is not None else {})}, who=x.get("who"))
     for x in s.get("things", []):
-        if x["device"]:
+        if x["device"] or x["kind"] == "doorbell":
             add("thing", x["id"], x["name"], thing_facts(x))
     if a := s.get("alarm"):
         out.append({"id": "alarm:all", "kind": "alarm", "name": "Alarm",
@@ -273,9 +282,8 @@ class Notify:
         return self.box.data.setdefault("said", {})
 
     def settings(self, user: str | None) -> dict[str, Any]:
-        """Alarms are on until the user turns them off."""
         own = self.data["users"].get(user or "") or {"rules": [], "quiet": None}
-        return {**own, "ready": {k: own.get("ready", {}).get(k, k == "alarm") for k in GROUPS}}
+        return {**own, "ready": {k: own.get("ready", {}).get(k, k in ALWAYS) for k in GROUPS}}
 
     def set_settings(self, user: str | None, body: dict[str, Any]) -> None:
         new = validate(body)
@@ -338,7 +346,8 @@ class Notify:
             self.store.save()
         ack = ack if isinstance(ack, int) and not isinstance(ack, bool) else 0
         items = [m for m in self.messages.get(d["user"], []) if m["id"] > ack and m["ts"] > max(d["created"], now - KEEP)]
-        return {"items": [{k: m[k] for k in ("id", "ts", "title", "text", "quiet")} for m in items], "instant": bool(self.relay)}
+        keys = ("id", "ts", "title", "text", "quiet", "open", "picture")
+        return {"items": [{k: m[k] for k in keys if k in m} for m in items], "instant": bool(self.relay)}
 
     def public(self, user: str | None) -> dict[str, Any]:
         what, hidden = known(self.state()), self.hides(user)
@@ -367,11 +376,13 @@ class Notify:
         for user in {d["user"] for d in self.data["devices"].values()}:
             self.send(user, title, text, urgent)
 
-    def send(self, user: str | None, title: str, text: str, urgent: bool = False) -> None:
+    def send(self, user: str | None, title: str, text: str, urgent: bool = False, **more: str) -> None:
+        """more: open = the tile opened by a tap, picture = key of a picture, see cameras.Doorbells"""
         user = user or ""
         box = self.messages.setdefault(user, [])
         n = self.box.data["last"] = max(int(time.time() * 1000), self.box.data.get("last", 0) + 1)  # also after the file is lost
-        box.append({"id": n, "ts": time.time(), "title": title[:80], "text": text[:300], "quiet": not urgent and self.is_quiet(user)})
+        box.append({"id": n, "ts": time.time(), "title": title[:80], "text": text[:300],
+                    "quiet": not urgent and self.is_quiet(user), **more})
         del box[:-KEEP_LOG]
         self.box.save()
         self._wake(user)

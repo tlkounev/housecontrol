@@ -293,7 +293,7 @@ def test_new_installation_has_no_plugins(tmp_path):
     pl = plugins(Store(tmp_path / "c.json"), tmp_path)
     asyncio.run(pl.prepare("zigbee2mqtt"))
     assert not pl.installed
-    assert {x["id"] for x in asyncio.run(pl.catalog())} == {"tapo", "zigbee2mqtt", "slwf01pro", "homemote", "roborock", "myskoda"}  # GitHub is not reachable here
+    assert {x["id"] for x in asyncio.run(pl.catalog())} == {"tapo", "zigbee2mqtt", "slwf01pro", "homemote", "roborock", "myskoda", "camera"}  # GitHub is not reachable here
 
 
 class FakeMqtt:

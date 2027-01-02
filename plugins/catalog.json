@@ -1,6 +1,15 @@
 {
   "plugins": [
     {
+      "id": "camera",
+      "name": "Kamery",
+      "version": "1.0.0",
+      "api": 1,
+      "description": "Kamery a videozvonky v domácí síti, které umí RTSP nebo ONVIF – to je většina značek. Obraz jde z kamery rovnou do Housecontrolu a nikam jinam.",
+      "file": "camera.js",
+      "sha256": "a757afcb277ed1abeef40141433b9d60309edf42dcf47a7dec999b880ec96233"
+    },
+    {
       "id": "homemote",
       "name": "Homemote",
       "version": "1.0.2",

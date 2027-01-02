@@ -1413,7 +1413,23 @@
   "Nic jsem neslyšel.": "Nic nie usłyszałem.",
   "Rozpoznávání řeči teď nefunguje, zkontroluj připojení.": "Rozpoznawanie mowy teraz nie działa, sprawdź połączenie.",
   "Tohle hlasem nejde, udělej to v aplikaci.": "Tego nie da się zrobić głosem, zrób to w aplikacji.",
-  "Tomu nerozumím. Zkus třeba:": "Nie rozumiem. Spróbuj na przykład:"
+  "Tomu nerozumím. Zkus třeba:": "Nie rozumiem. Spróbuj na przykład:",
+  "Zvuk": "Dźwięk",
+  "Na celou obrazovku": "Pełny ekran",
+  "naposledy zvonil {0}": "ostatnio dzwonił {0}",
+  "Zkusit zazvonit": "Wypróbuj dzwonek",
+  "Adresa pro zvonek": "Adres dla dzwonka",
+  "Bez kamery": "Bez kamery",
+  "Zvoní": "Dzwoni",
+  "Někdo zvoní": "Ktoś dzwoni",
+  "zatím nikdo nezvonil": "jeszcze nikt nie dzwonił",
+  "{0}: někdo zvoní": "{0}: ktoś dzwoni",
+  "Otevřít od obrazu": "Otwieranie przy obrazie",
+  "Brána nebo zámek s tlačítkem pod obrazem. Otevře jen ten, kdo ho smí ovládat.": "Brama lub zamek z przyciskiem pod obrazem. Otworzy tylko ten, kto może nimi sterować.",
+  "Tlačítko, které zvoní": "Przycisk, który dzwoni",
+  "Zvonek, který umí při zazvonění otevřít adresu (HTTP, webhook), nastav na tuhle. Je tajná, nikomu ji nedávej.": "Jeśli dzwonek potrafi przy dzwonieniu otworzyć adres (HTTP, webhook), ustaw mu ten. Jest tajny, nikomu go nie dawaj.",
+  "Ukáže se tu, až dlaždici uložíš.": "Pojawi się tu, gdy zapiszesz kafelek.",
+  "kamery": "kamery"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Nazwa użytkownika musi mieć 1–40 znaków",
@@ -2005,6 +2021,20 @@
   "Hlídání": "Czuwanie",
   "Alarm": "Alarm",
   "Poplach": "Alarm uruchomiony",
-  "Špatný kód": "Zły kod"
+  "Špatný kód": "Zły kod",
+  "Kamera neodpovídá": "Kamera nie odpowiada",
+  "Kamera odmítla jméno nebo heslo": "Kamera odrzuciła nazwę lub hasło",
+  "Kamera posílá obraz ve formátu, který neumím přehrát": "Kamera wysyła obraz w formacie, którego nie umiem odtworzyć",
+  "Plugin vrátil neplatnou adresu kamery": "Wtyczka zwróciła nieprawidłowy adres kamery",
+  "Kamera umí jen jednotlivé obrázky": "Kamera ma tylko pojedyncze zdjęcia",
+  "Najednou se dívá příliš mnoho lidí": "Ogląda zbyt wiele osób naraz",
+  "Vyber bránu nebo zámek": "Wybierz bramę lub zamek",
+  "Někdo zvoní": "Ktoś dzwoni",
+  "Obrázek už není": "Zdjęcia już nie ma",
+  "zvoní": "dzwoni",
+  "nezvoní": "nie dzwoni",
+  "Zvonek u dveří": "Dzwonek przy drzwiach",
+  "Zvoní": "Dzwoni",
+  "Zvonek": "Dzwonek"
  }
 }

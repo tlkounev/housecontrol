@@ -20,4 +20,4 @@ HEALTHCHECK --interval=60s --timeout=5s CMD python -c "import os,urllib.request;
 # starts as root only to hand /data over to the user hc, then drops privileges (see app/entrypoint.py)
 ENTRYPOINT ["python", "-m", "app.entrypoint"]
 # trusted proxies: TRUSTED_PROXIES, else loopback + this container's gateway (cloudflared on the host), see app/config.py
-CMD ["sh", "-c", "TP=\"${TRUSTED_PROXIES:-$(python -c 'from app.config import default_proxies; print(default_proxies())')}\"; exec uvicorn app.main:app --host 0.0.0.0 --port ${HTTP_PORT} --proxy-headers --forwarded-allow-ips=\"$TP\""]
+CMD ["sh", "-c", "TP=\"${TRUSTED_PROXIES:-$(python -c 'from app.config import default_proxies; print(default_proxies())')}\"; exec uvicorn app.main:app --host 0.0.0.0 --port ${HTTP_PORT} --timeout-graceful-shutdown 3 --proxy-headers --forwarded-allow-ips=\"$TP\""]

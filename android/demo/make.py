@@ -63,6 +63,7 @@ THINGS = [
     ("speaker", "speaker", {"state": "playing", "title": "Morning Coffee", "artist": "Demo Band", "volume": 30, "muted": False, "source": "wifi",
                             "sources": [{"value": "wifi", "name": "Wi-Fi"}, {"value": "bt", "name": "Bluetooth"}, {"value": "aux", "name": "AUX"}],
                             "favorites": [{"value": "1", "name": "Chill"}, {"value": "2", "name": "Party"}]}),
+    ("yard", "camera", {"motion": False}), ("bell", "camera", {"motion": False}),
     ("tank", "tank", {"level": 68, "litres": 2040}), ("awning", "cover", {"state": "closed", "position": 0}),
     ("fish", FISH, {"water": 25.3, "ph": 7.1, "goal": 25, "light": True, "pump": 60, "program": "day", "filter": True, "fed": T - 14400})]
 
@@ -133,6 +134,7 @@ def build(lang: str) -> None:
         thing("purifier", "purifier", "Čistička vzduchu"), thing("humidifier", "humidifier", "Zvlhčovač"), thing("switch", "switch", "Spínač"),
         thing("furnace", "furnace", "Kotel"), thing("speaker", "speaker", "Reproduktor"),
         thing("fish", FISH, "Aquarium"),
+        {**thing("yard", "camera", "Kamera"), "gate": "gate"}, {**thing("bell", "doorbell", "Zvonek"), "gate": "gate", "button": None, "token": "demo"},
         {**thing("later", "garage", "Vrata"), "device": None}]  # a tile prepared for a device that is not here yet
     called = {t["device"]: t["name"] for t in d["things"]}
     d["devices"] = [
@@ -236,7 +238,7 @@ def build(lang: str) -> None:
              ("energy", n("Energie a voda"), "meter"),
              ("setup", n("Nastavení"), "gear")]
     order = {"home": ["voice", "room:living", "room:bedroom", "room:child", "room:bath", "scene:sc_film", "scene:sc_night", "scene:sc_morning", "thing:t_speaker", "light:lt_1", "light:lt_2", "light:lt_3", "thing:t_shade", "thing:t_blind", "thing:t_floor", "thing:t_switch", "thing:t_fish", "tv:tv", "vacuum:vac"],
-             "safe": ["alarm", "sensors:s3", "lock:lock", "sensors:s1", "sensors:s2", "sensors:s7", "sensors:s8"], "air": ["sensors:s4", "sensors:s5", "sensors:s6", "thing:t_recuperation", "thing:t_purifier", "thing:t_humidifier", "thing:t_fan", "outdoor"],
+             "safe": ["alarm", "thing:t_bell", "thing:t_yard", "sensors:s3", "lock:lock", "sensors:s1", "sensors:s2", "sensors:s7", "sensors:s8"], "air": ["sensors:s4", "sensors:s5", "sensors:s6", "thing:t_recuperation", "thing:t_purifier", "thing:t_humidifier", "thing:t_fan", "outdoor"],
              "out": ["gate:gate", "gate:garage", "thing:t_later", "car:car", "thing:t_awning", "thing:t_mower", "thing:t_lawn", "thing:t_bed", "thing:t_pool", "thing:t_hottub", "thing:t_sauna", "light:lt_4"],
              "gear": ["thing:t_" + i for i in ("washer", "dryer", "dishwasher", "fridge", "oven", "microwave", "hood", "coffee")],
              "energy": ["thing:t_" + i for i in ("furnace", "solar", "electricity", "charger", "heatpump", "boiler", "water", "gas", "tank")],
@@ -321,7 +323,7 @@ def main_() -> None:
     for i, svg in enumerate(SCENERY, 1):
         (OUT / f"api/photos/file/{i}.svg").write_text(svg, encoding="utf-8")
     static = i18n.STATIC
-    for f in ("skins.css", "voice.js", "icon-192.png"):
+    for f in ("skins.css", "voice.js", "camera.js", "icon-192.png"):
         shutil.copy(static / f, OUT / f)
     for f in ("flags", "vendor", "widget/wx"):  # the last one: still weather icons for a television
         shutil.copytree(static / f, OUT / f)

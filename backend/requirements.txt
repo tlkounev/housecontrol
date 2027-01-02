@@ -6,4 +6,5 @@ tzdata==2026.6
 cryptography==51.0.1
 quickjs-ng==0.18.0.2
 segno==1.6.6
+av==19.2.0
 smbprotocol==1.18.0

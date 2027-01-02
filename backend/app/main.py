@@ -23,7 +23,7 @@ from urllib.parse import unquote
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from .access import NOT_HERE, Access
@@ -54,6 +54,7 @@ from .selfupdate import SelfUpdate
 from .screens import Screens
 from . import sensing
 from . import alarm as alarm_mod
+from . import cameras as cameras_mod
 from . import custom
 from . import heating
 from . import looks
@@ -164,7 +165,11 @@ alarm = alarm_mod.Alarm(store, registry.sensors, presence.anyone, lambda i, on, 
 scenes.do["alarm"] = lambda i, x: alarm_step(x, "*scene")
 rules.do["alarm"] = lambda i, x: alarm_step(x, "*rule")
 gates = Gates(store, sink, plugins, lambda action, who, did: door_go(action, who, True, did))
-sink.on_remote = lambda did, button: gates.press(did, button) or scenes.press(did, button) or remotes.press(did, button)
+cameras = cameras_mod.Cameras(plugins)
+doorbells = cameras_mod.Doorbells(lambda: store.data.get("things", []), lambda t: ring_picture(t), lambda t, key: ring_tell(t, key))
+sink.on_ring = doorbells.camera
+sink.on_remote = lambda did, button: gates.press(did, button) or doorbells.press(did, button) or scenes.press(did, button) or \
+    remotes.press(did, button)
 history.heater_state, history.valve_temp = control.heat.heats, control.heat.temp
 
 
@@ -194,7 +199,11 @@ def doors(user: str | None, is_admin: bool, every: bool = False) -> list[dict[st
 def thing_view(t: dict[str, Any]) -> dict[str, Any]:
     d = plugins.device(t["device"]) if t.get("device") else None
     st = sink.lights if d and d["kind"] == "plug" else sink.things
-    return things.view(t, d, st.get(t.get("device") or "", {}), time.time())
+    out = things.view(t, d, st.get(t.get("device") or "", {}), time.time())
+    if t["kind"] in things.CAMERAS:
+        gate = plugins.device(t["gate"]) if t.get("gate") else None
+        out |= {"gate": gate["id"] if gate else None, "button": t.get("button")} | (doorbells.view(t) if t["kind"] == "doorbell" else {})
+    return out
 
 
 def thing_charts() -> dict[str, dict[str, float]]:
@@ -418,6 +427,7 @@ async def lifespan(_: FastAPI):
     yield
     for t in tasks:
         t.cancel()
+    await cameras.close()
     await plugins.close()
     registry.flush_sensors()
 
@@ -1925,7 +1935,24 @@ def thing_body(body: dict[str, Any], kind: Any, old: bool = False) -> dict[str, 
             raise HTTPException(400, "Tahle zásuvka ovládá topení v místnosti")  # the room turns it on and off itself
         if sink.in_gate(did):
             raise HTTPException(400, "Tohle relé ovládá bránu")
-    return {"kind": kind, "name": name, "device": did, **tile_look(body)}
+    return {"kind": kind, "name": name, "device": did, **(camera_body(body, kind) if kind in things.CAMERAS else {}), **tile_look(body)}
+
+
+def camera_body(body: dict[str, Any], kind: str) -> dict[str, Any]:
+    """gate = a gate or a lock with a tile that is offered next to the picture, button = of a remote, rings"""
+    gate, b = body.get("gate") or None, body.get("button") or None
+    if gate is not None:
+        d = plugins.device(gate) if isinstance(gate, str) else None
+        if not d or d["kind"] not in ("gate", "lock"):
+            raise HTTPException(400, "Vyber bránu nebo zámek")
+    if kind != "doorbell":
+        return {"gate": gate}
+    if b is not None:
+        d = plugins.device(b["remote"]) if isinstance(b, dict) and isinstance(b.get("remote"), str) else None
+        if not d or d["kind"] != "remote" or b.get("button") not in scenes_mod.BUTTONS:
+            raise HTTPException(400, "Neplatné tlačítko")
+        b = {"remote": d["id"], "button": b["button"]}
+    return {"gate": gate, "button": b}
 
 
 def tile_renamed(old: str, new: str) -> None:
@@ -1966,6 +1993,8 @@ async def thing_ready(t: dict[str, Any]) -> dict[str, Any]:
 async def thing_add(body: dict[str, Any]) -> dict[str, Any]:
     """{kind: things.TILES, name, icon, show, device: id of a device or null}"""
     t = {"id": "th_" + secrets.token_hex(4), **thing_body(body, body.get("kind"))}
+    if t["kind"] == "doorbell":
+        t["token"] = secrets.token_urlsafe(24)
     store.data.setdefault("things", []).append(t)
     return await thing_ready(t)
 
@@ -2020,6 +2049,90 @@ async def thing_control(tid: str, body: dict[str, Any]) -> dict[str, Any]:
     """{action: things.ACTIONS, value: a number or a text when the action needs one}"""
     await thing_go(tid, body.get("action"), body.get("value"))
     return thing_view(thing(tid))
+
+
+# --- cameras and doorbells, see cameras.py --------------------------------------------------
+def camera(tid: str) -> dict[str, Any]:
+    t = thing(tid)
+    d = plugins.device(t["device"]) if t.get("device") else None
+    if not d or d["kind"] != "camera":
+        raise HTTPException(409, "Dlaždice zatím nemá zařízení")
+    return d
+
+
+@app.get("/api/things/{tid}/picture", dependencies=[Depends(auth)])
+async def camera_picture(tid: str) -> Response:
+    """What the camera sees, at most a few seconds old; the same for everybody who asks at that moment."""
+    try:
+        data, at = await cameras.picture(camera(tid))
+    except cameras_mod.CameraError as e:
+        raise HTTPException(424, str(e)) from None  # not 5xx: a proxy would replace the reason with its own page
+    return Response(data, media_type=cameras_mod.kind_of(data), headers={"Cache-Control": "no-store", "X-Taken": str(round(at)),
+                                                                         "Content-Security-Policy": "default-src 'none'; sandbox"})
+
+
+@app.get("/api/things/{tid}/live", dependencies=[Depends(auth)])
+async def camera_live(tid: str) -> StreamingResponse:
+    """Blocks of camera_worker.py, as long as the page reads them"""
+    try:
+        blocks = await cameras.live(camera(tid))
+    except cameras_mod.CameraError as e:
+        raise HTTPException(424, str(e)) from None  # not 5xx: a proxy would replace the reason with its own page
+    return StreamingResponse(blocks, media_type="application/octet-stream",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+async def ring_picture(t: dict[str, Any]) -> bytes | None:
+    d = plugins.device(t["device"]) if t.get("device") else None
+    return (await cameras.picture(d, True))[0] if d and d["kind"] == "camera" else None
+
+
+def ring_tell(t: dict[str, Any], key: str | None) -> None:
+    """To the phones of those who see the tile, at any time of the day."""
+    for user in {d["user"] for d in notify.data["devices"].values()}:
+        if notify.settings(user)["ready"]["doorbell"] and f"thing:{t['id']}" not in access.hidden(user):
+            lang = store.data.get("langs", {}).get(user) or i18n.SOURCE
+            notify.send(user, t["name"], i18n.tr("Někdo zvoní", lang), True, open=f"thing:{t['id']}", **({"picture": key} if key else {}))
+
+
+@app.get("/api/notify/picture/{key}")
+async def notify_picture(key: str, request: Request) -> Response:
+    """The picture of a ring for a phone, with its own token like notify_pull"""
+    did = notify.device_for(bearer(request))
+    if not did:
+        raise HTTPException(401, "Neznámé zařízení")
+    got = await doorbells.shot(key)
+    if not got or f"thing:{got[0]}" in access.hidden(notify.data["devices"][did]["user"]):
+        raise HTTPException(404, "Obrázek už není")
+    return Response(got[1], media_type=cameras_mod.kind_of(got[1]), headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/things/{tid}/ring", dependencies=[Depends(admin)])
+async def ring_address(tid: str) -> dict[str, Any]:
+    """What a doorbell opens when somebody rings; {path, url: in the home network}"""
+    t = thing(tid)
+    if t["kind"] != "doorbell":
+        raise HTTPException(404, "Dlaždice nenalezena")
+    return {"path": "/api/ring/" + t["token"], "url": (lan_address.public()["url"] or "") + "/api/ring/" + t["token"]}
+
+
+@app.post("/api/things/{tid}/ring", dependencies=[Depends(admin)])
+async def ring_try(tid: str) -> dict[str, Any]:
+    """A trial: the same as when somebody rings"""
+    t = thing(tid)
+    if t["kind"] != "doorbell":
+        raise HTTPException(404, "Dlaždice nenalezena")
+    doorbells.ring(t)
+    return thing_view(t)
+
+
+@app.get("/api/ring/{token}")
+@app.post("/api/ring/{token}")
+async def ring_called(token: str) -> dict[str, Any]:
+    """Opened by the doorbell itself, which cannot sign in: it knows the secret address"""
+    if not doorbells.called(token):
+        raise HTTPException(404, "Dlaždice nenalezena")
+    return {"ok": True}
 
 
 @app.get("/api/stations", dependencies=[Depends(admin)])
@@ -3370,7 +3483,7 @@ SECURITY_HEADERS = {
     # tile.openstreetmap.org requires a Referer (only the origin is sent to other sites, nothing over https -> http)
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
-                               "img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self'; "
+                               "img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self'; media-src 'self' blob:; "
                                "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
 }
 

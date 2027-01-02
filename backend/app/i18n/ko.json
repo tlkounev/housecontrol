@@ -1413,7 +1413,23 @@
   "Nic jsem neslyšel.": "아무것도 들리지 않았습니다.",
   "Rozpoznávání řeči teď nefunguje, zkontroluj připojení.": "지금은 음성 인식이 작동하지 않습니다. 연결을 확인하세요.",
   "Tohle hlasem nejde, udělej to v aplikaci.": "음성으로는 할 수 없습니다. 앱에서 하세요.",
-  "Tomu nerozumím. Zkus třeba:": "이해하지 못했습니다. 예를 들면:"
+  "Tomu nerozumím. Zkus třeba:": "이해하지 못했습니다. 예를 들면:",
+  "Zvuk": "소리",
+  "Na celou obrazovku": "전체 화면",
+  "naposledy zvonil {0}": "마지막 벨 {0}",
+  "Zkusit zazvonit": "벨 눌러 보기",
+  "Adresa pro zvonek": "초인종용 주소",
+  "Bez kamery": "카메라 없음",
+  "Zvoní": "벨이 울림",
+  "Někdo zvoní": "누군가 벨을 누르고 있습니다",
+  "zatím nikdo nezvonil": "아직 아무도 누르지 않음",
+  "{0}: někdo zvoní": "{0}: 누군가 벨을 누르고 있습니다",
+  "Otevřít od obrazu": "화면에서 열기",
+  "Brána nebo zámek s tlačítkem pod obrazem. Otevře jen ten, kdo ho smí ovládat.": "화면 아래에 버튼이 있는 대문 또는 자물쇠입니다. 제어가 허용된 사람만 열 수 있습니다.",
+  "Tlačítko, které zvoní": "벨을 울리는 버튼",
+  "Zvonek, který umí při zazvonění otevřít adresu (HTTP, webhook), nastav na tuhle. Je tajná, nikomu ji nedávej.": "벨이 울릴 때 주소를 열 수 있는 초인종(HTTP, webhook)에는 이 주소를 설정하세요. 비밀 주소이니 아무에게도 알려 주지 마세요.",
+  "Ukáže se tu, až dlaždici uložíš.": "타일을 저장하면 여기에 표시됩니다.",
+  "kamery": "카메라"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "사용자 이름은 1–40자여야 합니다",
@@ -2005,6 +2021,20 @@
   "Hlídání": "경계",
   "Alarm": "경보",
   "Poplach": "경보 울림",
-  "Špatný kód": "잘못된 코드"
+  "Špatný kód": "잘못된 코드",
+  "Kamera neodpovídá": "카메라가 응답하지 않습니다",
+  "Kamera odmítla jméno nebo heslo": "카메라가 이름 또는 비밀번호를 거부했습니다",
+  "Kamera posílá obraz ve formátu, který neumím přehrát": "카메라가 재생할 수 없는 형식으로 영상을 보냅니다",
+  "Plugin vrátil neplatnou adresu kamery": "플러그인이 잘못된 카메라 주소를 반환했습니다",
+  "Kamera umí jen jednotlivé obrázky": "카메라는 개별 사진만 제공합니다",
+  "Najednou se dívá příliš mnoho lidí": "동시에 보는 사람이 너무 많습니다",
+  "Vyber bránu nebo zámek": "대문 또는 자물쇠를 선택하세요",
+  "Někdo zvoní": "누군가 벨을 누르고 있습니다",
+  "Obrázek už není": "사진이 더 이상 없습니다",
+  "zvoní": "울림",
+  "nezvoní": "울리지 않음",
+  "Zvonek u dveří": "문 앞 초인종",
+  "Zvoní": "벨이 울림",
+  "Zvonek": "초인종"
  }
 }

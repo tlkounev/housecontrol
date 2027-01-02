@@ -58,6 +58,7 @@ FIELDS: dict[str, dict[str, Any]] = {  # bool, a range, a text, [{value, name}] 
     "water": {"flow": (0, 1e4), "today": (0, 1e7), "month": (0, 1e8)},  # litres a minute, litres
     "gas": {"today": (0, 1e5), "month": (0, 1e6)},  # m³
     "tank": {"level": PERCENT, "litres": (0, 1e7)},
+    "camera": {"battery": PERCENT, "motion": bool, "ring": bool},  # the picture: cameras.py; ring = somebody rings at it right now
 }
 NUMBER: dict[tuple[str, str], tuple[float, float]] = {
     ("cover", "position"): PERCENT, ("cover", "tilt"): PERCENT, ("irrigation", "start"): (1, 240), ("floor", "target"): (5, 35),
@@ -77,14 +78,16 @@ ACTIONS: dict[str, tuple[str, ...]] = {
     "dishwasher": ("start", "pause"), "dryer": ("start", "pause"), "charger": ("start", "stop"),
     "speaker": ("on", "off", "play", "pause", "next", "previous", "volume", "mute", "source", "favorite", "station"),
     "electricity": (), "water": (), "gas": (),
-    "tank": (), **{k: ("on", "off", "speed") for k in ("hood", "fan", "recuperation", "purifier")},
+    "tank": (), "camera": (), **{k: ("on", "off", "speed") for k in ("hood", "fan", "recuperation", "purifier")},
     "humidifier": ("on", "off", "speed", "target"), **{k: ("on", "off", "target") for k in ("boiler", "heatpump", "pool")}}
 DEVICE_KINDS = tuple(FIELDS)
 # kind of a tile -> kind of the device it takes
 TILES = {"shade": "cover", "blind": "cover", "awning": "cover", "switch": "plug", "furnace": "plug",  # a relay of a boiler
          **{k: k for k in DEVICE_KINDS if k not in ("cover", "valve")},
+         "doorbell": "camera",  # needs none when a button or the address of the tile rings
          "gate": "gate", "garage": "gate", "lock": "lock", "tv": "tv", "vacuum": "vacuum", "car": "car"}
 PLUGS = ("switch", "furnace")
+CAMERAS = ("camera", "doorbell")
 # these devices have a tile of their own; what was prepared for them only waits and then gives it its name and place
 WAITING = ("gate", "garage", "lock", "tv", "vacuum", "car")
 MOVING = 120  # s: a blind that says nothing for so long after "opening" does not move any more
@@ -204,7 +207,7 @@ def view(t: dict[str, Any], d: dict[str, Any] | None, st: dict[str, Any], now: f
                       "values": {k: (st.get("values") or {}).get(k) for k in own}}
     if d["kind"] not in FIELDS:  # its plugin was removed or describes it differently now
         return out | {"online": False, "error": None}
-    out |= {k: st.get(k) for k in (*FIELDS[d["kind"]], "error", "program")}
+    out |= {k: st.get(k) for k in (*FIELDS[d["kind"]], "error", "program") if k != "ring"}
     out |= {"online": st.get("online", bool(st)), "can": info.get("can") or [], "model": info.get("model") or ""}
     if d["kind"] == "cover" and out["state"] in ("opening", "closing") and now - st.get("at", 0) > MOVING:
         out["state"] = "stopped"
