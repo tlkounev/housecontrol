@@ -1339,7 +1339,26 @@
   "Klimatizace (vlastní čidlo)": "Klima (kendi sensörü)",
   "Hlavice se tady objeví, až je přidáš přes plugin, třeba Zigbee.": "Vanalar, bir eklentiyle, örneğin Zigbee ile eklediğinde burada görünür.",
   "hlavice topení": "radyatör vanaları",
-  "Kotel podle hlavic topení": "Radyatör vanalarına göre kombi"
+  "Kotel podle hlavic topení": "Radyatör vanalarına göre kombi",
+  "Reproduktor": "Hoparlör",
+  "Hraje": "Çalıyor",
+  "Nehraje": "Çalmıyor",
+  "Vypnout zvuk": "Sesi kapat",
+  "Zapnout zvuk": "Sesi aç",
+  "Hlasitost": "Ses düzeyi",
+  "Zdroj": "Kaynak",
+  "Stanice": "İstasyonlar",
+  "Smazat stanici": "İstasyonu sil",
+  "Adresa streamu": "Yayın adresi",
+  "Zdroj: {0}": "Kaynak: {0}",
+  "Co pustit": "Ne çalınsın",
+  "Předchozí": "Önceki",
+  "Přehrát": "Çal",
+  "Další skladba": "Sonraki parça",
+  "Oblíbené": "Favoriler",
+  "Internetová rádia, společná pro všechny reproduktory. Zadej přímou adresu streamu, ne stránku rádia.": "İnternet radyoları, tüm hoparlörler için ortak. Radyonun sayfasını değil, yayının doğrudan adresini gir.",
+  "Název stanice": "İstasyon adı",
+  "hlasitost beze změny": "ses düzeyi aynı"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Kullanıcı adı 1–40 karakter olmalı",
@@ -1909,6 +1928,12 @@
   "Hlavice neexistuje": "Vana yok",
   "Hlavice {0} už je v dlaždici {1}": "{0} vanası zaten {1} kutucuğunda",
   "Potřeba tepla": "Isı ihtiyacı",
-  "Hlavice topení": "Radyatör vanaları"
+  "Hlavice topení": "Radyatör vanaları",
+  "Stanice už neexistuje": "İstasyon artık yok",
+  "Stanic může být nejvíc {0}": "En çok {0} istasyon olabilir",
+  "Název stanice musí mít 1–40 znaků": "İstasyon adı 1–40 karakter olmalı",
+  "Adresa stanice musí začínat http:// nebo https://": "İstasyon adresi http:// veya https:// ile başlamalı",
+  "Hraje": "Çalıyor",
+  "Nehraje": "Çalmıyor"
  }
 }

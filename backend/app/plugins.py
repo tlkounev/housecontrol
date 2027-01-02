@@ -858,7 +858,7 @@ class Plugins:
         except PluginError:
             st["online"] = False
 
-    async def set_thing(self, d: dict[str, Any], action: str, value: float | None) -> None:
+    async def set_thing(self, d: dict[str, Any], action: str, value: Any) -> None:
         """What can be told to which kind: things.ACTIONS; the new state comes from the plugin."""
         got = await self.call(d["plugin"], f"{d['kind'].split('.')[-1]}.set", self._full(d), action, value)
         if not d.get("auto"):

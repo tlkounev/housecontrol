@@ -119,12 +119,21 @@
       t.power = Math.round(3240 + 380 * wave(now(), 40, 2)); t.load = Math.round(1340 + 300 * wave(now(), 25, 5)); t.grid = t.load - t.power;
     }
   }
+  const TRACKS = ["Morning Coffee", "Evening Walk", "Rainy Window"];
   function thingDo(t, a, v) {
     if (t.values) { const x = O().tile_kinds[t.kind].actions[a].value; if (x) t.values[x] = v; else if (a === "feed") t.values.fed = Math.round(now()); return; }
     if (["shade", "blind", "awning"].includes(t.kind)) {
       if (a === "tilt") t.tilt = v;
       else if (a === "stop") Object.assign(t, {state: "stopped", _to: null});
       else { const to = a === "open" ? 100 : a === "close" ? 0 : v; if (to !== t.position) Object.assign(t, {_to: to, state: to > t.position ? "opening" : "closing"}); }
+    } else if (t.kind === "speaker") {
+      const name = l => ((l || []).find(x => (x.id || x.value) === v) || {}).name;
+      if (a === "volume") t.volume = v;
+      else if (a === "mute") t.muted = !!v;
+      else if (a === "source") t.source = v;
+      else if (a === "on" || a === "off") t.state = a === "on" ? "stopped" : "off";
+      else Object.assign(t, {state: a === "pause" ? "paused" : "playing"}, a === "station" ? {title: name(O().stations), artist: null} : a === "favorite" ? {title: name(t.favorites), artist: null}
+        : a === "next" || a === "previous" ? {title: TRACKS[(TRACKS.indexOf(t.title) + (a === "next" ? 1 : TRACKS.length - 1)) % TRACKS.length], artist: "Demo Band"} : {});
     } else if (a === "target") t.target = v;
     else if (a === "speed") t.speed = v;
     else if (a === "bubbles") t.bubbles = !!v;
@@ -314,6 +323,7 @@
     ["POST", /^scenes$/, b => { O().scenes.push({id: "n" + Date.now(), schedule: [], ...b}); return {ok: true}; }],
     ["PUT", /^scenes\/([^/]+)$/, (b, id) => { Object.assign(by(O().scenes, id), b); return {ok: true}; }],
     ["DELETE", /^scenes\/([^/]+)$/, (b, id) => { O().scenes = O().scenes.filter(s => s.id !== id); return {ok: true}; }],
+    ["PUT", /^stations$/, b => { S.stations = b.map((x, i) => ({...x, id: x.id || "n" + Date.now() + i})); O().stations = S.stations.map(({id, name}) => ({id, name})); return copy(S.stations); }],
     ["POST", /^things$/, b => { const t = {online: null, can: [], ...b, id: fresh(), device: null}; O().things.push(t); return thingSaved(t, b); }],
     ["PUT", /^things\/([^/]+)$/, (b, id) => thingSaved(by(O().things, id), b)],
     ["DELETE", /^things\/([^/]+)$/, (b, id) => { O().things = O().things.filter(t => t.id !== id); return {ok: true}; }],

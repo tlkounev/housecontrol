@@ -262,3 +262,19 @@ def test_sensors():
     h.w.load("eva", False)
     after = h.w.marks(["sensors:s3"])
     assert before[0] == after[0] and before[1] != after[1]  # in no hurry
+
+
+def test_a_speaker_and_a_boiler_tile():
+    h = House()
+    base = {"icon": "", "show": "text", "device": "d", "online": True, "error": None, "model": ""}
+    h.s["things"] = [{**base, "id": "sp", "kind": "speaker", "name": "Speaker", "can": ["play", "pause"], "state": "playing", "volume": 30, "title": "X"},
+                     {**base, "id": "fu", "kind": "furnace", "name": "Boiler", "can": ["on", "off"], "on": True}]
+    sent = []
+
+    async def told(i, x):
+        sent.append((i, x))
+    h.w.do["thing"] = told
+    assert any("30 %" in t for t in texts(h.paint("device", ["thing:sp"])["ops"])) and h.paint("device", ["thing:fu"])["ops"]
+    for k in ("sp", "fu"):
+        asyncio.run(h.w.act("ondra", True, {"k": f"thing:{k}", "a": "toggle"}))
+    assert sent == [("sp", ("pause", None)), ("fu", ("off", None))]

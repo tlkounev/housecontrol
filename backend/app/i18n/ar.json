@@ -1339,7 +1339,26 @@
   "Klimatizace (vlastní čidlo)": "المكيّف (مستشعره الخاص)",
   "Hlavice se tady objeví, až je přidáš přes plugin, třeba Zigbee.": "تظهر الصمامات هنا بعد إضافتها عبر إضافة، مثل Zigbee.",
   "hlavice topení": "صمامات المشعات",
-  "Kotel podle hlavic topení": "المرجل حسب صمامات المشعات"
+  "Kotel podle hlavic topení": "المرجل حسب صمامات المشعات",
+  "Reproduktor": "مكبر الصوت",
+  "Hraje": "قيد التشغيل",
+  "Nehraje": "متوقف",
+  "Vypnout zvuk": "كتم الصوت",
+  "Zapnout zvuk": "تشغيل الصوت",
+  "Hlasitost": "مستوى الصوت",
+  "Zdroj": "المصدر",
+  "Stanice": "المحطات",
+  "Smazat stanici": "حذف المحطة",
+  "Adresa streamu": "عنوان البث",
+  "Zdroj: {0}": "المصدر: {0}",
+  "Co pustit": "ما الذي يُشغَّل",
+  "Předchozí": "السابق",
+  "Přehrát": "تشغيل",
+  "Další skladba": "المقطع التالي",
+  "Oblíbené": "المفضلة",
+  "Internetová rádia, společná pro všechny reproduktory. Zadej přímou adresu streamu, ne stránku rádia.": "إذاعات الإنترنت، مشتركة بين كل مكبرات الصوت. أدخل العنوان المباشر للبث، لا صفحة الإذاعة.",
+  "Název stanice": "اسم المحطة",
+  "hlasitost beze změny": "مستوى الصوت دون تغيير"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "يجب أن يتكون اسم المستخدم من 1–40 حرفًا",
@@ -1909,6 +1928,12 @@
   "Hlavice neexistuje": "الصمام غير موجود",
   "Hlavice {0} už je v dlaždici {1}": "الصمام {0} موجود بالفعل في البلاطة {1}",
   "Potřeba tepla": "الحاجة إلى الحرارة",
-  "Hlavice topení": "صمامات المشعات"
+  "Hlavice topení": "صمامات المشعات",
+  "Stanice už neexistuje": "لم تعد المحطة موجودة",
+  "Stanic může být nejvíc {0}": "يمكن أن يكون هناك {0} محطة كحد أقصى",
+  "Název stanice musí mít 1–40 znaků": "يجب أن يتكون اسم المحطة من 1–40 حرفًا",
+  "Adresa stanice musí začínat http:// nebo https://": "يجب أن يبدأ عنوان المحطة بـ http:// أو https://",
+  "Hraje": "قيد التشغيل",
+  "Nehraje": "متوقف"
  }
 }

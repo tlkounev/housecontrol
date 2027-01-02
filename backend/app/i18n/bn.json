@@ -1339,7 +1339,26 @@
   "Klimatizace (vlastní čidlo)": "এসি (নিজস্ব সেন্সর)",
   "Hlavice se tady objeví, až je přidáš přes plugin, třeba Zigbee.": "কোনো প্লাগইন দিয়ে, যেমন Zigbee, ভালভ যোগ করলে সেগুলো এখানে দেখা যাবে।",
   "hlavice topení": "রেডিয়েটর ভালভ",
-  "Kotel podle hlavic topení": "রেডিয়েটর ভালভ অনুযায়ী বয়লার"
+  "Kotel podle hlavic topení": "রেডিয়েটর ভালভ অনুযায়ী বয়লার",
+  "Reproduktor": "স্পিকার",
+  "Hraje": "চলছে",
+  "Nehraje": "চলছে না",
+  "Vypnout zvuk": "শব্দ বন্ধ করুন",
+  "Zapnout zvuk": "শব্দ চালু করুন",
+  "Hlasitost": "শব্দের মাত্রা",
+  "Zdroj": "উৎস",
+  "Stanice": "স্টেশন",
+  "Smazat stanici": "স্টেশন মুছুন",
+  "Adresa streamu": "স্ট্রিমের ঠিকানা",
+  "Zdroj: {0}": "উৎস: {0}",
+  "Co pustit": "কী চালানো হবে",
+  "Předchozí": "আগেরটি",
+  "Přehrát": "চালান",
+  "Další skladba": "পরের গান",
+  "Oblíbené": "পছন্দের তালিকা",
+  "Internetová rádia, společná pro všechny reproduktory. Zadej přímou adresu streamu, ne stránku rádia.": "ইন্টারনেট রেডিও, সব স্পিকারের জন্য এক। রেডিওর পৃষ্ঠা নয়, স্ট্রিমের সরাসরি ঠিকানা লিখুন।",
+  "Název stanice": "স্টেশনের নাম",
+  "hlasitost beze změny": "শব্দের মাত্রা অপরিবর্তিত"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "ব্যবহারকারীর নামে 1–40 অক্ষর থাকতে হবে",
@@ -1909,6 +1928,12 @@
   "Hlavice neexistuje": "ভালভটি নেই",
   "Hlavice {0} už je v dlaždici {1}": "ভালভ {0} ইতিমধ্যে {1} টাইলে আছে",
   "Potřeba tepla": "তাপের চাহিদা",
-  "Hlavice topení": "রেডিয়েটর ভালভ"
+  "Hlavice topení": "রেডিয়েটর ভালভ",
+  "Stanice už neexistuje": "স্টেশনটি আর নেই",
+  "Stanic může být nejvíc {0}": "সর্বোচ্চ {0}টি স্টেশন থাকতে পারে",
+  "Název stanice musí mít 1–40 znaků": "স্টেশনের নামে 1–40টি অক্ষর থাকতে হবে",
+  "Adresa stanice musí začínat http:// nebo https://": "স্টেশনের ঠিকানা http:// বা https:// দিয়ে শুরু হতে হবে",
+  "Hraje": "চলছে",
+  "Nehraje": "চলছে না"
  }
 }

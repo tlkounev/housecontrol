@@ -31,7 +31,7 @@ The interface of Housecontrol is available in more languages; this guide names i
 | `vacuum` | a robotic vacuum cleaner on its own tile | HTTP(S) or TCP in the home network, the vendor's cloud over HTTPS |
 | `tv` | a television on its own tile with a remote | HTTP(S) or TCP in the home network |
 | `car` | the state of a car on its own tile | the maker's cloud over HTTPS |
-| `cover`, `mower`, `irrigation`, `washer`, `solar` … | [blinds, garden, appliances, heating and meters](#blinds-garden-appliances-heating-and-meters) on their own tiles | MQTT, or HTTP(S) and TCP in the home network |
+| `cover`, `mower`, `irrigation`, `speaker`, `washer`, `solar` … | [blinds, garden, appliances, heating and meters](#blinds-garden-appliances-heating-and-meters) on their own tiles | MQTT, or HTTP(S) and TCP in the home network |
 | anything else | [a tile you describe yourself](#a-tile-of-your-own): what it knows, what it can do and how it looks | as above |
 
 Only a plugin with MQTT topics runs all the time. Others run when Housecontrol asks for something, which is enough for a plug but not
@@ -223,7 +223,7 @@ when its switch is on.
 `gate`, `gear`, `grid`, `grill`, `gym`, `heart`, `heater`, `heatpump`, `home`, `hood`, `hottub`, `houseplug`,
 `humidifier`, `kitchen`, `leak`, `lock`, `meter`, `microwave`, `moon`, `motion`, `movie`, `mower`, `music`, `oven`,
 `party`, `person`, `plan`, `planclock`, `plant`, `plug`, `pool`, `purifier`, `recuperation`, `sauna`, `scene`, `shade`,
-`shapes`, `shower`, `sliders`, `smarthome`, `sofa`, `solar`, `spot`, `sprinkler`, `stairs`, `star`, `strip`, `sun`,
+`shapes`, `shower`, `sliders`, `smarthome`, `sofa`, `solar`, `speaker`, `spot`, `sprinkler`, `stairs`, `star`, `strip`, `sun`,
 `switch`, `tank`, `terrace`, `thermo`, `toilet`, `tree`, `tv`, `vacuum`, `walllamp`, `wardrobe`, `washer`, `water`,
 `whitegoods`, `window`, `workshop`, `wrench`
 
@@ -435,6 +435,11 @@ People can prepare the tile first and choose its device when a plugin adds it. A
 | `water` | `flow` (l/min), `today`, `month` (litres) | – |
 | `gas` | `today`, `month` (m³) | – |
 | `tank` | `level` (%), `litres` | – |
+| `speaker` – anything that plays music: a speaker, a soundbar, an amplifier, a television | `state`: `off`, `stopped`, `paused`, `playing`; `title`, `artist`, `volume`, `muted`, `source`; the lists `sources` and `favorites` as `[{value, name}]` | `on`, `off`, `play`, `pause`, `next`, `previous`, `volume` (%), `mute` (0/1), `source` and `favorite` (a `value` from the list), `station` (`{url, name}` of an internet radio) |
+
+For a `speaker` leave out of `can` what the player does not know; the window then shows no buttons for it. `favorites` are what is saved in the
+player itself (its stations, playlists). `station` is for players that can play an address: the administrator keeps the list of internet radios in
+the settings of the tile, the same for all speakers. One box can be both a `tv` and a `speaker`.
 
 ## Air conditioners
 

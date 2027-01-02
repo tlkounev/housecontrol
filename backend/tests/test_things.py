@@ -154,3 +154,41 @@ def test_what_notifications_know_about_tiles():
     assert thing_facts(solar) | {"today": 0} == {"online": True, "power": 1200, "today": 0, "storage": 5, "surplus": 900, "error": False}
     washer = things.view({"id": "t", "kind": "washer", "name": "x"}, {"id": "d", "kind": "washer"}, {"online": False, "state": "done"}, 0)
     assert thing_facts(washer)["done"] is None and thing_facts(washer)["online"] is False
+
+
+def test_what_a_speaker_says():
+    c = things.clean("speaker", {"state": "playing", "title": " A\x00\n" + "x" * 300, "artist": None, "volume": 130, "muted": False, "source": 5,
+                                 "favorites": [{"value": "1", "name": "One"}, {"value": "1", "name": "Again"}, {"value": 2, "name": "No"}, 7, {"value": "3", "name": ""}]})
+    assert c == {"state": "playing", "title": "A" + "x" * 199, "artist": None, "muted": False, "favorites": [{"value": "1", "name": "One"}]}
+    can = list(things.ACTIONS["speaker"])
+    assert things.command("speaker", can, "favorite", "1") == "1" and things.command("speaker", can, "volume", 30) == 30
+    for action, value in (("favorite", 1), ("favorite", ""), ("station", None), ("source", "x" * 201), ("volume", "30"), ("volume", 101)):
+        with pytest.raises(ValueError):
+            things.command("speaker", can, action, value)
+    with pytest.raises(ValueError):
+        things.command("speaker", ["play"], "station", "jazz")
+
+
+def test_stations(house, monkeypatch):
+    s, c = house
+    monkeypatch.setitem(s, "stations", [])
+    got = c.put("/api/stations", json=[{"name": "Jazz", "url": "https://radio.example.com:8000/jazz?a=1"}, {"id": "b", "name": "Blues", "url": "http://x.cz"}]).json()
+    assert [x["name"] for x in got] == ["Jazz", "Blues"] and got[1]["id"] == "b" and c.get("/api/stations").json() == got
+    for url in ("", "file:///etc/passwd", "ftp://x", "https://", "https://a b", 'http://x"/', "javascript:alert(1)"):
+        assert c.put("/api/stations", json=[{"name": "X", "url": url}]).status_code == 400
+    assert c.put("/api/stations", json=[{"name": "", "url": "http://x"}]).status_code == 400 and s["stations"] == got
+    dev(s, "sp", "speaker")
+    tid = c.post("/api/things", json={"kind": "speaker", "name": "Speaker", "device": "sp"}).json()["key"].split(":")[1]
+    sent = []
+
+    async def told(self, d, action, value):
+        sent.append((action, value))
+    monkeypatch.setattr(type(main.plugins), "set_thing", told)
+    assert c.post(f"/api/things/{tid}/control", json={"action": "station", "value": "b"}).status_code == 200
+    assert sent == [("station", {"url": "http://x.cz", "name": "Blues"})]
+    assert c.post(f"/api/things/{tid}/control", json={"action": "station", "value": "gone"}).status_code == 404
+    step = main.scenes_mod.steps([{"k": f"thing:{tid}", "set": {"do": [["volume", 20], ["station", "b"]]}}], main.scene_target)
+    assert step[0]["set"] == {"do": [["volume", 20], ["station", "b"]]}
+    main.sink.thing_state("sp", {"state": "playing", "online": True})
+    fact = next(f for f in main.notify_mod.facts(main.notify_state()) if f["id"] == f"thing:{tid}")
+    assert fact["props"]["playing"] is True

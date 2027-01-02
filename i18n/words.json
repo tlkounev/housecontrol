@@ -343,7 +343,19 @@
   "Vybrat fotky",
   "Teplota pro regulaci",
   "Kotel",
-  "chyba hlavice:"
+  "chyba hlavice:",
+  "Reproduktor",
+  "Hraje",
+  "Nehraje",
+  "Vypnout zvuk",
+  "Zapnout zvuk",
+  "Hlasitost",
+  "Zdroj",
+  "Stanice",
+  "Smazat stanici",
+  "Adresa streamu",
+  "Zdroj: {0}",
+  "Co pustit"
  ],
  "not": [
   "#colSeg button",
@@ -422,7 +434,6 @@
   "scene movie music party plan planclock clock bell bellring gear wrench sliders flow thermo water fire sun moon star heart person animal",
   "on m-good",
   "on m-bad",
-  "light tv scene",
   "vacuum washer dryer dishwasher fridge oven microwave hood coffee switch",
   "car charger",
   "solar electricity water gas",
@@ -443,8 +454,9 @@
   "NAS",
   "InvalidStateError",
   "QuotaExceededError",
-  "heater furnace floorheat heatpump boiler aircon fan recuperation purifier humidifier plug switch meter vacuum tv washer dryer dishwasher fridge oven microwave hood coffee lock door window shade blind camera motion leak",
-  "climate furnace floor heatpump boiler air recuperation fan purifier humidifier"
+  "heater furnace floorheat heatpump boiler aircon fan recuperation purifier humidifier plug switch meter vacuum tv speaker washer dryer dishwasher fridge oven microwave hood coffee lock door window shade blind camera motion leak",
+  "climate furnace floor heatpump boiler air recuperation fan purifier humidifier",
+  "light tv speaker scene"
  ],
  "backend": [
   "Klimatizace nenalezena",
@@ -518,7 +530,9 @@
   "Vzhled neexistuje",
   "Fotka neexistuje",
   "Chyba NASu: {0}",
-  "Hlavice neexistuje"
+  "Hlavice neexistuje",
+  "Hraje",
+  "Nehraje"
  ],
  "backend_not": [
   "Europe/Prague",

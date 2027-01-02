@@ -743,6 +743,7 @@ async def overview(request: Request) -> dict[str, Any]:
         "light_tiles": [light_tile_view(t) for t in store.data.get("light_tiles", [])],
         "sensor_tiles": [sensor_tile_view(t) for t in store.data.get("sensor_tiles", [])],
         "things": thing_views(), "tile_kinds": tile_kinds(),
+        "stations": [{"id": x["id"], "name": x["name"]} for x in store.data.get("stations", [])],
         "scenes": scenes.views(),
         "doors": doors(request.state.user, request.state.role == "admin", request.state.role == "admin"),
         "sun": light_plan.sun_today(),
@@ -1980,6 +1981,12 @@ async def thing_go(tid: str, action: Any, value: Any = None) -> None:
         value = things.command(d["kind"], can, action, value)
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
+    shown = value
+    if action == "station":  # the plugin gets its address
+        x = next((x for x in store.data.get("stations", []) if x["id"] == value), None)
+        if not x:
+            raise HTTPException(404, "Stanice už neexistuje")
+        value, shown = {"url": x["url"], "name": x["name"]}, x["name"]
     before = dict(sink.things.get(d["id"], {}))
     try:
         if d["kind"] == "plug":
@@ -1988,7 +1995,7 @@ async def thing_go(tid: str, action: Any, value: Any = None) -> None:
             await plugins.set_thing(d, action, value)
     except PluginError as e:
         raise plugin_errors(e) from None
-    log.info("%s: %s%s", t["name"], action, "" if value is None else f" {value}")
+    log.info("%s: %s%s", t["name"], action, "" if shown is None else f" {shown}")
     if d["kind"] == "cover" and action in ("open", "close") and sink.things.get(d["id"], {}).get("state") == before.get("state"):
         goal = "open" if action == "open" else "closed"  # until it reports something itself
         if before.get("state") != goal:
@@ -1997,9 +2004,25 @@ async def thing_go(tid: str, action: Any, value: Any = None) -> None:
 
 @app.post("/api/things/{tid}/control", dependencies=[Depends(auth)])
 async def thing_control(tid: str, body: dict[str, Any]) -> dict[str, Any]:
-    """{action: things.ACTIONS, value: a number when the action needs one}"""
+    """{action: things.ACTIONS, value: a number or a text when the action needs one}"""
     await thing_go(tid, body.get("action"), body.get("value"))
     return thing_view(thing(tid))
+
+
+@app.get("/api/stations", dependencies=[Depends(admin)])
+async def stations_get() -> list[dict[str, str]]:
+    """Internet radios, the same for all speakers: [{id, name, url}]"""
+    return store.data.get("stations", [])
+
+
+@app.put("/api/stations", dependencies=[Depends(admin)])
+async def stations_put(body: list[dict[str, Any]]) -> list[dict[str, str]]:
+    try:
+        store.data["stations"] = things.stations(body, new_id)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    store.save()
+    return store.data["stations"]
 
 
 @app.get("/api/things/{tid}/log", dependencies=[Depends(auth)])

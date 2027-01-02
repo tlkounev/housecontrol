@@ -1339,7 +1339,26 @@
   "Klimatizace (vlastní čidlo)": "에어컨(자체 센서)",
   "Hlavice se tady objeví, až je přidáš přes plugin, třeba Zigbee.": "Zigbee 같은 플러그인으로 밸브를 추가하면 여기에 나타납니다.",
   "hlavice topení": "라디에이터 밸브",
-  "Kotel podle hlavic topení": "라디에이터 밸브에 따른 보일러"
+  "Kotel podle hlavic topení": "라디에이터 밸브에 따른 보일러",
+  "Reproduktor": "스피커",
+  "Hraje": "재생 중",
+  "Nehraje": "재생 안 함",
+  "Vypnout zvuk": "소리 끄기",
+  "Zapnout zvuk": "소리 켜기",
+  "Hlasitost": "음량",
+  "Zdroj": "입력",
+  "Stanice": "방송국",
+  "Smazat stanici": "방송국 삭제",
+  "Adresa streamu": "스트림 주소",
+  "Zdroj: {0}": "입력: {0}",
+  "Co pustit": "재생할 것",
+  "Předchozí": "이전 곡",
+  "Přehrát": "재생",
+  "Další skladba": "다음 곡",
+  "Oblíbené": "즐겨찾기",
+  "Internetová rádia, společná pro všechny reproduktory. Zadej přímou adresu streamu, ne stránku rádia.": "인터넷 라디오는 모든 스피커가 함께 씁니다. 라디오 페이지가 아니라 스트림의 직접 주소를 입력하세요.",
+  "Název stanice": "방송국 이름",
+  "hlasitost beze změny": "음량 그대로"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "사용자 이름은 1–40자여야 합니다",
@@ -1909,6 +1928,12 @@
   "Hlavice neexistuje": "밸브가 없습니다",
   "Hlavice {0} už je v dlaždici {1}": "밸브 {0}은(는) 이미 타일 {1}에 있습니다",
   "Potřeba tepla": "난방 요구",
-  "Hlavice topení": "라디에이터 밸브"
+  "Hlavice topení": "라디에이터 밸브",
+  "Stanice už neexistuje": "방송국이 더 이상 없습니다",
+  "Stanic může být nejvíc {0}": "방송국은 최대 {0}개까지 가능합니다",
+  "Název stanice musí mít 1–40 znaků": "방송국 이름은 1–40자여야 합니다",
+  "Adresa stanice musí začínat http:// nebo https://": "방송국 주소는 http:// 또는 https://로 시작해야 합니다",
+  "Hraje": "재생 중",
+  "Nehraje": "재생 안 함"
  }
 }

@@ -1339,7 +1339,26 @@
   "Klimatizace (vlastní čidlo)": "Klimaanlage (eigener Sensor)",
   "Hlavice se tady objeví, až je přidáš přes plugin, třeba Zigbee.": "Die Thermostate erscheinen hier, sobald du sie über ein Plugin hinzufügst, zum Beispiel Zigbee.",
   "hlavice topení": "Heizkörperthermostate",
-  "Kotel podle hlavic topení": "Heizkessel nach den Heizkörperthermostaten"
+  "Kotel podle hlavic topení": "Heizkessel nach den Heizkörperthermostaten",
+  "Reproduktor": "Lautsprecher",
+  "Hraje": "Spielt",
+  "Nehraje": "Spielt nicht",
+  "Vypnout zvuk": "Ton aus",
+  "Zapnout zvuk": "Ton an",
+  "Hlasitost": "Lautstärke",
+  "Zdroj": "Quelle",
+  "Stanice": "Sender",
+  "Smazat stanici": "Sender löschen",
+  "Adresa streamu": "Stream-Adresse",
+  "Zdroj: {0}": "Quelle: {0}",
+  "Co pustit": "Was spielen",
+  "Předchozí": "Zurück",
+  "Přehrát": "Abspielen",
+  "Další skladba": "Nächster Titel",
+  "Oblíbené": "Favoriten",
+  "Internetová rádia, společná pro všechny reproduktory. Zadej přímou adresu streamu, ne stránku rádia.": "Internetradios, gemeinsam für alle Lautsprecher. Gib die direkte Adresse des Streams ein, nicht die Seite des Radios.",
+  "Název stanice": "Name des Senders",
+  "hlasitost beze změny": "Lautstärke unverändert"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Der Benutzername muss 1–40 Zeichen haben",
@@ -1909,6 +1928,12 @@
   "Hlavice neexistuje": "Das Thermostat gibt es nicht",
   "Hlavice {0} už je v dlaždici {1}": "Das Thermostat {0} ist schon in der Kachel {1}",
   "Potřeba tepla": "Wärmebedarf",
-  "Hlavice topení": "Heizkörperthermostate"
+  "Hlavice topení": "Heizkörperthermostate",
+  "Stanice už neexistuje": "Den Sender gibt es nicht mehr",
+  "Stanic může být nejvíc {0}": "Es kann höchstens {0} Sender geben",
+  "Název stanice musí mít 1–40 znaků": "Der Name des Senders muss 1–40 Zeichen haben",
+  "Adresa stanice musí začínat http:// nebo https://": "Die Adresse des Senders muss mit http:// oder https:// beginnen",
+  "Hraje": "Spielt",
+  "Nehraje": "Spielt nicht"
  }
 }

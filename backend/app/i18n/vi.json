@@ -1339,7 +1339,26 @@
   "Klimatizace (vlastní čidlo)": "Điều hòa (cảm biến riêng)",
   "Hlavice se tady objeví, až je přidáš přes plugin, třeba Zigbee.": "Van sẽ hiện ở đây khi bạn thêm chúng qua plugin, ví dụ Zigbee.",
   "hlavice topení": "van tản nhiệt",
-  "Kotel podle hlavic topení": "Nồi hơi theo van tản nhiệt"
+  "Kotel podle hlavic topení": "Nồi hơi theo van tản nhiệt",
+  "Reproduktor": "Loa",
+  "Hraje": "Đang phát",
+  "Nehraje": "Không phát",
+  "Vypnout zvuk": "Tắt tiếng",
+  "Zapnout zvuk": "Bật tiếng",
+  "Hlasitost": "Âm lượng",
+  "Zdroj": "Nguồn phát",
+  "Stanice": "Đài",
+  "Smazat stanici": "Xóa đài",
+  "Adresa streamu": "Địa chỉ luồng phát",
+  "Zdroj: {0}": "Nguồn phát: {0}",
+  "Co pustit": "Phát gì",
+  "Předchozí": "Bài trước",
+  "Přehrát": "Phát",
+  "Další skladba": "Bài tiếp theo",
+  "Oblíbené": "Yêu thích",
+  "Internetová rádia, společná pro všechny reproduktory. Zadej přímou adresu streamu, ne stránku rádia.": "Radio internet, dùng chung cho mọi loa. Nhập địa chỉ trực tiếp của luồng phát, không phải trang của đài.",
+  "Název stanice": "Tên đài",
+  "hlasitost beze změny": "giữ nguyên âm lượng"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Tên người dùng phải có 1–40 ký tự",
@@ -1909,6 +1928,12 @@
   "Hlavice neexistuje": "Van không tồn tại",
   "Hlavice {0} už je v dlaždici {1}": "Van {0} đã có trong ô {1}",
   "Potřeba tepla": "Nhu cầu nhiệt",
-  "Hlavice topení": "Van tản nhiệt"
+  "Hlavice topení": "Van tản nhiệt",
+  "Stanice už neexistuje": "Đài không còn nữa",
+  "Stanic může být nejvíc {0}": "Có thể có nhiều nhất {0} đài",
+  "Název stanice musí mít 1–40 znaků": "Tên đài phải có 1–40 ký tự",
+  "Adresa stanice musí začínat http:// nebo https://": "Địa chỉ đài phải bắt đầu bằng http:// hoặc https://",
+  "Hraje": "Đang phát",
+  "Nehraje": "Không phát"
  }
 }

@@ -1339,7 +1339,26 @@
   "Klimatizace (vlastní čidlo)": "Air conditioner (its own sensor)",
   "Hlavice se tady objeví, až je přidáš přes plugin, třeba Zigbee.": "The valves appear here once you add them through a plugin, for example Zigbee.",
   "hlavice topení": "radiator valves",
-  "Kotel podle hlavic topení": "Boiler by the radiator valves"
+  "Kotel podle hlavic topení": "Boiler by the radiator valves",
+  "Reproduktor": "Speaker",
+  "Hraje": "Playing",
+  "Nehraje": "Not playing",
+  "Vypnout zvuk": "Turn the sound off",
+  "Zapnout zvuk": "Turn the sound on",
+  "Hlasitost": "Volume",
+  "Zdroj": "Source",
+  "Stanice": "Stations",
+  "Smazat stanici": "Delete the station",
+  "Adresa streamu": "Stream address",
+  "Zdroj: {0}": "Source: {0}",
+  "Co pustit": "What to play",
+  "Předchozí": "Previous",
+  "Přehrát": "Play",
+  "Další skladba": "Next track",
+  "Oblíbené": "Favorites",
+  "Internetová rádia, společná pro všechny reproduktory. Zadej přímou adresu streamu, ne stránku rádia.": "Internet radios, the same for all speakers. Enter the direct address of the stream, not the page of the radio.",
+  "Název stanice": "Station name",
+  "hlasitost beze změny": "volume unchanged"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "The user name has to have 1–40 characters",
@@ -1909,6 +1928,12 @@
   "Hlavice neexistuje": "The valve does not exist",
   "Hlavice {0} už je v dlaždici {1}": "The valve {0} is already in the tile {1}",
   "Potřeba tepla": "Heat demand",
-  "Hlavice topení": "Radiator valves"
+  "Hlavice topení": "Radiator valves",
+  "Stanice už neexistuje": "The station no longer exists",
+  "Stanic může být nejvíc {0}": "There can be at most {0} stations",
+  "Název stanice musí mít 1–40 znaků": "The station name must have 1–40 characters",
+  "Adresa stanice musí začínat http:// nebo https://": "The station address must start with http:// or https://",
+  "Hraje": "Playing",
+  "Nehraje": "Not playing"
  }
 }

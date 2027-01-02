@@ -1339,7 +1339,26 @@
   "Klimatizace (vlastní čidlo)": "Кондиционер (свой датчик)",
   "Hlavice se tady objeví, až je přidáš přes plugin, třeba Zigbee.": "Термоголовки появятся здесь, когда добавишь их через плагин, например Zigbee.",
   "hlavice topení": "термоголовки радиаторов",
-  "Kotel podle hlavic topení": "Котёл по термоголовкам"
+  "Kotel podle hlavic topení": "Котёл по термоголовкам",
+  "Reproduktor": "Колонка",
+  "Hraje": "Играет",
+  "Nehraje": "Не играет",
+  "Vypnout zvuk": "Выключить звук",
+  "Zapnout zvuk": "Включить звук",
+  "Hlasitost": "Громкость",
+  "Zdroj": "Источник",
+  "Stanice": "Станции",
+  "Smazat stanici": "Удалить станцию",
+  "Adresa streamu": "Адрес потока",
+  "Zdroj: {0}": "Источник: {0}",
+  "Co pustit": "Что включить",
+  "Předchozí": "Предыдущая",
+  "Přehrát": "Воспроизвести",
+  "Další skladba": "Следующая композиция",
+  "Oblíbené": "Избранное",
+  "Internetová rádia, společná pro všechny reproduktory. Zadej přímou adresu streamu, ne stránku rádia.": "Интернет-радио, общие для всех колонок. Укажи прямой адрес потока, а не страницу радио.",
+  "Název stanice": "Название станции",
+  "hlasitost beze změny": "громкость без изменений"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Имя пользователя должно иметь 1–40 символов",
@@ -1909,6 +1928,12 @@
   "Hlavice neexistuje": "Термоголовка не существует",
   "Hlavice {0} už je v dlaždici {1}": "Термоголовка {0} уже есть в плитке {1}",
   "Potřeba tepla": "Потребность в тепле",
-  "Hlavice topení": "Термоголовки радиаторов"
+  "Hlavice topení": "Термоголовки радиаторов",
+  "Stanice už neexistuje": "Станции больше нет",
+  "Stanic může být nejvíc {0}": "Станций может быть не больше {0}",
+  "Název stanice musí mít 1–40 znaků": "Название станции должно содержать 1–40 символов",
+  "Adresa stanice musí začínat http:// nebo https://": "Адрес станции должен начинаться с http:// или https://",
+  "Hraje": "Играет",
+  "Nehraje": "Не играет"
  }
 }

@@ -75,7 +75,7 @@ LISTS = {
 THING: dict[str, str] = {  # kind of a tile -> its icon
     "shade": "a:shade", "blind": "a:blind", "mower": "a:mower", "irrigation": "a:sprinkler", "solar": "a:solar", "floor": "a:floorheat",
     "sauna": "a:sauna", "hottub": "a:hottub", "fridge": "a:fridge", "washer": "a:washer", "oven": "a:oven", "microwave": "a:microwave",
-    "coffee": "a:coffee", "awning": "a:awning", "switch": "a:switch", "furnace": "a:furnace",
+    "coffee": "a:coffee", "awning": "a:awning", "switch": "a:switch", "furnace": "a:furnace", "speaker": "a:speaker",
     "dishwasher": "a:dishwasher", "dryer": "a:dryer", "hood": "a:hood",
     "fan": "a:fan", "recuperation": "a:recuperation", "purifier": "a:purifier", "humidifier": "a:humidifier", "boiler": "a:boiler",
     "heatpump": "a:heatpump", "pool": "a:pool", "charger": "a:charger", "electricity": "a:meter", "water": "a:water", "gas": "a:fire",
@@ -681,6 +681,12 @@ class Widgets:
             if t.get("until") and s in ("running", "heating"):
                 state += f" · {max(0, math.ceil((t['until'] - time.time()) / 60))} min"
             do = THING_DO[kind].get(s)
+        elif kind == "speaker":
+            s, vol = t["state"], "" if t["volume"] is None else f" · {t['volume']:g} %"
+            on = "move" if s == "playing" else None
+            state = tr("Hraje") + vol if s == "playing" else tr(
+                {"paused": "Pozastaveno", "stopped": "Nehraje", "off": "Vypnuto"}.get(s, "Zjišťuji stav"))
+            do = "pause" if s == "playing" else "play"
         elif kind == "mower":
             on, text = THING_STATE.get((kind, t["state"] or "")) or (None, "Zjišťuji stav")
             state, do = tr(text), "dock" if t["state"] == "mowing" else "start"

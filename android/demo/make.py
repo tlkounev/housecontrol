@@ -60,6 +60,9 @@ THINGS = [
     ("boiler", "boiler", {"on": True, "heats": True, "temp": 52, "target": 60}), ("heatpump", "heatpump", {"on": True, "heats": True, "temp": 38, "target": 42, "power": 1850}),
     ("pool", "pool", {"on": True, "heats": False, "temp": 27, "target": 28}), ("charger", "charger", {"state": "charging", "power": 7400, "energy": 12.4, "battery": 63}),
     ("electricity", "electricity", {"power": 420, "today": 3.1, "month": 96}), ("water", "water", {"flow": 0, "today": 182, "month": 5400}), ("gas", "gas", {"today": 3.41, "month": 86}),
+    ("speaker", "speaker", {"state": "playing", "title": "Morning Coffee", "artist": "Demo Band", "volume": 30, "muted": False, "source": "wifi",
+                            "sources": [{"value": "wifi", "name": "Wi-Fi"}, {"value": "bt", "name": "Bluetooth"}, {"value": "aux", "name": "AUX"}],
+                            "favorites": [{"value": "1", "name": "Chill"}, {"value": "2", "name": "Party"}]}),
     ("tank", "tank", {"level": 68, "litres": 2040}), ("awning", "cover", {"state": "closed", "position": 0}),
     ("fish", FISH, {"water": 25.3, "ph": 7.1, "goal": 25, "light": True, "pump": 60, "program": "day", "filter": True, "fed": T - 14400})]
 
@@ -128,7 +131,7 @@ def build(lang: str) -> None:
         thing("charger", "charger", "Nabíječka auta"), thing("heatpump", "heatpump", "Tepelné čerpadlo"), thing("boiler", "boiler", "Bojler"), thing("water", "water", "Vodoměr"),
         thing("gas", "gas", "Plynoměr"), thing("tank", "tank", "Nádrž na vodu"), thing("recuperation", "recuperation", "Rekuperace"), thing("fan", "fan", "Ventilátor"),
         thing("purifier", "purifier", "Čistička vzduchu"), thing("humidifier", "humidifier", "Zvlhčovač"), thing("switch", "switch", "Spínač"),
-        thing("furnace", "furnace", "Kotel"),
+        thing("furnace", "furnace", "Kotel"), thing("speaker", "speaker", "Reproduktor"),
         thing("fish", FISH, "Aquarium"),
         {**thing("later", "garage", "Vrata"), "device": None}]  # a tile prepared for a device that is not here yet
     called = {t["device"]: t["name"] for t in d["things"]}
@@ -163,7 +166,9 @@ def build(lang: str) -> None:
         scene("sc_night", "Dobrou noc", "moon", [*map(dark, ("l1", "l2", "l3", "l4")), {"k": "tv:tv", "set": {"on": False}}, move("shade", ["close", None]),
                                                   move("blind", ["close", None]), move("switch", ["off", None]), warm("living", 20.0)],
               [{"id": "1", "enabled": True, "days": ALL_DAYS, "at": {"at": "time", "time": "22:30"}, "when": "home"}]),
-        scene("sc_morning", "Ráno", "sun", [lit("l3", 90, 4000), move("shade", ["open", None]), move("blind", ["open", None]), move("coffee", ["on", None]), warm("living", 22.0)])]
+        scene("sc_morning", "Ráno", "sun", [lit("l3", 90, 4000), move("shade", ["open", None]), move("blind", ["open", None]), move("coffee", ["on", None]), warm("living", 22.0),
+                                            move("speaker", ["volume", 20], ["station", "jazz"])])]
+    d["stations"] = [{"id": x.lower(), "name": x, "url": f"https://radio.example.com/{x.lower()}"} for x in ("Jazz", "Rock", "Classic")]
     d["scenes"][1]["button"] = {"remote": "bed_button", "button": "one"}
     hold = lambda i, name, when, do, end=(), **x: {"id": i, "name": n(name), "enabled": True, "match": "any", "when": when, "do": do, "end": list(end),  # noqa: E731
                                                    "only": {"who": "always", "days": ALL_DAYS, "from": None, "to": None}, "for": 5, "end_for": 5,
@@ -222,7 +227,7 @@ def build(lang: str) -> None:
     areas = [("home", n("Dům"), "home"), ("safe", n("Bezpečí"), "lock"), ("air", n("Vzduch"), "fan"), ("out", n("Venku"), "tree"), ("gear", n("Spotřebiče"), "appliances"),
              ("energy", n("Energie a voda"), "meter"),
              ("setup", n("Nastavení"), "gear")]
-    order = {"home": ["room:living", "room:bedroom", "room:child", "room:bath", "scene:sc_film", "scene:sc_night", "scene:sc_morning", "light:lt_1", "light:lt_2", "light:lt_3", "thing:t_shade", "thing:t_blind", "thing:t_floor", "thing:t_switch", "thing:t_fish", "tv:tv", "vacuum:vac"],
+    order = {"home": ["room:living", "room:bedroom", "room:child", "room:bath", "scene:sc_film", "scene:sc_night", "scene:sc_morning", "thing:t_speaker", "light:lt_1", "light:lt_2", "light:lt_3", "thing:t_shade", "thing:t_blind", "thing:t_floor", "thing:t_switch", "thing:t_fish", "tv:tv", "vacuum:vac"],
              "safe": ["sensors:s3", "lock:lock", "sensors:s1", "sensors:s2", "sensors:s7", "sensors:s8"], "air": ["sensors:s4", "sensors:s5", "sensors:s6", "thing:t_recuperation", "thing:t_purifier", "thing:t_humidifier", "thing:t_fan", "outdoor"],
              "out": ["gate:gate", "gate:garage", "thing:t_later", "car:car", "thing:t_awning", "thing:t_mower", "thing:t_lawn", "thing:t_bed", "thing:t_pool", "thing:t_hottub", "thing:t_sauna", "light:lt_4"],
              "gear": ["thing:t_" + i for i in ("washer", "dryer", "dishwasher", "fridge", "oven", "microwave", "hood", "coffee")],
@@ -255,7 +260,7 @@ SCENERY = [landscape(("#2b1a5a", "#ff9a6b"), ("#7a3b6e", "#4b2358", "#1d0f2e"), 
            landscape(("#0a1230", "#35508f"), ("#25386e", "#172650", "#0a1128"), (1240, 180, "#eef3ff"), True), landscape(("#f4a259", "#fbe3b5"), ("#d98c5f", "#a85d48", "#5d3038"), (700, 330, "#fff3d6"), False)]
 NAS = {"host": "192.168.1.10", "user": "housecontrol", "password_set": True}
 ASK = ["overview", "panels", "auth/status", "users", "users/Anna/sees", "users/Tom/sees", "notify", "rules", "presence", "location", "updates", "backend", "plugins", "plugins/catalog", "discovery",
-       "mqtt-accounts", "firmware", "weather/forecast", *(f"sensor-tiles/s{i}/log" for i in range(1, 9)),
+       "mqtt-accounts", "firmware", "stations", "weather/forecast", *(f"sensor-tiles/s{i}/log" for i in range(1, 9)),
        *(f"doors/{i}/{x}" for i in ("gate", "garage", "lock") for x in ("log", "allowed"))]
 
 

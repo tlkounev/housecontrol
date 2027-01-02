@@ -1339,7 +1339,26 @@
   "Klimatizace (vlastní čidlo)": "Klimatizácia (vlastné čidlo)",
   "Hlavice se tady objeví, až je přidáš přes plugin, třeba Zigbee.": "Hlavice sa tu objavia, keď ich pridáš cez plugin, napríklad Zigbee.",
   "hlavice topení": "hlavice kúrenia",
-  "Kotel podle hlavic topení": "Kotol podľa hlavíc kúrenia"
+  "Kotel podle hlavic topení": "Kotol podľa hlavíc kúrenia",
+  "Reproduktor": "Reproduktor",
+  "Hraje": "Hrá",
+  "Nehraje": "Nehrá",
+  "Vypnout zvuk": "Vypnúť zvuk",
+  "Zapnout zvuk": "Zapnúť zvuk",
+  "Hlasitost": "Hlasitosť",
+  "Zdroj": "Zdroj",
+  "Stanice": "Stanice",
+  "Smazat stanici": "Zmazať stanicu",
+  "Adresa streamu": "Adresa streamu",
+  "Zdroj: {0}": "Zdroj: {0}",
+  "Co pustit": "Čo pustiť",
+  "Předchozí": "Predchádzajúca",
+  "Přehrát": "Prehrať",
+  "Další skladba": "Ďalšia skladba",
+  "Oblíbené": "Obľúbené",
+  "Internetová rádia, společná pro všechny reproduktory. Zadej přímou adresu streamu, ne stránku rádia.": "Internetové rádiá, spoločné pre všetky reproduktory. Zadaj priamu adresu streamu, nie stránku rádia.",
+  "Název stanice": "Názov stanice",
+  "hlasitost beze změny": "hlasitosť bez zmeny"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Používateľské meno musí mať 1–40 znakov",
@@ -1909,6 +1928,12 @@
   "Hlavice neexistuje": "Hlavica neexistuje",
   "Hlavice {0} už je v dlaždici {1}": "Hlavica {0} už je v dlaždici {1}",
   "Potřeba tepla": "Potreba tepla",
-  "Hlavice topení": "Hlavice kúrenia"
+  "Hlavice topení": "Hlavice kúrenia",
+  "Stanice už neexistuje": "Stanica už neexistuje",
+  "Stanic může být nejvíc {0}": "Staníc môže byť najviac {0}",
+  "Název stanice musí mít 1–40 znaků": "Názov stanice musí mať 1–40 znakov",
+  "Adresa stanice musí začínat http:// nebo https://": "Adresa stanice musí začínať http:// alebo https://",
+  "Hraje": "Hrá",
+  "Nehraje": "Nehrá"
  }
 }

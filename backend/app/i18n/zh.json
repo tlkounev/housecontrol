@@ -1339,7 +1339,26 @@
   "Klimatizace (vlastní čidlo)": "空调（自带传感器）",
   "Hlavice se tady objeví, až je přidáš přes plugin, třeba Zigbee.": "通过插件（例如 Zigbee）添加阀门后，它们会显示在这里。",
   "hlavice topení": "暖气阀",
-  "Kotel podle hlavic topení": "锅炉跟随暖气阀"
+  "Kotel podle hlavic topení": "锅炉跟随暖气阀",
+  "Reproduktor": "音箱",
+  "Hraje": "正在播放",
+  "Nehraje": "未播放",
+  "Vypnout zvuk": "关闭声音",
+  "Zapnout zvuk": "打开声音",
+  "Hlasitost": "音量",
+  "Zdroj": "音源",
+  "Stanice": "电台",
+  "Smazat stanici": "删除电台",
+  "Adresa streamu": "音频流地址",
+  "Zdroj: {0}": "音源：{0}",
+  "Co pustit": "播放内容",
+  "Předchozí": "上一首",
+  "Přehrát": "播放",
+  "Další skladba": "下一首",
+  "Oblíbené": "收藏",
+  "Internetová rádia, společná pro všechny reproduktory. Zadej přímou adresu streamu, ne stránku rádia.": "网络电台，所有音箱共用。请输入音频流的直接地址，而不是电台的网页。",
+  "Název stanice": "电台名称",
+  "hlasitost beze změny": "音量不变"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "用户名必须为 1–40 个字符",
@@ -1909,6 +1928,12 @@
   "Hlavice neexistuje": "阀门不存在",
   "Hlavice {0} už je v dlaždici {1}": "阀门 {0} 已在磁贴 {1} 中",
   "Potřeba tepla": "供热需求",
-  "Hlavice topení": "暖气阀"
+  "Hlavice topení": "暖气阀",
+  "Stanice už neexistuje": "电台已不存在",
+  "Stanic může být nejvíc {0}": "最多可有 {0} 个电台",
+  "Název stanice musí mít 1–40 znaků": "电台名称须为 1–40 个字符",
+  "Adresa stanice musí začínat http:// nebo https://": "电台地址必须以 http:// 或 https:// 开头",
+  "Hraje": "正在播放",
+  "Nehraje": "未播放"
  }
 }

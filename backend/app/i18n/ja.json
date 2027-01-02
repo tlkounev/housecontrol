@@ -1339,7 +1339,26 @@
   "Klimatizace (vlastní čidlo)": "エアコン（自身のセンサー）",
   "Hlavice se tady objeví, až je přidáš přes plugin, třeba Zigbee.": "Zigbee などのプラグインで追加すると、バルブがここに表示されます。",
   "hlavice topení": "ラジエーターバルブ",
-  "Kotel podle hlavic topení": "ラジエーターバルブに合わせてボイラーを動かす"
+  "Kotel podle hlavic topení": "ラジエーターバルブに合わせてボイラーを動かす",
+  "Reproduktor": "スピーカー",
+  "Hraje": "再生中",
+  "Nehraje": "停止中",
+  "Vypnout zvuk": "音を消す",
+  "Zapnout zvuk": "音を出す",
+  "Hlasitost": "音量",
+  "Zdroj": "入力",
+  "Stanice": "ラジオ局",
+  "Smazat stanici": "ラジオ局を削除",
+  "Adresa streamu": "ストリームのアドレス",
+  "Zdroj: {0}": "入力: {0}",
+  "Co pustit": "再生するもの",
+  "Předchozí": "前の曲",
+  "Přehrát": "再生",
+  "Další skladba": "次の曲",
+  "Oblíbené": "お気に入り",
+  "Internetová rádia, společná pro všechny reproduktory. Zadej přímou adresu streamu, ne stránku rádia.": "インターネットラジオはすべてのスピーカーで共通です。ラジオのページではなく、ストリームの直接のアドレスを入力してください。",
+  "Název stanice": "ラジオ局の名前",
+  "hlasitost beze změny": "音量はそのまま"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "ユーザー名は 1～40 文字にしてください",
@@ -1909,6 +1928,12 @@
   "Hlavice neexistuje": "バルブがありません",
   "Hlavice {0} už je v dlaždici {1}": "バルブ {0} は既にタイル {1} にあります",
   "Potřeba tepla": "熱の要求",
-  "Hlavice topení": "ラジエーターバルブ"
+  "Hlavice topení": "ラジエーターバルブ",
+  "Stanice už neexistuje": "ラジオ局はもうありません",
+  "Stanic může být nejvíc {0}": "ラジオ局は {0} 個までです",
+  "Název stanice musí mít 1–40 znaků": "ラジオ局の名前は 1–40 文字にしてください",
+  "Adresa stanice musí začínat http:// nebo https://": "ラジオ局のアドレスは http:// か https:// で始めてください",
+  "Hraje": "再生中",
+  "Nehraje": "停止中"
  }
 }

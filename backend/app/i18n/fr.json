@@ -1339,7 +1339,26 @@
   "Klimatizace (vlastní čidlo)": "Climatisation (son propre capteur)",
   "Hlavice se tady objeví, až je přidáš přes plugin, třeba Zigbee.": "Les têtes apparaissent ici dès que tu les ajoutes par un plugin, par exemple Zigbee.",
   "hlavice topení": "têtes thermostatiques",
-  "Kotel podle hlavic topení": "Chaudière selon les têtes thermostatiques"
+  "Kotel podle hlavic topení": "Chaudière selon les têtes thermostatiques",
+  "Reproduktor": "Enceinte",
+  "Hraje": "En lecture",
+  "Nehraje": "À l’arrêt",
+  "Vypnout zvuk": "Couper le son",
+  "Zapnout zvuk": "Remettre le son",
+  "Hlasitost": "Volume",
+  "Zdroj": "Source",
+  "Stanice": "Stations",
+  "Smazat stanici": "Supprimer la station",
+  "Adresa streamu": "Adresse du flux",
+  "Zdroj: {0}": "Source : {0}",
+  "Co pustit": "Que jouer",
+  "Předchozí": "Précédent",
+  "Přehrát": "Lire",
+  "Další skladba": "Titre suivant",
+  "Oblíbené": "Favoris",
+  "Internetová rádia, společná pro všechny reproduktory. Zadej přímou adresu streamu, ne stránku rádia.": "Radios internet, communes à toutes les enceintes. Saisis l’adresse directe du flux, pas la page de la radio.",
+  "Název stanice": "Nom de la station",
+  "hlasitost beze změny": "volume inchangé"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Le nom d’utilisateur doit avoir 1–40 caractères",
@@ -1909,6 +1928,12 @@
   "Hlavice neexistuje": "La tête thermostatique n’existe pas",
   "Hlavice {0} už je v dlaždici {1}": "La tête thermostatique {0} est déjà dans la tuile {1}",
   "Potřeba tepla": "Besoin de chaleur",
-  "Hlavice topení": "Têtes thermostatiques"
+  "Hlavice topení": "Têtes thermostatiques",
+  "Stanice už neexistuje": "La station n’existe plus",
+  "Stanic může být nejvíc {0}": "Il peut y avoir au plus {0} stations",
+  "Název stanice musí mít 1–40 znaků": "Le nom de la station doit avoir 1 à 40 caractères",
+  "Adresa stanice musí začínat http:// nebo https://": "L’adresse de la station doit commencer par http:// ou https://",
+  "Hraje": "En lecture",
+  "Nehraje": "À l’arrêt"
  }
 }

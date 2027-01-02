@@ -56,6 +56,7 @@ PROPS: dict[str, tuple[str, Any]] = {
     "leak": ("Únik vody", ("teče", "sucho")),
     "co2": ("CO₂", "ppm"), "no2": ("NO₂", "µg/m³"), "co": ("CO", "ppm"),
     "motion": ("Pohyb", ("pohyb", "klid")), "running": ("Běží", ("ano", "ne")), "done": ("Hotovo", ("ano", "ne")),
+    "playing": ("Hraje", ("ano", "ne")),
     "position": ("Poloha", "%"), "power": ("Výkon", "W"), "surplus": ("Přebytek", "W"), "storage": ("Nabití baterie domu", "%"),
     "today": ("Dnes", "kWh"), "soil": ("Vlhkost půdy", "%"), "level": ("Hladina", "%"), "water": ("Voda", "%"), "filter": ("Filtr", "%"),
     "demand": ("Potřeba tepla", ("ano", "ne")),
@@ -86,6 +87,8 @@ def thing_facts(x: dict[str, Any]) -> dict[str, Any]:
     if kind in ("shade", "blind", "awning"):
         p |= {"position": _num(x["position"]),
               "closed": None if not state and x["position"] is None else x["position"] == 0 or state == "closed"}
+    elif kind == "speaker":
+        p["playing"] = state == "playing" if state else None
     elif "state" in x:
         p["running"] = state in RUNNING if state else None
         if kind in ("washer", "dryer", "dishwasher", "oven", "microwave", "charger"):
