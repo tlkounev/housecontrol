@@ -328,7 +328,8 @@ class Cameras:
 
 
 class Doorbells:
-    """Who rings: a camera that tells it through its plugin, a button of a remote, or anything that opens the address of the tile."""
+    """Who rings: a camera that tells it through its plugin, a button of a remote (buttons.py), or anything that opens the address
+    of the tile."""
 
     def __init__(self, tiles: Callable[[], list[dict[str, Any]]], picture: Callable[[dict[str, Any]], Any],
                  tell: Callable[[dict[str, Any], str | None], None]) -> None:
@@ -368,13 +369,6 @@ class Doorbells:
         except TimeoutError:
             return None
         return (x[1], data) if data else None
-
-    def press(self, did: str, button: str) -> bool:
-        """A button of a remote; True = it is a doorbell and does nothing else."""
-        hit = [t for t in self.tiles() if t["kind"] == "doorbell" and t.get("button") == {"remote": did, "button": button}]
-        for t in hit:
-            self.ring(t)
-        return bool(hit)
 
     def camera(self, did: str) -> None:
         for t in self.tiles():

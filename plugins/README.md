@@ -379,9 +379,14 @@ the broker sends it the retained ones again. `{key}` in a topic is a setting of 
   that it controls a light and it then behaves like one
 - `hc.lights.replace([{uid, name, model, brightness, temp}])` – the complete list of lights; `brightness`: `true` when it can be
   dimmed, `temp`: `{min, max}` in kelvins when its white can be changed (else `null`). The administrator can correct both.
-- `hc.remotes.replace([{uid, name, model, buttons}])` – wall switches, dimmers and small buttons (kind `remote`); the administrator chooses the
-  tile with lights, the scene, the gate or the lock each of them controls. `buttons`: the presses it can send, e.g. `["one", "two", "long"]`
-- `hc.remotes.press(uid, button)` – a press: `one`, `two`, `three`, `long` (how many times a single button was pressed), `power` (on or off),
+- `hc.remotes.replace([{uid, name, model, keys}])` – wall switches, dimmers and small buttons (kind `remote`); the administrator chooses what
+  every press does in *Administration → Buttons*. `keys`: `[{id, gestures}]`, where `gestures` are those the remote tells itself: `click`,
+  `double`, `triple`, `hold` and `release` (the end of a hold). The backend counts double and triple clicks of a remote that knows only
+  `click`. Known ids have a name in every language and work with *the whole remote controls*: `main` (the only button), `power`, `on`, `off`,
+  `up`, `down`, `left`, `right`, `both`, `white`, `turn_left`, `turn_right` (a dial, one `click` a step) and the numbers `"1"`, `"2"` …
+- `hc.remotes.event(uid, key, gesture)` – a press (backend 1.0.27+; the older calls below go on working)
+- older: `hc.remotes.replace([{uid, name, model, buttons}])` with the presses it can send, e.g. `["one", "two", "long"]`, and
+  `hc.remotes.press(uid, button)`: `one`, `two`, `three`, `long` (how many times a single button was pressed), `power` (on or off),
   `on`, `off`, `up`, `down`, `white` (warm → neutral → cold), `up_hold` and
   `down_hold` (brightness changes until `release`)
 - `light.move(ctx, direction)` – called for a held button: brightness goes up (1), down (-1) or stops (0)
@@ -423,12 +428,12 @@ People can prepare the tile first and choose its device when a plugin adds it. A
 | `recuperation` | `on`, `speed`, `temp` (of the air blown in), `co2` (ppm) | as `fan` |
 | `purifier` | `on`, `speed`, `pm25` (µg/m³), `filter` | as `fan` |
 | `humidifier` | `on`, `speed`, `humidity`, `target`, `water` | as `fan` and `target` (%) |
-| `washer`, `dryer`, `dishwasher` | `state`: `off`, `idle`, `running`, `paused`, `done`; `until` | `start`, `pause` |
+| `washer`, `dryer`, `dishwasher` | `state`: `off`, `idle`, `running`, `paused`, `done`; `until`, `programs` | `start` (value: a program, or none), `pause` |
 | `oven` | `state`: `off`, `heating`, `running`, `done`; `temp`, `target`, `until` | `start` (°C), `off` |
 | `microwave` | `state`: `off`, `running`, `paused`, `done`; `until` | `off` |
-| `coffee` | `state`: `off`, `heating`, `ready`, `running` | `on`, `off` |
+| `coffee` | `state`: `off`, `heating`, `ready`, `running`; `programs` (drinks) | `on`, `off`, `start` (value: a drink) |
 | `fridge` | `temp`, `freezer`, `target`, `door` (`true` = open) | `target` (°C) |
-| `mower` | `state`: `mowing`, `paused`, `returning`, `docked`; `battery`, `next` | `start`, `pause`, `dock` |
+| `mower` | `state`: `mowing`, `paused`, `returning`, `docked`; `battery`, `next`, `zones` | `start` (value: a list of zones, or none = everywhere), `pause`, `dock` |
 | `irrigation` – one valve | `on`, `until`, `next`, `soil` (moisture) | `start` (minutes), `stop` |
 | `solar` | `power` (W), `today` (kWh), `battery`, `grid` (W, negative = to the grid), `load` (W) | – |
 | `electricity` | `power` (W), `today`, `month` (kWh) | – |
@@ -442,6 +447,9 @@ People can prepare the tile first and choose its device when a plugin adds it. A
 A `camera` also has `camera.source(ctx)` → `{stream: "rtsp://…", snapshot: "http://…", user, password}`; one of the two addresses is enough and both must
 lead to the address the administrator entered for the camera (any port). The backend takes the picture from there itself, the plugin never gets it. Video
 is H.264 or H.265. `ring` in `hc.things.update` is a ring every time; in the answer of `camera.state` only when it changes to `true`.
+
+`programs` and `zones` are lists `[{value, name}]`; the tile, scenes, automations and buttons then offer them and `start` gets the chosen
+`value` (for zones a list). Without them `start` comes with no value.
 
 For a `speaker` leave out of `can` what the player does not know; the window then shows no buttons for it. `favorites` are what is saved in the
 player itself (its stations, playlists). `station` is for players that can play an address: the administrator keeps the list of internet radios in

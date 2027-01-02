@@ -222,7 +222,7 @@ def bell(c, **more):
 
 def test_a_ring_reaches_those_who_see_it(house):
     s, c = house
-    tid = bell(c, device="c", gate="g", button={"remote": "r", "button": "one"})
+    tid = bell(c, device="c", gate="g")
     _, eva = main.notify.register("phone", "Eva")
     _, petr = main.notify.register("phone", "Petr")   # he has turned it off
     _, tom = main.notify.register("phone", "Tom")
@@ -250,10 +250,8 @@ def test_what_rings(house, monkeypatch):
     s, c = house
     rang = []
     monkeypatch.setattr(main.doorbells, "ring", lambda t: rang.append(t["id"]))
-    tid = bell(c, device="c", button={"remote": "r", "button": "one"})
-    main.sink.on_remote("r", "two")
-    assert rang == []
-    main.sink.on_remote("r", "one")
+    tid = bell(c, device="c")
+    asyncio.run(main.buttons.do["ring"](tid, {}))  # a button, see test_buttons.py
     main.sink.thing_state("c", {"online": True, "ring": True})
     main.sink.thing_state("c", {"online": True, "ring": True})  # asked again, it still holds
     assert rang == [tid, tid]
@@ -268,7 +266,7 @@ def test_a_doorbell_without_a_camera(house):
     facts = {f["id"]: f["props"] for f in main.notify_mod.facts(main.notify_state())}
     assert facts["thing:" + tid] == {"ring": True}
     assert c.get(f"/api/things/{tid}/picture").status_code == 409
-    for bad in ({"gate": "c"}, {"button": {"remote": "r", "button": "boom"}}, {"button": {"remote": "g", "button": "one"}}):
+    for bad in ({"gate": "c"}, {"gate": "r"}):
         assert c.put(f"/api/things/{tid}", json={"name": "Door", "device": None, **bad}).status_code == 400
     token = s["things"][0]["token"]
     assert c.put(f"/api/things/{tid}", json={"name": "Front door", "device": "c"}).status_code == 200

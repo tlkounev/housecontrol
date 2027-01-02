@@ -3,7 +3,7 @@
 store["scenes"] = [{id, name, icon, show, tile, at: the tile ("room:…", "light:…") whose window offers it too, or None,
 steps: [{"k": "light:<device>" | "tv:<device>" | "thing:<tile>" | "room:<room>", "set": …}],
 schedule: [{id, enabled, days: [0..6], at: a time or the sun as in light_plan.py, when: "always" | "home" | "away"}],
-button: {"remote": device, "button": "on" …} or None, done: {plan id: the day it ran}}]
+done: {plan id: the day it ran}}]
 
 set: a light {on, brightness, temp}, a television {on}, a room {mode, target}, a thing {do: [[action, value], …]}.
 Gates, locks, saunas and ovens are not here on purpose: nobody should open or heat them by one tap."""
@@ -30,7 +30,6 @@ MAX_STEPS, MAX_PLANS, MAX_SCENES = 60, 20, 60
 MODES = ("heat", "cool", "heater", "off")
 THINGS = ("shade", "blind", "awning", "switch", "furnace", "fan", "hood", "recuperation", "purifier", "humidifier", "floor", "coffee",
           "speaker")
-BUTTONS = ("power", "on", "off", "up", "down", "white", "one", "two", "three", "long")
 
 
 def steps(raw: Any, find: Callable[[str, str], dict[str, Any] | None]) -> list[dict[str, Any]]:
@@ -161,19 +160,13 @@ class Scenes:
     def views(self) -> list[dict[str, Any]]:
         """Without what is not here any more."""
         places = self.places()
-        return [{**{k: s.get(k) for k in ("id", "name", "icon", "show", "tile", "schedule", "button")},
+        return [{**{k: s.get(k) for k in ("id", "name", "icon", "show", "tile", "schedule")},
                  "at": s["at"] if s.get("at") in places else None,
                  "steps": [x for x in s["steps"] if self.find(*x["k"].split(":", 1))]} for s in self.all]
 
     def places(self) -> set[str]:
         """Tiles whose windows can offer a scene."""
         return {f"room:{r['id']}" for r in self.store.rooms} | {f"light:{t['id']}" for t in self.store.data.get("light_tiles", [])}
-
-    def button_taken(self, sid: str, button: dict[str, str] | None) -> None:
-        """One button starts one scene, the last choice applies."""
-        for s in self.all:
-            if button and s["id"] != sid and s.get("button") == button:
-                s["button"] = None
 
     # --- running --------------------------------------------------------------------------------
     async def run(self, s: dict[str, Any], why: str) -> list[dict[str, str]]:
@@ -183,15 +176,6 @@ class Scenes:
         log.info("%s (%s)%s", s["name"],
                  {"tap": "ručně", "plan": "plán", "remote": "ovladač", "rule": "automatizace"}[why], bad and ": " + bad)
         return failed
-
-    def press(self, did: str, button: str) -> bool:
-        """A button of a remote; True = it belongs to a scene and nobody else should react to it."""
-        s = next((s for s in self.all if s.get("button") == {"remote": did, "button": button}), None)
-        if s:
-            t = asyncio.create_task(self.run(s, "remote"))
-            self.jobs.add(t)
-            t.add_done_callback(self.jobs.discard)
-        return s is not None
 
     # --- plans ----------------------------------------------------------------------------------
     def due(self, e: dict[str, Any], now: datetime) -> str | None:

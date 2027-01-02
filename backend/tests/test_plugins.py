@@ -452,10 +452,10 @@ def test_zigbee_light(tmp_path):
 
     async def main():
         # the version without lights came with the backend: the new one is taken over without asking for approval
-        old = (FOLDER / "zigbee2mqtt.js").read_text(encoding="utf-8").replace('"version": "1.9.0"', '"version": "1.0.0"').replace('"light", ', "", 1)
+        old = (FOLDER / "zigbee2mqtt.js").read_text(encoding="utf-8").replace('"version": "1.10.0"', '"version": "1.0.0"').replace('"light", ', "", 1)
         await pl.install(old, "catalog")
         await pl.prepare("zigbee2mqtt")
-        assert pl.manifest("zigbee2mqtt")["version"] == "1.9.0" and "light" in pl.manifest("zigbee2mqtt")["kinds"]
+        assert pl.manifest("zigbee2mqtt")["version"] == "1.10.0" and "light" in pl.manifest("zigbee2mqtt")["kinds"]
         pl.set_settings("zigbee2mqtt", {"topic": "z"})
         task = asyncio.create_task(pl.loop())
         await until(lambda: "z/#" in mq.subscribed and (w := pl.workers.get("zigbee2mqtt")) and w.running)
@@ -871,6 +871,7 @@ def test_ciphers_of_devices(run):
 
 
 def test_zigbee_remote(tmp_path):
+    from app.buttons import Buttons
     from app.remotes import Remotes
     store, mq = Store(tmp_path / "c.json"), FakeMqtt()
     pl = mq.pl = plugins(store, tmp_path, mq)
@@ -888,7 +889,7 @@ def test_zigbee_remote(tmp_path):
         await pl.install((FOLDER / "zigbee2mqtt.js").read_text(encoding="utf-8"), "catalog")
         await pl.prepare("zigbee2mqtt")
         pl.set_settings("zigbee2mqtt", {"topic": "z"})
-        pl.sink.on_remote = Remotes(store, pl.sink, pl).press
+        pl.sink.on_remote = Buttons(store, pl.device, lambda kind, i: None, {}, Remotes(store, pl.sink, pl).press, None).press
         task = asyncio.create_task(pl.loop())
         await until(lambda: "z/#" in mq.subscribed and (w := pl.workers.get("zigbee2mqtt")) and w.running)
         mq.say("z/bridge/devices", [z2m_device("Lampa", "0x1", bulb), z2m_device("Sklep", "0x2", simple), dimmer])
@@ -916,7 +917,7 @@ def test_zigbee_remote(tmp_path):
         assert pl.sink.light_tile(store.data["light_tiles"][0])["on"] is True
         await press("up_press", "up_press_release", sent=[("z/Lampa/set", {"brightness": 152})])
         # the second press comes before the light reported the first one
-        await press("down_press", "down_press_release", "down_press", sent=[("z/Lampa/set", {"brightness": 127}), ("z/Lampa/set", {"brightness": 102})])
+        await press("down_press", "down_press_release", "down_press", "down_press_release", sent=[("z/Lampa/set", {"brightness": 127}), ("z/Lampa/set", {"brightness": 102})])
         # held: starts once, stops on release and the light is asked where it stopped
         await press("up_hold", "up_hold", "up_hold", "up_hold_release", sent=[
             ("z/Lampa/set", {"brightness_move": 130}), ("z/Lampa/set", {"brightness_move": 0}), ("z/Lampa/get", {"brightness": ""})])
@@ -1095,7 +1096,7 @@ def test_zigbee_relay_with_two_channels_and_a_small_button(tmp_path):
     store, mq = Store(tmp_path / "c.json"), FakeMqtt()
     pl = mq.pl = plugins(store, tmp_path, mq)
     pressed = []
-    pl.sink.on_remote = lambda did, b: pressed.append(b)
+    pl.sink.on_remote = lambda did, key, gesture: pressed.append((key, gesture))
     channel = lambda e: {"type": "switch", "endpoint": e, "features": [  # noqa: E731
         {"type": "binary", "property": f"state_{e}", "access": 7, "value_on": "ON", "value_off": "OFF"}]}
     action = {"type": "enum", "property": "action", "access": 1, "values": ["single", "double", "triple", "single_long", "double_long", "triple_long"]}
@@ -1108,7 +1109,8 @@ def test_zigbee_relay_with_two_channels_and_a_small_button(tmp_path):
         mq.say("z/bridge/devices", [z2m_device("Gate", "0xa", channel("l1"), channel("l2")), z2m_device("Car", "0xb", action)])
         await until(lambda: len(pl.devices) == 3)
         by = {d["name"]: d for d in pl.devices}
-        assert set(by) == {"Gate l1", "Gate l2", "Car"} and by["Car"]["info"]["buttons"] == ["one", "two", "three", "long"]
+        assert set(by) == {"Gate l1", "Gate l2", "Car"} and by["Car"]["info"]["keys"] == [
+            {"id": "main", "native": ["click", "double", "triple", "hold"]}]
         mq.say("z/Gate", {"state_l1": "OFF", "state_l2": "ON"})
         await until(lambda: pl.sink.lights.get(by["Gate l2"]["id"], {}).get("on"))
         assert pl.sink.lights[by["Gate l1"]["id"]]["on"] is False
@@ -1118,7 +1120,7 @@ def test_zigbee_relay_with_two_channels_and_a_small_button(tmp_path):
         assert (await job)["on"] is True
         mq.say("z/Car", {"action": "double"})
         await until(lambda: pressed)
-        assert pressed == ["two"]
+        assert pressed == [("main", "double")]
         task.cancel()
         await pl.close()
     asyncio.run(main())

@@ -3,7 +3,7 @@
   "api": 1,
   "id": "zigbee2mqtt",
   "name": "Zigbee",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "author": "tlkounev",
   "description": "Zigbee čidla, zásuvky, světla a ovladače všech výrobců přes Zigbee2MQTT. Potřebuje Zigbee adaptér a běžící Zigbee2MQTT.",
   "kinds": ["plug", "light", "sensor", "remote", "gate", "lock", "valve"],
@@ -65,6 +65,45 @@ let arrived = null;          // ieee -> state of its interview, for devices that
 
 // what the buttons of remotes do. Philips dimmers send "press" at once, then "hold" again and again while held.
 const DIMMER = {up_press: "up", down_press: "down", up_hold: "up_hold", down_hold: "down_hold", up_hold_release: "release", down_hold_release: "release"};
+const HOW = {click: "single|click|short_release|press_release|initial_press|press|tap|pressed|short", double: "double|double_press|double_click", triple: "triple|tripple|triple_press",
+  hold: "single_long|long_press|hold|long|held", release: "hold_release|long_release|release|released|hold_stop"};
+const WORDS = Object.entries(HOW).flatMap(([g, l]) => l.split("|").map(w => [w, g])).sort((a, b) => b[0].length - a[0].length);
+const SAME = {brightness_step_up: ["up", "click"], brightness_step_down: ["down", "click"], brightness_up: ["up", "click"], brightness_down: ["down", "click"],
+  brightness_move_up: ["up", "hold"], brightness_move_down: ["down", "hold"], brightness_stop: ["up", "release"], toggle: ["power", "click"]};
+
+/** What any remote says, as [key, gesture]: "1_double", "button_2_hold", "double_left", "arrow_left_click", "on", "single" … */
+function heardAs(a) {
+  if (Object.hasOwn(SAME, a)) return SAME[a];
+  if (/^(double|triple)_long$|quadruple|quintuple|many/.test(a)) return null;
+  const turn = a.match(/rotate.*?(left|right|stop)/);
+  if (turn || /rotat/.test(a)) return turn && turn[1] !== "stop" ? ["turn_" + turn[1], "click"] : null;
+  const name = k => k.replace(/^button[_-]?|[_-]?button$|^arrow_|^dial_|^brightness_/g, "").replace(/^toggle$/, "power") || "main";
+  for (const [w, g] of WORDS) {
+    if (a === w) return ["main", g];
+    if (a.endsWith("_" + w) || a.endsWith("-" + w)) return [name(a.slice(0, -w.length - 1)), g];
+    if (a.startsWith(w + "_")) return [name(a.slice(w.length + 1)), g];
+  }
+  return /^[a-z0-9_-]{1,30}$/i.test(a) && !/rotate|slide|shake|flip|fall|wake|drop|vibrat|tilt|hue_|color|recall_\*|^\*/i.test(a) ? [name(a), "click"] : null;
+}
+
+/** action -> [key, gesture] of one remote. Some say "press" at once and "press_release" when it was not held: only the second one is a click. */
+function gestures(def) {
+  const e = (def.exposes || []).find(e => e && e.property === "action"), out = new Map(), by = {};
+  for (const a of (e && e.values) || []) { const x = typeof a === "string" ? heardAs(a) : null; if (x) { out.set(a, x); (by[x.join()] = by[x.join()] || []).push(a); } }
+  for (const l of Object.values(by)) if (l.length > 1) {
+    const best = l.find(a => /press_release|short_release/.test(a)) || l.find(a => /hold_release|long_release/.test(a)) || l[0];
+    if (/click$/.test(out.get(best).join()) && !/^turn_/.test(out.get(best)[0])) for (const a of l) if (a !== best) out.delete(a);
+  }
+  // one key for on and off in the second generation of Philips, its last one (Hue) says "off"
+  if (/^929002398602$|^RWL022/.test(def.model || "")) for (const x of out.values()) x[0] = {on: "power", off: "white"}[x[0]] || x[0];
+  return out.size ? out : null;
+}
+function keysOf(g) {
+  const out = new Map(), stops = [...g.keys()].includes("brightness_stop");
+  for (const [k, how] of g.values()) out.set(k, [...new Set([...(out.get(k) || []), how])]);
+  for (const k of ["up", "down"]) if (stops && out.has(k) && !out.get(k).includes("release")) out.get(k).push("release");
+  return [...out].filter(([, l]) => l.some(x => x !== "release")).map(([id, l]) => ({id, gestures: l}));
+}
 function buttons(def) {
   const e = (def.exposes || []).find(e => e && e.property === "action"), has = a => e && (e.values || []).includes(a);
   // a small one with a single button: one to three presses or a long one
@@ -158,10 +197,10 @@ function announce() {
   }
   remotes = new Map();
   for (const d of devices) {
-    const b = buttons(d.definition || {});
-    if (b) remotes.set(d.ieee_address, {name: d.friendly_name, model: d.definition.model, buttons: b, held: ""});
+    const g = hc.remotes.event && gestures(d.definition || {}), b = g ? {} : buttons(d.definition || {});
+    if (g || b) remotes.set(d.ieee_address, {name: d.friendly_name, model: d.definition.model, buttons: b, gestures: g, held: ""});
   }
-  hc.remotes.replace([...remotes].map(([uid, r]) => ({uid, name: r.name, model: r.model, buttons: [...new Set(Object.values(r.buttons))].filter(b => !/_hold$|^release$/.test(b))})));
+  hc.remotes.replace([...remotes].map(([uid, r]) => r.gestures ? {uid, name: r.name, model: r.model, keys: keysOf(r.gestures)} : ({uid, name: r.name, model: r.model, buttons: [...new Set(Object.values(r.buttons))].filter(b => !/_hold$|^release$/.test(b))})));
   hc.plugs.replace([...plugs].map(([uid, p]) => ({uid, name: p.name, model: p.model})));
   for (const [uid, p] of plugs) if (!asked.has(uid)) {
     asked.add(uid);
@@ -262,6 +301,13 @@ function valveValues(name, data) {
 
 function pressed(name, action) {
   for (const [uid, r] of remotes) if (r.name === name) {
+    if (r.gestures) {
+      const x = r.gestures.get(action), held = x && x[1] === "hold" ? action : "";
+      if (!x || held && r.held === held) return;  // a repeated "hold" says nothing new
+      r.held = held;
+      hc.remotes.event(uid, x[0], x[1]);
+      return;
+    }
     const b = Object.hasOwn(r.buttons, action) ? r.buttons[action] : null;
     if (!b || b.endsWith("_hold") && r.held === b) return;  // a repeated "hold" says nothing new
     r.held = b.endsWith("_hold") ? b : "";

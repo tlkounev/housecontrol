@@ -11,6 +11,7 @@ import os
 import secrets
 import threading
 import time
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +26,12 @@ ROLES = ("admin", "user")
 
 def _hash(password: str, salt: bytes) -> str:
     return hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1, dklen=32).hex()
+
+
+def _as_typed(password: str) -> list[str]:
+    """The password, and what a keyboard or a password manager may have made of it: a space at the end, another form of accents."""
+    return list(dict.fromkeys(f(p) for p in (password, password.strip()) for f in
+                              (str, lambda x: unicodedata.normalize("NFC", x), lambda x: unicodedata.normalize("NFD", x))))
 
 
 def _write(path: Path, data: Any) -> None:
@@ -82,8 +89,9 @@ class Auth:
 
     def find(self, username: str) -> str | None:
         """Canonical user name (case-insensitive match)."""
-        u = username.strip().lower()
-        return next((n for n in self.users if n.lower() == u), None)
+        def same(x: str) -> str:
+            return unicodedata.normalize("NFC", x.strip()).lower()
+        return next((n for n in self.users if same(n) == same(username)), None)
 
     def role(self, username: str | None) -> str | None:
         return (self.users.get(username or "") or {}).get("role")
@@ -147,7 +155,7 @@ class Auth:
         if not u:
             _hash(password, b"0" * 16)  # same work for unknown users
             return None
-        return name if hmac.compare_digest(_hash(password, bytes.fromhex(u["salt"])), u["hash"]) else None
+        return name if any(hmac.compare_digest(_hash(p, bytes.fromhex(u["salt"])), u["hash"]) for p in _as_typed(password)) else None
 
     def public_users(self) -> list[dict[str, Any]]:
         return [{"username": n, "role": u.get("role", "user")} for n, u in sorted(self.users.items(), key=lambda x: x[0].lower())]

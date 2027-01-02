@@ -247,3 +247,13 @@ def test_public_address_check(srv, tmp_path):
     p.learn("dum.example.com")
     p.learn("10.0.0.205:8100")
     assert p.data["seen"] == "https://dum.example.com" and p.url is None
+
+
+def test_password_as_keyboards_send_it(tmp_path):
+    """A space at the end and accents written another way are still the same password; nothing else is."""
+    from app.auth import Auth
+    a = Auth(tmp_path)
+    a.add_user("Ondřej", "Tajné heslo1", "admin")
+    for name, pw in (("ondřej ", "Tajné heslo1"), ("ondr\u030cej", "Tajne\u0301 heslo1"), ("Ondřej", "Tajné heslo1 ")):
+        assert a.check_password(name, pw) == "Ondřej"
+    assert a.check_password("Ondřej", "tajné heslo1") is None and a.check_password("Ondřej", "Tajnéheslo1") is None

@@ -46,11 +46,12 @@ def light_seg(i, a, b, brightness, temp=None):
             "when": "always", "brightness": brightness, "temp": temp}
 
 
+ZONES = [{"value": x, "name": x} for x in ("Bazén", "Terasa", "Brána")]  # translated in build()
 THINGS = [
     ("shade", "cover", {"state": "stopped", "position": 30}), ("blind", "cover", {"state": "open", "position": 100, "tilt": 40}),
     ("floor", "floor", {"on": True, "heats": True, "temp": 26.4, "target": 27}), ("fridge", "fridge", {"temp": 4, "freezer": -18, "target": 4, "door": False}),
-    ("washer", "washer", {"state": "running", "until": T + 1920, "program": "40 °C"}), ("oven", "oven", {"state": "off", "temp": 22, "target": 180}),
-    ("microwave", "microwave", {"state": "off"}), ("coffee", "coffee", {"state": "off"}), ("mower", "mower", {"state": "docked", "battery": 88, "next": T + 72000}),
+    ("washer", "washer", {"state": "running", "until": T + 1920, "program": "40 °C", "programs": [{"value": x, "name": x} for x in ("Eco 40-60", "60 °C", "40 °C", "30 °C")]}), ("oven", "oven", {"state": "off", "temp": 22, "target": 180}),
+    ("microwave", "microwave", {"state": "off"}), ("coffee", "coffee", {"state": "off"}), ("mower", "mower", {"state": "docked", "battery": 88, "next": T + 72000, "zones": ZONES}),
     ("lawn", "irrigation", {"on": False, "soil": 31, "next": T + 61200}), ("bed", "irrigation", {"on": False, "soil": 46, "next": T + 61200}),
     ("solar", "solar", {"power": 3240, "today": 14.6, "battery": 82, "grid": -1900, "load": 1340}), ("sauna", "sauna", {"on": False, "temp": 21, "target": 85}),
     ("hottub", "hottub", {"on": True, "heats": False, "temp": 37.5, "target": 38, "bubbles": False}),
@@ -142,18 +143,21 @@ def build(lang: str) -> None:
         dev("l4", "light", n("Ložnice"), info={"brightness": True}), dev("l5", "light", n("Venkovní světlo")), dev("plug", "plug", n("Dětský pokoj")),
         dev("vac", "vacuum", n("Vysavač"), config={"host": "demo"}, schedule=schedule), dev("tv", "tv", n("Televize"), config={"host": "demo"}),
         dev("car", "car", n("Auto")), dev("gate", "gate", n("Brána"), info={"stop": True}, icon="gate", **where),
-        dev("garage", "gate", n("Garáž"), plugin="", info={"stop": False, "garage": True}, relays={"open": "r1", "close": "r2", "stop": None}, sensor=closed, time=20,
-            buttons=[{"remote": "car_button", "button": "two", "action": "open"}, {"remote": "car_button", "button": "three", "action": "close"}], **where),
+        dev("garage", "gate", n("Garáž"), plugin="", info={"stop": False, "garage": True}, relays={"open": "r1", "close": "r2", "stop": None}, sensor=closed, time=20, **where),
         dev("r1", "plug", f"{n('Garáž')} l1"), dev("r2", "plug", f"{n('Garáž')} l2"), dev("r3", "plug", f"{n('Vrata')} l1"), dev("r4", "plug", f"{n('Vrata')} l2"),  # a relay nobody uses yet: for the tile "later"
         dev("car_button", "remote", n("Tlačítko v autě"), info={"buttons": ["one", "two", "three", "long"]}),
         dev("bed_button", "remote", n("Ložnice"), info={"buttons": ["one", "two", "long"]}), dev("dimmer", "remote", n("Obývák")),
-        dev("lock", "lock", n("Zámek"), buttons=[{"remote": "car_button", "button": "long", "action": "toggle"}], **where),
+        dev("hue", "remote", "Hue", info={"keys": [{"id": k, "native": ["click", "hold", "release"]} for k in ("power", "up", "down", "white")]}),
+        dev("wash", "remote", n("Pračka"), info={"keys": [{"id": str(k), "native": ["click", "hold", "release"]} for k in range(1, 5)]}),
+        dev("lock", "lock", n("Zámek"), **where),
         dev("switch", "plug", n("Spínač"), auto=True), dev("furnace", "plug", n("Kotel"), auto=True),
         *(dev("v_" + i, "valve", f"{n('Hlavice topení')} – {n(r)}", auto=True) for i, r in VALVES),
         *(dev(i, k, called[i], info={"can": list(main.things.actions(k))}) for i, k, _ in THINGS),
     ]
     sink.things.clear()
     for i, k, values in THINGS:
+        if "zones" in values:
+            values = {**values, "zones": [{**z, "name": n(z["name"])} for z in ZONES]}
         sink.thing_state(i, {"online": True, **main.things.clean(k, values)})
     for i, t in (("living", 23.1), ("child", 24.3), ("bath", 25.2)):
         sink.thing_state("v_" + i, {"online": True, "temp": t, "target": 7 if i == "living" else t + 0.5, "battery": 86})
@@ -162,7 +166,7 @@ def build(lang: str) -> None:
     move = lambda i, *do: {"k": "thing:t_" + i, "set": {"do": [list(x) for x in do]}}  # noqa: E731
     warm = lambda i, t: {"k": "room:" + i, "set": {"mode": None, "target": t}}  # noqa: E731
     scene = lambda i, name, icon, steps, schedule=(): {"id": i, "name": n(name), "icon": icon, "show": "text", "tile": True, "at": "room:living",  # noqa: E731
-                                                       "steps": steps, "schedule": list(schedule), "button": None}
+                                                       "steps": steps, "schedule": list(schedule)}
     d["scenes"] = [
         scene("sc_film", "Film", "movie", [dark("l1"), lit("l2", 20, 2200), {"k": "tv:tv", "set": {"on": True}}, move("shade", ["close", None])]),
         scene("sc_night", "Dobrou noc", "moon", [*map(dark, ("l1", "l2", "l3", "l4")), {"k": "tv:tv", "set": {"on": False}}, move("shade", ["close", None]),
@@ -171,7 +175,16 @@ def build(lang: str) -> None:
         scene("sc_morning", "Ráno", "sun", [lit("l3", 90, 4000), move("shade", ["open", None]), move("blind", ["open", None]), move("coffee", ["on", None]), warm("living", 22.0),
                                             move("speaker", ["volume", 20], ["station", "jazz"])])]
     d["stations"] = [{"id": x.lower(), "name": x, "url": f"https://radio.example.com/{x.lower()}"} for x in ("Jazz", "Rock", "Classic")]
-    d["scenes"][1]["button"] = {"remote": "bed_button", "button": "one"}
+    press = lambda remote, key, gesture, do, back=(): {"id": f"b_{remote}_{key}_{gesture}", "remote": remote, "key": key, "gesture": gesture,  # noqa: E731
+                                                       "do": do, "back": list(back)}
+    act = lambda k, a: [{"k": k, "set": {"action": a}}]  # noqa: E731
+    d["buttons"] = [
+        press("bed_button", "main", "click", [{"k": "scene:sc_night", "set": {}}]),
+        press("car_button", "main", "double", act("gate:garage", "open"), act("gate:garage", "close")), press("car_button", "main", "hold", act("lock:lock", "unlock"), act("lock:lock", "lock")),
+        press("wash", "1", "click", [move("washer", ["start", "Eco 40-60"])]), press("wash", "2", "click", [move("washer", ["start", "60 °C"])]),
+        press("wash", "3", "click", [move("mower", ["start", ["Bazén"]])], [move("mower", ["dock", None])]),
+        press("wash", "4", "hold", [{"k": "tv:tv", "set": {"key": "vol_up"}}])]
+    d["remote_for"] = {"hue": "tv:tv"}
     hold = lambda i, name, when, do, end=(), **x: {"id": i, "name": n(name), "enabled": True, "match": "any", "when": when, "do": do, "end": list(end),  # noqa: E731
                                                    "only": {"who": "always", "days": ALL_DAYS, "from": None, "to": None}, "for": 5, "end_for": 5,
                                                    "min_on": 15, "min_off": 10, "lost": 30, **x}
@@ -269,7 +282,7 @@ def landscape(sky: tuple[str, str], hills: tuple[str, str, str], sun: tuple[int,
 SCENERY = [landscape(("#2b1a5a", "#ff9a6b"), ("#7a3b6e", "#4b2358", "#1d0f2e"), (1120, 430, "#ffe2b0"), True), landscape(("#4aa3e0", "#d9f0fb"), ("#8fb6c9", "#5f9a6b", "#2f6b3f"), (380, 190, "#fff6cf"), False),
            landscape(("#0a1230", "#35508f"), ("#25386e", "#172650", "#0a1128"), (1240, 180, "#eef3ff"), True), landscape(("#f4a259", "#fbe3b5"), ("#d98c5f", "#a85d48", "#5d3038"), (700, 330, "#fff3d6"), False)]
 NAS = {"host": "192.168.1.10", "user": "housecontrol", "password_set": True}
-ASK = ["overview", "panels", "auth/status", "users", "users/Anna/sees", "users/Tom/sees", "notify", "rules", "alarm", "presence", "location", "updates", "backend", "plugins", "plugins/catalog", "discovery",
+ASK = ["overview", "panels", "auth/status", "users", "users/Anna/sees", "users/Tom/sees", "notify", "rules", "buttons", "alarm", "presence", "location", "updates", "backend", "plugins", "plugins/catalog", "discovery",
        "mqtt-accounts", "firmware", "stations", "weather/forecast", *(f"sensor-tiles/s{i}/log" for i in range(1, 9)),
        *(f"doors/{i}/{x}" for i in ("gate", "garage", "lock") for x in ("log", "allowed"))]
 

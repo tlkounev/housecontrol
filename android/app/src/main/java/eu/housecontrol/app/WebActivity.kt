@@ -27,6 +27,7 @@ import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.view.autofill.AutofillManager
 import android.webkit.CookieManager
 import android.webkit.URLUtil
 import android.webkit.JavascriptInterface
@@ -85,6 +86,7 @@ open class WebActivity : Activity() {
 
         val root = FrameLayout(this)
         web = WebView(this)
+        web.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
         root.addView(web, FrameLayout.LayoutParams(-1, -1))
         errorBox = buildErrorBox()
         root.addView(errorBox, FrameLayout.LayoutParams(-1, -1))
@@ -870,6 +872,12 @@ open class WebActivity : Activity() {
         @JavascriptInterface
         fun setLang(code: String) {
             if (ok()) Lang.set(applicationContext, code)
+        }
+
+        /** The login went well: the password manager of the phone (Google, Bitwarden …) may offer to save what was typed. */
+        @JavascriptInterface
+        fun saveLogin() {
+            if (ok()) runOnUiThread { try { getSystemService(AutofillManager::class.java)?.commit() } catch (_: Exception) {} }
         }
 
         /** This version can save a file the page offers. */

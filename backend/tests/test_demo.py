@@ -30,7 +30,7 @@ def test_demo_is_made(tmp_path):
         assert [t["kind"] for t in over["things"] if not t["online"]] == ["garage"]
         assert {k for k in over["ui"]["tile_order"] if ":" in k} == have  # nothing without a place
         answers = data["answers"]
-        assert {d["id"] for d in over["devices"] if d.get("gate")} == {"r1", "r2"} and sum(bool(d["buttons"]) for d in over["doors"]) == 2
+        assert {d["id"] for d in over["devices"] if d.get("gate")} == {"r1", "r2"} and all("does" in r and r["keys"] for r in answers["buttons"]["remotes"]) and len(answers["buttons"]["buttons"]) == 7
         assert answers["users/Tom/sees"]["hidden"] and answers["users/Anna/sees"]["hidden"] == [] and answers["panels"]["panels"][0]["tiles"]
         assert answers["backend"]["latest"] == answers["backend"]["current"] and answers["plugins"]["plugins"][0]["manifest"]["device"][0]["label"] == "IP"
         own = over["tile_kinds"]["x.aquarium.aquarium"]  # a tile described by a plugin, in the language of the demo

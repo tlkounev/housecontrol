@@ -15,6 +15,7 @@ from typing import Any
 
 from . import things
 from .heating import valves_of
+from .presses import GESTURES, clean_keys, parse
 from .registry import Registry
 from .sensing import MEASURES, YES_NO
 from .store import Store
@@ -106,7 +107,7 @@ class PluginDevices:
         self.on_sensor_renamed: Callable[[str, str], Awaitable[None]] | None = None
         self.on_motion: Callable[[str, bool], None] | None = None  # (sensor, motion)
         self.on_light: Callable[[str, bool], None] | None = None  # (device id, on)
-        self.on_remote: Callable[[str, str], None] | None = None  # (device id, button)
+        self.on_remote: Callable[[str, str, str], None] | None = None  # (device id, key, gesture)
         self.on_ring: Callable[[str], None] | None = None  # (device id of a camera)
 
         self._events: deque[tuple[Callable[[str], Awaitable[None]], str]] = deque()
@@ -156,13 +157,16 @@ class PluginDevices:
         elif op == "things.update" and isinstance(arg, dict) and (kind := things.of_plugin(pid, arg.get("kind"))):
             self._thing(pid, kind, device_id(pid, f"{kind}:{arg.get('uid')}"), arg.get("values"))
         elif op == "remotes.replace":
-            self._found(pid, "remote", arg, lambda d: {"buttons": [b for b in d["buttons"] if b in BUTTONS]}
-                        if isinstance(d.get("buttons"), list) else {})
+            self._found(pid, "remote", arg, lambda d: {"keys": k} if (k := clean_keys(d.get("keys"))) else
+                        {"buttons": [b for b in d["buttons"] if b in BUTTONS]} if isinstance(d.get("buttons"), list) else {})
         elif op == "remotes.press" and isinstance(arg, dict):
             did = device_id(pid, f"remote:{arg.get('uid')}")
             mine = any(d["id"] == did and d["plugin"] == pid for d in self.store.data.get("devices", []))
-            if mine and self.on_remote and isinstance(arg.get("button"), str) and arg["button"] in BUTTONS:
-                self.on_remote(did, arg["button"])
+            key, gesture, old = (arg.get(k) if isinstance(arg.get(k), str) else "" for k in ("key", "gesture", "button"))
+            if old in BUTTONS:
+                key, gesture = parse(old)
+            if mine and self.on_remote and len(key) <= 40 and (key and gesture in GESTURES or gesture == "release"):
+                self.on_remote(did, key, gesture)
         elif op == "status" and isinstance(arg, dict):
             self.status[pid] = {"ok": arg.get("ok") is True, "text": _str(arg.get("text"), 200) or ""}
         elif op == "pairing.status" and isinstance(arg, dict):
@@ -399,7 +403,6 @@ class PluginDevices:
                "show": d.get("show", "text"), "tile": d.get("tile") is True, "online": st.get("online", True), "battery": st.get("battery"),
                "may": is_admin or user in d.get("allowed", [])}
         if is_admin:
-            out["buttons"] = d.get("buttons") or []
             if d.get("relays"):
                 out |= {k: d[k] for k in ("relays", "sensor", "time")}
         if not gate:

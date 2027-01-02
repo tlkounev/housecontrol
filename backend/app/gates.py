@@ -1,21 +1,19 @@
-"""Gates made of relays, and buttons for gates and locks.
+"""Gates made of relays.
 
 Many motors have only terminals for a button that opens and another that closes. Any two switches a plugin knows (two channels of one
 Zigbee relay, two plugs of another make …) can press them: the relay is switched on for a moment and off again. A contact sensor says
 whether the gate is closed; without it the gate is believed to have arrived after its time.
 
 Such a gate is a device like the others, {"plugin": "", "kind": "gate", "relays": {"open", "close", "stop"}, "sensor", "time"}.
-Every gate and lock can have "buttons": [{"remote", "button", "action"}]; only an administrator sets them, in contrast to scenes, which
-never open anything."""
+Which buttons open gates and locks: buttons.py."""
 from __future__ import annotations
 
 import asyncio
 import logging
 import time
-from collections.abc import Awaitable, Callable
 from typing import Any
 
-from .plugin_devices import BUTTONS, PluginDevices, PluginError
+from .plugin_devices import PluginDevices, PluginError
 from .plugins import Plugins
 from .store import Store, new_id
 
@@ -23,8 +21,6 @@ log = logging.getLogger("gates")
 PULSE = 0.8        # s the relay is on
 RELAYS = ("open", "close", "stop")
 TIMES = (3, 180)   # s a gate may take
-ACTIONS = {"gate": ("open", "close", "stop", "toggle"), "lock": ("lock", "unlock", "toggle")}
-MAX_BUTTONS = 10
 
 
 class GateError(ValueError):
@@ -32,10 +28,8 @@ class GateError(ValueError):
 
 
 class Gates:
-    def __init__(self, store: Store, sink: PluginDevices, plugins: Plugins,
-                 go: Callable[[str, str, str], Awaitable[None]]) -> None:
-        """go(action, who, device id): the same way as a tap on the tile"""
-        self.store, self.sink, self.plugins, self._go = store, sink, plugins, go
+    def __init__(self, store: Store, sink: PluginDevices, plugins: Plugins) -> None:
+        self.store, self.sink, self.plugins = store, sink, plugins
         self.busy: dict[str, asyncio.Lock] = {}
         self.jobs: set[asyncio.Task] = set()
 
@@ -91,50 +85,6 @@ class Gates:
         self.store.data["devices"].remove(d)
         self.sink.gates.pop(did, None)
         self.store.save()
-
-    def buttons(self, d: dict[str, Any], raw: Any) -> list[dict[str, str]]:
-        if not isinstance(raw, list) or len(raw) > MAX_BUTTONS:
-            raise GateError("Neplatné tlačítko")
-        out: list[dict[str, str]] = []
-        for b in raw:
-            r = self.plugins.device(b["remote"]) if isinstance(b, dict) and isinstance(b.get("remote"), str) else None
-            if not r or r["kind"] != "remote" or b.get("button") not in BUTTONS or b.get("action") not in ACTIONS[d["kind"]]:
-                raise GateError("Neplatné tlačítko")
-            if any((x["remote"], x["button"]) == (r["id"], b["button"]) for x in out):
-                raise GateError("Jeden stisk může mít jen jednu akci")
-            out.append({"remote": r["id"], "button": b["button"], "action": b["action"]})
-        return out
-
-    def taken(self, did: str, buttons: list[dict[str, str]]) -> None:
-        """One press does one thing, the last choice applies."""
-        mine = {(b["remote"], b["button"]) for b in buttons}
-        for d in self.store.data.get("devices", []):
-            if d["id"] != did and d.get("buttons"):
-                d["buttons"] = [b for b in d["buttons"] if (b["remote"], b["button"]) not in mine]
-
-    # --- what happens ----------------------------------------------------------------------------
-    def press(self, remote: str, button: str) -> bool:
-        """True = it belongs to a gate or a lock and nobody else should react to it."""
-        for d in self.store.data.get("devices", []):
-            b = next((b for b in d.get("buttons") or [] if (b["remote"], b["button"]) == (remote, button)), None)
-            if b:
-                self._job(self._pressed(d, b["action"], (self.plugins.device(remote) or {}).get("name") or ""))
-                return True
-        return False
-
-    async def _pressed(self, d: dict[str, Any], action: str, who: str) -> None:
-        if action == "toggle":
-            gate = d["kind"] == "gate"
-            st = (self.sink.gates if gate else self.sink.locks).get(d["id"], {})
-            shut = st.get("state") in ("closed", "closing") if gate else st.get("locked")
-            if gate and st.get("state") is None or not gate and shut is None:
-                log.warning("%s: neznámý stav, tlačítko nic neudělá", d.get("label") or d["name"])
-                return
-            action = ("open" if shut else "close") if gate else "unlock" if shut else "lock"
-        try:
-            await self._go(action, who, d["id"])
-        except Exception as e:
-            log.warning("%s, tlačítko %s: %s", d.get("label") or d["name"], who, getattr(e, "detail", None) or e)
 
     def _job(self, coro: Any) -> None:
         t = asyncio.create_task(coro)

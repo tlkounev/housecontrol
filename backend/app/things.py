@@ -29,19 +29,19 @@ PERCENT, TIME = (0, 100), (0, 1e11)
 MAX_TEXT, MAX_CHOICES = 200, 100
 FIELDS: dict[str, dict[str, Any]] = {  # bool, a range, a text, [{value, name}] or the allowed states; °C, W, kWh, %, s from 1970
     "cover": {"state": STATES["cover"], "position": PERCENT, "tilt": PERCENT, "battery": PERCENT},  # position 100 = open
-    "mower": {"state": STATES["mower"], "battery": PERCENT, "next": TIME},
+    "mower": {"state": STATES["mower"], "battery": PERCENT, "next": TIME, "zones": list},  # zones it can be sent to
     "irrigation": {"on": bool, "until": TIME, "soil": PERCENT, "next": TIME, "battery": PERCENT},
     "solar": {"power": (0, 1e7), "today": (0, 1e5), "battery": PERCENT, "grid": (-1e7, 1e7), "load": (0, 1e7)},  # grid > 0 = bought
     "floor": {"on": bool, "heats": bool, "temp": (-50, 100), "target": (5, 35)},
     "sauna": {"on": bool, "temp": (-50, 150), "target": (40, 110), "until": TIME},
     "hottub": {"on": bool, "heats": bool, "temp": (-50, 60), "target": (10, 42), "bubbles": bool},  # on = it is kept warm
     "fridge": {"temp": (-50, 50), "freezer": (-50, 50), "target": (1, 12), "door": bool},  # door: true = open
-    "washer": {"state": STATES["washer"], "until": TIME},
+    "washer": {"state": STATES["washer"], "until": TIME, "programs": list},  # programs it can be started with
     "oven": {"state": STATES["oven"], "temp": (-50, 400), "target": (30, 300), "until": TIME},
     "microwave": {"state": STATES["microwave"], "until": TIME},
-    "coffee": {"state": STATES["coffee"]},
-    "dishwasher": {"state": STATES["washer"], "until": TIME},
-    "dryer": {"state": STATES["washer"], "until": TIME},
+    "coffee": {"state": STATES["coffee"], "programs": list},  # drinks
+    "dishwasher": {"state": STATES["washer"], "until": TIME, "programs": list},
+    "dryer": {"state": STATES["washer"], "until": TIME, "programs": list},
     "hood": {"on": bool, "speed": PERCENT},
     "fan": {"on": bool, "speed": PERCENT},
     "recuperation": {"on": bool, "speed": PERCENT, "temp": (-50, 60), "co2": (0, 1e5)},  # temp = of the air blown in
@@ -69,12 +69,13 @@ NUMBER: dict[tuple[str, str], tuple[float, float]] = {
     ("humidifier", "target"): (30, 80), ("boiler", "target"): (30, 80), ("heatpump", "target"): (20, 65), ("pool", "target"): (10, 40),
     **{(k, "speed"): (1, 100) for k in ("hood", "fan", "recuperation", "purifier", "humidifier")}}
 TEXT = (("speaker", "source"), ("speaker", "favorite"), ("speaker", "station"))  # with a text; station: see store "stations"
+CHOICE = {**{(k, "start"): "programs" for k in ("washer", "dishwasher", "dryer", "coffee")}, ("mower", "start"): "zones"}  # can be left out
 ACTIONS: dict[str, tuple[str, ...]] = {
     "plug": ("on", "off"), "cover": ("open", "close", "stop", "position", "tilt"),
     "mower": ("start", "pause", "dock"), "irrigation": ("start", "stop"), "solar": (),
     "floor": ("on", "off", "target"), "valve": ("target",), "sauna": ("on", "off", "target"), "fridge": ("target",),
     "hottub": ("on", "off", "target", "bubbles"), "washer": ("start", "pause"),
-    "oven": ("start", "off"), "microwave": ("off",), "coffee": ("on", "off"),
+    "oven": ("start", "off"), "microwave": ("off",), "coffee": ("on", "off", "start"),
     "dishwasher": ("start", "pause"), "dryer": ("start", "pause"), "charger": ("start", "stop"),
     "speaker": ("on", "off", "play", "pause", "next", "previous", "volume", "mute", "source", "favorite", "station"),
     "electricity": (), "water": (), "gas": (),
@@ -182,6 +183,14 @@ def command(kind: str, can: list[str], action: Any, value: Any) -> Any:
         if not isinstance(value, str) or not 0 < len(value) <= MAX_TEXT:
             raise ValueError("Neplatný příkaz")
         return value
+    if (kind, action) in CHOICE and value is not None:
+        many = CHOICE[kind, action] == "zones"
+        if not (isinstance(value, list) if many else isinstance(value, str)):
+            raise ValueError("Neplatný příkaz")
+        got = value if many else [value]
+        if not 1 <= len(got) <= 30 or not all(isinstance(x, str) and 0 < len(x) <= MAX_TEXT for x in got):
+            raise ValueError("Neplatný příkaz")
+        return list(dict.fromkeys(got)) if many else value
     lim = NUMBER.get((kind, action))
     if lim is None:
         return None

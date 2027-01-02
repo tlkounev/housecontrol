@@ -375,7 +375,22 @@
   "Zkusit zazvonit",
   "Adresa pro zvonek",
   "Bez kamery",
-  "kamery"
+  "kamery",
+  "Kde sekat",
+  "Program",
+  "Klik",
+  "Dvojklik",
+  "Trojklik",
+  "Hue",
+  "Ubrat jas",
+  "Zeslabit",
+  "Ubrat teplotu",
+  "vypnout za",
+  "Vypnout za",
+  "Nastavit…",
+  "· {0} min",
+  "nic",
+  "Zobrazit heslo"
  ],
  "not": [
   "#colSeg button",

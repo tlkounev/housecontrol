@@ -54,6 +54,7 @@ from .selfupdate import SelfUpdate
 from .screens import Screens
 from . import sensing
 from . import alarm as alarm_mod
+from . import buttons as buttons_mod
 from . import cameras as cameras_mod
 from . import custom
 from . import heating
@@ -61,6 +62,7 @@ from . import looks
 from . import notify as notify_mod
 from . import rules as rules_mod
 from . import scenes as scenes_mod
+from . import presses
 from . import things
 from .store import Store, new_id
 from .geo import photon_item
@@ -164,12 +166,17 @@ alarm = alarm_mod.Alarm(store, registry.sensors, presence.anyone, lambda i, on, 
                         lambda title, text, urgent: tell_phones(title, text, urgent))
 scenes.do["alarm"] = lambda i, x: alarm_step(x, "*scene")
 rules.do["alarm"] = lambda i, x: alarm_step(x, "*rule")
-gates = Gates(store, sink, plugins, lambda action, who, did: door_go(action, who, True, did))
+gates = Gates(store, sink, plugins)
 cameras = cameras_mod.Cameras(plugins)
 doorbells = cameras_mod.Doorbells(lambda: store.data.get("things", []), lambda t: ring_picture(t), lambda t, key: ring_tell(t, key))
 sink.on_ring = doorbells.camera
-sink.on_remote = lambda did, button: gates.press(did, button) or doorbells.press(did, button) or scenes.press(did, button) or \
-    remotes.press(did, button)
+buttons = buttons_mod.Buttons(
+    store, plugins.device, lambda kind, i: button_target(kind, i),
+    {**rules.do, "light": lambda i, x: button_light(i, x), "tv": lambda i, x: button_tv(i, x), "thing": lambda i, x: button_thing(i, x),
+     "room": lambda i, x: button_room(i, x), "gate": lambda i, x: door_go(x["action"], buttons_mod.WHO.get(), True, i),
+     "lock": lambda i, x: door_go(x["action"], buttons_mod.WHO.get(), True, i), "ring": lambda i, x: button_ring(i)},
+    remotes.press, lambda did, way: button_move(did, way))
+sink.on_remote = buttons.press
 history.heater_state, history.valve_temp = control.heat.heats, control.heat.temp
 
 
@@ -202,7 +209,7 @@ def thing_view(t: dict[str, Any]) -> dict[str, Any]:
     out = things.view(t, d, st.get(t.get("device") or "", {}), time.time())
     if t["kind"] in things.CAMERAS:
         gate = plugins.device(t["gate"]) if t.get("gate") else None
-        out |= {"gate": gate["id"] if gate else None, "button": t.get("button")} | (doorbells.view(t) if t["kind"] == "doorbell" else {})
+        out |= {"gate": gate["id"] if gate else None, } | (doorbells.view(t) if t["kind"] == "doorbell" else {})
     return out
 
 
@@ -254,6 +261,7 @@ async def on_ac(ac_id: str) -> None:
     await history.on_ac(ac_id)
 
 sink.on_ac = on_ac
+buttons.convert()
 if "langs" not in store.data:  # people who used it before there were languages keep Czech
     store.data["langs"] = dict.fromkeys(authm.users, "cs") if authm.users else {}
 for _room in store.rooms:  # rooms from versions before 0.1.7
@@ -422,7 +430,7 @@ async def lifespan(_: FastAPI):
         mqtt.run(), followme.loop(), scheduler.loop(), discovery.loop(cfg.discovery_interval),
         selfupdate.loop(cfg.update_check_interval), history.loop(), control.loop(), gates.loop(), weather.loop(), housekeeping(),
         mqtt_accounts.loop(), plugins.loop(), plugins.poll(), motion.loop(), vacuum_plan.loop(), light_plan.loop(), scenes.loop(),
-        rules.loop(), notify.loop(), alarm.loop(),
+        rules.loop(), notify.loop(), alarm.loop(), buttons.loop(),
         widgets.loop(), autobackup.loop())]
     log.info("housecontrol backend %s, MQTT %s:%s, data %s", cfg.version, cfg.mqtt_host, cfg.mqtt_port, cfg.data_dir)
     yield
@@ -759,7 +767,7 @@ async def overview(request: Request) -> dict[str, Any]:
         "acs": [{**a.to_dict(), "remote_hours": off_hours(store.data, a.id)} for a in sorted(registry.acs.values(), key=lambda a: a.id)],
         "sensors": [s.to_dict() for s in sorted(registry.sensors.values(), key=lambda s: s.name)],
         "devices": [{k: d.get(k) for k in ("id", "kind", "name", "plugin", "light")}
-                    | {"uid": d["config"].get("uid"), "buttons": (d.get("info") or {}).get("buttons")}
+                    | {"uid": d["config"].get("uid"), "keys": presses.keys(d) if d["kind"] == "remote" else None}
                     | ({"gate": True} if d["kind"] == "plug" and sink.in_gate(d["id"]) else {}) for d in plugins.devices],
         "lights": [sink.light(d) for d in plugins.devices if is_light(d)],
         "light_tiles": [light_tile_view(t) for t in store.data.get("light_tiles", [])],
@@ -1765,6 +1773,7 @@ def take_remotes(t: dict[str, Any]) -> None:
     for other in store.data["light_tiles"]:
         if other is not t and other.get("remotes"):
             other["remotes"] = [i for i in other["remotes"] if i not in t.get("remotes", [])]
+    store.data["remote_for"] = {r: k for r, k in store.data.get("remote_for", {}).items() if r not in t.get("remotes", [])}
 
 
 @app.post("/api/light-tiles", dependencies=[Depends(admin)])
@@ -1936,24 +1945,17 @@ def thing_body(body: dict[str, Any], kind: Any, old: bool = False) -> dict[str, 
             raise HTTPException(400, "Tahle zásuvka ovládá topení v místnosti")  # the room turns it on and off itself
         if sink.in_gate(did):
             raise HTTPException(400, "Tohle relé ovládá bránu")
-    return {"kind": kind, "name": name, "device": did, **(camera_body(body, kind) if kind in things.CAMERAS else {}), **tile_look(body)}
+    return {"kind": kind, "name": name, "device": did, **(camera_body(body) if kind in things.CAMERAS else {}), **tile_look(body)}
 
 
-def camera_body(body: dict[str, Any], kind: str) -> dict[str, Any]:
-    """gate = a gate or a lock with a tile that is offered next to the picture, button = of a remote, rings"""
-    gate, b = body.get("gate") or None, body.get("button") or None
+def camera_body(body: dict[str, Any]) -> dict[str, Any]:
+    """gate = a gate or a lock with a tile that is offered next to the picture"""
+    gate = body.get("gate") or None
     if gate is not None:
         d = plugins.device(gate) if isinstance(gate, str) else None
         if not d or d["kind"] not in ("gate", "lock"):
             raise HTTPException(400, "Vyber bránu nebo zámek")
-    if kind != "doorbell":
-        return {"gate": gate}
-    if b is not None:
-        d = plugins.device(b["remote"]) if isinstance(b, dict) and isinstance(b.get("remote"), str) else None
-        if not d or d["kind"] != "remote" or b.get("button") not in scenes_mod.BUTTONS:
-            raise HTTPException(400, "Neplatné tlačítko")
-        b = {"remote": d["id"], "button": b["button"]}
-    return {"gate": gate, "button": b}
+    return {"gate": gate}
 
 
 def tile_renamed(old: str, new: str) -> None:
@@ -2010,6 +2012,8 @@ async def thing_edit(tid: str, body: dict[str, Any]) -> dict[str, Any]:
 @app.delete("/api/things/{tid}", dependencies=[Depends(admin)])
 async def thing_delete(tid: str) -> dict[str, Any]:
     store.data["things"].remove(thing(tid))
+    buttons.forget("thing:" + tid)
+    buttons.forget("ring:" + tid)
     store.save()
     return {"ok": True}
 
@@ -2025,6 +2029,10 @@ async def thing_go(tid: str, action: Any, value: Any = None) -> None:
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
     shown = value
+    if (d["kind"], action) in things.CHOICE and value is not None:
+        offered = {x["value"] for x in sink.things.get(d["id"], {}).get(things.CHOICE[d["kind"], action]) or []}
+        if not offered >= set(value if isinstance(value, list) else [value]):
+            raise HTTPException(400, "Tenhle program nebo zónu zařízení nenabízí")
     if action == "station":  # the plugin gets its address
         x = next((x for x in store.data.get("stations", []) if x["id"] == value), None)
         if not x:
@@ -2203,30 +2211,24 @@ def scene(sid: str) -> dict[str, Any]:
 
 
 def scene_body(body: dict[str, Any]) -> dict[str, Any]:
-    name, at, b = str(body.get("name") or "").strip(), body.get("at") or None, body.get("button") or None
+    name, at = str(body.get("name") or "").strip(), body.get("at") or None
     if not 1 <= len(name) <= 40:
         raise HTTPException(400, "Název musí mít 1–40 znaků")
     if at is not None and at not in scenes.places():
         raise HTTPException(400, "Dlaždice neexistuje")
-    if b is not None:
-        d = plugins.device(str(b.get("remote"))) if isinstance(b, dict) else None
-        if not d or d["kind"] != "remote" or b.get("button") not in scenes_mod.BUTTONS:
-            raise HTTPException(400, "Neplatné tlačítko ovladače")
-        b = {"remote": d["id"], "button": b["button"]}
     try:
         steps = scenes_mod.steps(body.get("steps"), scene_target)
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
-    return {"name": name, "at": at, "tile": body.get("tile") is not False, "steps": steps, "button": b, **tile_look(body)}
+    return {"name": name, "at": at, "tile": body.get("tile") is not False, "steps": steps, **tile_look(body)}
 
 
 @app.post("/api/scenes", dependencies=[Depends(admin)])
 async def scene_add(body: dict[str, Any]) -> dict[str, Any]:
-    """{name, icon, show, tile, at, steps, button}, see scenes.py"""
+    """{name, icon, show, tile, at, steps}, see scenes.py"""
     if len(scenes.all) >= scenes_mod.MAX_SCENES:
         raise HTTPException(400, f"Scén může být nejvýš {scenes_mod.MAX_SCENES}")
     s = {"id": "sc_" + secrets.token_hex(4), "schedule": [], **scene_body(body)}
-    scenes.button_taken(s["id"], s["button"])
     scenes.all.append(s)
     store.save()
     return {"ok": True, "id": s["id"]}
@@ -2236,7 +2238,6 @@ async def scene_add(body: dict[str, Any]) -> dict[str, Any]:
 async def scene_edit(sid: str, body: dict[str, Any]) -> dict[str, Any]:
     s = scene(sid)
     s.update(scene_body(body))
-    scenes.button_taken(sid, s["button"])
     store.save()
     return {"ok": True, "id": sid}
 
@@ -2244,6 +2245,7 @@ async def scene_edit(sid: str, body: dict[str, Any]) -> dict[str, Any]:
 @app.delete("/api/scenes/{sid}", dependencies=[Depends(admin)])
 async def scene_delete(sid: str) -> dict[str, Any]:
     scenes.all.remove(scene(sid))
+    buttons.forget("scene:" + sid)
     store.save()
     return {"ok": True}
 
@@ -2459,6 +2461,170 @@ async def rule_try(rid: str, body: dict[str, Any]) -> dict[str, Any]:
     return {"failed": await scenes_mod.carry_out(r[body["part"]], rules.find, rules.do)}
 
 
+# --- buttons, see buttons.py ------------------------------------------------------------------
+def button_target(kind: str, i: str) -> dict[str, Any] | None:
+    """The state a button asks about"""
+    if kind == "alarm":
+        return {"name": "Alarm", "mode": alarm.st["mode"]} if alarm.cfg and i == "all" else None
+    if kind == "ring":
+        t = next((t for t in store.data.get("things", []) if t["id"] == i and t["kind"] == "doorbell"), None)
+        return {"name": t["name"]} if t else None
+    if kind == "room":
+        r, v = store.room(i), rule_target(kind, i)
+        if not r or not v:
+            return None
+        st, on = (registry.acs[r["ac"]].state if r.get("ac") in registry.acs else {}), bool((r.get("heater") or {}).get("enabled"))
+        mode = "heater" if on else "off" if not st.get("power") else st.get("mode") if st.get("mode") in ("heat", "cool") else None
+        return {**v, "target": r.get("target"), "mode": mode}
+    return rule_target(kind, i)
+
+
+async def button_light(did: str, want: dict[str, Any]) -> None:
+    if "by" in want:
+        what, by = want["by"]
+        v = sink.light(light_device(did))
+        new = buttons_mod.moved("light", v, what, by)
+        if new is None or not v["on"]:
+            return
+        want = {what: round(new)}
+    await light_control(did, want)
+
+
+async def button_move(did: str, way: int) -> None:
+    d = light_device(did)
+    lights_by_hand([did])
+    await plugins.move_light(d, way)
+
+
+async def button_tv(did: str, want: dict[str, Any]) -> None:
+    await (tv_control(did, {"key": want["key"]}) if "key" in want else scene_tv(did, want))
+
+
+async def button_thing(tid: str, want: dict[str, Any]) -> None:
+    if "by" in want:
+        what, by = want["by"]
+        new = buttons_mod.moved("thing", thing_view(thing(tid)), what, by)
+        if new is not None:
+            await thing_go(tid, what, new)
+            d = plugins.device(thing(tid)["device"])
+            if d["kind"] not in custom.kinds:  # the next one while the button is held counts from here
+                sink.thing_state(d["id"], {what: new})
+        return
+    if "minutes" in want:  # first the end, then the beginning: it must not stay on when the backend stops in between
+        buttons.off_at(tid, want["minutes"])
+    await scene_thing(tid, want)
+
+
+async def button_room(rid: str, want: dict[str, Any]) -> None:
+    if "by" not in want:
+        return await scene_room(rid, want)
+    new = buttons_mod.moved("room", button_target("room", rid) or {}, *want["by"])
+    if new is not None:
+        await room_control(rid, {"target": new})
+
+
+async def button_ring(tid: str) -> None:
+    doorbells.ring(thing(tid))
+
+
+def remote_device(did: str) -> dict[str, Any]:
+    d = plugins.device(did)
+    if not d or d["kind"] != "remote":
+        raise HTTPException(404, "Ovladač nenalezen")
+    return d
+
+
+def remote_whole(did: str) -> str | None:
+    """The tile the whole remote controls"""
+    t = next((t for t in store.data.get("light_tiles", []) if did in (t.get("remotes") or [])), None)
+    return f"light:{t['id']}" if t else store.data.get("remote_for", {}).get(did)
+
+
+def button_does(k: str | None, d: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """What the presses without a setting of their own do: {"key|gesture": {do, back}}; for lights only which ones"""
+    out, v = {}, button_target(*k.split(":", 1)) if k and not k.startswith("light:") else None
+    for x in presses.keys(d) if k else []:
+        for g in set(x["native"]) - {"release"}:
+            if v:
+                todo = buttons_mod.whole(k, v, x["id"], g)
+                if todo:
+                    out[f"{x['id']}|{g}"] = {"do": todo[0], "back": todo[1]}
+            elif k.startswith("light:") and presses.old_name(x["id"], g) in presses.FOR_LIGHTS:
+                out[f"{x['id']}|{g}"] = {"do": [], "back": []}
+    return out
+
+
+@app.get("/api/buttons", dependencies=[Depends(admin)])
+async def button_list() -> dict[str, Any]:
+    """{remotes: [{id, name, keys, whole, last: {key, gesture, ago}}], buttons: [{remote, key, gesture, do, back}]}"""
+    now, out = time.time(), []
+    for d in plugins.devices:
+        if d["kind"] == "remote":
+            key, gesture, at = buttons.last.get(d["id"], (None, None, 0))
+            k = remote_whole(d["id"])
+            out.append({"id": d["id"], "name": d["name"], "does": button_does(k, d), "whole": k,
+                        "model": (d.get("info") or {}).get("model") or "", "keys": presses.keys(d),
+                        "last": {"key": key, "gesture": gesture, "ago": round(now - at, 1)} if at else None})
+    return {"remotes": out, "buttons": [buttons.view(b) for b in buttons.all if plugins.device(b["remote"])]}
+
+
+@app.put("/api/buttons/{did}", dependencies=[Depends(admin)])
+async def button_whole(did: str, body: dict[str, Any]) -> dict[str, Any]:
+    """{whole: a tile the whole remote controls, or null}: presses with a setting of their own do that instead"""
+    remote_device(did)
+    k = body.get("whole") or None
+    if k is not None:
+        kind, _, i = str(k).partition(":")
+        t = light_tile(i) if kind == "light" else None
+        v = None if t else button_target(kind, i) if kind in ("tv", "room", "thing") else None
+        if not t and (not v or not any(buttons_mod.whole(k, v, x, "click") for x in ("power", "up", "on"))):
+            raise HTTPException(400, "Tohle ovladač jako celek ovládat neumí")
+    for t in store.data.get("light_tiles", []):
+        t["remotes"] = [x for x in t.get("remotes") or [] if x != did] + ([did] if k == f"light:{t['id']}" else [])
+    rest = {r: x for r, x in store.data.get("remote_for", {}).items() if r != did}
+    store.data["remote_for"] = rest | ({did: k} if k and not k.startswith("light:") else {})
+    store.save()
+    return await button_list()
+
+
+def button_place(did: str, body: dict[str, Any]) -> tuple[str, str]:
+    key, gesture = body.get("key"), body.get("gesture")
+    if gesture not in presses.GESTURES or key not in [x["id"] for x in presses.keys(remote_device(did))]:
+        raise HTTPException(400, "Neplatné tlačítko")
+    return key, gesture
+
+
+@app.post("/api/buttons/{did}", dependencies=[Depends(admin)])
+async def button_save(did: str, body: dict[str, Any]) -> dict[str, Any]:
+    """{key, gesture, do, back}: what the press does, without "do" nothing of its own"""
+    key, gesture = button_place(did, body)
+    try:
+        do, back = (buttons_mod.steps(body.get(p) or [], button_target) for p in ("do", "back"))
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    b = buttons.get(did, key, gesture)
+    if not do:
+        if back:
+            raise HTTPException(400, "Vyber, co má tlačítko udělat")
+        if b:
+            buttons.all.remove(b)
+    elif not b and len(buttons.all) >= buttons_mod.MAX_BUTTONS:
+        raise HTTPException(400, f"Tlačítek může být nejvýš {buttons_mod.MAX_BUTTONS}")
+    else:
+        buttons.put(did, key, gesture, do, back)
+    store.save()
+    return await button_list()
+
+
+@app.post("/api/buttons/{did}/try", dependencies=[Depends(admin)])
+async def button_try(did: str, body: dict[str, Any]) -> dict[str, Any]:
+    """{key, gesture}: the same as a press; {failed: [{name, error}]}"""
+    b = buttons.get(did, *button_place(did, body))
+    if not b:
+        raise HTTPException(404, "Tlačítko nic nedělá")
+    return {"failed": await buttons.act(did, b["id"], b["do"], b["back"])}
+
+
 # --- gates and locks --------------------------------------------------------------------
 def door(did: str) -> dict[str, Any]:
     d = plugins.device(did)
@@ -2514,21 +2680,13 @@ async def door_allowed(did: str) -> dict[str, Any]:
 
 @app.put("/api/doors/{did}", dependencies=[Depends(admin)])
 async def door_edit(did: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
-    """{name, icon, show, tile, allowed: [users who may control it; administrators always can], buttons: see gates.py}"""
+    """{name, icon, show, tile, allowed: [users who may control it; administrators always can]}"""
     d, name, allowed = door(did), str(body.get("name") or "").strip(), body.get("allowed", [])
     if not 1 <= len(name) <= 40:
         raise HTTPException(400, "Název musí mít 1–40 znaků")
     known = isinstance(allowed, list) and all(isinstance(u, str) and u in authm.users for u in allowed)
     if not isinstance(body.get("tile"), bool) or not known:
         raise HTTPException(400, "Neplatné nastavení")
-    if "buttons" in body:
-        try:
-            d["buttons"] = gates.buttons(d, body["buttons"])
-        except GateError as e:
-            raise HTTPException(400, str(e)) from None
-        gates.taken(did, d["buttons"])
-        for b in d["buttons"]:
-            scenes.button_taken("", {k: b[k] for k in ("remote", "button")})
     d.update(label=name, tile=body["tile"], allowed=sorted(set(allowed)), **tile_look(body))
     store.save()
     return door_view(d, request)
@@ -2964,7 +3122,8 @@ async def auth_login(request: Request, body: dict[str, Any]) -> JSONResponse:
             await asyncio.sleep(authm.user_delay(username))
             user = await check_password(username, str(body.get("password", ""))[:200])
     if not user:
-        log.warning("Neúspěšné přihlášení z %s", client)
+        # never the name itself: people type the password there by mistake
+        log.warning("Neúspěšné přihlášení z %s: %s", client, "špatné heslo" if authm.find(username) else "takový uživatel tu není")
         raise HTTPException(401, "Špatné jméno nebo heslo")
     authm.attempt_ok(client, username)
     return login_response(request, user, bool(body.get("remember", True)))

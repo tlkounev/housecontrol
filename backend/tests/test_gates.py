@@ -107,43 +107,38 @@ def test_without_a_sensor_and_with_a_dead_relay(house, monkeypatch):
 
 
 def test_buttons(house, monkeypatch):
+    """A gate and a lock opened by a remote: who it was, and nothing blindly"""
     s, c, sent, _ = house
+    for k, v in {"buttons": [], "remote_for": {}}.items():
+        monkeypatch.setitem(s, k, v)
     did = c.post("/api/gates", json=GATE).json()["id"]
-    s["scenes"].append({"id": "s", "name": "S", "steps": [], "at": None, "button": {"remote": "car", "button": "two"}})
-    body = {"name": "Gate", "tile": True, "allowed": [], "buttons": [{"remote": "car", "button": "two", "action": "open"}, {"remote": "car", "button": "three", "action": "close"}]}
-    monkeypatch.setattr(main, "door_view", lambda d, r: {})
-    for bad in ([{"remote": "o", "button": "two", "action": "open"}], [{"remote": "car", "button": "two", "action": "unlock"}],
-                [{"remote": "car", "button": "evil", "action": "open"}], [body["buttons"][0], {**body["buttons"][0], "action": "close"}], ["x"], "x"):
-        assert c.put(f"/api/doors/{did}", json={**body, "buttons": bad}).status_code == 400, bad
-    assert c.put(f"/api/doors/{did}", json=body).status_code == 200
-    assert s["scenes"][0]["button"] is None  # one press does one thing
-    who = []
-    real = main.gates._go
+    step = lambda k, a: [{"k": k, "set": {"action": a}}]  # noqa: E731
+    put = lambda do, back=(): c.post("/api/buttons/car", json={"key": "main", "gesture": "double", "do": do, "back": list(back)})  # noqa: E731
+    assert put(step("gate:" + did, "unlock")).status_code == 400 and put(step("gate:" + did, "open")).status_code == 200
+    who, real = [], main.door_go
 
-    async def go(action, name, gate):
+    async def go(action, name, *more):
         who.append((action, name))
-        await real(action, name, gate)
-    monkeypatch.setattr(main.gates, "_go", go)
+        await real(action, name, *more)
+    monkeypatch.setattr(main, "door_go", go)
 
-    async def press(b):
-        main.sink.on_remote("car", b)
-        await asyncio.gather(*main.gates.jobs)
-    asyncio.run(press("one"))
+    async def press(gesture):
+        main.sink.on_remote("car", "main", gesture)
+        await asyncio.gather(*main.buttons.jobs)
+    asyncio.run(press("click"))
     assert not sent  # nobody gave it any work
-    asyncio.run(press("two"))
+    asyncio.run(press("double"))
     assert sent == [("o", True), ("o", False)] and who == [("open", "Car")]
-    # the same press for the lock takes it from the gate
-    c.put("/api/doors/lock", json={"name": "Lock", "tile": True, "allowed": [], "buttons": [{"remote": "car", "button": "two", "action": "toggle"}]})
-    assert [b["button"] for b in main.plugins.device(did)["buttons"]] == ["three"]
+    put(step("lock:lock", "unlock"), step("lock:lock", "lock"))
     told = []
 
     async def door(self, d, action):
         told.append(action)
     monkeypatch.setattr(type(main.plugins), "set_door", door)
-    asyncio.run(press("two"))
+    asyncio.run(press("double"))
     assert told == []  # an unknown state: rather nothing
     main.sink.locks["lock"] = {"locked": True}
-    asyncio.run(press("two"))
+    asyncio.run(press("double"))
     assert told == ["unlock"]
 
 

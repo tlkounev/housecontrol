@@ -164,7 +164,7 @@
     else if (t.kind === "irrigation") Object.assign(t, a === "start" ? {on: true, until: now() + v * 60} : {on: false, until: null});
     else if (t.kind === "mower") Object.assign(t, {state: {start: "mowing", pause: "paused", dock: "returning"}[a], _at: now(), _b: t.battery});
     else if (t.kind === "charger") t.state = a === "start" ? "charging" : "off";
-    else if (["washer", "dryer", "dishwasher"].includes(t.kind)) { if (a === "pause") Object.assign(t, {state: "paused", _left: t.until - now()}); else Object.assign(t, {state: "running", until: now() + (t._left || 3600)}); }
+    else if (["washer", "dryer", "dishwasher"].includes(t.kind)) { if (a === "pause") Object.assign(t, {state: "paused", _left: t.until - now()}); else Object.assign(t, {state: "running", until: now() + (t._left || 3600)}, v ? {program: v} : {}); }
     else if (t.kind === "oven") Object.assign(t, a === "start" ? {state: "heating", target: v} : {state: "off"});
     else if (t.kind === "coffee") Object.assign(t, {state: a === "on" ? "heating" : "off", _at: now()});
     else t.state = "off";
@@ -299,6 +299,18 @@
   }
   const user = name => S.users.find(u => u.username === name), allow = f => { for (const k in S) if (/^doors\/.*\/allowed$/.test(k)) S[k].users = f(S[k].users); };
   const drop = (list, id) => { O()[list] = O()[list].filter(x => x.id !== id); return {ok: true}; };
+  const call = (method, path, body) => { const f = DO.find(([m, re]) => m === method && re.test(path)); return f && f[2](body, ...path.match(f[1]).slice(1)); };
+  function step({k, set}) {  // what a button does
+    const [kind, i] = k.split(/:(.*)/s), t = kind === "thing" && by(O().things, i), l = kind === "light" && by(O().lights, i);
+    if (l) { if (set.by) { if (l.on) light(l, {[set.by[0]]: Math.max(1, (l[set.by[0]] || 50) + set.by[1])}); } else light(l, set); lights(); }
+    else if (kind === "tv") { if ("on" in set) by(O().tvs, i).on = set.on; }
+    else if (kind === "scene") call("POST", `scenes/${i}/run`, {});
+    else if (kind === "gate" || kind === "lock") call("POST", `doors/${i}/control`, set);
+    else if (kind === "vacuum") call("POST", `vacuums/${i}/control`, set);
+    else if (kind === "ring") call("POST", `things/${i}/ring`, {});
+    else if (kind === "room") { const r = by(O().rooms, i); call("POST", `rooms/${i}/control`, set.by ? {target: r.target + set.by[1]} : {...MODE[set.mode], ...(set.target == null ? {} : {target: set.target})}); }
+    else if (t && t.device) { if (set.by) t[set.by[0]] = (t[set.by[0]] || 0) + set.by[1]; else for (const [a, v] of set.do) thingDo(t, a, v); }
+  }
   // [method, path, answer(body, id)]
   const DO = [
     ["PUT", /^ui$/, b => { if (b.lang) S.overview.ui.lang = b.lang; return Object.assign(O().ui, b); }],
@@ -354,6 +366,25 @@
         const [kind, i] = k.split(":"), t = kind === "thing" && by(O().things, i);
         if (kind === "light") { light(by(O().lights, i), set); lights(); } else if (t && t.device) for (const [a, v] of set.do) thingDo(t, a, v);
       }
+      return {failed: []};
+    }],
+    ["PUT", /^buttons\/([^/]+)$/, (b, id) => {
+      const r = by(S.buttons.remotes, id); r.whole = b.whole || null;
+      for (const t of O().light_tiles) t.remotes = [...t.remotes.filter(x => x !== id), ...(b.whole === "light:" + t.id ? [id] : [])];
+      return S.buttons;
+    }],
+    ["POST", /^buttons\/([^/]+)$/, (b, id) => {
+      const same = x => x.remote === id && x.key === b.key && x.gesture === b.gesture;
+      S.buttons.buttons = S.buttons.buttons.filter(x => !same(x));
+      if (b.do.length) S.buttons.buttons.push({id: fresh(), remote: id, key: b.key, gesture: b.gesture, do: b.do, back: b.back || []});
+      return S.buttons;
+    }],
+    ["POST", /^buttons\/([^/]+)\/try$/, (b, id) => {
+      const x = S.buttons.buttons.find(y => y.remote === id && y.key === b.key && y.gesture === b.gesture);
+      if (!x) return null;
+      x._odd = !x._odd;
+      by(S.buttons.remotes, id).last = {key: b.key, gesture: b.gesture, ago: 0};
+      for (const s of x._odd || !x.back.length ? x.do : x.back) step(s);
       return {failed: []};
     }],
     ["POST", /^scenes$/, b => { O().scenes.push({id: "n" + Date.now(), schedule: [], ...b}); return {ok: true}; }],
