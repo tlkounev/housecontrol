@@ -1509,7 +1509,9 @@
   "Telefon klíč nevytvořil": "Telefon anahtar oluşturmadı",
   "Jak se potvrzuje odemčení": "Kilit açma nasıl onaylanır",
   "Jak se potvrzuje otevření": "Açma nasıl onaylanır",
-  "Stačí jedno z vybraných, každý si je nastaví ve svém Nastavení. Když nevybereš nic, jen se zeptá Ano / Ne. Na televizi jde jen PIN. Fyzická tlačítka se nepotvrzují.": "Seçilenlerden biri yeter, herkes kendi Ayarlar’ında belirler. Hiçbiri seçilmezse yalnızca Evet / Hayır sorar. Televizyonda yalnızca PIN çalışır. Fiziksel düğmeler onaylanmaz."
+  "Stačí jedno z vybraných, každý si je nastaví ve svém Nastavení. Když nevybereš nic, jen se zeptá Ano / Ne. Na televizi jde jen PIN. Fyzická tlačítka se nepotvrzují.": "Seçilenlerden biri yeter, herkes kendi Ayarlar’ında belirler. Hiçbiri seçilmezse yalnızca Evet / Hayır sorar. Televizyonda yalnızca PIN çalışır. Fiziksel düğmeler onaylanmaz.",
+  "Tlačítko pro ovládání hlasem": "Sesle kumanda düğmesi",
+  "Ukáže se jen na displeji, který to umí: stránka otevřená přes https, mikrofon a prohlížeč s rozpoznáváním řeči (Chrome, Edge, Safari). Rozumí česky a anglicky.": "Yalnızca bunu yapabilen ekranda görünür: https ile açılmış sayfa, mikrofon ve konuşma tanıyan bir tarayıcı (Chrome, Edge, Safari). Çekçe ve İngilizce anlar."
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Kullanıcı adı 1–40 karakter olmalı",
@@ -2139,6 +2141,25 @@
   "Zadej PIN": "PIN gir",
   "Gesto musí spojit aspoň 4 body": "Desen en az 4 noktayı birleştirmeli",
   "Ověření se nepovedlo": "Doğrulama başarısız oldu",
-  "Otisk nebo obličej": "Parmak izi veya yüz"
+  "Otisk nebo obličej": "Parmak izi veya yüz",
+  "Hlas tu není zapnutý": "Ses burada açık değil",
+  "Povol téhle stránce mikrofon v prohlížeči.": "Tarayıcıda bu sayfaya mikrofon izni ver.",
+  "Rozpoznávání řeči teď nefunguje.": "Konuşma tanıma şu anda çalışmıyor.",
+  "Tomu nerozumím.": "Bunu anlamadım.",
+  "Tohle hlasem nejde.": "Bu sesle yapılamaz.",
+  "Tohle hlasem nejde": "Bu sesle yapılamaz",
+  "Zapnout": "Aç",
+  "Vypnout": "Kapat",
+  "Více": "Çok",
+  "Méně": "Az",
+  "Stop": "Dur",
+  "Pauza": "Duraklat",
+  "Do doku": "İstasyona gönder",
+  "Přehrát": "Çal",
+  "Další skladba": "Sonraki parça",
+  "Předchozí": "Önceki",
+  "Poslouchám…": "Dinliyorum…",
+  "Nic jsem neslyšel.": "Hiçbir şey duymadım.",
+  "Co jsi myslel?": "Hangisini kastettin?"
  }
 }

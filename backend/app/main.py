@@ -42,6 +42,7 @@ from . import stack
 from . import i18n
 from . import invite as invite_mod
 from . import confirm as confirm_mod
+from . import panel_voice
 from . import panels as panels_mod
 from .lanaddr import LanAddress
 from .nas import Nas, NasError, folder as nas_folder
@@ -858,7 +859,9 @@ async def panel_view(request: Request, body: dict[str, Any]) -> Response:
     failed, more, room = None, {}, str(body.get("room") or "")
     if body.get("do") is not None:
         try:
-            if panels.confirms(got[1], body["do"]):
+            if isinstance(body["do"], dict) and ("say" in body["do"] or "cmd" in body["do"]):
+                more = {"heard": await panel_said(got[1], body["do"])}
+            elif panels.confirms(got[1], body["do"]):
                 more = await panel_door(got[0], got[1], body["do"], page_origins(request))
                 room = "" if more.get("opened") else room
             else:
@@ -2728,6 +2731,46 @@ async def door_sure(d: dict[str, Any], who: str, users: list[str], proof: Any, o
         return await confirm.check(who, users, d["id"], d["verify"], proof, d.get("label") or d["name"], origins, panel)
     except confirm_mod.ConfirmError as e:
         raise confirm_error(e) from None
+
+
+async def panel_said(p: dict[str, Any], what: dict[str, Any]) -> dict[str, Any]:
+    """{say: [what may have been heard]}, or {cmd: one of the answers to a question}; {text, done: [{name, word, error}]} or {text, ask}
+    or {text, no}"""
+    if not p.get("voice"):
+        raise PermissionError("Hlas tu není zapnutý")
+    state = {**widgets.load(p["name"], True), "stations": store.data.get("stations", [])}
+    house, name = panel_voice.items(state, p["tiles"], p["doors"]), p["name"]
+    lang = p.get("lang") or "cs"
+    do = {"room": room_control, "light": light_tile_control, "tv": tv_control, "scene": lambda i, _: scene_run(i), "thing": thing_go,
+          "vacuum": lambda i, a: vacuum_control(i, {"action": a}), "gate": lambda i, a: door_go(a, name, True, i),
+          "lock": lambda i, a: door_go(a, name, True, i)}
+    got = {"do": [what["cmd"]], "text": ""} if "cmd" in what else \
+        await asyncio.to_thread(panel_voice.parse, what["say"], lang, house) if lang in panel_voice.LANGS else {"no": "what", "text": ""}
+
+    def words(c: dict[str, Any]) -> dict[str, str]:
+        x, act, v = panel_voice.find(state, c["k"]) or {"name": ""}, c["act"], c.get("v")
+        kind = next((i["kind"] for i in house if i["k"] == c["k"]), "")
+        if act == "set":
+            word = f"{v:g}°" if kind in ("room", "floor", "boiler", "heatpump", "pool", "hottub", "fridge") else f"{v:g} %"
+        elif act in ("station", "favorite"):
+            word = next((o["name"] for i in house for o in i.get("lists", []) if i["k"] == c["k"] and o["v"] == v), "")
+        else:
+            word = f"{v} min" if act == "start" and isinstance(v, int) else i18n.tr(panel_voice.WORDS.get(act, ""), lang)
+        return {"name": x["name"], "word": word}
+
+    async def one(c: Any) -> dict[str, Any]:
+        try:
+            await panel_voice.run(c, state, house, do)
+        except (LookupError, ValueError, HTTPException, PluginError) as e:
+            return {**words(c), "error": i18n.tr(str(e.detail if isinstance(e, HTTPException) else e.args[0] if e.args else e), lang)}
+        return {**words(c), "error": None}
+    if got.get("ask"):
+        return {"text": got["text"], "ask": [{**words(c), "cmd": c} for c in got["ask"]]}
+    if not got.get("do"):
+        return {"text": got["text"], "no": got.get("no", "what")}
+    if not all(isinstance(c, dict) and isinstance(c.get("k"), str) and isinstance(c.get("act"), str) for c in got["do"]):
+        raise ValueError("Neplatný příkaz")
+    return {"text": got["text"], "done": list(await asyncio.gather(*(one(c) for c in got["do"])))}
 
 
 async def panel_door(pid: str, p: dict[str, Any], what: dict[str, Any], origins: set[str]) -> dict[str, Any]:

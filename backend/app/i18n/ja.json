@@ -1509,7 +1509,9 @@
   "Telefon klíč nevytvořil": "電話でキーを作成できませんでした",
   "Jak se potvrzuje odemčení": "解錠の確認方法",
   "Jak se potvrzuje otevření": "開けるときの確認方法",
-  "Stačí jedno z vybraných, každý si je nastaví ve svém Nastavení. Když nevybereš nic, jen se zeptá Ano / Ne. Na televizi jde jen PIN. Fyzická tlačítka se nepotvrzují.": "選んだ方法のうち 1 つで十分です。各自が自分の設定で登録します。何も選ばない場合は「はい / いいえ」だけを尋ねます。テレビでは PIN のみ使えます。物理ボタンでは確認しません。"
+  "Stačí jedno z vybraných, každý si je nastaví ve svém Nastavení. Když nevybereš nic, jen se zeptá Ano / Ne. Na televizi jde jen PIN. Fyzická tlačítka se nepotvrzují.": "選んだ方法のうち 1 つで十分です。各自が自分の設定で登録します。何も選ばない場合は「はい / いいえ」だけを尋ねます。テレビでは PIN のみ使えます。物理ボタンでは確認しません。",
+  "Tlačítko pro ovládání hlasem": "音声操作のボタン",
+  "Ukáže se jen na displeji, který to umí: stránka otevřená přes https, mikrofon a prohlížeč s rozpoznáváním řeči (Chrome, Edge, Safari). Rozumí česky a anglicky.": "対応するディスプレイにのみ表示されます。https で開いたページ、マイク、音声認識のあるブラウザー（Chrome、Edge、Safari）が必要です。チェコ語と英語を理解します。"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "ユーザー名は 1～40 文字にしてください",
@@ -2139,6 +2141,25 @@
   "Zadej PIN": "PIN を入力",
   "Gesto musí spojit aspoň 4 body": "パターンは 4 点以上つなぐ必要があります",
   "Ověření se nepovedlo": "確認できませんでした",
-  "Otisk nebo obličej": "指紋または顔"
+  "Otisk nebo obličej": "指紋または顔",
+  "Hlas tu není zapnutý": "ここでは音声が有効になっていません",
+  "Povol téhle stránce mikrofon v prohlížeči.": "ブラウザーでこのページにマイクを許可してください。",
+  "Rozpoznávání řeči teď nefunguje.": "音声認識は現在使えません。",
+  "Tomu nerozumím.": "わかりませんでした。",
+  "Tohle hlasem nejde.": "これは音声ではできません。",
+  "Tohle hlasem nejde": "これは音声ではできません",
+  "Zapnout": "オンにする",
+  "Vypnout": "オフにする",
+  "Více": "増やす",
+  "Méně": "減らす",
+  "Stop": "停止",
+  "Pauza": "一時停止",
+  "Do doku": "ドックへ",
+  "Přehrát": "再生",
+  "Další skladba": "次の曲",
+  "Předchozí": "前の曲",
+  "Poslouchám…": "聞いています…",
+  "Nic jsem neslyšel.": "何も聞こえませんでした。",
+  "Co jsi myslel?": "どれのことですか？"
  }
 }

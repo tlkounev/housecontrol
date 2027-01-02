@@ -1509,7 +1509,9 @@
   "Telefon klíč nevytvořil": "Телефон не создал ключ",
   "Jak se potvrzuje odemčení": "Как подтверждается отпирание",
   "Jak se potvrzuje otevření": "Как подтверждается открытие",
-  "Stačí jedno z vybraných, každý si je nastaví ve svém Nastavení. Když nevybereš nic, jen se zeptá Ano / Ne. Na televizi jde jen PIN. Fyzická tlačítka se nepotvrzují.": "Достаточно одного из выбранных, каждый настроит их в своих Настройках. Если не выбрать ничего, только спросит Да / Нет. На телевизоре работает только PIN. Физические кнопки не подтверждаются."
+  "Stačí jedno z vybraných, každý si je nastaví ve svém Nastavení. Když nevybereš nic, jen se zeptá Ano / Ne. Na televizi jde jen PIN. Fyzická tlačítka se nepotvrzují.": "Достаточно одного из выбранных, каждый настроит их в своих Настройках. Если не выбрать ничего, только спросит Да / Нет. На телевизоре работает только PIN. Физические кнопки не подтверждаются.",
+  "Tlačítko pro ovládání hlasem": "Кнопка голосового управления",
+  "Ukáže se jen na displeji, který to umí: stránka otevřená přes https, mikrofon a prohlížeč s rozpoznáváním řeči (Chrome, Edge, Safari). Rozumí česky a anglicky.": "Показывается только на экране, который это умеет: страница по https, микрофон и браузер с распознаванием речи (Chrome, Edge, Safari). Понимает чешский и английский."
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Имя пользователя должно иметь 1–40 символов",
@@ -2139,6 +2141,25 @@
   "Zadej PIN": "Введи PIN",
   "Gesto musí spojit aspoň 4 body": "Узор должен соединять не меньше 4 точек",
   "Ověření se nepovedlo": "Проверка не удалась",
-  "Otisk nebo obličej": "Отпечаток или лицо"
+  "Otisk nebo obličej": "Отпечаток или лицо",
+  "Hlas tu není zapnutý": "Голос здесь не включён",
+  "Povol téhle stránce mikrofon v prohlížeči.": "Разреши этой странице микрофон в браузере.",
+  "Rozpoznávání řeči teď nefunguje.": "Распознавание речи сейчас не работает.",
+  "Tomu nerozumím.": "Я этого не понимаю.",
+  "Tohle hlasem nejde.": "Голосом это нельзя.",
+  "Tohle hlasem nejde": "Голосом это нельзя",
+  "Zapnout": "Включить",
+  "Vypnout": "Выключить",
+  "Více": "Больше",
+  "Méně": "Меньше",
+  "Stop": "Стоп",
+  "Pauza": "Пауза",
+  "Do doku": "На станцию",
+  "Přehrát": "Воспроизвести",
+  "Další skladba": "Следующая композиция",
+  "Předchozí": "Предыдущая",
+  "Poslouchám…": "Слушаю…",
+  "Nic jsem neslyšel.": "Я ничего не услышал.",
+  "Co jsi myslel?": "Что ты имел в виду?"
  }
 }

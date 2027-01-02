@@ -81,15 +81,17 @@ class Panels:
     def check(self, body: Any, pid: str | None = None) -> dict[str, Any]:
         body = body if isinstance(body, dict) else {}
         name, tiles, doors = str(body.get("name") or "").strip(), body.get("tiles"), body.get("doors", False)
+        voice = body.get("voice", bool(pid and self.all.get(pid, {}).get("voice")))
         if not 1 <= len(name) <= 30:
             raise ValueError("Název musí mít 1–30 znaků")
         if any(p["name"].lower() == name.lower() for i, p in self.all.items() if i != pid):
             raise ValueError("Zobrazovač s tímto názvem už existuje")
         if not isinstance(tiles, list) or len(tiles) > MAX_TILES or not all(isinstance(k, str) and len(k) < 100 for k in tiles):
             raise ValueError("Neplatné dlaždice")
-        if not isinstance(doors, bool):
+        if not isinstance(doors, bool) or not isinstance(voice, bool):
             raise ValueError("Neplatné nastavení")
-        return {"name": name, "tiles": [k for k in dict.fromkeys(tiles) if k == "outdoor" or k.partition(":")[0] in LISTS], "doors": doors}
+        return {"name": name, "tiles": [k for k in dict.fromkeys(tiles) if k == "outdoor" or k.partition(":")[0] in LISTS], "doors": doors,
+                "voice": voice}
 
     def add(self, body: Any) -> str:
         new = self.check(body)
@@ -118,7 +120,8 @@ class Panels:
         self.store.save()
 
     def public(self) -> list[dict[str, Any]]:
-        return [{"id": i, **{k: p[k] for k in ("name", "tiles", "doors")}, "seen": self.seen.get(i)} for i, p in self.all.items()]
+        return [{"id": i, **{k: p[k] for k in ("name", "tiles", "doors")}, "voice": bool(p.get("voice")),
+                 "seen": self.seen.get(i)} for i, p in self.all.items()]
 
     def confirms(self, p: dict[str, Any], what: Any) -> bool:
         """An opening that needs a PIN or something like it."""
@@ -160,7 +163,8 @@ class Panels:
                 out += f'<p class="none">{esc(tr("Vyber dlaždice v Housecontrolu: Administrace → Externí zobrazovače."))}</p>'
         out = out.replace("\u202f", "&nbsp;")  # not in the fonts of old readers
         return {"html": out, "v": hashlib.md5(out.encode(), usedforsecurity=False).hexdigest(), "time": self.now().strftime("%H:%M"),
-                "room": room if one or gate else "", "build": BUILD}
+                "room": room if one or gate else "", "build": BUILD,
+                "voice": bool(p.get("voice"))}
 
     @staticmethod
     def _icon(name: str, white: bool) -> str:
@@ -240,7 +244,13 @@ class Panels:
 
     # --- pages ------------------------------------------------------------------------------------------
     def page(self, view: dict[str, Any]) -> str:
-        return self._html(f'<div id="p">{view["html"]}</div><div id="c">{view["time"]}</div><div id="e"></div>', view["v"])
+        says = {"on": "Poslouchám…", "none": "Nic jsem neslyšel.", "perm": "Povol téhle stránce mikrofon v prohlížeči.",
+                "net": "Rozpoznávání řeči teď nefunguje.",
+                "what": "Tomu nerozumím.", "locked": "Tohle hlasem nejde.", "ask": "Co jsi myslel?"}
+        words = "".join(f' data-{k}="{esc(tr(t))}"' for k, t in says.items())
+        yes = " data-yes" if view["voice"] else ""
+        mic = f'<div id="m" style="display:none"{yes}{words}><img src="/panel/a-mic.png" alt=""></div><div id="h"></div>'
+        return self._html(f'<div id="p">{view["html"]}</div><div id="c">{view["time"]}</div><div id="e"></div>{mic}', view["v"])
 
     def code_page(self, code: str) -> str:
         text = esc(tr("V Housecontrolu otevři Administrace → Externí zobrazovače → Přidat a opiš tenhle kód."))

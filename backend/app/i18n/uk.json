@@ -1509,7 +1509,9 @@
   "Telefon klíč nevytvořil": "Телефон не створив ключ",
   "Jak se potvrzuje odemčení": "Як підтверджується відмикання",
   "Jak se potvrzuje otevření": "Як підтверджується відкриття",
-  "Stačí jedno z vybraných, každý si je nastaví ve svém Nastavení. Když nevybereš nic, jen se zeptá Ano / Ne. Na televizi jde jen PIN. Fyzická tlačítka se nepotvrzují.": "Достатньо одного з вибраних, кожен налаштує їх у своїх Налаштуваннях. Якщо не вибрати нічого, лише запитає Так / Ні. На телевізорі працює тільки PIN. Фізичні кнопки не підтверджуються."
+  "Stačí jedno z vybraných, každý si je nastaví ve svém Nastavení. Když nevybereš nic, jen se zeptá Ano / Ne. Na televizi jde jen PIN. Fyzická tlačítka se nepotvrzují.": "Достатньо одного з вибраних, кожен налаштує їх у своїх Налаштуваннях. Якщо не вибрати нічого, лише запитає Так / Ні. На телевізорі працює тільки PIN. Фізичні кнопки не підтверджуються.",
+  "Tlačítko pro ovládání hlasem": "Кнопка для керування голосом",
+  "Ukáže se jen na displeji, který to umí: stránka otevřená přes https, mikrofon a prohlížeč s rozpoznáváním řeči (Chrome, Edge, Safari). Rozumí česky a anglicky.": "Показується лише на дисплеї, який це вміє: сторінка через https, мікрофон і браузер з розпізнаванням мовлення (Chrome, Edge, Safari). Розуміє чеську та англійську."
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Ім’я користувача має мати 1–40 символів",
@@ -2139,6 +2141,25 @@
   "Zadej PIN": "Введи PIN",
   "Gesto musí spojit aspoň 4 body": "Візерунок має з’єднати щонайменше 4 точки",
   "Ověření se nepovedlo": "Перевірка не вдалася",
-  "Otisk nebo obličej": "Відбиток або обличчя"
+  "Otisk nebo obličej": "Відбиток або обличчя",
+  "Hlas tu není zapnutý": "Голос тут не ввімкнено",
+  "Povol téhle stránce mikrofon v prohlížeči.": "Дозволь цій сторінці мікрофон у браузері.",
+  "Rozpoznávání řeči teď nefunguje.": "Розпізнавання мовлення зараз не працює.",
+  "Tomu nerozumím.": "Я цього не розумію.",
+  "Tohle hlasem nejde.": "Це голосом не можна.",
+  "Tohle hlasem nejde": "Це голосом не можна",
+  "Zapnout": "Увімкнути",
+  "Vypnout": "Вимкнути",
+  "Více": "Більше",
+  "Méně": "Менше",
+  "Stop": "Стоп",
+  "Pauza": "Пауза",
+  "Do doku": "До станції",
+  "Přehrát": "Відтворити",
+  "Další skladba": "Наступна композиція",
+  "Předchozí": "Попередня",
+  "Poslouchám…": "Слухаю…",
+  "Nic jsem neslyšel.": "Я нічого не почув.",
+  "Co jsi myslel?": "Що ти мав на увазі?"
  }
 }

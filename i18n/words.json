@@ -595,7 +595,15 @@
   "Poplach",
   "Zvonek",
   "Gesto",
-  "Zadej PIN"
+  "Zadej PIN",
+  "Zapnout",
+  "Vypnout",
+  "Stop",
+  "Pauza",
+  "Do doku",
+  "Tohle hlasem nejde",
+  "Tohle hlasem nejde.",
+  "Co jsi myslel?"
  ],
  "backend_not": [
   "Europe/Prague",
@@ -643,7 +651,8 @@
   "Zz",
   "bad box",
   "no picture",
-  "Ff"
+  "Ff",
+  "function go(a) { const [t, l, h] = JSON.parse(a); return JSON.stringify(hcParse(t, l, h)); }"
  ],
  "plugins": [
   "Startuje",

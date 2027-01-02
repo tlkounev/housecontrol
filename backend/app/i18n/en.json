@@ -1509,7 +1509,9 @@
   "Telefon klíč nevytvořil": "The phone did not create a key",
   "Jak se potvrzuje odemčení": "How unlocking is confirmed",
   "Jak se potvrzuje otevření": "How opening is confirmed",
-  "Stačí jedno z vybraných, každý si je nastaví ve svém Nastavení. Když nevybereš nic, jen se zeptá Ano / Ne. Na televizi jde jen PIN. Fyzická tlačítka se nepotvrzují.": "One of the chosen ways is enough, everybody sets up their own in their Settings. With nothing chosen it only asks Yes / No. A television can only use the PIN. Physical buttons are not confirmed."
+  "Stačí jedno z vybraných, každý si je nastaví ve svém Nastavení. Když nevybereš nic, jen se zeptá Ano / Ne. Na televizi jde jen PIN. Fyzická tlačítka se nepotvrzují.": "One of the chosen ways is enough, everybody sets up their own in their Settings. With nothing chosen it only asks Yes / No. A television can only use the PIN. Physical buttons are not confirmed.",
+  "Tlačítko pro ovládání hlasem": "Button for voice control",
+  "Ukáže se jen na displeji, který to umí: stránka otevřená přes https, mikrofon a prohlížeč s rozpoznáváním řeči (Chrome, Edge, Safari). Rozumí česky a anglicky.": "It is shown only on a display that can do it: the page opened over https, a microphone and a browser that recognises speech (Chrome, Edge, Safari). It understands Czech and English."
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "The user name has to have 1–40 characters",
@@ -2139,6 +2141,25 @@
   "Zadej PIN": "Enter the PIN",
   "Gesto musí spojit aspoň 4 body": "The pattern must join at least 4 dots",
   "Ověření se nepovedlo": "The verification failed",
-  "Otisk nebo obličej": "Fingerprint or face"
+  "Otisk nebo obličej": "Fingerprint or face",
+  "Hlas tu není zapnutý": "Voice is not turned on here",
+  "Povol téhle stránce mikrofon v prohlížeči.": "Allow this page to use the microphone in the browser.",
+  "Rozpoznávání řeči teď nefunguje.": "Speech recognition does not work right now.",
+  "Tomu nerozumím.": "I do not understand that.",
+  "Tohle hlasem nejde.": "This cannot be done by voice.",
+  "Tohle hlasem nejde": "This cannot be done by voice",
+  "Zapnout": "Turn on",
+  "Vypnout": "Turn off",
+  "Více": "More",
+  "Méně": "Less",
+  "Stop": "Stop",
+  "Pauza": "Pause",
+  "Do doku": "To the dock",
+  "Přehrát": "Play",
+  "Další skladba": "Next track",
+  "Předchozí": "Previous",
+  "Poslouchám…": "Listening…",
+  "Nic jsem neslyšel.": "I heard nothing.",
+  "Co jsi myslel?": "Which one did you mean?"
  }
 }

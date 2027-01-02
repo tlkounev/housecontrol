@@ -1509,7 +1509,9 @@
   "Telefon klíč nevytvořil": "Ponsel tidak membuat kunci",
   "Jak se potvrzuje odemčení": "Cara konfirmasi membuka kunci",
   "Jak se potvrzuje otevření": "Cara konfirmasi pembukaan",
-  "Stačí jedno z vybraných, každý si je nastaví ve svém Nastavení. Když nevybereš nic, jen se zeptá Ano / Ne. Na televizi jde jen PIN. Fyzická tlačítka se nepotvrzují.": "Salah satu cara yang dipilih sudah cukup, setiap orang mengaturnya di Pengaturan masing-masing. Jika tidak ada yang dipilih, hanya bertanya Ya / Tidak. Di televisi hanya PIN yang bisa. Tombol fisik tidak dikonfirmasi."
+  "Stačí jedno z vybraných, každý si je nastaví ve svém Nastavení. Když nevybereš nic, jen se zeptá Ano / Ne. Na televizi jde jen PIN. Fyzická tlačítka se nepotvrzují.": "Salah satu cara yang dipilih sudah cukup, setiap orang mengaturnya di Pengaturan masing-masing. Jika tidak ada yang dipilih, hanya bertanya Ya / Tidak. Di televisi hanya PIN yang bisa. Tombol fisik tidak dikonfirmasi.",
+  "Tlačítko pro ovládání hlasem": "Tombol kendali suara",
+  "Ukáže se jen na displeji, který to umí: stránka otevřená přes https, mikrofon a prohlížeč s rozpoznáváním řeči (Chrome, Edge, Safari). Rozumí česky a anglicky.": "Hanya muncul di layar yang mampu: halaman dibuka lewat https, mikrofon, dan peramban dengan pengenalan suara (Chrome, Edge, Safari). Mengerti bahasa Ceko dan Inggris."
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Nama pengguna harus 1–40 karakter",
@@ -2139,6 +2141,25 @@
   "Zadej PIN": "Masukkan PIN",
   "Gesto musí spojit aspoň 4 body": "Pola harus menghubungkan sedikitnya 4 titik",
   "Ověření se nepovedlo": "Verifikasi gagal",
-  "Otisk nebo obličej": "Sidik jari atau wajah"
+  "Otisk nebo obličej": "Sidik jari atau wajah",
+  "Hlas tu není zapnutý": "Suara tidak diaktifkan di sini",
+  "Povol téhle stránce mikrofon v prohlížeči.": "Izinkan halaman ini memakai mikrofon di peramban.",
+  "Rozpoznávání řeči teď nefunguje.": "Pengenalan suara sedang tidak berfungsi.",
+  "Tomu nerozumím.": "Saya tidak mengerti.",
+  "Tohle hlasem nejde.": "Ini tidak bisa dengan suara.",
+  "Tohle hlasem nejde": "Ini tidak bisa dengan suara",
+  "Zapnout": "Nyalakan",
+  "Vypnout": "Matikan",
+  "Více": "Tambah",
+  "Méně": "Kurangi",
+  "Stop": "Berhenti",
+  "Pauza": "Jeda",
+  "Do doku": "Ke dok",
+  "Přehrát": "Putar",
+  "Další skladba": "Lagu berikutnya",
+  "Předchozí": "Sebelumnya",
+  "Poslouchám…": "Mendengarkan…",
+  "Nic jsem neslyšel.": "Saya tidak mendengar apa pun.",
+  "Co jsi myslel?": "Yang mana maksudmu?"
  }
 }

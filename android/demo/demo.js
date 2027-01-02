@@ -464,8 +464,8 @@
     }],
     ["PUT", /^photos\/setup$/, b => Object.assign(S["photos/setup"], {folder: b.folder, found: b.folder ? 214 : 0})],
     ["DELETE", /^photos\/file\/([^/]+)$/, (b, id) => { S.photos.items = S.photos.items.filter(x => x !== id); S["photos/setup"].own = S["photos/setup"].own.filter(x => x !== id); return S["photos/setup"]; }],
-    ["POST", /^panels$/, b => { if (!/^\d{6}$/.test(String(b.code).replace(/\s/g, ""))) return null; S.panels.panels.push({id: fresh(), name: b.name, tiles: b.tiles, doors: b.doors, seen: Math.round(now())}); return {ok: true}; }],
-    ["PUT", /^panels\/([^/]+)$/, (b, id) => { Object.assign(by(S.panels.panels, id), {name: b.name, tiles: b.tiles, doors: b.doors}); return {ok: true}; }],
+    ["POST", /^panels$/, b => { if (!/^\d{6}$/.test(String(b.code).replace(/\s/g, ""))) return null; S.panels.panels.push({id: fresh(), name: b.name, tiles: b.tiles, doors: b.doors, voice: b.voice, seen: Math.round(now())}); return {ok: true}; }],
+    ["PUT", /^panels\/([^/]+)$/, (b, id) => { Object.assign(by(S.panels.panels, id), {name: b.name, tiles: b.tiles, doors: b.doors, voice: b.voice}); return {ok: true}; }],
     ["DELETE", /^panels\/([^/]+)$/, (b, id) => { S.panels.panels = S.panels.panels.filter(p => p.id !== id); return {ok: true}; }],
     ["POST", /^users$/, b => {
       if (!b.username || String(b.password).length < 8 || user(b.username)) return null;

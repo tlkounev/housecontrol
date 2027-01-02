@@ -1509,7 +1509,9 @@
   "Telefon klíč nevytvořil": "Điện thoại không tạo được khóa",
   "Jak se potvrzuje odemčení": "Cách xác nhận mở khóa",
   "Jak se potvrzuje otevření": "Cách xác nhận việc mở",
-  "Stačí jedno z vybraných, každý si je nastaví ve svém Nastavení. Když nevybereš nic, jen se zeptá Ano / Ne. Na televizi jde jen PIN. Fyzická tlačítka se nepotvrzují.": "Chỉ cần một trong các cách đã chọn, mỗi người tự đặt trong Cài đặt của mình. Nếu không chọn gì thì chỉ hỏi Có / Không. Trên tivi chỉ dùng được PIN. Nút vật lý không cần xác nhận."
+  "Stačí jedno z vybraných, každý si je nastaví ve svém Nastavení. Když nevybereš nic, jen se zeptá Ano / Ne. Na televizi jde jen PIN. Fyzická tlačítka se nepotvrzují.": "Chỉ cần một trong các cách đã chọn, mỗi người tự đặt trong Cài đặt của mình. Nếu không chọn gì thì chỉ hỏi Có / Không. Trên tivi chỉ dùng được PIN. Nút vật lý không cần xác nhận.",
+  "Tlačítko pro ovládání hlasem": "Nút điều khiển bằng giọng nói",
+  "Ukáže se jen na displeji, který to umí: stránka otevřená přes https, mikrofon a prohlížeč s rozpoznáváním řeči (Chrome, Edge, Safari). Rozumí česky a anglicky.": "Chỉ hiện trên màn hình có thể làm được: trang mở qua https, micrô và trình duyệt có nhận dạng giọng nói (Chrome, Edge, Safari). Hiểu tiếng Séc và tiếng Anh."
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Tên người dùng phải có 1–40 ký tự",
@@ -2139,6 +2141,25 @@
   "Zadej PIN": "Nhập PIN",
   "Gesto musí spojit aspoň 4 body": "Hình vẽ phải nối ít nhất 4 điểm",
   "Ověření se nepovedlo": "Xác minh không thành công",
-  "Otisk nebo obličej": "Vân tay hoặc khuôn mặt"
+  "Otisk nebo obličej": "Vân tay hoặc khuôn mặt",
+  "Hlas tu není zapnutý": "Giọng nói chưa được bật ở đây",
+  "Povol téhle stránce mikrofon v prohlížeči.": "Hãy cho phép trang này dùng micrô trong trình duyệt.",
+  "Rozpoznávání řeči teď nefunguje.": "Nhận dạng giọng nói hiện không hoạt động.",
+  "Tomu nerozumím.": "Tôi không hiểu.",
+  "Tohle hlasem nejde.": "Không thể làm việc này bằng giọng nói.",
+  "Tohle hlasem nejde": "Không thể làm việc này bằng giọng nói",
+  "Zapnout": "Bật",
+  "Vypnout": "Tắt",
+  "Více": "Tăng",
+  "Méně": "Giảm",
+  "Stop": "Dừng",
+  "Pauza": "Tạm dừng",
+  "Do doku": "Về trạm",
+  "Přehrát": "Phát",
+  "Další skladba": "Bài tiếp theo",
+  "Předchozí": "Bài trước",
+  "Poslouchám…": "Đang nghe…",
+  "Nic jsem neslyšel.": "Tôi không nghe thấy gì.",
+  "Co jsi myslel?": "Bạn muốn nói đến cái nào?"
  }
 }

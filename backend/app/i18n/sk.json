@@ -1509,7 +1509,9 @@
   "Telefon klíč nevytvořil": "Telefón kľúč nevytvoril",
   "Jak se potvrzuje odemčení": "Ako sa potvrdzuje odomknutie",
   "Jak se potvrzuje otevření": "Ako sa potvrdzuje otvorenie",
-  "Stačí jedno z vybraných, každý si je nastaví ve svém Nastavení. Když nevybereš nic, jen se zeptá Ano / Ne. Na televizi jde jen PIN. Fyzická tlačítka se nepotvrzují.": "Stačí jedno z vybraných, každý si ich nastaví vo svojich Nastaveniach. Keď nevyberieš nič, len sa opýta Áno / Nie. Na televízore ide len PIN. Fyzické tlačidlá sa nepotvrdzujú."
+  "Stačí jedno z vybraných, každý si je nastaví ve svém Nastavení. Když nevybereš nic, jen se zeptá Ano / Ne. Na televizi jde jen PIN. Fyzická tlačítka se nepotvrzují.": "Stačí jedno z vybraných, každý si ich nastaví vo svojich Nastaveniach. Keď nevyberieš nič, len sa opýta Áno / Nie. Na televízore ide len PIN. Fyzické tlačidlá sa nepotvrdzujú.",
+  "Tlačítko pro ovládání hlasem": "Tlačidlo na ovládanie hlasom",
+  "Ukáže se jen na displeji, který to umí: stránka otevřená přes https, mikrofon a prohlížeč s rozpoznáváním řeči (Chrome, Edge, Safari). Rozumí česky a anglicky.": "Ukáže sa len na displeji, ktorý to vie: stránka otvorená cez https, mikrofón a prehliadač s rozpoznávaním reči (Chrome, Edge, Safari). Rozumie po česky a po anglicky."
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Používateľské meno musí mať 1–40 znakov",
@@ -2139,6 +2141,25 @@
   "Zadej PIN": "Zadaj PIN",
   "Gesto musí spojit aspoň 4 body": "Gesto musí spojiť aspoň 4 body",
   "Ověření se nepovedlo": "Overenie sa nepodarilo",
-  "Otisk nebo obličej": "Odtlačok alebo tvár"
+  "Otisk nebo obličej": "Odtlačok alebo tvár",
+  "Hlas tu není zapnutý": "Hlas tu nie je zapnutý",
+  "Povol téhle stránce mikrofon v prohlížeči.": "Povoľ tejto stránke mikrofón v prehliadači.",
+  "Rozpoznávání řeči teď nefunguje.": "Rozpoznávanie reči teraz nefunguje.",
+  "Tomu nerozumím.": "Tomu nerozumiem.",
+  "Tohle hlasem nejde.": "Toto hlasom nejde.",
+  "Tohle hlasem nejde": "Toto hlasom nejde",
+  "Zapnout": "Zapnúť",
+  "Vypnout": "Vypnúť",
+  "Více": "Viac",
+  "Méně": "Menej",
+  "Stop": "Stop",
+  "Pauza": "Pauza",
+  "Do doku": "Do doku",
+  "Přehrát": "Prehrať",
+  "Další skladba": "Ďalšia skladba",
+  "Předchozí": "Predchádzajúca",
+  "Poslouchám…": "Počúvam…",
+  "Nic jsem neslyšel.": "Nič som nepočul.",
+  "Co jsi myslel?": "Čo si myslel?"
  }
 }

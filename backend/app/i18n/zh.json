@@ -1509,7 +1509,9 @@
   "Telefon klíč nevytvořil": "手机未能创建密钥",
   "Jak se potvrzuje odemčení": "如何确认解锁",
   "Jak se potvrzuje otevření": "如何确认开启",
-  "Stačí jedno z vybraných, každý si je nastaví ve svém Nastavení. Když nevybereš nic, jen se zeptá Ano / Ne. Na televizi jde jen PIN. Fyzická tlačítka se nepotvrzují.": "满足所选方式之一即可，每个人在自己的设置中配置。未选择时只询问是 / 否。电视上只能使用 PIN。实体按钮无需确认。"
+  "Stačí jedno z vybraných, každý si je nastaví ve svém Nastavení. Když nevybereš nic, jen se zeptá Ano / Ne. Na televizi jde jen PIN. Fyzická tlačítka se nepotvrzují.": "满足所选方式之一即可，每个人在自己的设置中配置。未选择时只询问是 / 否。电视上只能使用 PIN。实体按钮无需确认。",
+  "Tlačítko pro ovládání hlasem": "语音控制按钮",
+  "Ukáže se jen na displeji, který to umí: stránka otevřená přes https, mikrofon a prohlížeč s rozpoznáváním řeči (Chrome, Edge, Safari). Rozumí česky a anglicky.": "仅在支持的显示屏上显示：页面通过 https 打开，有麦克风，浏览器支持语音识别（Chrome、Edge、Safari）。支持捷克语和英语。"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "用户名必须为 1–40 个字符",
@@ -2139,6 +2141,25 @@
   "Zadej PIN": "输入 PIN",
   "Gesto musí spojit aspoň 4 body": "图案至少要连接 4 个点",
   "Ověření se nepovedlo": "验证失败",
-  "Otisk nebo obličej": "指纹或面部"
+  "Otisk nebo obličej": "指纹或面部",
+  "Hlas tu není zapnutý": "此处未开启语音",
+  "Povol téhle stránce mikrofon v prohlížeči.": "请在浏览器中允许此页面使用麦克风。",
+  "Rozpoznávání řeči teď nefunguje.": "语音识别目前无法使用。",
+  "Tomu nerozumím.": "我听不懂。",
+  "Tohle hlasem nejde.": "无法通过语音完成此操作。",
+  "Tohle hlasem nejde": "无法通过语音完成此操作",
+  "Zapnout": "开启",
+  "Vypnout": "关闭",
+  "Více": "增加",
+  "Méně": "减少",
+  "Stop": "停止",
+  "Pauza": "暂停",
+  "Do doku": "回充电座",
+  "Přehrát": "播放",
+  "Další skladba": "下一首",
+  "Předchozí": "上一首",
+  "Poslouchám…": "正在聆听…",
+  "Nic jsem neslyšel.": "没有听到声音。",
+  "Co jsi myslel?": "你指的是哪一个？"
  }
 }

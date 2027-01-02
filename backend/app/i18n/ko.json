@@ -1509,7 +1509,9 @@
   "Telefon klíč nevytvořil": "휴대전화가 키를 만들지 못했습니다",
   "Jak se potvrzuje odemčení": "잠금 해제 확인 방법",
   "Jak se potvrzuje otevření": "열기 확인 방법",
-  "Stačí jedno z vybraných, každý si je nastaví ve svém Nastavení. Když nevybereš nic, jen se zeptá Ano / Ne. Na televizi jde jen PIN. Fyzická tlačítka se nepotvrzují.": "선택한 방법 중 하나면 충분하며 각자 자신의 설정에서 등록합니다. 아무것도 선택하지 않으면 예 / 아니요만 묻습니다. TV에서는 PIN만 됩니다. 실제 버튼은 확인하지 않습니다."
+  "Stačí jedno z vybraných, každý si je nastaví ve svém Nastavení. Když nevybereš nic, jen se zeptá Ano / Ne. Na televizi jde jen PIN. Fyzická tlačítka se nepotvrzují.": "선택한 방법 중 하나면 충분하며 각자 자신의 설정에서 등록합니다. 아무것도 선택하지 않으면 예 / 아니요만 묻습니다. TV에서는 PIN만 됩니다. 실제 버튼은 확인하지 않습니다.",
+  "Tlačítko pro ovládání hlasem": "음성 제어 버튼",
+  "Ukáže se jen na displeji, který to umí: stránka otevřená přes https, mikrofon a prohlížeč s rozpoznáváním řeči (Chrome, Edge, Safari). Rozumí česky a anglicky.": "가능한 디스플레이에만 표시됩니다: https로 연 페이지, 마이크, 음성 인식을 지원하는 브라우저(Chrome, Edge, Safari). 체코어와 영어를 알아듣습니다."
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "사용자 이름은 1–40자여야 합니다",
@@ -2139,6 +2141,25 @@
   "Zadej PIN": "PIN 입력",
   "Gesto musí spojit aspoň 4 body": "패턴은 점을 4개 이상 이어야 합니다",
   "Ověření se nepovedlo": "확인하지 못했습니다",
-  "Otisk nebo obličej": "지문 또는 얼굴"
+  "Otisk nebo obličej": "지문 또는 얼굴",
+  "Hlas tu není zapnutý": "여기서는 음성이 켜져 있지 않습니다",
+  "Povol téhle stránce mikrofon v prohlížeči.": "브라우저에서 이 페이지에 마이크를 허용하세요.",
+  "Rozpoznávání řeči teď nefunguje.": "지금은 음성 인식이 작동하지 않습니다.",
+  "Tomu nerozumím.": "이해하지 못했습니다.",
+  "Tohle hlasem nejde.": "이것은 음성으로 할 수 없습니다.",
+  "Tohle hlasem nejde": "이것은 음성으로 할 수 없습니다",
+  "Zapnout": "켜기",
+  "Vypnout": "끄기",
+  "Více": "늘리기",
+  "Méně": "줄이기",
+  "Stop": "정지",
+  "Pauza": "일시정지",
+  "Do doku": "충전대로",
+  "Přehrát": "재생",
+  "Další skladba": "다음 곡",
+  "Předchozí": "이전 곡",
+  "Poslouchám…": "듣고 있어요…",
+  "Nic jsem neslyšel.": "아무것도 들리지 않았습니다.",
+  "Co jsi myslel?": "어떤 것을 말한 건가요?"
  }
 }

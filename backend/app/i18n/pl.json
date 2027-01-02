@@ -1509,7 +1509,9 @@
   "Telefon klíč nevytvořil": "Telefon nie utworzył klucza",
   "Jak se potvrzuje odemčení": "Jak potwierdza się odblokowanie",
   "Jak se potvrzuje otevření": "Jak potwierdza się otwarcie",
-  "Stačí jedno z vybraných, každý si je nastaví ve svém Nastavení. Když nevybereš nic, jen se zeptá Ano / Ne. Na televizi jde jen PIN. Fyzická tlačítka se nepotvrzují.": "Wystarczy jeden z wybranych sposobów, każdy ustawi je w swoich Ustawieniach. Bez wyboru tylko zapyta Tak / Nie. Na telewizorze działa tylko PIN. Fizycznych przycisków się nie potwierdza."
+  "Stačí jedno z vybraných, každý si je nastaví ve svém Nastavení. Když nevybereš nic, jen se zeptá Ano / Ne. Na televizi jde jen PIN. Fyzická tlačítka se nepotvrzují.": "Wystarczy jeden z wybranych sposobów, każdy ustawi je w swoich Ustawieniach. Bez wyboru tylko zapyta Tak / Nie. Na telewizorze działa tylko PIN. Fizycznych przycisków się nie potwierdza.",
+  "Tlačítko pro ovládání hlasem": "Przycisk sterowania głosem",
+  "Ukáže se jen na displeji, který to umí: stránka otevřená přes https, mikrofon a prohlížeč s rozpoznáváním řeči (Chrome, Edge, Safari). Rozumí česky a anglicky.": "Pojawia się tylko na ekranie, który to potrafi: strona otwarta przez https, mikrofon i przeglądarka z rozpoznawaniem mowy (Chrome, Edge, Safari). Rozumie po czesku i angielsku."
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "Nazwa użytkownika musi mieć 1–40 znaków",
@@ -2139,6 +2141,25 @@
   "Zadej PIN": "Podaj PIN",
   "Gesto musí spojit aspoň 4 body": "Wzór musi połączyć co najmniej 4 punkty",
   "Ověření se nepovedlo": "Weryfikacja się nie powiodła",
-  "Otisk nebo obličej": "Odcisk palca lub twarz"
+  "Otisk nebo obličej": "Odcisk palca lub twarz",
+  "Hlas tu není zapnutý": "Głos nie jest tu włączony",
+  "Povol téhle stránce mikrofon v prohlížeči.": "Zezwól tej stronie na mikrofon w przeglądarce.",
+  "Rozpoznávání řeči teď nefunguje.": "Rozpoznawanie mowy teraz nie działa.",
+  "Tomu nerozumím.": "Nie rozumiem tego.",
+  "Tohle hlasem nejde.": "Tego nie da się zrobić głosem.",
+  "Tohle hlasem nejde": "Tego nie da się zrobić głosem",
+  "Zapnout": "Włącz",
+  "Vypnout": "Wyłącz",
+  "Více": "Więcej",
+  "Méně": "Mniej",
+  "Stop": "Stop",
+  "Pauza": "Pauza",
+  "Do doku": "Do stacji",
+  "Přehrát": "Odtwórz",
+  "Další skladba": "Następny utwór",
+  "Předchozí": "Poprzedni",
+  "Poslouchám…": "Słucham…",
+  "Nic jsem neslyšel.": "Nic nie usłyszałem.",
+  "Co jsi myslel?": "Co miałeś na myśli?"
  }
 }

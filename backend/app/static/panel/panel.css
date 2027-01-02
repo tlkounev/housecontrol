@@ -32,3 +32,7 @@ div,span{-webkit-box-sizing:border-box;box-sizing:border-box}
 .pad{padding:0 .5em}.k{display:inline-block;width:29%;margin:1.5%;line-height:2.5em;font-size:1.25em;font-weight:bold;border:3px solid #000;border-radius:.6em;vertical-align:top}
 .k.d{border-color:#fff;height:3em;line-height:3em}.k.d.on{background:#fff}.k.d i{display:inline-block;width:1.5em;height:1.5em;border:3px solid #000;border-radius:1em;vertical-align:middle;-webkit-box-sizing:border-box;box-sizing:border-box}
 .k.d.on i{background:#000}.k.w{width:93%}#lb{margin-top:1em}#lb .m{width:92%}
+/* voice */
+#m{position:absolute;top:.3em;right:5em;width:2.4em;height:2.4em;border:3px solid #000;border-radius:1.3em;background:#fff}#m img{position:absolute;left:18%;top:18%;width:64%;height:64%}
+#h{position:fixed;left:0;right:0;bottom:0;top:0;background:#fff;display:none;text-align:center;padding:4em 1em 1em;overflow:auto}#h .q1{font-size:1.9em;line-height:1.3em;font-weight:bold;margin-bottom:.8em}
+#h .l{font-size:1.25em;line-height:1.9em}#h .o{font-size:1.25em;line-height:2.8em;border:3px solid #000;border-radius:.6em;margin:.5em auto;max-width:20em}

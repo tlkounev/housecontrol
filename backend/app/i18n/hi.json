@@ -1509,7 +1509,9 @@
   "Telefon klíč nevytvořil": "फ़ोन ने कुंजी नहीं बनाई",
   "Jak se potvrzuje odemčení": "ताला खोलना कैसे पक्का होता है",
   "Jak se potvrzuje otevření": "खोलना कैसे पक्का होता है",
-  "Stačí jedno z vybraných, každý si je nastaví ve svém Nastavení. Když nevybereš nic, jen se zeptá Ano / Ne. Na televizi jde jen PIN. Fyzická tlačítka se nepotvrzují.": "चुने गए तरीकों में से एक काफ़ी है, हर कोई उन्हें अपनी सेटिंग में सेट करता है। कुछ न चुनने पर केवल हाँ / नहीं पूछता है। टीवी पर केवल PIN चलता है। भौतिक बटन पक्के नहीं किए जाते।"
+  "Stačí jedno z vybraných, každý si je nastaví ve svém Nastavení. Když nevybereš nic, jen se zeptá Ano / Ne. Na televizi jde jen PIN. Fyzická tlačítka se nepotvrzují.": "चुने गए तरीकों में से एक काफ़ी है, हर कोई उन्हें अपनी सेटिंग में सेट करता है। कुछ न चुनने पर केवल हाँ / नहीं पूछता है। टीवी पर केवल PIN चलता है। भौतिक बटन पक्के नहीं किए जाते।",
+  "Tlačítko pro ovládání hlasem": "आवाज़ से नियंत्रण का बटन",
+  "Ukáže se jen na displeji, který to umí: stránka otevřená přes https, mikrofon a prohlížeč s rozpoznáváním řeči (Chrome, Edge, Safari). Rozumí česky a anglicky.": "यह केवल उस डिस्प्ले पर दिखता है जो यह कर सकता है: https से खुला पेज, माइक्रोफ़ोन और बोली पहचानने वाला ब्राउज़र (Chrome, Edge, Safari)। यह चेक और अंग्रेज़ी समझता है।"
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "उपयोगकर्ता नाम में 1–40 अक्षर होने चाहिए",
@@ -2139,6 +2141,25 @@
   "Zadej PIN": "PIN डालें",
   "Gesto musí spojit aspoň 4 body": "पैटर्न में कम से कम 4 बिंदु जुड़ने चाहिए",
   "Ověření se nepovedlo": "सत्यापन नहीं हुआ",
-  "Otisk nebo obličej": "फ़िंगरप्रिंट या चेहरा"
+  "Otisk nebo obličej": "फ़िंगरप्रिंट या चेहरा",
+  "Hlas tu není zapnutý": "यहाँ आवाज़ चालू नहीं है",
+  "Povol téhle stránce mikrofon v prohlížeči.": "ब्राउज़र में इस पेज को माइक्रोफ़ोन की अनुमति दें।",
+  "Rozpoznávání řeči teď nefunguje.": "बोली की पहचान अभी काम नहीं कर रही।",
+  "Tomu nerozumím.": "मैं यह नहीं समझा।",
+  "Tohle hlasem nejde.": "यह आवाज़ से नहीं हो सकता।",
+  "Tohle hlasem nejde": "यह आवाज़ से नहीं हो सकता",
+  "Zapnout": "चालू करें",
+  "Vypnout": "बंद करें",
+  "Více": "ज़्यादा",
+  "Méně": "कम",
+  "Stop": "रोकें",
+  "Pauza": "रोकें",
+  "Do doku": "डॉक पर भेजें",
+  "Přehrát": "चलाएँ",
+  "Další skladba": "अगला गाना",
+  "Předchozí": "पिछला",
+  "Poslouchám…": "सुन रहा हूँ…",
+  "Nic jsem neslyšel.": "मुझे कुछ सुनाई नहीं दिया।",
+  "Co jsi myslel?": "आपका मतलब क्या था?"
  }
 }

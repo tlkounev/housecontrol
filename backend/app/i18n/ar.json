@@ -1509,7 +1509,9 @@
   "Telefon klíč nevytvořil": "لم ينشئ الهاتف المفتاح",
   "Jak se potvrzuje odemčení": "كيف يُؤكَّد فتح القفل",
   "Jak se potvrzuje otevření": "كيف يُؤكَّد الفتح",
-  "Stačí jedno z vybraných, každý si je nastaví ve svém Nastavení. Když nevybereš nic, jen se zeptá Ano / Ne. Na televizi jde jen PIN. Fyzická tlačítka se nepotvrzují.": "تكفي طريقة واحدة من المختارة، ويضبطها كل شخص في إعداداته. إن لم تختر شيئًا فسيسأل نعم / لا فقط. على التلفاز يعمل رمز PIN فقط. الأزرار الفعلية لا تُؤكَّد."
+  "Stačí jedno z vybraných, každý si je nastaví ve svém Nastavení. Když nevybereš nic, jen se zeptá Ano / Ne. Na televizi jde jen PIN. Fyzická tlačítka se nepotvrzují.": "تكفي طريقة واحدة من المختارة، ويضبطها كل شخص في إعداداته. إن لم تختر شيئًا فسيسأل نعم / لا فقط. على التلفاز يعمل رمز PIN فقط. الأزرار الفعلية لا تُؤكَّد.",
+  "Tlačítko pro ovládání hlasem": "زر التحكم الصوتي",
+  "Ukáže se jen na displeji, který to umí: stránka otevřená přes https, mikrofon a prohlížeč s rozpoznáváním řeči (Chrome, Edge, Safari). Rozumí česky a anglicky.": "يظهر فقط على شاشة قادرة على ذلك: صفحة مفتوحة عبر https وميكروفون ومتصفح يتعرف على الكلام (Chrome وEdge وSafari). يفهم التشيكية والإنجليزية."
  },
  "backend": {
   "Uživatelské jméno musí mít 1–40 znaků": "يجب أن يتكون اسم المستخدم من 1–40 حرفًا",
@@ -2139,6 +2141,25 @@
   "Zadej PIN": "أدخل رمز PIN",
   "Gesto musí spojit aspoň 4 body": "يجب أن يصل النمط 4 نقاط على الأقل",
   "Ověření se nepovedlo": "فشل التحقق",
-  "Otisk nebo obličej": "البصمة أو الوجه"
+  "Otisk nebo obličej": "البصمة أو الوجه",
+  "Hlas tu není zapnutý": "الصوت غير مفعّل هنا",
+  "Povol téhle stránce mikrofon v prohlížeči.": "اسمح لهذه الصفحة باستخدام الميكروفون في المتصفح.",
+  "Rozpoznávání řeči teď nefunguje.": "التعرف على الكلام لا يعمل الآن.",
+  "Tomu nerozumím.": "لا أفهم ذلك.",
+  "Tohle hlasem nejde.": "لا يمكن فعل هذا بالصوت.",
+  "Tohle hlasem nejde": "لا يمكن فعل هذا بالصوت",
+  "Zapnout": "تشغيل",
+  "Vypnout": "إيقاف",
+  "Více": "أكثر",
+  "Méně": "أقل",
+  "Stop": "إيقاف",
+  "Pauza": "إيقاف مؤقت",
+  "Do doku": "إلى القاعدة",
+  "Přehrát": "تشغيل",
+  "Další skladba": "المقطع التالي",
+  "Předchozí": "السابق",
+  "Poslouchám…": "أستمع…",
+  "Nic jsem neslyšel.": "لم أسمع شيئًا.",
+  "Co jsi myslel?": "ماذا قصدت؟"
  }
 }
